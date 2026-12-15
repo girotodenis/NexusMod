@@ -1,9 +1,9 @@
-# Atualização online de plugins via GitHub — Projeto de implementação
+# Atualização online de plugins via GitHub Pages — Projeto de implementação
 
 ## 1. Objetivo
 
-Permitir que o NexusMod mantenha seus plugins atualizados a partir de releases
-publicadas no GitHub, oferecendo:
+Permitir que o NexusMod mantenha seus plugins atualizados a partir de
+publicações no GitHub, oferecendo:
 
 1. Verificação automática (e manual) de novas versões dos plugins instalados.
 2. Marcação, na lista de plugins das configurações globais, de que existe uma
@@ -12,13 +12,33 @@ publicadas no GitHub, oferecendo:
    plugin sem reiniciar o aplicativo.
 4. Rollback para a versão anterior quando ela estiver disponível localmente.
 
-Os plugins continuam sendo JARs PF4J com `plugin.properties`; a distribuição
-passa a ser feita por GitHub Releases + manifesto JSON versionado no GitHub.
+### Modelo de publicação
+
+- **Um repositório Git por plugin** (ex.: `girotodenis/plugin-renda`).
+- Cada repositório de plugin publica seu conteúdo em **GitHub Pages**
+  (ex.: `https://girotodenis.github.io/plugin-renda/`), incluindo o
+  JAR da versão e uma página/metadados do plugin.
+- Cada plugin conhece sua própria URL de GitHub Pages no descritor
+  (`plugin.homepage` em `plugin.properties`).
+- Um **repositório central de catálogo**
+  (ex.: `girotodenis/nexusmod-plugins-index`) publica via GitHub Pages um
+  arquivo **XML** (`plugins.xml`) listando os plugins com nome, versão e
+  descrição (além de campos opcionais de atualização).
+- A URL desse XML fica configurável nas configurações globais do aplicativo e
+  pode ser alterada pelo usuário.
 
 Fora do escopo desta entrega (candidatos a evolução futura): catálogo/loja para
 instalar plugins ainda não instalados, assinatura criptográfica dos JARs,
 atualização do próprio aplicativo e rollback remoto de versões que não estejam
 no cache local.
+
+> **Plano de execução por fases:** os planos numerados, testáveis e executáveis
+> em sessões separadas estão em
+> [`docs/planos/atualizacao-online-plugins/`](planos/atualizacao-online-plugins/README.md),
+> com controle de handoff em
+> [`ESTADO.md`](planos/atualizacao-online-plugins/ESTADO.md) e a skill de
+> execução em
+> [`.github/skills/executar-plano-atualizacao-online/SKILL.md`](../.github/skills/executar-plano-atualizacao-online/SKILL.md).
 
 ## 2. Situação atual do código
 
@@ -28,7 +48,7 @@ no cache local.
 | Carregamento | `osgi/.../osgi/PluginLoader.java` | Monitora `plugins/` a cada 2 s, instala JARs novos e desinstala JARs removidos. |
 | Instalação PF4J | `osgi/.../osgi/pf4j/Pf4jOSGiAdapter.java` | `installBundle` apaga o plugin existente com `deletePlugin`, carrega e inicia o novo. `uninstallBundle`, `disablePlugin` e `enablePlugin` já existem. |
 | Modelo | `pf4j-common/.../osgi/Plugin.java` | Apenas `pluginId`, `versao`, `state`, `description`. |
-| UI de plugins | `ui-core/.../settings/GlobalSettingsController.java` | Lista `availablePlugins()`, com botões Ativar/Desativar e Remover; não há verificação de versão. |
+| UI de plugins | `ui-core/.../settings/GlobalSettingsController.java` | Lista `availablePlugins()`, com botões Ativar/Desativar e Remover; não há verificação de versão nem configuração de URL de catálogo. |
 | Persistência | `SettingsService` (`SqliteSettingsService`) | Configurações chave/valor por namespace; já usado pelo PF4J (`system/plugins.disabled`). |
 | Inicialização | `osgi/.../Main.java` | Cria `OsgiCore`/`Pf4jOSGiAdapter`, inicia `PluginLoader` e injeta serviços no `AppController` via `setAppServices`. |
 
@@ -42,8 +62,9 @@ Pontos de atenção identificados:
   `1.9.0`).
 - O monitor de 2 segundos pode disputar com uma atualização feita em paralelo
   (arquivo temporário/removido no meio da troca).
-- Não há dependência de HTTP/JSON no projeto; `java.net.http.HttpClient` já
-  está disponível no JDK 25 e um parser JSON leve precisa ser adicionado.
+- Não há dependência de HTTP no projeto; `java.net.http.HttpClient` já está no
+  JDK 25. Para XML, o próprio JDK possui DOM/SAX (`javax.xml.parsers`), sem
+  necessidade de biblioteca externa.
 - A versão do aplicativo não é exposta em runtime; será necessária uma fonte
   única (recurso filtrado no build ou propriedade do JAR).
 
@@ -51,13 +72,14 @@ Pontos de atenção identificados:
 
 ```mermaid
 flowchart LR
-    subgraph GitHub
-        IDX[plugins-index.json]
-        REL[GitHub Releases<br/>plugin-*.jar]
+    subgraph GitHubPages["GitHub Pages"]
+        CAT[plugins.xml no repo de catálogo]
+        P1["nexusmod-plugin-renda/<br/>releases/*.jar"]
+        P2["nexusmod-plugin-teste/<br/>releases/*.jar"]
     end
 
-    subgraph NexusMod Core
-        CLIENT[PluginRegistryClient]
+    subgraph NexusModCore["NexusMod Core"]
+        CLIENT[PluginCatalogClient]
         SVC[PluginUpdateService]
         DL[PluginDownloader]
         INST[PluginInstaller]
@@ -68,19 +90,21 @@ flowchart LR
     end
 
     subgraph UI
-        GS[GlobalSettingsController<br/>PluginsPanel]
+        GS[GlobalSettingsController<br/>PluginsPanel + URL do catálogo]
     end
 
-    CLIENT -->|GET + ETag| IDX
+    CLIENT -->|GET + ETag| CAT
     SVC --> CLIENT
-    SVC --> DL --> REL
+    SVC --> DL
+    DL --> P1
+    DL --> P2
     SVC --> INST
     INST --> BK
     INST --> OSGI
     INST --> LOCK
     WATCH --> LOCK
     SVC -->|status/eventos| GS
-    GS -->|verificar / atualizar / rollback| SVC
+    GS -->|URL do XML / verificar / atualizar / rollback| SVC
 ```
 
 ### Componentes
@@ -93,8 +117,8 @@ fica em `osgi` no mesmo pacote.
 | Componente | Responsabilidade |
 | --- | --- |
 | `PluginUpdateService` (interface em `pf4j-common`, impl em `osgi`) | Orquestra verificação, atualização, rollback e publica o estado observável para a UI. |
-| `PluginRegistryClient` | Baixa e valida o manifesto (`ETag`/`If-None-Match`, timeouts, limite de tamanho). |
-| `PluginDownloader` | Baixa o JAR da release para o cache com progresso, timeout e limite de tamanho. |
+| `PluginCatalogClient` | Baixa e valida o catálogo XML (`ETag`/`If-None-Match`, timeouts, limite de tamanho, parser XML seguro). |
+| `PluginDownloader` | Baixa o JAR indicado pelo catálogo para o cache com progresso, timeout e limite de tamanho. |
 | `PluginBackupStore` | Guarda, lista e expira versões anteriores; valida integridade dos backups. |
 | `PluginInstaller` | Executa a troca transacional: para/dispõe, troca o JAR e instala/inicia, com compensação em falha. |
 | `PluginOperationLock` | `ReentrantReadWriteLock` compartilhado entre `PluginLoader` (leitura/scan) e operações de update/rollback (escrita). |
@@ -104,11 +128,13 @@ fica em `osgi` no mesmo pacote.
 
 ```java
 public record PluginRelease(
+        String pluginId,
         String version,
         String minAppVersion,
+        String pageUrl,
+        String downloadUrl,
         String sha256,
         long sizeBytes,
-        String downloadUrl,
         String notes,
         Instant publishedAt) {}
 
@@ -138,65 +164,138 @@ CompletableFuture<Void> rollback(String pluginId, String targetVersion);
 
 `DownloadProgress` carrega `bytesRead`, `totalBytes` e `percent`.
 
-## 4. Manifesto de plugins no GitHub
+## 4. Publicação no GitHub Pages
 
-Arquivo `plugins-index.json` publicado no repositório central
-`girotodenis/NexusMod-Plugins` (exemplo completo em
-[`exemplos/github-plugins/plugins-index.json`](../exemplos/github-plugins/plugins-index.json)).
+### 4.1 Repositório de cada plugin
 
-```json
-{
-  "schemaVersion": 1,
-  "updatedAt": "2026-12-15T12:00:00Z",
-  "plugins": [
-    {
-      "id": "renda-plugin",
-      "name": "Renda",
-      "description": "Módulo de controle de investimentos",
-      "releases": [
-        {
-          "version": "1.2.0",
-          "minAppVersion": "0.0.1",
-          "publishedAt": "2026-12-15T12:00:00Z",
-          "notes": "Correções e novo painel de ativos.",
-          "sha256": "3f2a...64_hex_chars...",
-          "sizeBytes": 48213,
-          "downloadUrl": "https://github.com/girotodenis/NexusMod-Plugins/releases/download/renda-plugin-v1.2.0/plugin-renda-1.2.0.jar"
-        }
-      ]
-    }
-  ]
-}
+Exemplo: `girotodenis/nexusmod-plugin-renda`.
+
+GitHub Pages (Source = GitHub Actions) publica o site em:
+
+```text
+https://girotodenis.github.io/nexusmod-plugin-renda/
 ```
 
-Regras:
+Conteúdo publicado:
+
+```text
+/
+├── index.html                                  # página informativa do plugin
+├── plugin.xml                                  # metadados da versão atual (opcional/futuro)
+├── SHA256SUMS.txt
+└── releases/
+    └── renda-plugin-1.2.0.jar                  # JAR PF4J gerado pelo build
+```
+
+No descritor interno do JAR (`plugin.properties`) o plugin declara sua própria
+URL de Pages:
+
+```properties
+plugin.id=renda-plugin
+plugin.version=1.2.0
+plugin.provider=Tela Renda Provider
+plugin.description=Modulo de controle de investimentos
+plugin.class=com.dsg.nexusmod.renda.RendaActivator
+plugin.homepage=https://girotodenis.github.io/nexusmod-plugin-renda/
+```
+
+`plugin.homepage` é opcional no PF4J (propriedade extra ignorada pelo
+carregador), mas permite que o plugin e a UI conheçam sua origem. O template
+completo está em
+[`exemplos/github-plugins/plugin-repo/`](../exemplos/github-plugins/plugin-repo/README.md).
+
+Regras de publicação do plugin:
+
+- Publicar em tag SemVer (`v1.2.0`) e validar que `plugin.version` é igual à
+  versão da tag.
+- O workflow compila com Maven, valida o JAR, calcula SHA-256/tamanho, gera o
+  site e faz deploy no GitHub Pages.
+- Versão publicada é imutável: não sobrescrever o JAR da mesma versão; uma
+  correção gera nova versão.
+- O nome do arquivo publicado é sempre
+  `releases/<plugin.id>-<version>.jar`.
+
+### 4.2 Repositório central do catálogo XML
+
+Exemplo: `girotodenis/nexusmod-plugins-index`, publicado via GitHub Pages em:
+
+```text
+https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml
+```
+
+O arquivo `plugins.xml` é um XML pequeno com um `<plugin>` para cada plugin
+publicado. Campos mínimos pedidos pelo app:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<plugins schemaVersion="1">
+  <updatedAt>2026-12-15T12:00:00Z</updatedAt>
+
+  <plugin id="renda-plugin">
+    <name>Renda</name>
+    <version>1.2.0</version>
+    <description>Módulo de controle de investimentos</description>
+    <url>https://girotodenis.github.io/nexusmod-plugin-renda/</url>
+    <downloadUrl>https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar</downloadUrl>
+    <sha256>3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3</sha256>
+    <sizeBytes>48213</sizeBytes>
+    <minAppVersion>0.0.1</minAppVersion>
+    <releaseNotes>Correções e novo painel de ativos.</releaseNotes>
+    <publishedAt>2026-12-15T12:00:00Z</publishedAt>
+  </plugin>
+
+  <plugin id="teste-plugin">
+    <name>Teste</name>
+    <version>1.0.1</version>
+    <description>Tela teste com ícones padrões do sistema</description>
+    <url>https://girotodenis.github.io/nexusmod-plugin-teste/</url>
+    <downloadUrl>https://girotodenis.github.io/nexusmod-plugin-teste/releases/teste-plugin-1.0.1.jar</downloadUrl>
+    <sha256>11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff</sha256>
+    <sizeBytes>30544</sizeBytes>
+    <minAppVersion>0.0.1</minAppVersion>
+  </plugin>
+</plugins>
+```
+
+Regras do catálogo:
 
 - `schemaVersion` inteiro; o cliente rejeita versões desconhecidas.
-- `plugins[].id` deve ser igual a `plugin.id` do descritor interno do JAR.
-- `releases` ordenadas da mais nova para a mais antiga; a primeira compatível
-  com o app é a versão candidata. Guardar as últimas 5 releases permite um
-  rollback remoto futuro.
-- `version` em SemVer (`MAJOR.MINOR.PATCH[-prerelease][+build]`).
-- `minAppVersion` opcional (padrão `0.0.0`); releases incompatíveis não geram
-  oferta de atualização.
-- `sha256` obrigatório (64 caracteres hexadecimais minúsculos) e `sizeBytes`
-  obrigatório; ambos validados antes de qualquer alteração em disco.
-- `downloadUrl` deve usar `https://` e apontar para hosts permitidos
-  (`github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com`,
-  `api.github.com`). Redirecionamentos para outros hosts são recusados.
-- `notes` e `name`/`description` são opcionais e apenas informativos na UI.
+- `<plugin id="...">` deve ser igual a `plugin.id` do descritor interno do JAR.
+- `<name>`, `<version>` e `<description>` são os campos básicos exibidos na
+  lista de plugins e na verificação de novidades.
+- `<url>` é a URL da GitHub Pages do plugin; obrigatória.
+- `<downloadUrl>` é opcional: quando ausente, o app monta
+  `<url>releases/<id>-<version>.jar`. Quando presente, deve ser HTTPS e
+  apontar para um host permitido (`*.github.io`, `github.com`,
+  `objects.githubusercontent.com`, `raw.githubusercontent.com`).
+- `<sha256>` (64 hex minúsculos) e `<sizeBytes>` são obrigatórios para habilitar
+  a atualização; sem eles o app mostra a versão, mas bloqueia o botão
+  Atualizar com mensagem de catálogo inválido.
+- `<minAppVersion>` é opcional (padrão `0.0.0`); versões acima da versão do app
+  não são oferecidas.
+- `<releaseNotes>` e `<publishedAt>` são opcionais e informativos.
+- Um plugin deve aparecer apenas uma vez, com a versão mais recente; releases
+  anteriores ficam no backup local para rollback.
 
-### URL de origem
+O template completo está em
+[`exemplos/github-plugins/indice-repo/`](../exemplos/github-plugins/indice-repo/README.md).
 
-- Padrão sugerido:
-  `https://raw.githubusercontent.com/girotodenis/NexusMod-Plugins/main/plugins-index.json`.
-- Alternativa recomendada se o repositório crescer: GitHub Pages
-  (`https://girotodenis.github.io/NexusMod-Plugins/plugins-index.json`).
-- Configurável por `-Dplugins.registry.url=...` ou pela configuração
-  `system/plugins.registry.url` no `SettingsService`.
-- Evitar depender da API REST de Releases para a verificação: o limite de 60
-  requisições/hora sem autenticação pode bloquear usuários; o manifesto em
-  `raw.githubusercontent.com`/Pages não tem esse limite.
+### 4.3 URL configurável no aplicativo
+
+- Padrão: `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml`.
+- Configurável em **Configurações → Plugins** por um campo "URL do catálogo
+  XML" com botões Salvar e Restaurar padrão. Ao salvar, valida HTTPS e URL
+  bem-formada, persiste no `SettingsService` e dispara nova verificação.
+- Também sobrescrevível por `-Dplugins.catalog.url=...` (precedência:
+  propriedade do sistema > configuração persistida > padrão).
+- Chave persistida: `system/plugins.catalog.url`.
+- Cache HTTP usa `ETag` em `system/plugins.catalog.etag`; alteração da URL
+  zera `etag`/`lastCheckedAt`.
+
+Por que não usar a API REST de Releases para verificar: o limite de 60
+requisições/hora sem autenticação pode bloquear usuários. O XML no GitHub
+Pages é estático e não tem esse limite (observar o cache de CDN do Pages, que
+pode levar alguns minutos para propagar uma alteração).
 
 ## 5. Regras de versão e validação
 
@@ -204,24 +303,29 @@ Regras:
    - compara `major`, `minor`, `patch` numericamente;
    - pré-release (`-beta.2`) é menor que a versão final;
    - metadado de build (`+abc`) é ignorado na comparação;
-   - entradas inválidas são rejeitadas com erro de manifesto.
+   - entradas inválidas são rejeitadas com erro de catálogo.
 2. **Atualização disponível** quando
-   `latest.version > installed.version` **e** `latest.minAppVersion <= appVersion`.
+   `catalog.version > installed.version` **e** `minAppVersion <= appVersion`.
 3. **Versão do app**: adicionar `app.version` filtrado pelo Maven (ou ler
    `Implementation-Version` do JAR do `osgi`), exposto em
    `com.dsg.nexusmod.osgi.AppInfo.VERSION`. Hoje o valor está apenas nos POMs.
 4. **Validação do JAR baixado**, antes de tocar no plugin instalado:
    - tamanho igual a `sizeBytes` e dentro do limite global (ex.: 50 MB);
-   - SHA-256 igual ao manifesto;
+   - SHA-256 igual ao `<sha256>` do XML;
    - JAR é um ZIP válido e contém `plugin.properties`;
-   - `plugin.id` e `plugin.version` internos iguais aos do manifesto;
+   - `plugin.id` e `plugin.version` internos iguais aos do XML;
    - a classe `plugin.class` existe no JAR;
-   - nome do arquivo local é gerado pelo app (`plugin-<id>-<version>.jar`),
+   - se `plugin.homepage` existir no descritor, ele é registrado na UI (não é
+     usado para derivar URL de download — a fonte é o catálogo);
+   - nome do arquivo local é gerado pelo app (`<id>-<version>.jar`),
      nunca pelo nome vindo do servidor; `id` validado por `[a-z0-9._-]+`.
 5. **Rollback** aceita apenas versões presentes em `plugin-backups/<id>/` e
-   revalida `plugin.properties`/checksum do backup antes de instalar.
+   revalida `plugin.properties`/checksum do backup antes de instalar. As
+   versões antigas publicadas na Pages do plugin não são pré-requisito para o
+   MVP.
 6. Plugin **desativado** pode ser atualizado: a troca ocorre sem iniciar e o
-   estado desativado é preservado (continua registrado em `system/plugins.disabled`).
+   estado desativado é preservado (continua registrado em
+   `system/plugins.disabled`).
 
 ## 6. Armazenamento local
 
@@ -232,9 +336,9 @@ ${app.home}/
 │   └── renda-plugin-1.2.0.jar.part
 └── plugin-backups/                  # versões anteriores (não monitorado)
     └── renda-plugin/
-        ├── 1.0.0/
-        │   └── plugin-renda-1.0.0.jar
-        └── metadata.json
+        └── 1.0.0/
+            ├── renda-plugin-1.0.0.jar
+            └── metadata.properties
 ```
 
 - Cache e backups ficam **fora** de `plugins/` para não serem detectados como
@@ -242,9 +346,9 @@ ${app.home}/
 - Após o download e a validação, o JAR é movido com
   `Files.move(staging, destino, ATOMIC_MOVE, REPLACE_EXISTING)`; em sistemas de
   arquivos sem suporte a `ATOMIC_MOVE`, fazer fallback para `REPLACE_EXISTING`.
-- `metadata.json` por plugin registra versão, data do backup, SHA-256 e nome do
-  arquivo; ao detectar inconsistência entre metadata e arquivo, o backup é
-  ignorado/removido.
+- `metadata.properties` por versão registra versão, data do backup, SHA-256 e
+  nome do arquivo; ao detectar inconsistência entre metadata e arquivo, o backup
+  é ignorado/removido.
 - Retenção padrão: últimas 3 versões por plugin (`plugins.backup.keep`),
   apagando as mais antigas após cada atualização bem-sucedida.
 - Downloads incompletos (`.part`) são removidos em falha e na inicialização.
@@ -258,32 +362,38 @@ Disparadores:
 - **Periódica**: agendador de thread virtual a cada 24 h
   (`plugins.update.intervalHours`), controlado por `plugins.update.autoCheck`.
 - **Manual**: botão "Verificar atualizações" no painel de plugins.
+- **Ao salvar nova URL do catálogo**: verificação manual imediata.
 
 Passos:
 
 1. Garantir uma única verificação em andamento (`AtomicBoolean` /
    `CompletableFuture` compartilhada).
-2. `PluginRegistryClient` faz `GET` no manifesto com
-   `If-None-Match` do último `ETag` salvo em `system/plugins.registry.etag`.
+2. Resolver URL efetiva do catálogo (propriedade do sistema → configuração →
+   padrão) e fazer `GET` com `If-None-Match` do último `ETag` salvo em
+   `system/plugins.catalog.etag`.
    - `304 Not Modified` → mantém status atual e atualiza `lastCheckedAt`.
-   - Timeout: 10 s conexão / 30 s leitura; tamanho máximo do manifesto 512 KB.
-3. Faz parse e valida o schema; em erro, guarda `error` no status e registra
-   log. Falha automática é silenciosa; falha na verificação manual gera aviso.
-4. Para cada plugin instalado (`osgiService.availablePlugins()`), localiza o id
-   no manifesto, escolhe a release mais recente compatível e monta
-   `PluginUpdateStatus` (incluindo `rollbackVersions` do `PluginBackupStore`).
+   - Timeout: 10 s conexão / 30 s leitura; tamanho máximo do XML 256 KB.
+3. Fazer parse do XML com `DocumentBuilderFactory` configurado de forma segura:
+   `disallow-doctype-decl`, desabilitar entidades externas/`XInclude` e
+   `FEATURE_SECURE_PROCESSING` (evita XXE e ataques de expansão). Validar
+   `schemaVersion`, campos obrigatórios, SemVer e limites.
+4. Para cada plugin instalado (`osgiService.availablePlugins()`), localiza o
+   `id` no catálogo, compara versões e monta `PluginUpdateStatus` (incluindo
+   `rollbackVersions` do `PluginBackupStore`).
 5. Atualiza o mapa interno e notifica os listeners com
    `SwingUtilities.invokeLater`; a lista de plugins é repintada.
-6. Persistir `lastCheckedAt`/`etag` em `system/plugins.registry.lastCheckedAt`
-   e `system/plugins.registry.etag`.
+6. Persistir `lastCheckedAt`/`etag` em `system/plugins.catalog.lastCheckedAt`
+   e `system/plugins.catalog.etag`.
 
 Regras de UX/notificação:
 
 - Badge na linha do plugin: `Nova versão 1.2.0 disponível` e botão
   `Atualizar`.
+- Exibir a origem do plugin (`plugin.homepage` do descritor ou `<url>` do
+  catálogo) como link/informação na linha.
 - Notificação global opcional apenas uma vez por versão/plugin
   (`lastNotifiedVersion` persistido), para não incomodar a cada verificação.
-- Se o plugin instalado for mais novo que o manifesto (build local/dev), não
+- Se o plugin instalado for mais novo que o catálogo (build local/dev), não
   oferecer downgrade automático; apenas rollback manual.
 
 ## 8. Fluxo de atualização transacional
@@ -297,7 +407,7 @@ sequenceDiagram
     participant BK as PluginBackupStore
     participant OSGI as OSGiFramework
     UI->>SVC: update(pluginId, progress)
-    SVC->>DL: baixar release para plugin-cache
+    SVC->>DL: baixar JAR (downloadUrl do XML ou convenção)
     DL->>SVC: arquivo .part + bytes
     SVC->>SVC: validar SHA-256, tamanho e plugin.properties
     SVC->>INST: instalar(jarValidado, pluginId, versao)
@@ -370,10 +480,10 @@ Pontos de compensação por etapa:
   backup (revalidado) e o JAR atualmente instalado também é copiado para
   `plugin-backups` antes da troca — assim o próprio rollback é reversível.
 - Preserva o estado ativo/desativado e recarrega menus/controllers.
-- Após rollback, como a versão instalada volta a ser menor que a última do
-  manifesto, o badge de atualização volta a aparecer.
+- Após rollback, como a versão instalada volta a ser menor que a do catálogo,
+  o badge de atualização volta a aparecer.
 - Se não houver backup local, a opção não é exibida (rollback remoto via
-  manifesto fica para uma fase futura).
+  GitHub Pages fica para uma fase futura).
 
 ## 10. Alterações previstas por módulo
 
@@ -384,6 +494,8 @@ Pontos de compensação por etapa:
     `DownloadProgress`, `PluginUpdateException`.
   - `PluginVersion` (SemVer) — pode ficar aqui para ser reutilizado por
     plugins e core.
+- `Plugin` (DTO de runtime): opcionalmente expor `homepage` lido de
+  `plugin.properties` para exibição na UI.
 - `OSGiFramework`: adicionar operações necessárias para a troca segura
   (ex.: `Path pluginJarPath(String pluginId)` e
   `String replaceBundle(Path newJar, boolean start)` ou simplesmente
@@ -393,11 +505,11 @@ Pontos de compensação por etapa:
 ### `osgi`
 
 - Implementar `PluginUpdateService` e colaboradores:
-  `PluginRegistryClient`, `PluginDownloader`, `PluginBackupStore`,
+  `PluginCatalogClient`, `PluginDownloader`, `PluginBackupStore`,
   `PluginInstaller`, `PluginOperationLock`, `AppInfo`.
-- `PluginRegistryClient`: `HttpClient` + parser JSON. Adicionar dependência
-  leve ao `osgi/pom.xml` (ex.: Gson) ou implementar parser mínimo restrito ao
-  schema; preferência por Gson pela robustez.
+- `PluginCatalogClient`: `HttpClient` + parser XML do JDK (DOM com
+  `DocumentBuilderFactory` seguro). Não há necessidade de dependência JSON
+  externa.
 - `PluginLoader`: coordenar cada varredura com `PluginOperationLock` em modo
   leitura e ignorar arquivos `.part`/diretórios internos; manter o
   comportamento de hot deploy atual.
@@ -417,6 +529,8 @@ Pontos de compensação por etapa:
   - encerrar o scheduler em `stop()`/saída.
 - `logback.xml`: os logs de update usam os loggers atuais
   (`com.dsg.nexusmod.updates...`), sem configuração extra.
+- `PluginLoader`/`Pf4jOSGiAdapter.getPluginProperties`: opcionalmente ler
+  `plugin.homepage` para o DTO `Plugin`.
 
 ### `ui-core`
 
@@ -425,11 +539,17 @@ Pontos de compensação por etapa:
     manter compatibilidade);
   - passar o serviço para `GlobalSettingsController`.
 - `GlobalSettingsController`:
-  - `PluginsPanel`: botão "Verificar atualizações" (estado "Verificando..."
-    e disabled durante a requisição), integração com `statuses()`;
-  - `PluginRow`: badge "Nova versão X disponível", botão "Atualizar" com
-    confirmação e diálogo/barra de progresso, botão "Voltar para X" quando
-    `canRollback`;
+  - `PluginsPanel`:
+    - campo "URL do catálogo XML" + botões Salvar/Restaurar padrão,
+      persistindo em `system/plugins.catalog.url`;
+    - botão "Verificar atualizações" (estado "Verificando..." e disabled
+      durante a requisição);
+    - integração com `statuses()`.
+  - `PluginRow`:
+    - badge "Nova versão X disponível";
+    - botão "Atualizar" com confirmação e diálogo/barra de progresso;
+    - botão "Voltar para X" quando `canRollback`;
+    - exibição da URL da Pages do plugin (`plugin.homepage`/catálogo).
   - assinatura de listener em `onInit`/`onChage` e remoção em `onHide`, para
     não manter a tela viva (seguir o padrão de referências fracas e limpeza
     já usado no projeto);
@@ -439,30 +559,35 @@ Pontos de compensação por etapa:
 
 ### Dependências e build
 
-- `osgi/pom.xml`: adicionar biblioteca JSON (Gson) em `compile`; o
-  `dist` já empacota as dependências de `osgi` em `lib/`.
-- Nenhuma mudança no formato de `plugin.properties` dos plugins existentes.
+- Nenhuma dependência nova de HTTP/XML/JSON: `java.net.http` e
+  `javax.xml.parsers` fazem parte do JDK 25.
+- Nenhuma mudança no formato obrigatório de `plugin.properties` dos plugins
+  existentes (`plugin.homepage` é opcional).
 
 ## 11. Configurações
 
 | Chave | Padrão | Descrição |
 | --- | --- | --- |
-| `system/plugins.registry.url` | URL raw do manifesto em `NexusMod-Plugins` | Origem do manifesto (sobrescrita por `-Dplugins.registry.url`). |
+| `system/plugins.catalog.url` | `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml` | URL do catálogo XML; editável na tela de configurações ou por `-Dplugins.catalog.url`. |
 | `system/plugins.update.autoCheck` | `true` | Habilita verificação na inicialização e periódica. |
 | `system/plugins.update.intervalHours` | `24` | Intervalo da verificação periódica. |
 | `system/plugins.backup.keep` | `3` | Quantidade de versões anteriores mantidas por plugin. |
-| `system/plugins.registry.etag` | vazio | `ETag` do último manifesto baixado (interno). |
-| `system/plugins.registry.lastCheckedAt` | vazio | Timestamp ISO da última verificação bem-sucedida (interno). |
+| `system/plugins.catalog.etag` | vazio | `ETag` do último XML baixado (interno). |
+| `system/plugins.catalog.lastCheckedAt` | vazio | Timestamp ISO da última verificação bem-sucedida (interno). |
 | `system/plugins.update.lastNotified.<pluginId>` | vazio | Última versão notificada (interno). |
 
 ## 12. Segurança e confiabilidade
 
-- Somente HTTPS; validar hosts após redirecionamentos.
+- Somente HTTPS; validar hosts após redirecionamentos (`*.github.io`,
+  `github.com`, `objects.githubusercontent.com`,
+  `raw.githubusercontent.com`).
+- Parser XML endurecido: sem DOCTYPE/entidades externas, `schemaVersion`
+  suportado, limite de 256 KB no XML.
 - Checksum SHA-256 obrigatório e validação estrutural do JAR antes de qualquer
   alteração.
-- Limites: manifesto ≤ 512 KB, JAR ≤ 50 MB, timeouts de conexão/leitura e
-  limite incremental durante o download.
-- Nunca derivar caminho de arquivo diretamente do manifesto sem sanitizar o
+- Limites: XML ≤ 256 KB, JAR ≤ 50 MB, timeouts de conexão/leitura e limite
+  incremental durante o download.
+- Nunca derivar caminho de arquivo diretamente do XML sem sanitizar o
   `plugin.id` e gerar o nome local no app.
 - Escrita atômica de backups, staging e manifesto local; limpeza de `.part`.
 - Trava de operação para impedir corrida entre watcher, update e rollback.
@@ -472,26 +597,31 @@ Pontos de compensação por etapa:
 - Recuperação pós-crash (fase de endurecimento): na inicialização, limpar
   `plugin-cache/` e detectar `.pending-update.json` para concluir ou restaurar
   o backup.
-- Não usar a API REST do GitHub no caminho crítico para evitar rate limit.
 
 ## 13. Plano de implementação
 
-### Fase 0 — Publicação dos plugins no GitHub
-- [ ] Criar o repositório `girotodenis/NexusMod-Plugins` usando o template em
-      [`exemplos/github-plugins/`](../exemplos/github-plugins/README.md).
-- [ ] Publicar as versões atuais (`plugin-renda`, `plugin-teste`) como GitHub
-      Releases e gerar o `plugins-index.json` inicial.
+### Fase 0 — Publicação dos plugins no GitHub Pages
+- [ ] Criar um repositório por plugin (ex.: `nexusmod-plugin-renda`,
+      `nexusmod-plugin-teste`) a partir do template
+      [`exemplos/github-plugins/plugin-repo/`](../exemplos/github-plugins/plugin-repo/README.md).
+- [ ] Habilitar GitHub Pages (Source = GitHub Actions) em cada repositório.
+- [ ] Adicionar `plugin.homepage` ao `plugin.properties` de cada plugin.
+- [ ] Publicar as versões atuais e criar o repositório central
+      `nexusmod-plugins-index` com `plugins.xml` usando o template
+      [`exemplos/github-plugins/indice-repo/`](../exemplos/github-plugins/indice-repo/README.md).
 
-### Fase 1 — Modelo, versão e cliente do manifesto
+### Fase 1 — Modelo, versão e cliente do catálogo
 - [ ] `PluginVersion` com comparação SemVer + testes.
 - [ ] DTOs e interface `PluginUpdateService` em `pf4j-common`.
-- [ ] `PluginRegistryClient` com `HttpClient`, `ETag`, timeouts e limite de
-      tamanho + testes com `com.sun.net.httpserver.HttpServer`.
+- [ ] `PluginCatalogClient` com `HttpClient`, `ETag`, timeouts, parser XML
+      seguro e limite de tamanho + testes com
+      `com.sun.net.httpserver.HttpServer`.
 - [ ] `AppInfo.VERSION` exposto a partir do build.
 
 ### Fase 2 — Armazenamento, download e instalação transacional
 - [ ] `PluginBackupStore` (salvar, listar, validar, expirar).
-- [ ] `PluginDownloader` com progresso, hash incremental e validação do JAR.
+- [ ] `PluginDownloader` com progresso, hash incremental e validação do JAR
+      (usando `downloadUrl` ou convenção `url + releases/<id>-<version>.jar`).
 - [ ] `PluginOperationLock` e ajustes em `PluginLoader`/`Pf4jOSGiAdapter`.
 - [ ] `PluginInstaller` com atualização e compensação em falha + testes de
       integração com diretório `app.home` temporário.
@@ -500,8 +630,9 @@ Pontos de compensação por etapa:
 - [ ] Implementação de `PluginUpdateService` (verificação manual/periódica,
       cache de status, listeners, persistência).
 - [ ] Wiring em `Main` e `AppController`.
-- [ ] `GlobalSettingsController`: botão Verificar, badge e botão Atualizar,
-      progresso, confirmação e notificações.
+- [ ] `GlobalSettingsController`: campo/edição da URL do catálogo XML, botão
+      Verificar, badge e botão Atualizar, progresso, confirmação e
+      notificações.
 
 ### Fase 4 — Rollback
 - [ ] Cálculo de versões de rollback no status.
@@ -519,8 +650,9 @@ Pontos de compensação por etapa:
 - **Unitários**:
   - `PluginVersion`: `1.10.0 > 1.9.0`, `1.0.0-beta < 1.0.0`,
     build metadata ignorado, entradas inválidas.
-  - `PluginRegistryClient`: manifesto válido, `304`, JSON inválido, schema
-    desconhecido, timeout, tamanho excedido.
+  - `PluginCatalogClient`: XML válido, `304`, XML malformado, `schemaVersion`
+    desconhecido, DOCTYPE/XXE bloqueado, timeout, tamanho excedido, resolução
+    de `downloadUrl` por convenção, campos obrigatórios ausentes.
   - Validação de JAR: hash divergente, tamanho divergente, `plugin.id`/versão
     divergentes, ZIP inválido, `plugin.class` ausente.
   - `PluginBackupStore`: retenção, metadata inconsistente, restauração.
@@ -532,22 +664,26 @@ Pontos de compensação por etapa:
   - atualizar plugin desativado: troca JAR e mantém `DISABLED`;
   - rollback restaura versão anterior e permite reatualizar;
   - falha de download/hash mantém a versão instalada intacta;
-  - verificação offline não quebra a inicialização.
+  - verificação offline não quebra a inicialização;
+  - alteração da URL do catálogo é persistida e usada na próxima verificação.
 
 ### Critérios de aceite
 
-1. Ao abrir Configurações → Plugins, plugins com versão nova no manifesto
+1. A URL do catálogo XML é configurável em Configurações → Plugins, pode ser
+   alterada e é persistida entre execuções.
+2. Ao abrir Configurações → Plugins, plugins com versão nova no catálogo XML
    exibem badge e botão Atualizar.
-2. Clicar em Atualizar baixa o JAR da release, valida SHA-256/descritor,
-   substitui o plugin e recarrega seus menus sem reiniciar o app.
-3. O plugin atualizado reporta a nova versão na lista e permanece no mesmo
+3. Clicar em Atualizar baixa o JAR da GitHub Pages do plugin, valida
+   SHA-256/descritor, substitui o plugin e recarrega seus menus sem reiniciar
+   o app.
+4. O plugin atualizado reporta a nova versão na lista e permanece no mesmo
    estado ativo/desativado.
-4. Após atualização bem-sucedida, o plugin exibe a opção de voltar à versão
+5. Após atualização bem-sucedida, o plugin exibe a opção de voltar à versão
    anterior; o rollback restaura a versão antiga funcional.
-5. Falha de rede, manifesto ou arquivo corrompido não deixa o plugin ausente
-   nem corrompido.
-6. Verificação manual e automática funcionam sem travar a interface.
-7. `mvn test` cobre os cenários automatizados das seções acima e passa.
+6. Falha de rede, catálogo inválido ou arquivo corrompido não deixa o plugin
+   ausente nem corrompido.
+7. Verificação manual e automática funcionam sem travar a interface.
+8. `mvn test` cobre os cenários automatizados das seções acima e passa.
 
 ## 15. Riscos e mitigação
 
@@ -556,7 +692,8 @@ Pontos de compensação por etapa:
 | Corrida entre watcher de 2 s e a troca de JAR | `PluginOperationLock` compartilhado e staging fora de `plugins/`. |
 | Arquivo JAR travado no Windows ao remover | Parar/dispor e descarregar o plugin antes de apagar; fechar streams; tratar `IOException` com mensagem clara. |
 | Vazamento de classloader/menus antigos | `stop`/`dispose` antes da troca, `removeMenuByPlugin`, recarregar menus e validar com navegações repetidas e tela de sistema. |
-| Rate limit da API do GitHub | Manifesto estático em `raw.githubusercontent.com`/GitHub Pages em vez da API REST. |
+| Cache de CDN do GitHub Pages atrasar a propagação do XML/JAR | Aceitar atraso (minutos), fazer nova verificação manual; URLs de JAR são versionadas e imutáveis. |
+| XML malicioso (XXE/billion laughs) | Parser sem DOCTYPE/entidades externas, limite de tamanho e validação de schema. |
 | Manifesto/JAR adulterado | HTTPS, allowlist de hosts, SHA-256 obrigatório, validação de `plugin.properties` e tamanho. |
 | App offline | Verificação falha silenciosa no modo automático; última versão instalada segue funcionando; rechecagem no próximo ciclo. |
-| Incompatibilidade plugin/app | Campo `minAppVersion` no manifesto e filtragem antes de oferecer atualização. |
+| Incompatibilidade plugin/app | Campo `minAppVersion` no XML e filtragem antes de oferecer atualização. |

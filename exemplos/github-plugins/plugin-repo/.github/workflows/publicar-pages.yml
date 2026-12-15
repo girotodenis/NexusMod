@@ -1,0 +1,70 @@
+name: Publicar plugin no GitHub Pages
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 25 e Maven
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Validar versão da tag contra plugin.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          PROPS="src/main/resources/plugin.properties"
+          test -f "$PROPS" || { echo "Descritor não encontrado: $PROPS"; exit 1; }
+          PROP_VERSION=$(grep -E '^plugin\.version=' "$PROPS" | cut -d= -f2- | tr -d '\r')
+          test "$PROP_VERSION" = "$VERSION" || {
+            echo "plugin.version ($PROP_VERSION) difere da tag ($VERSION)"
+            exit 1
+          }
+
+      - name: Build do plugin
+        shell: bash
+        run: mvn -B -DskipTests package
+
+      - name: Gerar site do GitHub Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=$(find target -maxdepth 1 -type f -name '*.jar' ! -name 'original-*.jar' | head -n 1)
+          test -n "$JAR" || { echo "JAR não encontrado em target/"; exit 1; }
+          python3 scripts/gerar-site.py --jar "$JAR" --output site
+
+      - name: Configurar Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload do site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,111 +1,138 @@
-# Exemplo: disponibilizando plugins do NexusMod no GitHub
+# Exemplo: publicação de plugins do NexusMod no GitHub Pages
 
-Este diretório é um **template** de repositório central de distribuição de
-plugins, por exemplo `girotodenis/NexusMod-Plugins`. Ele mostra como publicar
-os JARs em GitHub Releases e manter o manifesto `plugins-index.json` que o
-NexusMod consulta para verificar atualizações e oferecer rollback.
+Este diretório contém os templates de publicação do modelo:
 
-> O projeto completo da funcionalidade está em
-> [`docs/atualizacao-online-plugins.md`](../../docs/atualizacao-online-plugins.md).
+- **um repositório Git por plugin**, publicado via GitHub Pages, onde o JAR e a
+  página do plugin ficam disponíveis;
+- **um repositório central de catálogo**, também via GitHub Pages, que publica
+  um arquivo `plugins.xml` com nome, versão e descrição de cada plugin;
+- a URL desse XML é configurável nas configurações globais do NexusMod.
 
-## Estrutura do repositório
+O projeto completo da funcionalidade está em
+[`docs/atualizacao-online-plugins.md`](../../docs/atualizacao-online-plugins.md).
 
-```text
-NexusMod-Plugins/
-├── .github/
-│   └── workflows/
-│       └── publicar-plugin.yml   # build + GitHub Release + atualização do manifesto
-├── plugins/
-│   └── plugin-renda/
-│       └── plugin.properties     # exemplo de descritor (opcional no repo de distribuição)
-├── scripts/
-│   └── atualizar-indice.py       # insere a release no plugins-index.json
-├── plugins-index.json            # manifesto consumido pelo app
-└── README.md
-```
-
-O manifesto é servido por URL estável:
-
-- **Raw (recomendado para começar)**:
-  `https://raw.githubusercontent.com/girotodenis/NexusMod-Plugins/main/plugins-index.json`
-- **GitHub Pages (alternativa/CDN)**:
-  habilite Pages na branch `main` (pasta raiz) e use
-  `https://girotodenis.github.io/NexusMod-Plugins/plugins-index.json`.
-
-Os JARs ficam como assets de GitHub Releases, com URL imutável:
+## Visão geral
 
 ```text
-https://github.com/girotodenis/NexusMod-Plugins/releases/download/<plugin-id>-v<versao>/plugin-<plugin-id>-<versao>.jar
+GitHub
+├── girotodenis/nexusmod-plugin-renda       -> Pages: https://girotodenis.github.io/nexusmod-plugin-renda/
+│   └── releases/renda-plugin-1.2.0.jar
+├── girotodenis/nexusmod-plugin-teste       -> Pages: https://girotodenis.github.io/nexusmod-plugin-teste/
+│   └── releases/teste-plugin-1.0.1.jar
+└── girotodenis/nexusmod-plugins-index      -> Pages: https://girotodenis.github.io/nexusmod-plugins-index/
+    └── plugins.xml                         (catálogo consumido pelo app)
 ```
 
-## Passo a passo
+Fluxo no aplicativo:
 
-1. Crie o repositório público `girotodenis/NexusMod-Plugins`.
-2. Copie o conteúdo deste diretório para a raiz do repositório.
-3. Ajuste `plugins-index.json` (ou deixe o workflow criá-lo/atualizá-lo).
-4. No NexusMod, aponte a configuração para o manifesto (ou use a URL padrão):
-   `-Dplugins.registry.url=https://raw.githubusercontent.com/girotodenis/NexusMod-Plugins/main/plugins-index.json`.
-5. Para cada nova versão de plugin:
-   - atualize `plugin.version` em `plugin.properties` do plugin e faça merge;
-   - execute o workflow **Publicar plugin** (`workflow_dispatch`) informando
-     `plugin_id`, `module`, `version`, `min_app_version` e `notes`.
+1. O app lê a URL do catálogo configurada em **Configurações → Plugins**
+   (padrão `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml`).
+2. O XML informa `id`, `name`, `version`, `description`, a URL da Pages do
+   plugin e os dados de download/validação.
+3. O app compara a versão do catálogo com a versão instalada; se houver versão
+   nova, marca o plugin na lista e habilita **Atualizar**.
+4. O download vem diretamente da GitHub Pages do plugin.
+5. Versões anteriores ficam no backup local do app para **rollback**.
 
-O workflow irá:
+## Templates
 
-1. compilar o módulo Maven com Java 25;
-2. localizar o JAR gerado e renomeá-lo para
-   `plugin-<plugin-id>-<versao>.jar`;
-3. criar a tag/release `<plugin-id>-v<versao>` e anexar o JAR;
-4. calcular tamanho e SHA-256;
-5. inserir a release no `plugins-index.json` (mantendo as 5 últimas versões
-   para rollback/futuro rollback remoto) e commitar o manifesto na `main`.
+| Diretório | Uso |
+| --- | --- |
+| [`plugin-repo/`](plugin-repo/README.md) | Copiar para o repositório de cada plugin; contém workflow que compila o JAR, gera o site e publica no GitHub Pages. |
+| [`indice-repo/`](indice-repo/README.md) | Copiar para o repositório central do catálogo; contém `plugins.xml`, página estática e workflow de deploy no GitHub Pages. |
 
-## Formato do `plugins-index.json`
+## Passo a passo para publicar um plugin novo
 
-```json
-{
-  "schemaVersion": 1,
-  "updatedAt": "2026-12-15T12:00:00Z",
-  "plugins": [
-    {
-      "id": "renda-plugin",
-      "name": "Renda",
-      "description": "Módulo de controle de investimentos",
-      "releases": [
-        {
-          "version": "1.2.0",
-          "minAppVersion": "0.0.1",
-          "publishedAt": "2026-12-15T12:00:00Z",
-          "notes": "Correções e novo painel de ativos.",
-          "sha256": "3f2a...",
-          "sizeBytes": 48213,
-          "downloadUrl": "https://github.com/girotodenis/NexusMod-Plugins/releases/download/renda-plugin-v1.2.0/plugin-renda-1.2.0.jar"
-        }
-      ]
-    }
-  ]
-}
+1. Crie um repositório, por exemplo `girotodenis/nexusmod-plugin-renda`.
+2. Copie o conteúdo de [`plugin-repo/`](plugin-repo/README.md) para a raiz do
+   repositório (mantendo o projeto Maven do plugin).
+3. Em `src/main/resources/plugin.properties`, defina `plugin.id`,
+   `plugin.version`, `plugin.description`, `plugin.class` e
+   `plugin.homepage` com a URL da Pages do repositório:
+   `https://<usuario>.github.io/<repo-do-plugin>/`.
+4. Em **Settings → Pages**, selecione **Source: GitHub Actions**.
+5. Faça commit e crie a tag SemVer:
+
+   ```bash
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+
+6. O workflow vai:
+   - validar `plugin.version` contra a tag;
+   - compilar com Maven (Java 25);
+   - gerar a pasta `site/` com `index.html`, `plugin.xml`,
+     `SHA256SUMS.txt` e `releases/<id>-<version>.jar`;
+   - publicar `site/` no GitHub Pages.
+
+   Resultado:
+
+   ```text
+   https://girotodenis.github.io/nexusmod-plugin-renda/
+   https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar
+   ```
+
+7. Registre ou atualize o plugin no repositório central de catálogo
+   (`indice-repo/plugins.xml`), usando o script de exemplo:
+
+   ```bash
+   python3 scripts/atualizar-catalogo.py \
+     --id renda-plugin \
+     --name "Renda" \
+     --version 1.2.0 \
+     --description "Módulo de controle de investimentos" \
+     --url https://girotodenis.github.io/nexusmod-plugin-renda/ \
+     --sha256 <sha256-do-jar> \
+     --size <tamanho-em-bytes> \
+     --min-app-version 0.0.1 \
+     --notes "Correções e novo painel de ativos."
+   ```
+
+   Faça commit/push em `main`; o workflow do catálogo republica o Pages.
+   O XML ficará em:
+   `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml`.
+
+## Publicando uma nova versão
+
+1. Atualize `plugin.version` no `plugin.properties` e faça merge.
+2. Crie e envie a tag correspondente (`v1.2.1`, por exemplo).
+3. O Pages do plugin é atualizado com o novo JAR.
+4. Atualize a entrada do plugin no `plugins.xml` central com a nova versão,
+   `sha256`, `sizeBytes` e `downloadUrl`.
+
+Regras importantes:
+
+- Cada versão deve ser imutável: nunca sobrescreva o JAR da mesma versão.
+- Use SemVer (`MAJOR.MINOR.PATCH`), pois o app compara versões.
+- O SHA-256 publicado no XML precisa ser o do JAR exato disponível na Pages.
+- O catálogo deve apontar para HTTPS. Hosts aceitos pelo app:
+  `*.github.io`, `github.com`, `objects.githubusercontent.com` e
+  `raw.githubusercontent.com`.
+- A URL do catálogo é configurável no app; usuários podem apontar para outro
+  XML (fork, espelho ou ambiente de testes).
+- O deploy do GitHub Pages pode levar alguns minutos para propagar; o app
+  reconsulta o XML com `ETag`.
+
+## Exemplo mínimo de XML
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<plugins schemaVersion="1">
+  <updatedAt>2026-12-15T12:00:00Z</updatedAt>
+  <plugin id="renda-plugin">
+    <name>Renda</name>
+    <version>1.2.0</version>
+    <description>Módulo de controle de investimentos</description>
+    <url>https://girotodenis.github.io/nexusmod-plugin-renda/</url>
+    <downloadUrl>https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar</downloadUrl>
+    <sha256>3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3</sha256>
+    <sizeBytes>48213</sizeBytes>
+    <minAppVersion>0.0.1</minAppVersion>
+    <releaseNotes>Correções e novo painel de ativos.</releaseNotes>
+    <publishedAt>2026-12-15T12:00:00Z</publishedAt>
+  </plugin>
+</plugins>
 ```
 
-Campos importantes:
-
-- `id`: deve ser igual ao `plugin.id` de `plugin.properties` dentro do JAR.
-- `version`: SemVer; o app compara com a versão instalada.
-- `minAppVersion`: versão mínima do NexusMod para aceitar a release.
-- `sha256` e `sizeBytes`: usados para validar o download antes de instalar.
-- `downloadUrl`: HTTPS apontando para o asset da GitHub Release.
-
-## Rodando o script localmente
-
-```bash
-python3 scripts/atualizar-indice.py \
-  --id renda-plugin \
-  --version 1.2.0 \
-  --sha256 "$(sha256sum plugin-renda-1.2.0.jar | awk '{print $1}')" \
-  --size "$(stat -c%s plugin-renda-1.2.0.jar)" \
-  --url "https://github.com/girotodenis/NexusMod-Plugins/releases/download/renda-plugin-v1.2.0/plugin-renda-1.2.0.jar" \
-  --min-app-version 0.0.1 \
-  --notes "Correções e novo painel de ativos." \
-  --name "Renda" \
-  --description "Módulo de controle de investimentos"
-```
+Se `<downloadUrl>` for omitido, o app assume
+`<url>releases/<id>-<version>.jar`.
