@@ -12,14 +12,14 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | 3 | [03-backup-download-validacao](03-backup-download-validacao.md) | [x] | 2026-12-15 | Backup local, validação de JAR e download seguro em `com.dsg.nexusmod.updates`; 33 novos testes offline verdes |
 | 4 | [04-instalacao-transacional-lock](04-instalacao-transacional-lock.md) | [x] | 2026-12-15 | Lock, hooks, watcher sync, `PluginInstaller` transacional com compensação/rollback e ajustes do adapter/loader; 88 testes em `osgi` verdes |
 | 5 | [05-servico-atualizacao](05-servico-atualizacao.md) | [x] | 2026-12-15 | `AppInfo`, `DefaultPluginUpdateService` (status/update/rollback/agendamento) e wiring `Main`/`AppController`/`GlobalSettingsController`; 15 novos testes verdes |
-| 6 | [06-ui-catalogo-atualizacao](06-ui-catalogo-atualizacao.md) | [ ] | — | — |
+| 6 | [06-ui-catalogo-atualizacao](06-ui-catalogo-atualizacao.md) | [x] | 2026-12-15 | `PluginUpdateUiModel` + UI de catálogo, verificação, badge, origem, atualização com progresso e ciclo de listener; 10 testes em `ui-core`; roteiro manual executado |
 | 7 | [07-ui-rollback](07-ui-rollback.md) | [ ] | — | — |
 | 8 | [08-hardening-recuperacao-docs](08-hardening-recuperacao-docs.md) | [ ] | — | — |
 
 ## Handoff atual
 
-- **Próxima fase sugerida:** Fase 6 — UI de catálogo e atualização
-  (`06-ui-catalogo-atualizacao.md`).
+- **Próxima fase sugerida:** Fase 7 — UI de rollback e seleção de versões
+  anteriores (`07-ui-rollback.md`).
 - **Contratos já disponíveis (Fase 1, `pf4j-common`):**
   - `com.dsg.nexusmod.updates.PluginVersion` (parser/comparador SemVer com
     `parse`, `tryParse`, `compareTo`, `major/minor/patch/prerelease/build`);
@@ -224,7 +224,70 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
     `pf4j-common` e 103 em `osgi` (incluindo 15 de
     `DefaultPluginUpdateServiceTest`), verdes;
   - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
-- **Pendências/bloqueios:** nenhum.
+- **Entregas da Fase 6 (`ui-core`):**
+  - `com.dsg.ui.settings.PluginUpdateUiModel` — modelo puro com status +
+    estados `checking`/`updating`/`rollbacking`: badge
+    `"Nova versão <version> disponível"`, `isUpdateButtonEnabled()`,
+    `updateButtonText()` (`Atualizar`/`Atualizando...`/`Revertendo...`),
+    versão atual/última, resumo de versões, erro e
+    `rollbackVersions()`/`canRollback()`; testado por
+    `PluginUpdateUiModelTest` (8 casos).
+  - `GlobalSettingsController`:
+    - `PluginsPanel` ganhou campo de URL do catálogo, botões **Salvar URL**
+      (validação/persistência via `setCatalogUrl` em `SwingWorker`, erro
+      tipado sem alterar URL atual), **Restaurar padrão** e **Verificar
+      atualizações** (desabilita/texto "Verificando...", conclusão via
+      `whenComplete` + `SwingUtilities.invokeLater`, contagem de atualizações
+      ou diálogo de erro tipado);
+    - `PluginRow` exibe badge/erro via `PluginUpdateUiModel`, botão
+      **Origem** (`plugin.homepage` ou `release.pageUrl` via `Desktop.browse`)
+      e botão **Atualizar** com confirmação, diálogo de progresso
+      (`JProgressBar` indeterminada até o primeiro progresso e depois
+      percentual), sucesso notifica/atualiza a lista e falha mostra erro
+      mantendo a versão anterior;
+    - listener `Consumer<PluginUpdateStatus>` registrado uma única vez em
+      `onInit`/`onChage` e removido em `onHide`/`onDispose`, com refresh
+      agendado via `SwingUtilities.invokeLater` e exceções isoladas;
+    - construtor antigo (serviço `null`) preserva o painel original.
+  - `ui-core/pom.xml` adiciona `junit-jupiter` em escopo `test`.
+  - Testes novos: `PluginUpdateUiModelTest` (8) e
+    `GlobalSettingsControllerTest` (2 — ciclo de listener e construtor
+    legado), totalizando 10 testes em `ui-core`.
+- **Roteiro manual executado (2026-12-15):** aplicativo real inicializado com
+  `app.home` temporário, plugin de fixture `plugin-teste` 1.0.0 instalado,
+  servidor HTTPS local (`local.github.io` via `jdk.net.hosts.file` +
+  truststore) servindo `plugins.xml` e JAR 2.0.0:
+  1. URL inicial exibida = `https://6271798ma.com.br/plugins.xml`;
+  2. URL local salva/persistida, verificação automática exibiu badge
+     `Nova versão 2.0.0 disponível`;
+  3. **Verificar atualizações** retornou em ~73 ms (EDT livre), exibiu
+     `Verificando...` desabilitado e notificou 1 atualização;
+  4. badge e **Atualizar** habilitados; botão **Origem** presente;
+  5. confirmação exibida (botão Sim), diálogo de progresso observado,
+     instalação concluída em 2.0.0, lista atualizada, badge removido e hooks
+     `beforeReplace`/`afterReplace` chamados;
+  6. URL inacessível (HTTP 404) mostrou diálogo de erro com
+     `CATALOG_UNAVAILABLE` sem travar a UI (~74 ms) e restaurou o botão;
+  7. URL inválida (`http://`) mostrou erro, reverteu o campo e manteve a URL
+     anterior persistida;
+  8. **Restaurar padrão** gravou `https://6271798ma.com.br/plugins.xml`;
+  9. `onHide`/`onDispose` executados e listener removido (também coberto pelo
+     teste automatizado de ciclo de vida).
+- **Catálogo estático criado (2026-12-15):** `plugins.xml` adicionado à raiz
+  do repositório `girotodenis.github.io` (publicado em
+  `https://6271798ma.com.br/plugins.xml`) com `renda-plugin` 1.0.0;
+  `PluginUpdateSettings.DEFAULT_CATALOG_URL` atualizado para
+  `https://6271798ma.com.br/plugins.xml` e `6271798ma.com.br` incluído na
+  allowlist de `PluginUpdateUrls`.
+- **Comandos/testes executados na Fase 6:**
+  - `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 19 testes em
+    `pf4j-common`, 10 em `ui-core` e 103 em `osgi`, verdes;
+  - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
+- **Pendências/bloqueios:** o JAR do `plugin-renda` 1.0.0 ainda não está
+  publicado em `https://girotodenis.github.io/plugin-renda/` (404 no momento
+  da validação); quando o workflow publicar o JAR, conferir/atualizar
+  `sha256`/`sizeBytes` do catálogo para o artefato efetivamente publicado.
+  Rollback fica para a Fase 7.
 
 ## Histórico de sessões
 
@@ -269,3 +332,15 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   `AppInfoTest` e `DefaultPluginUpdateServiceTest` offline com `HttpServer`;
   19 testes em `pf4j-common` e 103 em `osgi` verdes,
   `mvn -B -DskipTests package` verde. Próxima: Fase 06.
+- 2026-12-15 — Fase 06 concluída: `PluginUpdateUiModel` e
+  `GlobalSettingsController` (URL do catálogo, Salvar/Restaurar padrão,
+  Verificar atualizações, badge/origem/Atualizar com confirmação e progresso,
+  listener com `invokeLater` e ciclo de vida `onInit`/`onChage`/`onHide`/
+  `onDispose`), preservando construtor legado; testes `PluginUpdateUiModelTest`
+  e `GlobalSettingsControllerTest` em `ui-core`; roteiro manual executado com
+  servidor HTTPS local e app real; 19 testes em `pf4j-common`, 10 em
+  `ui-core` e 103 em `osgi` verdes, `mvn -B -DskipTests package` verde.
+  Também criado `plugins.xml` no repositório estático
+  `girotodenis.github.io` (`https://6271798ma.com.br/plugins.xml`) com
+  `renda-plugin` 1.0.0, atualizado o catálogo padrão e a allowlist do host.
+  Próxima: Fase 07.

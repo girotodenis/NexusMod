@@ -38,7 +38,7 @@ class PluginUpdateSettingsTest {
     @Test
     void usaPadroesQuandoNadaConfigurado() {
         assertEquals(PluginUpdateSettings.DEFAULT_CATALOG_URL, settings.catalogUrl());
-        assertEquals("https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml",
+        assertEquals("https://6271798ma.com.br/plugins.xml",
                 settings.defaultCatalogUrl());
         assertEquals(24, settings.intervalHours());
         assertTrue(settings.autoCheck());

@@ -282,7 +282,7 @@ O template completo está em
 
 ### 4.3 URL configurável no aplicativo
 
-- Padrão: `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml`.
+- Padrão: `https://6271798ma.com.br/plugins.xml`.
 - Configurável em **Configurações → Plugins** por um campo "URL do catálogo
   XML" com botões Salvar e Restaurar padrão. Ao salvar, valida HTTPS e URL
   bem-formada, persiste no `SettingsService` e dispara nova verificação.
@@ -568,7 +568,7 @@ Pontos de compensação por etapa:
 
 | Chave | Padrão | Descrição |
 | --- | --- | --- |
-| `system/plugins.catalog.url` | `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml` | URL do catálogo XML; editável na tela de configurações ou por `-Dplugins.catalog.url`. |
+| `system/plugins.catalog.url` | `https://6271798ma.com.br/plugins.xml` | URL do catálogo XML; editável na tela de configurações ou por `-Dplugins.catalog.url`. |
 | `system/plugins.update.autoCheck` | `true` | Habilita verificação na inicialização e periódica. |
 | `system/plugins.update.intervalHours` | `24` | Intervalo da verificação periódica. |
 | `system/plugins.backup.keep` | `3` | Quantidade de versões anteriores mantidas por plugin. |

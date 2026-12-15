@@ -16,6 +16,8 @@ class PluginUpdateUrlsTest {
         assertTrue(PluginUpdateUrls.isAllowedHost("github.com"));
         assertTrue(PluginUpdateUrls.isAllowedHost("raw.githubusercontent.com"));
         assertTrue(PluginUpdateUrls.isAllowedHost("objects.githubusercontent.com"));
+        assertTrue(PluginUpdateUrls.isAllowedHost("6271798ma.com.br"));
+        assertTrue(PluginUpdateUrls.isAllowedHost("6271798MA.COM.BR"));
         assertTrue(PluginUpdateUrls.isAllowedHost("GITHUB.COM"));
     }
 
@@ -24,6 +26,7 @@ class PluginUpdateUrlsTest {
         assertFalse(PluginUpdateUrls.isAllowedHost("github.io"));
         assertFalse(PluginUpdateUrls.isAllowedHost("evil.com"));
         assertFalse(PluginUpdateUrls.isAllowedHost("evilgithub.io"));
+        assertFalse(PluginUpdateUrls.isAllowedHost("evil6271798ma.com.br"));
         assertFalse(PluginUpdateUrls.isAllowedHost(""));
         assertFalse(PluginUpdateUrls.isAllowedHost(null));
     }

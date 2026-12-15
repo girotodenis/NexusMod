@@ -13,7 +13,8 @@ public final class PluginUpdateUrls {
     private static final Set<String> ALLOWED_HOSTS = Set.of(
             "github.com",
             "objects.githubusercontent.com",
-            "raw.githubusercontent.com");
+            "raw.githubusercontent.com",
+            "6271798ma.com.br");
 
     private static final String GITHUB_PAGES_SUFFIX = ".github.io";
 

@@ -26,7 +26,7 @@ public class PluginUpdateSettings {
     public static final String SYSTEM_PROPERTY_CATALOG_URL = "plugins.catalog.url";
 
     public static final String DEFAULT_CATALOG_URL =
-            "https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml";
+            "https://6271798ma.com.br/plugins.xml";
     public static final boolean DEFAULT_AUTO_CHECK = true;
     public static final int DEFAULT_INTERVAL_HOURS = 24;
     public static final int DEFAULT_BACKUP_KEEP = 3;
