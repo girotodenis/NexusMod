@@ -15,8 +15,8 @@ O projeto completo da funcionalidade está em
 
 ```text
 GitHub
-├── girotodenis/nexusmod-plugin-renda       -> Pages: https://girotodenis.github.io/nexusmod-plugin-renda/
-│   └── releases/renda-plugin-1.2.0.jar
+├── girotodenis/plugin-renda                -> Pages: https://girotodenis.github.io/plugin-renda/
+│   └── releases/renda-plugin-1.0.0.jar
 ├── girotodenis/nexusmod-plugin-teste       -> Pages: https://girotodenis.github.io/nexusmod-plugin-teste/
 │   └── releases/teste-plugin-1.0.1.jar
 └── girotodenis/nexusmod-plugins-index      -> Pages: https://girotodenis.github.io/nexusmod-plugins-index/
@@ -26,7 +26,9 @@ GitHub
 Fluxo no aplicativo:
 
 1. O app lê a URL do catálogo configurada em **Configurações → Plugins**
-   (padrão `https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml`).
+   (padrão `https://6271798ma.com.br/plugins.xml`; o repositório
+   `girotodenis.github.io` publica o XML e o template `indice-repo` mostra
+   como gerar um).
 2. O XML informa `id`, `name`, `version`, `description`, a URL da Pages do
    plugin e os dados de download/validação.
 3. O app compara a versão do catálogo com a versão instalada; se houver versão
@@ -43,7 +45,7 @@ Fluxo no aplicativo:
 
 ## Passo a passo para publicar um plugin novo
 
-1. Crie um repositório, por exemplo `girotodenis/nexusmod-plugin-renda`.
+1. Crie um repositório, por exemplo `girotodenis/plugin-renda`.
 2. Copie o conteúdo de [`plugin-repo/`](plugin-repo/README.md) para a raiz do
    repositório (mantendo o projeto Maven do plugin).
 3. Em `src/main/resources/plugin.properties`, defina `plugin.id`,
@@ -54,8 +56,8 @@ Fluxo no aplicativo:
 5. Faça commit e crie a tag SemVer:
 
    ```bash
-   git tag v1.2.0
-   git push origin v1.2.0
+   git tag v1.0.0
+   git push origin v1.0.0
    ```
 
 6. O workflow vai:
@@ -68,8 +70,8 @@ Fluxo no aplicativo:
    Resultado:
 
    ```text
-   https://girotodenis.github.io/nexusmod-plugin-renda/
-   https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar
+   https://girotodenis.github.io/plugin-renda/
+   https://girotodenis.github.io/plugin-renda/releases/renda-plugin-1.0.0.jar
    ```
 
 7. Registre ou atualize o plugin no repositório central de catálogo
@@ -79,9 +81,9 @@ Fluxo no aplicativo:
    python3 scripts/atualizar-catalogo.py \
      --id renda-plugin \
      --name "Renda" \
-     --version 1.2.0 \
+     --version 1.0.0 \
      --description "Módulo de controle de investimentos" \
-     --url https://girotodenis.github.io/nexusmod-plugin-renda/ \
+     --url https://girotodenis.github.io/plugin-renda/ \
      --sha256 <sha256-do-jar> \
      --size <tamanho-em-bytes> \
      --min-app-version 0.0.1 \
@@ -121,10 +123,10 @@ Regras importantes:
   <updatedAt>2026-12-15T12:00:00Z</updatedAt>
   <plugin id="renda-plugin">
     <name>Renda</name>
-    <version>1.2.0</version>
+    <version>1.0.0</version>
     <description>Módulo de controle de investimentos</description>
-    <url>https://girotodenis.github.io/nexusmod-plugin-renda/</url>
-    <downloadUrl>https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar</downloadUrl>
+    <url>https://girotodenis.github.io/plugin-renda/</url>
+    <downloadUrl>https://girotodenis.github.io/plugin-renda/releases/renda-plugin-1.0.0.jar</downloadUrl>
     <sha256>3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3</sha256>
     <sizeBytes>48213</sizeBytes>
     <minAppVersion>0.0.1</minAppVersion>

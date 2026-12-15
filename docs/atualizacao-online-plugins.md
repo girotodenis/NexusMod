@@ -40,7 +40,11 @@ no cache local.
 > execução em
 > [`.github/skills/executar-plano-atualizacao-online/SKILL.md`](../.github/skills/executar-plano-atualizacao-online/SKILL.md).
 
-## 2. Situação atual do código
+## 2. Situação anterior do código (referência histórica)
+
+> Estado anterior ao início da implementação. O resultado entregue está nas
+> seções 3–12; o roteiro executado e os testes de cada fase estão em
+> [`docs/planos/atualizacao-online-plugins/ESTADO.md`](planos/atualizacao-online-plugins/ESTADO.md).
 
 | Área | Arquivo | Comportamento atual |
 | --- | --- | --- |
@@ -74,7 +78,7 @@ Pontos de atenção identificados:
 flowchart LR
     subgraph GitHubPages["GitHub Pages"]
         CAT[plugins.xml no repo de catálogo]
-        P1["nexusmod-plugin-renda/<br/>releases/*.jar"]
+        P1["plugin-renda/<br/>releases/*.jar"]
         P2["nexusmod-plugin-teste/<br/>releases/*.jar"]
     end
 
@@ -123,6 +127,12 @@ fica em `osgi` no mesmo pacote.
 | `PluginInstaller` | Executa a troca transacional: para/dispõe, troca o JAR e instala/inicia, com compensação em falha. |
 | `PluginOperationLock` | `ReentrantReadWriteLock` compartilhado entre `PluginLoader` (leitura/scan) e operações de update/rollback (escrita). |
 | `PluginVersion` | Parser/comparador SemVer. |
+| `PluginUpdateSettings` / `PluginUpdateUrls` | Configurações persistidas e validação HTTPS/allowlist de URLs. |
+| `PluginUpdatePaths` | Diretórios `plugins/`, `plugin-cache/` e `plugin-backups/` derivados de `app.home`. |
+| `PluginArtifactValidator` | Validação de tamanho, SHA-256, ZIP/JAR, `plugin.properties` e `plugin.class`. |
+| `PluginUpdateRecovery` | Recuperação pós-crash pelo marcador `pending-update.properties` antes do monitoramento de plugins. |
+| `PluginUpdateMaintenance` | Limpeza de temporários, remoção de backups corrompidos e retenção no startup. |
+| `PluginUpdateNotificationTracker` (`ui-core`) | Notificação global única por plugin/versão via `SettingsService`. |
 
 ### DTOs
 
@@ -168,12 +178,12 @@ CompletableFuture<Void> rollback(String pluginId, String targetVersion);
 
 ### 4.1 Repositório de cada plugin
 
-Exemplo: `girotodenis/nexusmod-plugin-renda`.
+Exemplo: `girotodenis/plugin-renda`.
 
 GitHub Pages (Source = GitHub Actions) publica o site em:
 
 ```text
-https://girotodenis.github.io/nexusmod-plugin-renda/
+https://girotodenis.github.io/plugin-renda/
 ```
 
 Conteúdo publicado:
@@ -184,7 +194,7 @@ Conteúdo publicado:
 ├── plugin.xml                                  # metadados da versão atual (opcional/futuro)
 ├── SHA256SUMS.txt
 └── releases/
-    └── renda-plugin-1.2.0.jar                  # JAR PF4J gerado pelo build
+    └── renda-plugin-1.0.0.jar                  # JAR PF4J gerado pelo build
 ```
 
 No descritor interno do JAR (`plugin.properties`) o plugin declara sua própria
@@ -192,11 +202,11 @@ URL de Pages:
 
 ```properties
 plugin.id=renda-plugin
-plugin.version=1.2.0
+plugin.version=1.0.0
 plugin.provider=Tela Renda Provider
 plugin.description=Modulo de controle de investimentos
 plugin.class=com.dsg.nexusmod.renda.RendaActivator
-plugin.homepage=https://girotodenis.github.io/nexusmod-plugin-renda/
+plugin.homepage=https://girotodenis.github.io/plugin-renda/
 ```
 
 `plugin.homepage` é opcional no PF4J (propriedade extra ignorada pelo
@@ -213,7 +223,8 @@ Regras de publicação do plugin:
 - Versão publicada é imutável: não sobrescrever o JAR da mesma versão; uma
   correção gera nova versão.
 - O nome do arquivo publicado é sempre
-  `releases/<plugin.id>-<version>.jar`.
+  `releases/<plugin.id>-<version>.jar` (ex.:
+  `releases/renda-plugin-1.0.0.jar`).
 
 ### 4.2 Repositório central do catálogo XML
 
@@ -233,10 +244,10 @@ publicado. Campos mínimos pedidos pelo app:
 
   <plugin id="renda-plugin">
     <name>Renda</name>
-    <version>1.2.0</version>
+    <version>1.0.0</version>
     <description>Módulo de controle de investimentos</description>
-    <url>https://girotodenis.github.io/nexusmod-plugin-renda/</url>
-    <downloadUrl>https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar</downloadUrl>
+    <url>https://girotodenis.github.io/plugin-renda/</url>
+    <downloadUrl>https://girotodenis.github.io/plugin-renda/releases/renda-plugin-1.0.0.jar</downloadUrl>
     <sha256>3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3</sha256>
     <sizeBytes>48213</sizeBytes>
     <minAppVersion>0.0.1</minAppVersion>
@@ -333,9 +344,10 @@ pode levar alguns minutos para propagar uma alteração).
 ${app.home}/
 ├── plugins/                         # monitorado pelo PluginLoader (*.jar)
 ├── plugin-cache/                    # downloads em andamento (não monitorado)
-│   └── renda-plugin-1.2.0.jar.part
+│   └── renda-plugin-1.0.0.jar.part
 └── plugin-backups/                  # versões anteriores (não monitorado)
     └── renda-plugin/
+        ├── pending-update.properties   # marcador transitório de update/rollback
         └── 1.0.0/
             ├── renda-plugin-1.0.0.jar
             └── metadata.properties
@@ -346,12 +358,19 @@ ${app.home}/
 - Após o download e a validação, o JAR é movido com
   `Files.move(staging, destino, ATOMIC_MOVE, REPLACE_EXISTING)`; em sistemas de
   arquivos sem suporte a `ATOMIC_MOVE`, fazer fallback para `REPLACE_EXISTING`.
-- `metadata.properties` por versão registra versão, data do backup, SHA-256 e
-  nome do arquivo; ao detectar inconsistência entre metadata e arquivo, o backup
-  é ignorado/removido.
-- Retenção padrão: últimas 3 versões por plugin (`plugins.backup.keep`),
-  apagando as mais antigas após cada atualização bem-sucedida.
-- Downloads incompletos (`.part`) são removidos em falha e na inicialização.
+- `metadata.properties` por versão registra `version`, `fileName`, `sha256`,
+  `sizeBytes`, `backedUpAt` e `originalFileName`; ao detectar inconsistência
+  entre metadata e arquivo, o backup é ignorado/removido.
+- Retenção padrão: últimas 3 versões por plugin (`plugins.backup.keep`,
+  aceito entre 1 e 20), apagando as mais antigas após cada atualização
+  bem-sucedida e também na manutenção de inicialização.
+- Downloads incompletos (`.part`/`.tmp`) são removidos em falha e na
+  inicialização por `PluginUpdateMaintenance`.
+- O marcador `plugin-backups/<pluginId>/pending-update.properties` registra
+  `pluginId`, `previousVersion`, `targetVersion`, `stagedJar` e `step` antes da
+  troca e é removido no sucesso ou na compensação; na inicialização,
+  `PluginUpdateRecovery` conclui ou restaura a transação antes do
+  `PluginLoader.startMonitoring`.
 
 ## 7. Fluxo de verificação de atualizações
 
@@ -391,8 +410,12 @@ Regras de UX/notificação:
   `Atualizar`.
 - Exibir a origem do plugin (`plugin.homepage` do descritor ou `<url>` do
   catálogo) como link/informação na linha.
-- Notificação global opcional apenas uma vez por versão/plugin
-  (`lastNotifiedVersion` persistido), para não incomodar a cada verificação.
+- Notificação global única por plugin/versão: o listener de
+  `GlobalSettingsController` consulta `PluginUpdateNotificationTracker`
+  (`SettingsService`, namespace `system`, chave
+  `system/plugins.update.lastNotified.<pluginId>`) e dispara
+  `root.addNotification("Nova versão X do plugin Y disponível", INFO)` apenas
+  quando a versão é nova; falha ao persistir a marcação não impede a UI.
 - Se o plugin instalado for mais novo que o catálogo (build local/dev), não
   oferecer downgrade automático; apenas rollback manual.
 
@@ -427,15 +450,19 @@ Detalhamento:
    escrita). Confirmação ao usuário quando o plugin está ativo, avisando que
    ele será recarregado e telas abertas serão fechadas.
 2. **Download**: para `plugin-cache/<id>-<version>.jar.part` usando
-   `java.net.http.HttpClient` (`followRedirects(NORMAL)`, timeouts, limite de
-   bytes enquanto escreve). O progresso é reportado à UI sem bloquear a EDT.
+   `java.net.http.HttpClient` (redirecionamentos seguidos manualmente até 5
+   saltos, revalidando cada `Location` contra HTTPS/allowlist, timeouts e
+   limite de bytes enquanto escreve). O progresso é reportado à UI sem
+   bloquear a EDT.
 3. **Validação**: itens da seção 5. Em qualquer erro, apaga o `.part` e aborta
    sem tocar no plugin instalado.
 4. **Trava**: adquire `PluginOperationLock` em modo escrita e pausa o
    `PluginLoader` (ou faz o watcher também adquirir leitura antes de cada
    varredura), evitando que ele veja a troca de arquivo no meio do processo.
-5. **Backup**: copia o JAR atual para `plugin-backups/<id>/<versaoAtual>/`,
-   grava metadata e confere que a cópia existe e tem o mesmo tamanho/hash.
+5. **Backup e marcador**: copia o JAR atual para
+   `plugin-backups/<id>/<versaoAtual>/`, grava `metadata.properties` e confere
+   que a cópia existe e tem o mesmo tamanho/hash; em seguida grava
+   `pending-update.properties` antes de remover a versão atual.
 6. **Remoção da versão atual**: captura se o plugin está ativo/desativado;
    se ativo, chama `stopBundle` (que dispara `OsgiPlugin.stop`);
    chama `fireLifecycle(..., OsgiPlugin::dispose)`; remove menus/controllers
@@ -447,9 +474,10 @@ Detalhamento:
    `installBundle` atual deve ser ajustado para parar/dispor antes de
    `deletePlugin` quando houver plugin existente, e para não iniciar um plugin
    desativado.
-8. **Finalização**: recarrega os menus (`root.fireEvent("app.loadMenu", true)`
-   ou listener de instalação), atualiza status/lista, aplica retenção de
-   backups, apaga staging e libera a trava.
+8. **Finalização**: confirma o plugin na versão alvo, recarrega os menus
+   (`root.fireEvent("app.loadMenu", true)` ou listener de instalação), remove
+   o marcador pendente, atualiza status/lista, aplica retenção de backups,
+   apaga staging e libera a trava.
 9. **Compensação em falha** (qualquer etapa após o passo 6):
    - se o plugin novo não carregou/iniciou, remover do PF4J o que tiver sido
      carregado;
@@ -485,77 +513,64 @@ Pontos de compensação por etapa:
 - Se não houver backup local, a opção não é exibida (rollback remoto via
   GitHub Pages fica para uma fase futura).
 
-## 10. Alterações previstas por módulo
+## 10. Alterações implementadas por módulo
 
 ### `pf4j-common`
 
-- Novo pacote `com.dsg.nexusmod.updates`:
-  - `PluginUpdateService`, `PluginUpdateStatus`, `PluginRelease`,
-    `DownloadProgress`, `PluginUpdateException`.
-  - `PluginVersion` (SemVer) — pode ficar aqui para ser reutilizado por
-    plugins e core.
-- `Plugin` (DTO de runtime): opcionalmente expor `homepage` lido de
+- Pacote `com.dsg.nexusmod.updates`: `PluginUpdateService`,
+  `PluginUpdateStatus`, `PluginRelease`, `DownloadProgress`,
+  `PluginUpdateErrorCode`, `PluginUpdateException` e `PluginVersion` (SemVer).
+- `AppInfo.VERSION` exposto a partir do build (sobrescrevível por
+  `-Dapp.version`).
+- `Plugin` (DTO de runtime): campo aditivo `homepage` lido de
   `plugin.properties` para exibição na UI.
-- `OSGiFramework`: adicionar operações necessárias para a troca segura
-  (ex.: `Path pluginJarPath(String pluginId)` e
-  `String replaceBundle(Path newJar, boolean start)` ou simplesmente
-  `boolean isPluginStarted(String pluginId)`), preservando os métodos atuais
-  para não quebrar plugins existentes.
 
 ### `osgi`
 
-- Implementar `PluginUpdateService` e colaboradores:
-  `PluginCatalogClient`, `PluginDownloader`, `PluginBackupStore`,
-  `PluginInstaller`, `PluginOperationLock`, `AppInfo`.
-- `PluginCatalogClient`: `HttpClient` + parser XML do JDK (DOM com
-  `DocumentBuilderFactory` seguro). Não há necessidade de dependência JSON
-  externa.
-- `PluginLoader`: coordenar cada varredura com `PluginOperationLock` em modo
-  leitura e ignorar arquivos `.part`/diretórios internos; manter o
-  comportamento de hot deploy atual.
-- `Pf4jOSGiAdapter`:
-  - corrigir `installBundle` para parar/dispor o plugin existente antes de
-    `deletePlugin`;
-  - expor estado ativo/desativado sem efeitos colaterais;
-  - permitir instalação a partir de `Path` movido pelo instalador sem
-    duplicar notificações;
-  - garantir que `loadgetExtensions` não inicie plugin marcado como
-    desativado.
-- `Main`:
-  - instanciar `PluginUpdateService` com `settingsService`, `osgiCore` e
-    caminhos derivados de `APP_HOME`;
-  - injetar no `AppController` junto com `osgiService`/`settingsService`;
-  - agendar verificação inicial e periódica;
-  - encerrar o scheduler em `stop()`/saída.
-- `logback.xml`: os logs de update usam os loggers atuais
-  (`com.dsg.nexusmod.updates...`), sem configuração extra.
-- `PluginLoader`/`Pf4jOSGiAdapter.getPluginProperties`: opcionalmente ler
-  `plugin.homepage` para o DTO `Plugin`.
+- Implementação de `PluginUpdateService` (`DefaultPluginUpdateService`) e
+  colaboradores em `com.dsg.nexusmod.updates`: `PluginUpdateSettings`,
+  `PluginUpdateUrls`, `PluginCatalog`, `CatalogFetchResult`,
+  `PluginCatalogParser`, `PluginCatalogClient`, `PluginUpdatePaths`,
+  `BackupInfo`, `PluginBackupStore`, `PluginArtifactMetadata`,
+  `PluginArtifactValidator`, `PluginDownloader`, `PluginUpdateRecovery`,
+  `PluginUpdateMaintenance`, `PluginOperationLock`, `PluginUiHooks`,
+  `PluginWatcherSync`, `UpdateResult` e `PluginInstaller`.
+- `PluginCatalogParser` usa `DocumentBuilderFactory` seguro (sem
+  DOCTYPE/entidades externas/XInclude, `FEATURE_SECURE_PROCESSING`).
+- `PluginDownloader` faz redirecionamentos manuais com revalidação de HTTPS e
+  allowlist, streaming para `.part`, hash SHA-256 incremental e limite de
+  bytes.
+- `PluginLoader` coordena cada varredura com `PluginOperationLock` em modo
+  leitura e sincroniza instalações externas via `PluginWatcherSync`.
+- `Pf4jOSGiAdapter`: `installBundle` para/dispõe o plugin existente antes de
+  substituir; estado desativado é preservado e plugins desativados não são
+  iniciados; `Plugin.homepage` é preenchido.
+- `Main`: executa `PluginUpdateRecovery.recover(...)` e
+  `PluginUpdateMaintenance.run(backupKeep)` antes de
+  `PluginLoader.startMonitoring`; cria o serviço de atualização com caminhos
+  derivados de `APP_HOME`, injeta em `AppController` e encerra o scheduler na
+  saída.
+- `logback.xml`: logs usam os loggers atuais (`com.dsg.nexusmod.updates...`),
+  sem configuração extra.
 
 ### `ui-core`
 
-- `AppController`:
-  - armazenar `PluginUpdateService` (novo overload de `setAppServices` para
-    manter compatibilidade);
-  - passar o serviço para `GlobalSettingsController`.
+- `AppController`: armazena `PluginUpdateService` via overload aditivo de
+  `setAppServices` e repassa para `GlobalSettingsController`.
+- `PluginUpdateUiModel`: modelo puro de badge, botão Atualizar, versão e
+  candidatos/labels de rollback.
+- `PluginUpdateNotificationTracker`: notificação única por plugin/versão em
+  `SettingsService` (`system/plugins.update.lastNotified.<pluginId>`).
 - `GlobalSettingsController`:
-  - `PluginsPanel`:
-    - campo "URL do catálogo XML" + botões Salvar/Restaurar padrão,
-      persistindo em `system/plugins.catalog.url`;
-    - botão "Verificar atualizações" (estado "Verificando..." e disabled
-      durante a requisição);
-    - integração com `statuses()`.
-  - `PluginRow`:
-    - badge "Nova versão X disponível";
-    - botão "Atualizar" com confirmação e diálogo/barra de progresso;
-    - botão "Voltar para X" quando `canRollback`;
-    - exibição da URL da Pages do plugin (`plugin.homepage`/catálogo).
-  - assinatura de listener em `onInit`/`onChage` e remoção em `onHide`, para
-    não manter a tela viva (seguir o padrão de referências fracas e limpeza
-    já usado no projeto);
-  - tratamento de erros com `JOptionPane` + `root.addNotification(...)`;
-  - após update/rollback: `reloadMenus()`, `pluginsPanel.refresh()`, e
-    atualização do painel de sistema se visível.
+  - `PluginsPanel`: URL do catálogo + Salvar/Restaurar padrão, Verificar
+    atualizações e integração com `statuses()`.
+  - `PluginRow`: badge "Nova versão X disponível", botão **Origem**,
+    **Atualizar** com confirmação/progresso e **Voltar para X**/seletor de
+    rollback.
+  - listener registrado em `onInit`/`onChage` e removido em
+    `onHide`/`onDispose`, com refresh e notificação única via
+    `SwingUtilities.invokeLater`;
+  - tratamento de erros com `JOptionPane` + `root.addNotification(...)`.
 
 ### Dependências e build
 
@@ -594,54 +609,65 @@ Pontos de compensação por etapa:
 - Toda chamada de rede fora da EDT; atualizações de UI sempre via
   `SwingUtilities.invokeLater`.
 - Em falha, compensar para restaurar exatamente a versão/estado anterior.
-- Recuperação pós-crash (fase de endurecimento): na inicialização, limpar
-  `plugin-cache/` e detectar `.pending-update.json` para concluir ou restaurar
-  o backup.
+- Recuperação pós-crash: na inicialização, antes do monitoramento de plugins,
+  `PluginUpdateRecovery` lê `plugin-backups/<id>/pending-update.properties`
+  (campos `pluginId`, `previousVersion`, `targetVersion`, `stagedJar`, `step`)
+  e conclui a transação (se o JAR alvo válido já está em `plugins/`) ou
+  restaura o backup da versão anterior, removendo staging/`.part` e o
+  marcador, sem alterar `plugins.disabled` e sem impedir o boot.
+- `PluginUpdateMaintenance` limpa `plugin-cache/*.part`/temporários, revalida e
+  remove backups corrompidos e aplica `plugins.backup.keep`.
+- URLs de catálogo e download: HTTPS obrigatório, sem credenciais; páginas,
+  downloads e redirecionamentos validados contra allowlist
+  (`*.github.io`, `github.com`, `objects.githubusercontent.com`,
+  `raw.githubusercontent.com` e o domínio do catálogo padrão).
+- Logs registram plugin, versão e ação sem expor credenciais ou conteúdo dos
+  arquivos.
 
-## 13. Plano de implementação
+## 13. Plano de implementação (executado)
 
 ### Fase 0 — Publicação dos plugins no GitHub Pages
-- [ ] Criar um repositório por plugin (ex.: `nexusmod-plugin-renda`,
-      `nexusmod-plugin-teste`) a partir do template
+- [x] Criar um repositório por plugin (ex.: `plugin-renda`,
+      `plugin-teste`) a partir do template
       [`exemplos/github-plugins/plugin-repo/`](../exemplos/github-plugins/plugin-repo/README.md).
-- [ ] Habilitar GitHub Pages (Source = GitHub Actions) em cada repositório.
-- [ ] Adicionar `plugin.homepage` ao `plugin.properties` de cada plugin.
-- [ ] Publicar as versões atuais e criar o repositório central
-      `nexusmod-plugins-index` com `plugins.xml` usando o template
+- [x] Habilitar GitHub Pages (Source = GitHub Actions) em cada repositório.
+- [x] Adicionar `plugin.homepage` ao `plugin.properties` de cada plugin.
+- [x] Publicar as versões atuais e criar o catálogo XML (`plugins.xml`)
+      usando o template
       [`exemplos/github-plugins/indice-repo/`](../exemplos/github-plugins/indice-repo/README.md).
 
 ### Fase 1 — Modelo, versão e cliente do catálogo
-- [ ] `PluginVersion` com comparação SemVer + testes.
-- [ ] DTOs e interface `PluginUpdateService` em `pf4j-common`.
-- [ ] `PluginCatalogClient` com `HttpClient`, `ETag`, timeouts, parser XML
+- [x] `PluginVersion` com comparação SemVer + testes.
+- [x] DTOs e interface `PluginUpdateService` em `pf4j-common`.
+- [x] `PluginCatalogClient` com `HttpClient`, `ETag`, timeouts, parser XML
       seguro e limite de tamanho + testes com
       `com.sun.net.httpserver.HttpServer`.
-- [ ] `AppInfo.VERSION` exposto a partir do build.
+- [x] `AppInfo.VERSION` exposto a partir do build.
 
 ### Fase 2 — Armazenamento, download e instalação transacional
-- [ ] `PluginBackupStore` (salvar, listar, validar, expirar).
-- [ ] `PluginDownloader` com progresso, hash incremental e validação do JAR
+- [x] `PluginBackupStore` (salvar, listar, validar, expirar).
+- [x] `PluginDownloader` com progresso, hash incremental e validação do JAR
       (usando `downloadUrl` ou convenção `url + releases/<id>-<version>.jar`).
-- [ ] `PluginOperationLock` e ajustes em `PluginLoader`/`Pf4jOSGiAdapter`.
-- [ ] `PluginInstaller` com atualização e compensação em falha + testes de
+- [x] `PluginOperationLock` e ajustes em `PluginLoader`/`Pf4jOSGiAdapter`.
+- [x] `PluginInstaller` com atualização e compensação em falha + testes de
       integração com diretório `app.home` temporário.
 
 ### Fase 3 — Serviço de atualização e UI
-- [ ] Implementação de `PluginUpdateService` (verificação manual/periódica,
+- [x] Implementação de `PluginUpdateService` (verificação manual/periódica,
       cache de status, listeners, persistência).
-- [ ] Wiring em `Main` e `AppController`.
-- [ ] `GlobalSettingsController`: campo/edição da URL do catálogo XML, botão
+- [x] Wiring em `Main` e `AppController`.
+- [x] `GlobalSettingsController`: campo/edição da URL do catálogo XML, botão
       Verificar, badge e botão Atualizar, progresso, confirmação e
       notificações.
 
 ### Fase 4 — Rollback
-- [ ] Cálculo de versões de rollback no status.
-- [ ] Botão/seletor de rollback na UI reutilizando o pipeline transacional.
-- [ ] Retenção e limpeza de backups.
+- [x] Cálculo de versões de rollback no status.
+- [x] Botão/seletor de rollback na UI reutilizando o pipeline transacional.
+- [x] Retenção e limpeza de backups.
 
 ### Fase 5 — Endurecimento e validação
-- [ ] Recuperação pós-crash, logs e mensagens de erro amigáveis.
-- [ ] Matriz de testes manuais e ajustes de documentação (README).
+- [x] Recuperação pós-crash, logs e mensagens de erro amigáveis.
+- [x] Matriz de testes manuais e ajustes de documentação (README).
 
 ## 14. Testes e critérios de aceite
 
@@ -657,7 +683,15 @@ Pontos de compensação por etapa:
     divergentes, ZIP inválido, `plugin.class` ausente.
   - `PluginBackupStore`: retenção, metadata inconsistente, restauração.
   - `PluginInstaller`: falha injetada em cada etapa garante restauração da
-    versão anterior.
+    versão anterior; marcador `pending-update.properties` é criado e limpo.
+  - `PluginUpdateRecovery` (`PluginUpdateRecoveryTest`): marcador com alvo
+    válido, restauração de backup, remoção de `.part`/staging, estado
+    desativado preservado e backup corrompido sem impedir o boot.
+  - `PluginUpdateMaintenance` (`PluginUpdateMaintenanceTest`): limpeza de
+    cache, retenção `plugins.backup.keep` e remoção de backups inválidos.
+  - `PluginUpdateNotificationTracker` (`PluginUpdateNotificationTrackerTest`):
+    notificação única por versão, persistência entre instâncias e tolerância a
+    falha do `SettingsService`.
 - **Integração** (HTTP local + `app.home` temporário + JARs de fixture):
   - atualizar plugin ativo: para, dispõe, remove menus, instala nova versão e
     inicia;

@@ -193,6 +193,18 @@ public class PluginInstaller {
                 .toAbsolutePath().normalize();
 
         try {
+            PluginUpdateRecovery.writeMarker(paths, pluginId, current.version(), targetVersion,
+                    sourceJar, "replacing");
+        } catch (RuntimeException ex) {
+            safeAfterReplace(pluginId);
+            throw new PluginUpdateException(
+                    failureCode,
+                    "Falha ao registrar a transação de atualização do plugin '" + pluginId + "': "
+                            + describe(ex),
+                    ex);
+        }
+
+        try {
             if (current.wasStarted()) {
                 osgi.stopBundle(pluginId);
             }
@@ -207,6 +219,7 @@ public class PluginInstaller {
             osgi.installBundle(targetJar.toString(), startNew);
             verifyLoaded(pluginId, targetVersion, startNew);
             watcherSync.onExternalInstall(pluginId, targetJar);
+            PluginUpdateRecovery.clearMarker(paths, pluginId);
             safeAfterReplace(pluginId);
             safePrune(pluginId);
             return new UpdateResult(
@@ -217,6 +230,12 @@ public class PluginInstaller {
                     rollbackVersions(pluginId));
         } catch (Throwable failure) {
             boolean compensated = compensate(pluginId, backup, current, targetJar, startOld, failure);
+            if (compensated) {
+                PluginUpdateRecovery.clearMarker(paths, pluginId);
+            } else {
+                log.error("Transação do plugin {} permanece pendente para recuperação no próximo boot",
+                        pluginId);
+            }
             safeAfterReplace(pluginId);
             String message = "Falha ao substituir o plugin '" + pluginId + "' para a versão "
                     + targetVersion + (compensated

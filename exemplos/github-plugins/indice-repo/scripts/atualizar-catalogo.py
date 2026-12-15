@@ -3,9 +3,9 @@
 
 Uso:
     python3 scripts/atualizar-catalogo.py \
-        --id renda-plugin --name "Renda" --version 1.2.0 \
+        --id renda-plugin --name "Renda" --version 1.0.0 \
         --description "Módulo de controle de investimentos" \
-        --url https://girotodenis.github.io/nexusmod-plugin-renda/ \
+        --url https://girotodenis.github.io/plugin-renda/ \
         --sha256 <64-hex> --size <bytes>
 """
 

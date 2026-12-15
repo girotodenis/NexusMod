@@ -82,6 +82,7 @@ class PluginInstallerTest {
         assertEquals(List.of(PLUGIN_ID + ":" + targetJar), watcherSync.installed);
         assertEquals(HOMEPAGE, findBundle(adapter, PLUGIN_ID).getHomepage());
         assertEquals(HOMEPAGE, findAvailable(adapter, PLUGIN_ID).getHomepage());
+        assertFalse(Files.exists(PluginUpdateRecovery.markerPath(paths, PLUGIN_ID)));
     }
 
     @Test
@@ -123,6 +124,7 @@ class PluginInstallerTest {
         assertTrue(Files.exists(oldJar));
         assertFalse(Files.exists(paths.pluginsDir().resolve("plugin-teste-2.0.0.jar")));
         assertTrue(backupStore.find(PLUGIN_ID, "1.0.0").isPresent());
+        assertFalse(Files.exists(PluginUpdateRecovery.markerPath(paths, PLUGIN_ID)));
         assertEquals(oldJar, watcherSync.lastInstalledPath());
     }
 

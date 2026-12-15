@@ -1,13 +1,13 @@
 # Template do repositório de um plugin
 
 Copie o conteúdo deste diretório para a raiz do repositório do plugin (por
-exemplo `girotodenis/nexusmod-plugin-renda`) junto com o projeto Maven do
+exemplo `girotodenis/plugin-renda`) junto com o projeto Maven do
 plugin.
 
 ## Estrutura esperada no repositório do plugin
 
 ```text
-nexusmod-plugin-renda/
+plugin-renda/
 ├── .github/
 │   └── workflows/
 │       └── publicar-pages.yml
@@ -25,11 +25,11 @@ nexusmod-plugin-renda/
 
 ```properties
 plugin.id=renda-plugin
-plugin.version=1.2.0
+plugin.version=1.0.0
 plugin.provider=Tela Renda Provider
 plugin.description=Modulo de controle de investimentos
 plugin.class=com.dsg.nexusmod.renda.RendaActivator
-plugin.homepage=https://girotodenis.github.io/nexusmod-plugin-renda/
+plugin.homepage=https://girotodenis.github.io/plugin-renda/
 ```
 
 - `plugin.homepage` é opcional para o PF4J e informa a URL da GitHub Pages do
@@ -41,7 +41,7 @@ plugin.homepage=https://girotodenis.github.io/nexusmod-plugin-renda/
 No repositório: **Settings → Pages → Build and deployment → Source:
 GitHub Actions**.
 
-O workflow `publicar-pages.yml` é disparado por tags `v*` (ex.: `v1.2.0`).
+O workflow `publicar-pages.yml` é disparado por tags `v*` (ex.: `v1.0.0`).
 Ele executa:
 
 1. validação de `plugin.version` contra a tag;
@@ -53,19 +53,19 @@ Ele executa:
 ## Publicar
 
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 Saída publicada em:
 
 ```text
-https://girotodenis.github.io/nexusmod-plugin-renda/
+https://girotodenis.github.io/plugin-renda/
 ├── index.html
 ├── plugin.xml
 ├── SHA256SUMS.txt
 └── releases/
-    └── renda-plugin-1.2.0.jar
+    └── renda-plugin-1.0.0.jar
 ```
 
 ## Testar a geração do site localmente

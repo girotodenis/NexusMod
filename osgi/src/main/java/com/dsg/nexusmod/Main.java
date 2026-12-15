@@ -33,7 +33,9 @@ import com.dsg.nexusmod.updates.PluginDownloader;
 import com.dsg.nexusmod.updates.PluginInstaller;
 import com.dsg.nexusmod.updates.PluginOperationLock;
 import com.dsg.nexusmod.updates.PluginUiHooks;
+import com.dsg.nexusmod.updates.PluginUpdateMaintenance;
 import com.dsg.nexusmod.updates.PluginUpdatePaths;
+import com.dsg.nexusmod.updates.PluginUpdateRecovery;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateSettings;
 import com.dsg.nexusmod.ui.ControllerPlugin;
@@ -102,6 +104,7 @@ public class Main {
 			}
 		});
 		
+		runStartupPluginMaintenance();
 		loadPlugin(osgiCore, app, pluginDir);
 		updateService = createUpdateService(osgiCore, pluginLoader);
 		app.setAppServices(osgiCore, settingsService, themeRegistry, updateService);
@@ -114,6 +117,26 @@ public class Main {
 		// temas contribuídos por plugins também possam ser reaplicados.
 		app.applySavedTheme();
 		
+	}
+
+	private static void runStartupPluginMaintenance() {
+		try {
+			PluginUpdatePaths paths = new PluginUpdatePaths(APP_HOME.toPath());
+			PluginBackupStore backupStore = new PluginBackupStore(paths);
+			PluginArtifactValidator validator = new PluginArtifactValidator();
+			PluginUpdateRecovery.recover(paths, backupStore, validator);
+			int backupKeep = PluginUpdateSettings.DEFAULT_BACKUP_KEEP;
+			if (settingsService != null) {
+				try {
+					backupKeep = new PluginUpdateSettings(settingsService).backupKeep();
+				} catch (RuntimeException e) {
+					log.warn("Não foi possível ler plugins.backup.keep; usando valor padrão", e);
+				}
+			}
+			new PluginUpdateMaintenance(paths, backupStore, validator).run(backupKeep);
+		} catch (Throwable e) {
+			log.error("Falha na recuperação/manutenção de inicialização dos plugins", e);
+		}
 	}
 
 	private static PluginUpdateService createUpdateService(OsgiCore osgiCore, PluginLoader loader) {

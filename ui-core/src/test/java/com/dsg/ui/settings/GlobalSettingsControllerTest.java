@@ -89,6 +89,38 @@ class GlobalSettingsControllerTest {
 	}
 
 	@Test
+	void listenerRegistraNotificacaoUnicaPorPluginVersao() throws Exception {
+		InMemorySettings settings = new InMemorySettings();
+		FakeUpdateService service = new FakeUpdateService();
+		GlobalSettingsController controller = new GlobalSettingsController(null, new FakeOsgi(), settings,
+				new ThemeManager(null, settings), service);
+		controller.onInit(null);
+		Consumer<PluginUpdateStatus> listener = service.listeners.get(0);
+
+		PluginUpdateStatus status = new PluginUpdateStatus("plugin-demo", "1.0.0", "2.0.0", true, false,
+				List.of(), null, null, null);
+		listener.accept(status);
+		SwingUtilities.invokeAndWait(() -> {
+		});
+		assertEquals("2.0.0", settings.get("system", "plugins.update.lastNotified.plugin-demo", ""));
+		assertEquals(1, settings.setCalls);
+
+		listener.accept(status);
+		SwingUtilities.invokeAndWait(() -> {
+		});
+		assertEquals(1, settings.setCalls);
+
+		listener.accept(new PluginUpdateStatus("plugin-demo", "1.0.0", "2.1.0", true, false,
+				List.of(), null, null, null));
+		SwingUtilities.invokeAndWait(() -> {
+		});
+		assertEquals("2.1.0", settings.get("system", "plugins.update.lastNotified.plugin-demo", ""));
+		assertEquals(2, settings.setCalls);
+
+		controller.onDispose();
+	}
+
+	@Test
 	void linhaExibeControlesDeRollbackConformeBackups() throws Exception {
 		Plugin plugin = new Plugin("plugin-demo", "2.0.0", "STARTED", "Demo");
 
@@ -169,13 +201,22 @@ class GlobalSettingsControllerTest {
 
 	private static final class InMemorySettings implements SettingsService {
 
+		private final Map<String, Map<String, String>> values = new java.util.LinkedHashMap<>();
+		private int setCalls;
+
 		@Override
 		public String get(String pluginId, String key, String defaultValue) {
-			return defaultValue;
+			Map<String, String> map = values.get(pluginId);
+			if (map == null) {
+				return defaultValue;
+			}
+			return map.getOrDefault(key, defaultValue);
 		}
 
 		@Override
 		public void set(String pluginId, String key, String value) {
+			setCalls++;
+			values.computeIfAbsent(pluginId, k -> new java.util.LinkedHashMap<>()).put(key, value);
 		}
 
 		@Override

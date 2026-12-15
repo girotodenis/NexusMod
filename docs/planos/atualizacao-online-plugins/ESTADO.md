@@ -14,12 +14,13 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | 5 | [05-servico-atualizacao](05-servico-atualizacao.md) | [x] | 2026-12-15 | `AppInfo`, `DefaultPluginUpdateService` (status/update/rollback/agendamento) e wiring `Main`/`AppController`/`GlobalSettingsController`; 15 novos testes verdes |
 | 6 | [06-ui-catalogo-atualizacao](06-ui-catalogo-atualizacao.md) | [x] | 2026-12-15 | `PluginUpdateUiModel` + UI de catálogo, verificação, badge, origem, atualização com progresso e ciclo de listener; 10 testes em `ui-core`; roteiro manual executado |
 | 7 | [07-ui-rollback](07-ui-rollback.md) | [x] | 2026-12-15 | Modelo e UI de rollback (candidato único/seletor, confirmação, progresso indeterminado, erro/refresh); 5 testes novos em `PluginUpdateUiModelTest` e 1 em `GlobalSettingsControllerTest`; roteiro manual executado |
-| 8 | [08-hardening-recuperacao-docs](08-hardening-recuperacao-docs.md) | [ ] | — | — |
+| 8 | [08-hardening-recuperacao-docs](08-hardening-recuperacao-docs.md) | [x] | 2026-12-15 | `PluginUpdateRecovery` (marcador `pending-update.properties`), `PluginUpdateMaintenance`, `PluginUpdateNotificationTracker`, docs/README/exemplos atualizados; 112 testes em `osgi`, 21 em `ui-core` e 19 em `pf4j-common` verdes; roteiro E2E executado |
 
 ## Handoff atual
 
-- **Próxima fase sugerida:** Fase 8 — hardening, recuperação pós-crash,
-  limpeza, notificação e docs (`08-hardening-recuperacao-docs.md`).
+- **Próxima fase sugerida:** nenhuma — as Fases 01 a 08 estão concluídas.
+  Feature completa; pendente apenas validação manual do app empacotado pelo
+  usuário e publicação de novas versões futuras dos plugins.
 - **Contratos já disponíveis (Fase 1, `pf4j-common`):**
   - `com.dsg.nexusmod.updates.PluginVersion` (parser/comparador SemVer com
     `parse`, `tryParse`, `compareTo`, `major/minor/patch/prerelease/build`);
@@ -339,11 +340,108 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
     `pf4j-common`, 16 em `ui-core` (13 `PluginUpdateUiModelTest` + 3
     `GlobalSettingsControllerTest`) e 103 em `osgi`, verdes;
   - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
-- **Pendências/bloqueios:** o JAR do `plugin-renda` 1.0.0 ainda não está
-  publicado em `https://girotodenis.github.io/plugin-renda/` (404 no momento
-  da validação); quando o workflow publicar o JAR, conferir/atualizar
-  `sha256`/`sizeBytes` do catálogo para o artefato efetivamente publicado.
-  Próxima fase: 08 (hardening/recuperação pós-crash/docs).
+- **Entregas da Fase 8 (`osgi` + `ui-core` + docs):**
+  - `PluginUpdateRecovery` (`osgi`, `com.dsg.nexusmod.updates`) — constantes
+    `MARKER_FILE` (`pending-update.properties`) e chaves `pluginId`,
+    `previousVersion`, `targetVersion`, `stagedJar`, `step`;
+    `writeMarker`/`clearMarker`/`markerPath`; `recover(paths, backupStore,
+    validator)` retorna `List<RecoveryReport>` com `RecoveryAction`
+    (`COMPLETED`, `RESTORED`, `FAILED`) sem lançar exceção. Alvo válido em
+    `plugins/` mantém a versão nova removendo marcador/staging; alvo
+    ausente/corrompido restaura o backup da versão anterior (revalidado),
+    remove staging/`.part`/`.tmp` do cache, preserva `plugins.disabled` e
+    registra o relatório no log.
+  - `PluginInstaller` grava o marcador após o backup e antes de parar/remover
+    a versão atual; limpa o marcador no sucesso e na compensação bem-sucedida
+    (mantém para recuperação no próximo boot se a compensação falhar).
+  - `PluginUpdateMaintenance` — `run(backupKeep)`, `cleanupCache()` e
+    `cleanupBackups(backupKeep)`: remove `*.part`/`*.tmp`/`.tmp-*`/
+    `.download-*` do cache, revalida backups com `PluginArtifactValidator`,
+    apaga backups corrompidos/diretórios inválidos e aplica
+    `plugins.backup.keep`.
+  - `Main` executa `PluginUpdateRecovery.recover(...)` e
+    `PluginUpdateMaintenance.run(backupKeep)` antes de
+    `PluginLoader.startMonitoring`, com `backupKeep` lido de
+    `PluginUpdateSettings` e `try/catch` para nunca impedir o boot.
+  - `PluginUpdateNotificationTracker` (`ui-core`, `com.dsg.ui.settings`) —
+    `shouldNotify(pluginId, version)`/`markNotified(pluginId, version)` em
+    `SettingsService` (`system/plugins.update.lastNotified.<pluginId>`),
+    notificação única por versão (SemVer crescente), persistência entre
+    instâncias e fallback em memória se o `SettingsService` falhar.
+  - `GlobalSettingsController`: listener dispara
+    `root.addNotification("Nova versão X do plugin Y disponível", INFO)` uma
+    única vez por plugin/versão via tracker, sem deixar falha de persistência
+    quebrar a UI; `PluginUpdateUiModel` e fluxos existentes preservados.
+  - Documentação sincronizada: `docs/atualizacao-online-plugins.md`
+    (componentes finais, `metadata.properties`,
+    `pending-update.properties`, `PluginUpdateRecovery/Maintenance/Tracker`,
+    URLs publicadas do `plugin-renda`), `README.md` do NexusMod
+    (características e seção de atualização online/configuração da URL) e
+    exemplos em `exemplos/github-plugins/` + `plugin.homepage` do
+    `plugin-renda` local coerentes com `https://girotodenis.github.io/plugin-renda/`
+    e `renda-plugin-1.0.0.jar`.
+- **Testes obrigatórios criados na Fase 8:**
+  - `PluginUpdateRecoveryTest` (5): transação concluída mantém alvo e limpa
+    marcador/staging; alvo corrompido restaura backup 1.0.0 válido e remove
+    `.part`; estado desativado preservado; backup corrompido não impede boot e
+    limpa marcador; marcador malformado é removido sem exceção.
+  - `PluginUpdateMaintenanceTest` (4): limpeza de cache mantendo JAR final;
+    retenção `keep=2`; remoção de backup corrompido/diretório inválido/
+    temporário; `run(keep)` combinado.
+  - `PluginUpdateNotificationTrackerTest` (4): notifica uma vez e nova versão
+    futura; persiste entre instâncias; tolera `SettingsService` com erro;
+    serviço nulo usa memória.
+  - Extensões: `PluginInstallerTest` valida ausência de marcador após sucesso
+    e compensação; `GlobalSettingsControllerTest` valida persistência única
+    por versão e nova notificação em versão futura.
+- **Roteiro manual E2E executado (2026-12-15):** harness temporário (removido
+  ao final) com `HttpServer` local simulando GitHub Pages, `app.home`
+  temporário, plugin de fixture `plugin-teste` 1.0.0, catálogo XML + JAR 2.0.0:
+  1. catálogo XML e JAR 2.0.0 publicados no servidor local;
+  2. URL do catálogo configurada em `system/plugins.catalog.url` e
+     verificação manual retornou `updateAvailable=true` com badge
+     `Nova versão 2.0.0 disponível`; `PluginUpdateNotificationTracker`
+     notificou uma vez, marcou `system/plugins.update.lastNotified.plugin-teste=2.0.0`
+     e não notificou novamente a mesma versão;
+  3. `service.update` instalou 2.0.0 (`STARTED`), progresso chegou a 100%,
+     hooks `beforeReplace`/`afterReplace` acionados, marcador removido; novo
+     `Pf4jOSGiAdapter` + `PluginLoader` (reinício simulado) carregou 2.0.0 do
+     disco;
+  4. `service.rollback(plugin-teste, 1.0.0)` restaurou 1.0.0 (`STARTED`) e
+     manteve backup 2.0.0;
+  5. crash simulado entre backup e instalação (JAR 1.0.0 removido, alvo 2.0.0
+     corrompido, `.part` no cache e marcador pendente):
+     `PluginUpdateRecovery.recover` retornou `RESTORED`, restaurou 1.0.0
+     válido em `plugins/`, removeu marcador e `.part`;
+  6. servidor parado (app offline): verificação automática concluiu sem
+     lançar exceção e manteve o plugin 1.0.0 intacto.
+- **Auditoria final de segurança (Fase 8):** confirmado HTTPS obrigatório e
+  ausência de credenciais na URL do catálogo; allowlist de hosts para páginas,
+  downloads e redirecionamentos (máx. 5 saltos); parser XML sem
+  DOCTYPE/entidades externas/XInclude com `FEATURE_SECURE_PROCESSING`; limites
+  de 256 KB no XML e 50 MB no JAR; SHA-256 obrigatório com validação de
+  `plugin.id`/`plugin.version`/`plugin.class`/`plugin.homepage`; geração de
+  nomes/caminhos sanitizados (`[a-z0-9._-]+`) e escrita atômica; logs sem
+  credenciais/dados sensíveis; nenhuma chamada de rede na EDT (verificação,
+  download e listener em background/`SwingUtilities.invokeLater`); recuperação
+  nunca lança exceção para bloquear o boot.
+- **Comandos/testes executados na Fase 8:**
+  - `mvn test` — 19 testes em `pf4j-common`, 21 em `ui-core` (13
+    `PluginUpdateUiModelTest` + 4 `GlobalSettingsControllerTest` + 4
+    `PluginUpdateNotificationTrackerTest`) e 112 em `osgi` (incluindo
+    `PluginUpdateRecoveryTest` 5, `PluginUpdateMaintenanceTest` 4,
+    `PluginInstallerTest` 6, `Pf4jOSGiAdapterInstallTest` 10, `dist` compilado
+    sem erros); total 152 testes, 0 falhas/erros;
+  - `mvn -B -DskipTests package` — BUILD SUCCESS (7 módulos, incluindo `dist`
+    e `NexusMod-app` montado).
+- **Pendências/bloqueios:** nenhum bloqueio de código. O JAR publicado do
+  `plugin-renda` 1.0.0 está acessível via
+  `https://girotodenis.github.io/plugin-renda/` (redireciona para
+  `6271798ma.com.br` e responde 200); o catálogo padrão em
+  `https://6271798ma.com.br/plugins.xml` referencia `renda-plugin` 1.0.0 com
+  SHA-256 e tamanho correspondentes. Próxima ação: validação manual do app
+  empacotado e publicação de novas versões futuras quando aplicável. Todas as
+  fases 01–08 estão concluídas.
 
 ## Histórico de sessões
 
@@ -410,3 +508,12 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   executado (ativo/desativado, reversibilidade, recurso de menus e falha);
   19 testes em `pf4j-common`, 16 em `ui-core` e 103 em `osgi` verdes,
   `mvn -B -DskipTests package` verde. Próxima: Fase 08.
+- 2026-12-15 — Fase 08 concluída: criados `PluginUpdateRecovery`,
+  `PluginUpdateMaintenance` e `PluginUpdateNotificationTracker`; `PluginInstaller`
+  grava/limpa marcador `pending-update.properties`; `Main` executa recuperação
+  e manutenção antes do `PluginLoader`; listener do `GlobalSettingsController`
+  notifica uma única vez por plugin/versão; `docs/atualizacao-online-plugins.md`,
+  `README.md` e exemplos/plugin-renda sincronizados; auditoria final de
+  segurança realizada; `mvn test` (19 `pf4j-common`, 21 `ui-core`, 112 `osgi`)
+  e `mvn -B -DskipTests package` verdes; roteiro manual E2E executado.
+  Todas as fases 01–08 concluídas.

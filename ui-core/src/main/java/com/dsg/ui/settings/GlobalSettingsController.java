@@ -82,6 +82,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 	private final SettingsService settingsService;
 	private final ThemeManager themeManager;
 	private final PluginUpdateService pluginUpdateService;
+	private final PluginUpdateNotificationTracker notificationTracker;
 
 	private JPanel panel;
 	private CardLayout cardLayout;
@@ -113,14 +114,18 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		this.settingsService = settingsService;
 		this.themeManager = themeManager;
 		this.pluginUpdateService = pluginUpdateService;
+		this.notificationTracker = new PluginUpdateNotificationTracker(settingsService);
 		this.updateStatusListener = status -> {
 			try {
 				SwingUtilities.invokeLater(() -> {
 					try {
-						if (!updateListenerRegistered || pluginsPanel == null) {
+						if (!updateListenerRegistered) {
 							return;
 						}
-						pluginsPanel.refresh();
+						notifyAvailableUpdate(status);
+						if (pluginsPanel != null) {
+							pluginsPanel.refresh();
+						}
 					} catch (RuntimeException ex) {
 						log.warn("Erro ao atualizar a lista de plugins após notificação", ex);
 					}
@@ -299,6 +304,28 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		if (root != null) {
 			root.addNotification(message, TaskNotificationType.INFO);
 		}
+	}
+
+	private void notifyAvailableUpdate(PluginUpdateStatus status) {
+		if (status == null || !status.updateAvailable()) {
+			return;
+		}
+		String pluginId = status.pluginId();
+		String latestVersion = status.latestVersion();
+		if (pluginId == null || pluginId.isBlank() || latestVersion == null || latestVersion.isBlank()) {
+			return;
+		}
+		String version = latestVersion.trim();
+		try {
+			if (!notificationTracker.shouldNotify(pluginId, version)) {
+				return;
+			}
+		} catch (RuntimeException ex) {
+			log.warn("Não foi possível verificar a notificação da versão {} do plugin {}", version, pluginId, ex);
+			return;
+		}
+		notificationTracker.markNotified(pluginId, version);
+		notifyInfo("Nova versão " + version + " do plugin " + pluginId + " disponível");
 	}
 
 	private void notifyError(String message) {

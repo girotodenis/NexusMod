@@ -12,6 +12,7 @@ O principal objetivo do NexusMod é fornecer uma base sólida para aplicações 
 - Extensibilidade: Suporte para adicionar ou substituir módulos sem necessidade de alterar a base do projeto.
 - Configurações globais: tela central (engrenagem no rodapé) com gerenciamento de plugins, temas, observabilidade e seções contribuídas por plugins.
 - Gerenciamento de plugins: instalar (upload), ativar/desativar (persistido) e remover plugins em tempo de execução.
+- Atualização online de plugins: catálogo XML configurável em **Configurações → Plugins**, verificação automática/manual, badge de nova versão, download validado por HTTPS/SHA-256, atualização sem reiniciar, rollback local e recuperação pós-crash.
 - Temas: seleção e persistência de Look & Feel (FlatLaf).
 - Observabilidade: métricas de JVM (memória, threads, uptime) na tela de configurações.
 - Logs: tela de logs com buffer ao vivo e leitura de arquivos diários (`sistema_2026_12_22.log`).
@@ -113,6 +114,42 @@ A base expõe `PluginInstallService` (disponível também em
 
 `CoreResourses.getHostEnvironment()` expõe os caminhos do host (`appHome`,
 `pluginsDir` e `stagingDir`).
+
+## Atualização online de plugins
+
+Plugins podem ser atualizados a partir de um catálogo XML publicado no GitHub
+Pages (ou outro host HTTPS configurado), sem reiniciar o aplicativo:
+
+- **URL do catálogo:** configurável em **Configurações → Plugins** (campo
+  **URL do catálogo**, botões **Salvar URL** e **Restaurar padrão**), com
+  padrão `https://6271798ma.com.br/plugins.xml`. Também pode ser sobrescrita
+  por `-Dplugins.catalog.url=https://...` (precedência: propriedade do sistema
+  > configuração persistida > padrão).
+- **Chaves persistidas (`system`):** `plugins.catalog.url`,
+  `plugins.catalog.etag`, `plugins.catalog.lastCheckedAt`,
+  `plugins.update.autoCheck` (padrão `true`),
+  `plugins.update.intervalHours` (padrão `24`), `plugins.backup.keep`
+  (padrão `3`, entre 1 e 20) e `plugins.update.lastNotified.<pluginId>`.
+- **Verificação:** automática na inicialização (após ~2 s) e periódica em
+  thread virtual, ou manual pelo botão **Verificar atualizações**. Plugins
+  desatualizados exibem badge `Nova versão X disponível` e botão
+  **Atualizar**; a notificação global aparece uma única vez por plugin/versão.
+- **Segurança:** somente HTTPS, allowlist de hosts para páginas/downloads e
+  redirecionamentos, parser XML sem DOCTYPE/entidades externas, limite de
+  256 KB no XML e 50 MB no JAR, SHA-256 obrigatório e validação estrutural do
+  JAR (`plugin.properties`/`plugin.class`) antes de tocar no plugin instalado.
+- **Troca transacional e rollback:** o JAR atual é copiado para
+  `plugin-backups/<id>/<versao>/` (`metadata.properties` com hash/tamanho);
+  falhas restauram automaticamente a versão anterior. A lista permite **Voltar
+  para X** usando o backup local, e o estado ativo/desativado é preservado.
+- **Recuperação pós-crash:** antes de iniciar o monitoramento de plugins,
+  `PluginUpdateRecovery` lê `plugin-backups/<id>/pending-update.properties` e
+  conclui ou restaura a transação; `PluginUpdateMaintenance` limpa temporários
+  de `plugin-cache/`, remove backups corrompidos e aplica a retenção.
+- **Documentação completa:** veja
+  [`docs/atualizacao-online-plugins.md`](docs/atualizacao-online-plugins.md) e
+  os templates de publicação em
+  [`exemplos/github-plugins/`](exemplos/github-plugins/README.md).
 
 ## Instalação
 
