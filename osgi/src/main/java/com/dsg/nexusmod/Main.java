@@ -1,7 +1,9 @@
 package com.dsg.nexusmod;
 
 import java.io.File;
+import java.net.http.HttpClient;
 
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import org.pf4j.PluginState;
@@ -23,7 +25,17 @@ import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.osgi.PluginLoader;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
+import com.dsg.nexusmod.updates.DefaultPluginUpdateService;
+import com.dsg.nexusmod.updates.PluginArtifactValidator;
+import com.dsg.nexusmod.updates.PluginBackupStore;
+import com.dsg.nexusmod.updates.PluginCatalogClient;
+import com.dsg.nexusmod.updates.PluginDownloader;
+import com.dsg.nexusmod.updates.PluginInstaller;
 import com.dsg.nexusmod.updates.PluginOperationLock;
+import com.dsg.nexusmod.updates.PluginUiHooks;
+import com.dsg.nexusmod.updates.PluginUpdatePaths;
+import com.dsg.nexusmod.updates.PluginUpdateService;
+import com.dsg.nexusmod.updates.PluginUpdateSettings;
 import com.dsg.nexusmod.ui.ControllerPlugin;
 import com.dsg.nexusmod.ui.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.ItemMenu;
@@ -49,6 +61,7 @@ public class Main {
 	private static File APP_HOME = resolveAppHome();
 	private static final PluginOperationLock PLUGIN_OPERATION_LOCK = new PluginOperationLock();
 	private static PluginLoader pluginLoader;
+	private static PluginUpdateService updateService;
 	
 	static AppController app;
 	
@@ -77,6 +90,7 @@ public class Main {
 		
 		app.getPanel().addMenuItem("Sair", UIManager.getIcon("FileView.directoryIcon"), (item) -> {
 			try {
+				closeUpdateService();
 				if (pluginLoader != null) {
 					pluginLoader.stop();
 				}
@@ -89,11 +103,75 @@ public class Main {
 		});
 		
 		loadPlugin(osgiCore, app, pluginDir);
+		updateService = createUpdateService(osgiCore, pluginLoader);
+		app.setAppServices(osgiCore, settingsService, themeRegistry, updateService);
+		if (updateService != null) {
+			updateService.start();
+			Runtime.getRuntime().addShutdownHook(new Thread(Main::closeUpdateService, "plugin-update-shutdown"));
+		}
 		
 		// Aplica o tema salvo somente após os plugins carregarem, para que
 		// temas contribuídos por plugins também possam ser reaplicados.
 		app.applySavedTheme();
 		
+	}
+
+	private static PluginUpdateService createUpdateService(OsgiCore osgiCore, PluginLoader loader) {
+		if (settingsService == null) {
+			log.warn("Serviço de atualização de plugins não iniciado: configurações indisponíveis");
+			return null;
+		}
+		try {
+			PluginUpdatePaths paths = new PluginUpdatePaths(APP_HOME.toPath());
+			PluginUpdateSettings updateSettings = new PluginUpdateSettings(settingsService);
+			PluginBackupStore backupStore = new PluginBackupStore(paths);
+			PluginArtifactValidator validator = new PluginArtifactValidator();
+			PluginCatalogClient catalogClient = new PluginCatalogClient(updateSettings);
+			HttpClient httpClient = HttpClient.newBuilder()
+					.connectTimeout(PluginCatalogClient.DEFAULT_CONNECT_TIMEOUT)
+					.followRedirects(HttpClient.Redirect.NEVER)
+					.build();
+			PluginDownloader downloader = new PluginDownloader(paths, httpClient,
+					Math.toIntExact(PluginUpdateSettings.MAX_JAR_BYTES));
+			PluginUiHooks uiHooks = new PluginUiHooks() {
+				@Override
+				public void beforeReplace(String pluginId) {
+					SwingUtilities.invokeLater(() -> {
+						if (app != null) {
+							app.removeMenuByPlugin(pluginId);
+						}
+					});
+				}
+
+				@Override
+				public void afterReplace(String pluginId) {
+					SwingUtilities.invokeLater(() -> {
+						if (app != null) {
+							app.fireEvent("app.loadMenu", true);
+						}
+					});
+				}
+			};
+			PluginInstaller installer = new PluginInstaller(osgiCore, backupStore, PLUGIN_OPERATION_LOCK,
+					paths, validator, uiHooks, loader, updateSettings.backupKeep());
+			return new DefaultPluginUpdateService(osgiCore, settingsService, paths, updateSettings,
+					catalogClient, downloader, validator, installer, backupStore);
+		} catch (RuntimeException e) {
+			log.error("Erro ao inicializar o serviço de atualização de plugins", e);
+			return null;
+		}
+	}
+
+	private static void closeUpdateService() {
+		PluginUpdateService service = updateService;
+		updateService = null;
+		if (service != null) {
+			try {
+				service.close();
+			} catch (Exception e) {
+				log.warn("Erro ao encerrar o serviço de atualização de plugins", e);
+			}
+		}
 	}
 
 	private static void creatSessionDB(File dbDir) {

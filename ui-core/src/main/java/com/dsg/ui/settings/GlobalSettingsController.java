@@ -45,6 +45,7 @@ import com.dsg.nexusmod.ui.OnHide;
 import com.dsg.nexusmod.ui.OnInit;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.ui.AppController;
 import com.dsg.ui.theme.ThemeManager;
 
@@ -61,6 +62,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 	private final OSGiFramework osgiService;
 	private final SettingsService settingsService;
 	private final ThemeManager themeManager;
+	private final PluginUpdateService pluginUpdateService;
 
 	private JPanel panel;
 	private CardLayout cardLayout;
@@ -74,10 +76,20 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 	public GlobalSettingsController(AppController root, OSGiFramework osgiService, SettingsService settingsService,
 			ThemeManager themeManager) {
+		this(root, osgiService, settingsService, themeManager, null);
+	}
+
+	public GlobalSettingsController(AppController root, OSGiFramework osgiService, SettingsService settingsService,
+			ThemeManager themeManager, PluginUpdateService pluginUpdateService) {
 		this.root = root;
 		this.osgiService = osgiService;
 		this.settingsService = settingsService;
 		this.themeManager = themeManager;
+		this.pluginUpdateService = pluginUpdateService;
+	}
+
+	public PluginUpdateService getPluginUpdateService() {
+		return pluginUpdateService;
 	}
 
 	@Override

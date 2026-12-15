@@ -25,6 +25,7 @@ import com.dsg.nexusmod.ui.OnInit;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.TaskNotificationType;
 import com.dsg.nexusmod.ui.ThemeRegistry;
+import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
@@ -48,6 +49,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	private OSGiFramework osgiService;
 	private SettingsService settingsService;
 	private ThemeRegistry themeRegistry;
+	private PluginUpdateService pluginUpdateService;
 	private final java.util.Map<String, java.util.Set<Controller>> controllersByPlugin = new java.util.HashMap<>();
 	
 	private final AbstractEventListener<Object> eventOpenSettings = (data) -> openGlobalSettings();
@@ -75,13 +77,19 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	 * globais, temas, etc.).
 	 */
 	public void setAppServices(OSGiFramework osgiService, SettingsService settingsService) {
-		setAppServices(osgiService, settingsService, null);
+		setAppServices(osgiService, settingsService, null, null);
 	}
 
 	public void setAppServices(OSGiFramework osgiService, SettingsService settingsService, ThemeRegistry themeRegistry) {
+		setAppServices(osgiService, settingsService, themeRegistry, null);
+	}
+
+	public void setAppServices(OSGiFramework osgiService, SettingsService settingsService,
+			ThemeRegistry themeRegistry, PluginUpdateService pluginUpdateService) {
 		this.osgiService = osgiService;
 		this.settingsService = settingsService;
 		this.themeRegistry = themeRegistry;
+		this.pluginUpdateService = pluginUpdateService;
 	}
 
 	/**
@@ -101,7 +109,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			return;
 		}
 		showContent(new GlobalSettingsController(this, osgiService, settingsService,
-				new ThemeManager(this, settingsService, themeRegistry)));
+				new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService));
 	}
 	
 	private void show(CustomSideMenu.MenuItem itemMenu, ControllerContent<? extends JPanel> controller) {

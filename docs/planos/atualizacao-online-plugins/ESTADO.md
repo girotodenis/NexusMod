@@ -11,15 +11,15 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | 2 | [02-catalogo-xml-cliente](02-catalogo-xml-cliente.md) | [x] | 2026-12-15 | `PluginUpdateSettings`, `PluginUpdateUrls`, `PluginCatalog`, parser XML seguro e `PluginCatalogClient` com ETag/304; 45 testes verdes |
 | 3 | [03-backup-download-validacao](03-backup-download-validacao.md) | [x] | 2026-12-15 | Backup local, validação de JAR e download seguro em `com.dsg.nexusmod.updates`; 33 novos testes offline verdes |
 | 4 | [04-instalacao-transacional-lock](04-instalacao-transacional-lock.md) | [x] | 2026-12-15 | Lock, hooks, watcher sync, `PluginInstaller` transacional com compensação/rollback e ajustes do adapter/loader; 88 testes em `osgi` verdes |
-| 5 | [05-servico-atualizacao](05-servico-atualizacao.md) | [ ] | — | — |
+| 5 | [05-servico-atualizacao](05-servico-atualizacao.md) | [x] | 2026-12-15 | `AppInfo`, `DefaultPluginUpdateService` (status/update/rollback/agendamento) e wiring `Main`/`AppController`/`GlobalSettingsController`; 15 novos testes verdes |
 | 6 | [06-ui-catalogo-atualizacao](06-ui-catalogo-atualizacao.md) | [ ] | — | — |
 | 7 | [07-ui-rollback](07-ui-rollback.md) | [ ] | — | — |
 | 8 | [08-hardening-recuperacao-docs](08-hardening-recuperacao-docs.md) | [ ] | — | — |
 
 ## Handoff atual
 
-- **Próxima fase sugerida:** Fase 5 — serviço de verificação, atualização,
-  rollback e agendamento (`05-servico-atualizacao.md`).
+- **Próxima fase sugerida:** Fase 6 — UI de catálogo e atualização
+  (`06-ui-catalogo-atualizacao.md`).
 - **Contratos já disponíveis (Fase 1, `pf4j-common`):**
   - `com.dsg.nexusmod.updates.PluginVersion` (parser/comparador SemVer com
     `parse`, `tryParse`, `compareTo`, `major/minor/patch/prerelease/build`);
@@ -170,6 +170,60 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
     `PluginInstallerTest`, 1 `PluginLoaderSyncTest`, 3
     `PluginOperationLockTest` e 68 das fases anteriores), verdes;
   - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
+- **Contratos e wiring criados na Fase 5:**
+  - `com.dsg.nexusmod.osgi.AppInfo` (`pf4j-common`) — `DEFAULT_VERSION`
+    (`0.0.1`) e `VERSION` SemVer sobrescrevível por `-Dapp.version` (valor
+    inválido cai no padrão).
+  - `DefaultPluginUpdateService` (`osgi`, `com.dsg.nexusmod.updates`) —
+    implementa `PluginUpdateService`:
+    - construtores com as 9 dependências (executores virtuais
+      `plugin-update-worker-*`/`plugin-update-scheduler-*`) e com
+      `ExecutorService`/`ScheduledExecutorService` injetáveis (o serviço
+      assume os executores e os encerra no `close()`);
+    - `setCatalogUrl` valida via `PluginUpdateUrls`/`PluginUpdateSettings`
+      (inválido → `IllegalArgumentException` sem persistir), limpa cache do
+      cliente/HTTP e status e agenda `checkForUpdates(false)` sem bloquear;
+    - `checkForUpdates` single-flight (`AtomicReference<CompletableFuture<Void>>`),
+      executa no executor, calcula status por plugin disponível no catálogo
+      com SemVer + `minAppVersion`/`AppInfo.VERSION`, lista backups
+      excluindo a versão instalada e atualiza `lastCheckedAt`; falha
+      automática preserva status e completa normalmente, falha manual completa
+      com `PluginUpdateException`;
+    - `update`/`rollback` rejeitam operação concorrente
+      (`OPERATION_IN_PROGRESS`), validam `UPDATE_NOT_AVAILABLE`/
+      `ROLLBACK_UNAVAILABLE`, integram downloader/validator/installer, limpam
+      cache em falha, recalculam status e notificam listeners sem lock
+      (exceção de listener é isolada);
+    - `start` lê `autoCheck`/`intervalHours` e agenda verificação inicial após
+      2 s + periódica via `scheduleWithFixedDelay`, idempotente; `close`
+      cancela agendamento e encerra executores, idempotente;
+    - `statuses()`/`statusOf()`/`rollbackVersions()` expõem o estado.
+  - Wiring:
+    - `Main` cria `PluginUpdatePaths` a partir de `APP_HOME`, mantém um único
+      `PluginOperationLock`, instancia backup store/settings/client/
+      downloader/validator/installer com `PluginUiHooks` (remove menu no EDT
+      antes da troca; dispara `app.loadMenu` no EDT após) e
+      `PluginWatcherSync` (`PluginLoader`), injeta
+      `DefaultPluginUpdateService`, chama `start()` e fecha na saída/shutdown
+      hook;
+    - `AppController.setAppServices(..., PluginUpdateService)` aditivo
+      (overloads 2/3 args preservados delegando serviço nulo);
+      `openGlobalSettings()` repassa o serviço;
+    - `GlobalSettingsController` recebe e expõe `getPluginUpdateService()`
+      (construtor de 4 args preservado delegando `null`; UI inalterada).
+  - Testes novos: `AppInfoTest` (1) e `DefaultPluginUpdateServiceTest` (15,
+    offline com `HttpServer`, `app.home` temporário, JARs `PluginJarFixture` e
+    `LocalDownloader`/cliente fake): status/listener com exceção,
+    `minAppVersion`, update ativo/desativado/hooks/progresso/cache, falhas
+    hash/404/JAR inválido sem corromper, rollback reversível, offline
+    auto/manual, `setCatalogUrl` persistência/cache/status/nova URL,
+    single-flight, update concorrente, `start`/`close` com scheduler
+    injetável e `autoCheck=false`.
+- **Comandos/testes executados na Fase 5:**
+  - `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 19 testes em
+    `pf4j-common` e 103 em `osgi` (incluindo 15 de
+    `DefaultPluginUpdateServiceTest`), verdes;
+  - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
 - **Pendências/bloqueios:** nenhum.
 
 ## Histórico de sessões
@@ -207,3 +261,11 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   verdes junto com `Pf4jOSGiAdapterInstallTest`; 88 testes em `osgi` e 18 em
   `pf4j-common` verdes, `mvn -B -DskipTests package` verde. Próxima:
   Fase 05.
+- 2026-12-15 — Fase 05 concluída: criados `AppInfo` em `pf4j-common` e
+  `DefaultPluginUpdateService` em `osgi`; wiring de `Main` (`PluginUpdatePaths`,
+  backup store, client, downloader, validator, installer, `PluginUiHooks` na
+  EDT e `PluginWatcherSync` via `PluginLoader`), overloads aditivos em
+  `AppController.setAppServices` e `GlobalSettingsController`; testes
+  `AppInfoTest` e `DefaultPluginUpdateServiceTest` offline com `HttpServer`;
+  19 testes em `pf4j-common` e 103 em `osgi` verdes,
+  `mvn -B -DskipTests package` verde. Próxima: Fase 06.
