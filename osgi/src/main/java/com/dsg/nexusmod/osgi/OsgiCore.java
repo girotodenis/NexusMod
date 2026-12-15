@@ -42,6 +42,21 @@ public class OsgiCore implements OSGiFramework {
 	}
 
 	@Override
+	public void disablePlugin(String pluginId) {
+		this.osgi.disablePlugin(pluginId);
+	}
+
+	@Override
+	public void enablePlugin(String pluginId) {
+		this.osgi.enablePlugin(pluginId);
+	}
+
+	@Override
+	public boolean isPluginDisabled(String pluginId) {
+		return this.osgi.isPluginDisabled(pluginId);
+	}
+
+	@Override
 	public void registerPlugin(Class classPlugin, BiConsumer putter) {
 		this.osgi.registerPlugin(classPlugin, putter);
 	}
@@ -49,6 +64,11 @@ public class OsgiCore implements OSGiFramework {
 	@Override
 	public List<Plugin> bundles() {
 		return this.osgi.bundles();
+	}
+
+	@Override
+	public List<Plugin> availablePlugins() {
+		return this.osgi.availablePlugins();
 	}
 
 	@Override

@@ -4,16 +4,24 @@
       <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
-  <appender name="FILE" class="ch.qos.logback.core.FileAppender">
-    <file>logs/application.log</file>
-    <append>false</append>
+
+  <!-- Logs persistidos em arquivos diários: sistema_2026_12_15.log.
+       Sem <file>, o nome do arquivo ativo é derivado do fileNamePattern,
+       então o arquivo do dia já nasce com a data no nome. -->
+  <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+      <fileNamePattern>${app.home}/logs/sistema_%d{yyyy_MM_dd}.log</fileNamePattern>
+      <maxHistory>30</maxHistory>
+    </rollingPolicy>
     <encoder>
-      <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
+
   <appender name="SWING" class="com.dsg.ui.SwingLogAppender">
     <!-- Não precisa de encoder, usaremos o formato personalizado -->
   </appender>
+
   <!-- Configuração específica para o pacote com.dsg.nexusmod (TRACE ou superior) -->
   <logger name="com.dsg" level="TRACE"/>
   <root level="WARN">

@@ -17,6 +17,7 @@ import java.awt.event.WindowEvent;
 import java.awt.font.TextAttribute;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,14 +103,24 @@ public class JPanelApp extends JPanel {
     }
     
     public void addMenuItem(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
-    	itens.add(new ItemMenu(text, icon, action, null));
+    	addMenuItem(text, icon, action, 0, null);
+    }
+    
+    public void addMenuItem(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action, int order, String pluginId) {
+    	ItemMenu item = new ItemMenu(text, icon, action, null);
+    	item.setOrder(order);
+    	item.setPluginId(pluginId);
+    	itens.add(item);
     }
     
     public void addMenuItem(String group, String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
-    	
+    	addMenuItem(group, text, icon, action, 0, null);
+    }
+    
+    public void addMenuItem(String group, String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action, int order, String pluginId) {
     	
     	if(group==null) {
-    		addMenuItem(text, icon, action);
+    		addMenuItem(text, icon, action, order, pluginId);
 			return;
     	}
     	
@@ -119,10 +130,13 @@ public class JPanelApp extends JPanel {
     		item = op.get();
     	}else {
     		item = new ItemMenu(group, UIManager.getIcon("Menu.arrowIcon"), null, null);
+    		item.setOrder(order);
+    		item.setPluginId(pluginId);
     		itens.add(item);
     	}
-		item.addSubItems(text,icon,action);
-    
+		ItemMenu sub = item.addSubItemsAndGet(text,icon,action);
+		sub.setOrder(order);
+		sub.setPluginId(pluginId);
     }
     
 
@@ -141,9 +155,34 @@ public class JPanelApp extends JPanel {
 			sideMenu = new CustomSideMenu();
     	}
 		
-    	itens.forEach(item->{
+    	List<ItemMenu> sorted = new ArrayList<>(itens);
+    	sorted.sort(Comparator.comparingInt(ItemMenu::getOrder));
+    	sorted.forEach(item->{
+    		if(item.getSubItems() != null) {
+    			item.getSubItems().sort(Comparator.comparingInt(ItemMenu::getOrder));
+    		}
     		sideMenu.addMenuItem(item);
     	});
+	}
+
+	public void removeMenuByPlugin(String pluginId) {
+		if (pluginId == null) {
+			return;
+		}
+		log.trace("removeMenuByPlugin: {}", pluginId);
+		var remove = new ArrayList<ItemMenu>();
+		for (ItemMenu item : itens) {
+			if (item.getSubItems() != null) {
+				item.getSubItems().removeIf(sub -> pluginId.equals(sub.getPluginId()));
+				if (item.getAction() == null && item.getSubItems().isEmpty()) {
+					remove.add(item);
+				}
+			} else if (pluginId.equals(item.getPluginId())) {
+				remove.add(item);
+			}
+		}
+		remove.forEach(itens::remove);
+		loadMenu();
 	}
     
     // Método para criar o conteúdo principal
@@ -214,6 +253,24 @@ public class JPanelApp extends JPanel {
         gbc.anchor = GridBagConstraints.EAST;
         gbc.insets = new Insets(0, 0, 0, 10);
         infoPanel.add(logLabel, gbc);
+        
+        // Botão de engrenagem: abre as configurações globais do sistema
+        JLabel settingsLabel = new JLabel(UIManager.getIcon("FileView.computerIcon"));
+        settingsLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        settingsLabel.setToolTipText("Configurações globais");
+        settingsLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
+        settingsLabel.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                ContextApp.getInstance().fireEvent("app.openSettings", null);
+            }
+        });
+        
+        gbc.gridx = 3;
+        gbc.weightx = 0.01;
+        gbc.anchor = GridBagConstraints.EAST;
+        gbc.insets = new Insets(0, 0, 0, 10);
+        infoPanel.add(settingsLabel, gbc);
         
         footerPanel.add(infoPanel, BorderLayout.CENTER);
         //

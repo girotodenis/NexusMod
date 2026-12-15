@@ -1,5 +1,7 @@
 package com.dsg.nexusmod.teste;
 
+import javax.swing.JCheckBox;
+import javax.swing.JPanel;
 import javax.swing.UIManager;
 
 import org.pf4j.Extension;
@@ -10,7 +12,10 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.controller.MenuItem;
+import com.dsg.nexusmod.osgi.CoreResourses;
+import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.ui.ItemMenu;
+import com.dsg.nexusmod.ui.SettingsContributor;
 
 public class TesteActivator extends Plugin {
 
@@ -18,6 +23,7 @@ public class TesteActivator extends Plugin {
 	
 	private static TesteActivator testePlugin;
 	private static TesteController testeController;
+	private static CoreResourses resourses;
 	
     public TesteActivator(PluginWrapper wrapper) {
         super(wrapper);
@@ -46,10 +52,18 @@ public class TesteActivator extends Plugin {
     }
 
     @Extension
+    public static class OsgiPluginImpl implements OsgiPlugin {
+		@Override
+		public void load(CoreResourses resourses) {
+			TesteActivator.resourses = resourses;
+		}
+    }
+
+    @Extension
     public static class ItemMenuImpl implements ItemMenu {
 
 		@Override
-		public void addItemMenu(ControllerRoot root) {
+		public void addItemMenu(ControllerRoot root, com.dsg.nexusmod.osgi.Plugin plugin) {
 			
 			if(testeController == null) {
 				testeController = new TesteController();
@@ -58,6 +72,7 @@ public class TesteActivator extends Plugin {
 			root.addMenuItem(MenuItem.builder()
 										.text("Tela de Teste")
 										.group("Teste")
+										.order(1)
 										.icon(UIManager.getIcon("FileChooser.detailsViewIcon"))
 										.controller(()->testeController)
 									.build()
@@ -66,6 +81,36 @@ public class TesteActivator extends Plugin {
 			
 		}
     }
-    
+
+    @Extension
+    public static class SettingsContributorImpl implements SettingsContributor {
+
+		@Override
+		public String id() {
+			return "teste-plugin";
+		}
+
+		@Override
+		public String title() {
+			return "Plugin Teste";
+		}
+
+		@Override
+		public JPanel createPanel() {
+			JPanel panel = new JPanel();
+			JCheckBox check = new JCheckBox("Exibir dica de boas-vindas");
+			boolean current = "true".equals(
+					resourses.getSettingsService() == null ? "false"
+							: resourses.getSettingsService().get("teste-plugin", "show_tip", "false"));
+			check.setSelected(current);
+			check.addActionListener(e -> {
+				if (resourses.getSettingsService() != null) {
+					resourses.getSettingsService().set("teste-plugin", "show_tip", String.valueOf(check.isSelected()));
+				}
+			});
+			panel.add(check);
+			return panel;
+		}
+    }
 
 }

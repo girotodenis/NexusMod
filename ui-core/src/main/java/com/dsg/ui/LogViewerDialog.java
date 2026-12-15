@@ -6,8 +6,16 @@ import javax.swing.text.*;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import javax.swing.text.StyleConstants;
 
 public class LogViewerDialog extends JDialog implements SwingLogAppender.LogListener {
@@ -16,7 +24,9 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
     private StyledDocument doc;
     private Map<String, Style> levelStyles = new HashMap<>();
     private JComboBox<String> logLevelFilter;
+    private JComboBox<String> sourceCombo;
     private boolean autoScroll = true;
+    private String currentFile = null;
 
     /**
      * Cria e exibe um diálogo de visualização de logs
@@ -82,6 +92,10 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         // Painel de controles
         JPanel controlPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         
+        // Origem: buffer ao vivo ou arquivo diário
+        sourceCombo = new JComboBox<>(buildSourceOptions());
+        sourceCombo.addActionListener(e -> reloadLogs());
+        
         // Filtro de nível
         logLevelFilter = new JComboBox<>(new String[]{"ALL", "TRACE", "DEBUG", "INFO", "WARN", "ERROR"});
         logLevelFilter.setSelectedItem("ALL");
@@ -95,16 +109,13 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         JCheckBox autoScrollCheckBox = new JCheckBox("Rolagem Automática", true);
         autoScrollCheckBox.addActionListener(e -> autoScroll = autoScrollCheckBox.isSelected());
         
-        // Botão de teste
-        JButton testButton = new JButton("Gerar Log Teste");
-        testButton.addActionListener(e -> generateTestLogs());
-        testButton.setVisible(false);
         // Adiciona componentes ao painel de controle
+        controlPanel.add(new JLabel("Origem:"));
+        controlPanel.add(sourceCombo);
         controlPanel.add(new JLabel("Filtro:"));
         controlPanel.add(logLevelFilter);
         controlPanel.add(clearButton);
         controlPanel.add(autoScrollCheckBox);
-        controlPanel.add(testButton);
         
         // Adiciona componentes ao painel de conteúdo
         contentPanel.add(controlPanel, BorderLayout.NORTH);
@@ -165,7 +176,75 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
 
     private void reloadLogs() {
         clearLogs();
-        loadRecentLogs();
+        Object selected = sourceCombo.getSelectedItem();
+        if (selected == null || "Buffer (ao vivo)".equals(selected.toString())) {
+            currentFile = null;
+            loadRecentLogs();
+        } else {
+            currentFile = selected.toString();
+            loadFile(currentFile);
+        }
+    }
+
+    private String[] buildSourceOptions() {
+        List<String> options = new ArrayList<>();
+        options.add("Buffer (ao vivo)");
+
+        String appHome = System.getProperty("app.home");
+        if (appHome != null) {
+            File logsDir = new File(appHome, "logs");
+            File[] files = logsDir.listFiles((dir, name) -> name.matches("sistema_\\d{4}_\\d{2}_\\d{2}\\.log"));
+            if (files != null) {
+                java.util.Arrays.stream(files)
+                        .map(File::getName)
+                        .sorted(Comparator.reverseOrder())
+                        .forEach(options::add);
+            }
+        }
+        return options.toArray(new String[0]);
+    }
+
+    private void loadFile(String fileName) {
+        String appHome = System.getProperty("app.home");
+        if (appHome == null) {
+            return;
+        }
+        Path file = Path.of(appHome, "logs", fileName);
+        if (!Files.exists(file)) {
+            return;
+        }
+        try (Stream<String> lines = Files.lines(file)) {
+            List<String> tail = lines.skip(Math.max(0, 0)).toList();
+            int from = Math.max(0, tail.size() - 500);
+            for (String line : tail.subList(from, tail.size())) {
+                appendRaw(line);
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void appendRaw(String line) {
+        String level = extractLevel(line);
+        Style style = levelStyles.getOrDefault(level,
+                StyleContext.getDefaultStyleContext().getStyle(StyleContext.DEFAULT_STYLE));
+        try {
+            doc.insertString(doc.getLength(), line + "\n", style);
+            if (autoScroll) {
+                logTextPane.setCaretPosition(doc.getLength());
+            }
+        } catch (BadLocationException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String extractLevel(String line) {
+        for (String level : new String[]{"TRACE", "DEBUG", "INFO", "WARN", "ERROR"}) {
+            if (line.contains(" " + level + " ")) {
+                return level;
+            }
+        }
+        return "INFO";
     }
 
     private void clearLogs() {
@@ -194,8 +273,9 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
 
     @Override
     public void onNewLogEntry(SwingLogAppender.LogEntry entry) {
-        //System.out.println("LogViewerDialog.onNewLogEntry: " + entry.getFormattedMessage());
-        
+        if (currentFile != null) {
+            return; // exibindo um arquivo histórico, não o buffer ao vivo
+        }
         if (shouldDisplayLog(entry)) {
             SwingUtilities.invokeLater(() -> appendLog(entry));
         }

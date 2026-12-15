@@ -14,12 +14,18 @@ import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.controller.MenuItem;
 import com.dsg.nexusmod.model.Progress;
+import com.dsg.nexusmod.osgi.OSGiFramework;
+import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.ui.OnChange;
 import com.dsg.nexusmod.ui.OnInit;
+import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.TaskNotificationType;
+import com.dsg.nexusmod.ui.ThemeRegistry;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
+import com.dsg.ui.settings.GlobalSettingsController;
+import com.dsg.ui.theme.ThemeManager;
 
 public class AppController implements ControllerRoot, ControllerContent<JPanelApp> {
 	
@@ -29,6 +35,12 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	private JFrame frame;
 	private Set<String> oninit = new java.util.HashSet<>();
 	private TaskNotificationManager notificationManager;
+	
+	private OSGiFramework osgiService;
+	private SettingsService settingsService;
+	private final java.util.Map<String, java.util.Set<Controller>> controllersByPlugin = new java.util.HashMap<>();
+	
+	private final AbstractEventListener<Object> eventOpenSettings = (data) -> openGlobalSettings();
 	
 	private final AbstractEventListener<Progress> eventProgressBar = (event) -> {
 		panel.updateProgress(event.getValue(), event.getMessage());
@@ -45,6 +57,24 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		
 		registerEvent(Progress.class, eventProgressBar);
 		registerEvent(NotificacaoEvent.class, eventTask);
+		registerEvent("app.openSettings", eventOpenSettings);
+	}
+
+	/**
+	 * Injeta os serviços da base usados pelas telas internas (configurações
+	 * globais, temas, etc.).
+	 */
+	public void setAppServices(OSGiFramework osgiService, SettingsService settingsService) {
+		this.osgiService = osgiService;
+		this.settingsService = settingsService;
+	}
+
+	public void openGlobalSettings() {
+		if (osgiService == null || settingsService == null) {
+			log.warn("Serviços da base ainda não inicializados");
+			return;
+		}
+		showContent(new GlobalSettingsController(this, osgiService, settingsService, new ThemeManager(this, settingsService)));
 	}
 	
 	private void show(CustomSideMenu.MenuItem itemMenu, ControllerContent<? extends JPanel> controller) {
@@ -124,15 +154,50 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 
 	@Override
 	public void addMenuItem(MenuItem menuItem) {
+		if (menuItem.getPluginId() == null && PluginContext.current() != null) {
+			menuItem.setPluginId(PluginContext.current().getPluginId());
+		}
 		
-		getPanel().addMenuItem(menuItem.getGroup(), menuItem.getText(), menuItem.getIcon(), (item) -> show(item, menuItem.getController()));
+		int order = menuItem.getOrder();
+		String pluginId = menuItem.getPluginId();
+		if (menuItem.getGroup() == null) {
+			getPanel().addMenuItem(menuItem.getText(), menuItem.getIcon(), (item) -> show(item, menuItem.getController()), order, pluginId);
+		} else {
+			getPanel().addMenuItem(menuItem.getGroup(), menuItem.getText(), menuItem.getIcon(), (item) -> show(item, menuItem.getController()), order, pluginId);
+		}
 	}
 	
-	public void addController(Controller Controller) {
+	public void addController(Controller controller) {
+		addController(controller, null);
+	}
+
+	public void addController(Controller controller, String pluginId) {
+		if (pluginId != null) {
+			controllersByPlugin.computeIfAbsent(pluginId, k -> new java.util.HashSet<>()).add(controller);
+		}
+		if (controller instanceof OnInit) {
+			log.trace("onInit: {}", controller.getClass().getSimpleName());
+			((OnInit) controller).onInit(this);
+		}
+	}
+
+	@Override
+	public void removeMenuByPlugin(String pluginId) {
+		if (pluginId == null) {
+			return;
+		}
+		getPanel().removeMenuByPlugin(pluginId);
 		
-		if(Controller instanceof OnInit) {
-			log.trace("onInit: {}",Controller.getClass().getSimpleName());
-			((OnInit)Controller).onInit(this);
+		java.util.Set<Controller> controllers = controllersByPlugin.remove(pluginId);
+		if (controllers != null) {
+			controllers.forEach(c -> {
+				if (c instanceof OnInit) {
+					// libera recursos visuais registrados pelo plugin
+				}
+				if (c instanceof ControllerContent) {
+					log.trace("removendo controller: {}", c.getClass().getSimpleName());
+				}
+			});
 		}
 	}
 	

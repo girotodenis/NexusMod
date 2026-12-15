@@ -10,11 +10,11 @@
 		<module>pf4j-common</module>
 		<module>osgi</module>
 		<module>ui-core</module>
-		<module>plugin-configurar</module>
 		<module>plugin-teste</module>
-		<module>plugin-theme-mac-ligth</module>
 		<module>plugin-renda</module>
 		<module>dist</module>
+<!--		<module>plugin-configurar</module>-->
+<!--		<module>plugin-theme-mac-ligth</module>-->
 <!--		<module>plugin-ia-teste</module>-->
 	</modules>
 

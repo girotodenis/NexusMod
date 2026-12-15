@@ -61,6 +61,12 @@ public interface ControllerRoot  {
 
 	void removeMenu(String string);
 
+	/**
+	 * Remove todos os itens de menu e controllers registrados pelo plugin
+	 * indicado. Usado quando um plugin é desativado ou removido.
+	 */
+	void removeMenuByPlugin(String pluginId);
+
 	JFrame getFrame();
 	
 	public void updateAll(Class lookAndFeel);

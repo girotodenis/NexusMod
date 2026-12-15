@@ -40,11 +40,12 @@ public class RendaActivator extends Plugin {
     public static class ItemMenuImpl implements ItemMenu {
 
 		@Override
-		public void addItemMenu(ControllerRoot root) {
+		public void addItemMenu(ControllerRoot root, com.dsg.nexusmod.osgi.Plugin plugin) {
 			
 			root.addMenuItem(MenuItem.builder()
 										.text("Carteira")
 										.group("Meu Dinenhiro")
+										.order(1)
 										.icon(UIManager.getIcon("FileChooser.detailsViewIcon"))
 										.controller( ()-> new CarteiraController())
 									.build()

@@ -9,6 +9,7 @@ import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.controller.MenuItem;
 import com.dsg.nexusmod.osgi.CoreResourses;
 import com.dsg.nexusmod.osgi.OsgiPlugin;
+import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.ui.ItemMenu;
 import com.dsg.nexusmod.ui.OnInit;
 
@@ -47,7 +48,7 @@ public class ConfiguacaoActivator extends org.pf4j.Plugin {
     public static class ItemMenuImpl implements ItemMenu {
 
 		@Override
-		public void addItemMenu(ControllerRoot menu ) {
+		public void addItemMenu(ControllerRoot menu, Plugin plugin ) {
 			
 			javax.swing.ImageIcon icon = new javax.swing.ImageIcon(getClass().getResource("/imagem/setting-configure.png"));
 	        icon = new javax.swing.ImageIcon(icon.getImage().getScaledInstance(16, 16,  java.awt.Image.SCALE_SMOOTH));

@@ -18,6 +18,7 @@ public class ItemMenu {
 	private Consumer<CustomSideMenu.MenuItem> action;
 	private List<ItemMenu> subItems;
 	private Boolean enabled = true;
+	private String pluginId;
 	
 	public ItemMenu(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> consumer, List<ItemMenu> subItems) {
 		super();
@@ -68,12 +69,25 @@ public class ItemMenu {
 		this.order = order;
 	}
 
+	public String getPluginId() {
+		return pluginId;
+	}
+
+	public void setPluginId(String pluginId) {
+		this.pluginId = pluginId;
+	}
+
 	public ItemMenu addSubItems(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> consumer) {
+		return addSubItemsAndGet(text, icon, consumer);
+	}
+
+	public ItemMenu addSubItemsAndGet(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> consumer) {
 		if(subItems==null) {
 			subItems = new ArrayList<ItemMenu>();
 		}
-		subItems.add(new ItemMenu(text, icon, consumer, null));
-		return this;
+		ItemMenu sub = new ItemMenu(text, icon, consumer, null);
+		subItems.add(sub);
+		return sub;
 	}
 
 }

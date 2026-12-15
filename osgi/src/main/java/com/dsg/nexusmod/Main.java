@@ -18,18 +18,28 @@ import com.dsg.nexusmod.osgi.LoadPlugin;
 import com.dsg.nexusmod.osgi.OsgiCore;
 import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.osgi.Plugin;
+import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.osgi.PluginLoader;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
+import com.dsg.nexusmod.settings.SqliteSettingsService;
 import com.dsg.nexusmod.ui.ControllerPlugin;
 import com.dsg.nexusmod.ui.ItemMenu;
+import com.dsg.nexusmod.ui.SettingsContributor;
+import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.ui.AppController;
 import com.dsg.ui.AppUtilities;
 
 public class Main {
 	
+	static {
+		// Garante que o logback resolva ${app.home} antes de qualquer logger.
+		System.setProperty("app.home", resolveAppHome().getAbsolutePath());
+	}
+	
 	private static final Logger log = LoggerFactory.getLogger(Main.class);
 	
 	private static DatabaseSession SESSION;
+	private static SettingsService settingsService;
 	private static File APP_HOME = resolveAppHome();
 	private static PluginLoader pluginLoader;
 	
@@ -40,19 +50,20 @@ public class Main {
 	};
 	
 	public static void main(String[] args) {
-		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter());
-
 		APP_HOME = resolveAppHome();
 		File pluginDir = new File(APP_HOME, "plugins");
 		File dbDir = new File(APP_HOME, "db");
 		
 		creatSessionDB(dbDir);
 		
+		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService));
+
 		app = AppUtilities.builder()
 				//.lookAndFeel(FlatDarculaLaf.class)
-				.size(1124, 768).title("Teste OSGi").build()
+				.size(1124, 768).title("NexusMod").build()
 				.getMain();
 
+		app.setAppServices(osgiCore, settingsService);
 		registerPluginOrder(osgiCore, app);
 		
 		app.getPanel().addMenuItem("Sair", UIManager.getIcon("FileView.directoryIcon"), (item) -> {
@@ -80,6 +91,7 @@ public class Main {
 			String dbURL = String.format("jdbc:sqlite:%s/%s", dbDir.getCanonicalPath(), "app.db");
 			DatabaseManager.initialize(dbURL);
 			SESSION = new DatabaseSession();
+			settingsService = new SqliteSettingsService(SESSION);
 		} catch (Exception e) {
 			log.error("Erro ao inicializar o banco de dados", e);
 		}
@@ -90,11 +102,21 @@ public class Main {
     		if(!pluginDir.exists()) {
     			pluginDir.mkdirs();
     		}
-    		pluginLoader = new PluginLoader(osgiCore);
-    		pluginLoader.startMonitoring(pluginDir.getCanonicalPath(), (pathJar, started)->{
-    			log.trace("loadMenu started: {}", started);
-				app.getPanel().loadMenu();
-    		});
+    		pluginLoader = new PluginLoader(osgiCore, new PluginLoader.Listener() {
+				@Override
+				public void onPluginInstalled(String pluginId) {
+					log.trace("plugin instalado: {}", pluginId);
+					app.getPanel().loadMenu();
+				}
+
+				@Override
+				public void onPluginRemoved(String pluginId) {
+					log.trace("plugin removido: {}", pluginId);
+					app.removeMenuByPlugin(pluginId);
+					app.getPanel().loadMenu();
+				}
+			});
+    		pluginLoader.startMonitoring(pluginDir.getCanonicalPath());
     		
     		try {
     			Thread.sleep(50);
@@ -141,13 +163,24 @@ public class Main {
 		
 		osgiCore.registerPlugin(OsgiPlugin.class, (extensionPoint, plugin) -> { 
 			if(extensionPoint!= null) {
-				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin) );
+				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin, settingsService) );
+			}
+		});
+		
+		osgiCore.registerPlugin(SettingsContributor.class, (extensionPoint, plugin) -> {
+			if(extensionPoint != null && settingsService != null) {
+				settingsService.register((SettingsContributor) extensionPoint);
 			}
 		});
 		
 		osgiCore.registerPlugin(ItemMenu.class, (extensionPoint, plugin) -> {
 			if(extensionPoint!= null) {
-				((ItemMenu)extensionPoint).addItemMenu(app);
+				PluginContext.set((Plugin) plugin);
+				try {
+					((ItemMenu)extensionPoint).addItemMenu(app, (Plugin) plugin);
+				} finally {
+					PluginContext.clear();
+				}
 			}
 		});
 		
@@ -155,7 +188,7 @@ public class Main {
 			if(controllerPlugin!= null) {
 				Plugin pluginDTO = (Plugin) plugin;
 				Controller newController = ((ControllerPlugin)controllerPlugin).newController(app, pluginDTO);
-				app.addController(newController);
+				app.addController(newController, pluginDTO.getPluginId());
 			}
 		});
 		

@@ -15,6 +15,7 @@ public class MenuItem {
 	 * @author Denis Giroto
 	 */
 	private String id; // Grupo do item de menu
+	private String pluginId; // Plugin dono do item de menu
 	private final String group; // Grupo do item de menu
 	private final String text; // Texto do item de menu
 	private final Icon icon; // Ícone do item de menu
@@ -63,6 +64,14 @@ public class MenuItem {
 		this.id = id;
 	}
 
+	public String getPluginId() {
+		return pluginId;
+	}
+
+	public void setPluginId(String pluginId) {
+		this.pluginId = pluginId;
+	}
+
 	// Builder interno
 	public static class Builder {
 		private String group;
@@ -70,6 +79,7 @@ public class MenuItem {
 		private Icon icon;
 		private Supplier<ControllerContent<?>> controller;
 		private int order;
+		private String pluginId;
 
 		// Método para definir o grupo
 		public Builder group(String group) {
@@ -101,9 +111,17 @@ public class MenuItem {
 			return this;
 		}
 
+		// Método para definir o plugin dono do item
+		public Builder pluginId(String pluginId) {
+			this.pluginId = pluginId;
+			return this;
+		}
+
 		// Método para construir a instância final de MenuItem
 		public MenuItem build() {
-			return new MenuItem(this);
+			MenuItem item = new MenuItem(this);
+			item.pluginId = this.pluginId;
+			return item;
 		}
 	}
 

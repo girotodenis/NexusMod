@@ -10,6 +10,12 @@ O principal objetivo do NexusMod é fornecer uma base sólida para aplicações 
 
 - Arquitetura Modular: Construído com base no PF4J, permitindo a criação de módulos independentes e reutilizáveis.
 - Extensibilidade: Suporte para adicionar ou substituir módulos sem necessidade de alterar a base do projeto.
+- Configurações globais: tela central (engrenagem no rodapé) com gerenciamento de plugins, temas, observabilidade e seções contribuídas por plugins.
+- Gerenciamento de plugins: instalar (upload), ativar/desativar (persistido) e remover plugins em tempo de execução.
+- Temas: seleção e persistência de Look & Feel (FlatLaf).
+- Observabilidade: métricas de JVM (memória, threads, uptime) na tela de configurações.
+- Logs: tela de logs com buffer ao vivo e leitura de arquivos diários (`sistema_2026_12_22.log`).
+- Ciclo de vida: hooks `load`/`start`/`stop`/`dispose` com liberação automática de menus, controllers e recursos.
 - Foco em Projetos Desktop: Otimizado para o desenvolvimento de aplicações desktop.
 - Propósito Educacional: Voltado para o aprendizado e experimentação com tecnologias de modularidade.
 
@@ -24,16 +30,31 @@ Para executar ou desenvolver com o NexusMod, você precisará dos seguintes requ
 
 A estrutura do projeto é modular e usa PF4J como framework de plugins:
 NexusMod/
-├── osgi/ # Módulo principal do sistema (classe Main)
+├── osgi/ # Módulo principal do sistema (classe Main, serviços, carregamento)
 ├── pf4j-common/ # lib compartilhada (API do plugin)
-├── ui-core/ # UI base (Swing + FlatLaf)
+├── ui-core/ # UI base (Swing + FlatLaf) + configurações globais, temas, logs
 ├── dist/ # monta a estrutura executável do projeto
-├── plugin-configurar/ # plugin de configuração de plugins
 ├── plugin-renda/ # plugin de carteiras/ativos
-├── plugin-teste/ # plugin de testes/notificações
-├── plugin-theme-mac-ligth/ # plugin de tema
+├── plugin-teste/ # plugin de testes (menu, controller e seção de configurações)
+├── plugin-configurar/ # experimento anterior (fora do build atual)
+├── plugin-theme-mac-ligth/ # experimento anterior (fora do build atual)
 ├── plugin-ia-teste/ # experimento (fora do build)
 └── README.md # Este arquivo
+
+### API do plugin (principais interfaces em `pf4j-common`)
+
+- `OsgiPlugin` — ponto de entrada; recebe `CoreResourses` (banco, serviço OSGi,
+  metadados, configurações) e expõe ciclo de vida `load`/`start`/`stop`/`dispose`.
+- `ItemMenu` — adiciona itens/subitens ao menu lateral.
+- `ControllerPlugin` — registra controllers/serviços sem menu.
+- `SettingsContributor` — adiciona uma seção de configurações nas configurações globais.
+- `ControllerContent` + `OnInit`/`OnChange` — telas com ciclo de vida.
+- `MenuItem.builder()` — item de menu com grupo, texto, ícone, ordem e controller.
+- `Session` — acesso ao banco (SQLite) com transações e queries.
+- `SettingsService` — persistência de configurações chave/valor por plugin.
+
+Um plugin é instalado copiando seu `.jar` para a pasta `plugins/`; o sistema
+detecta e inicia o plugin automaticamente (hot deploy).
 
 ## Instalação
 
