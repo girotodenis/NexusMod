@@ -3,8 +3,13 @@ package com.dsg.ui.settings;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -12,7 +17,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import javax.swing.border.TitledBorder;
 
 import org.junit.jupiter.api.Test;
 
@@ -79,6 +88,85 @@ class GlobalSettingsControllerTest {
 		assertFalse(controller.isUpdateListenerRegistered());
 	}
 
+	@Test
+	void linhaExibeControlesDeRollbackConformeBackups() throws Exception {
+		Plugin plugin = new Plugin("plugin-demo", "2.0.0", "STARTED", "Demo");
+
+		JPanel semBackup = findPluginRow(buildPluginsPanel(plugin, new PluginUpdateStatus("plugin-demo",
+				"2.0.0", "2.0.0", false, false, List.of(), null, null, null)), "plugin-demo");
+		assertNotNull(semBackup);
+		assertNull(findButton(semBackup, "Voltar para 1.0.0"));
+		assertTrue(findComponents(semBackup, JComboBox.class).isEmpty());
+
+		JPanel candidatoUnico = findPluginRow(buildPluginsPanel(plugin, new PluginUpdateStatus("plugin-demo",
+				"2.0.0", "2.0.0", false, true, List.of("1.0.0"), null, null, null)), "plugin-demo");
+		assertNotNull(candidatoUnico);
+		JButton singleButton = findButton(candidatoUnico, "Voltar para 1.0.0");
+		assertNotNull(singleButton);
+		assertTrue(singleButton.isEnabled());
+		assertTrue(findComponents(candidatoUnico, JComboBox.class).isEmpty());
+
+		JPanel multiplos = findPluginRow(buildPluginsPanel(new Plugin("plugin-demo", "3.0.0", "STARTED", "Demo"),
+				new PluginUpdateStatus("plugin-demo", "3.0.0", "3.0.0", false, true,
+						List.of("1.0.0", "2.0.0"), null, null, null)), "plugin-demo");
+		assertNotNull(multiplos);
+		List<JComboBox> combos = findComponents(multiplos, JComboBox.class);
+		assertEquals(1, combos.size());
+		JComboBox<?> combo = combos.get(0);
+		assertEquals(2, combo.getItemCount());
+		assertEquals("2.0.0", combo.getItemAt(0));
+		assertEquals("1.0.0", combo.getItemAt(1));
+		JButton multiButton = findButton(multiplos, "Voltar para 2.0.0");
+		assertNotNull(multiButton);
+		assertTrue(multiButton.isEnabled());
+
+		SwingUtilities.invokeAndWait(() -> combo.setSelectedItem("1.0.0"));
+		assertEquals("Voltar para 1.0.0", multiButton.getText());
+	}
+
+	private JPanel buildPluginsPanel(Plugin plugin, PluginUpdateStatus status) throws Exception {
+		SettingsService settings = new InMemorySettings();
+		FakeOsgi osgi = new FakeOsgi();
+		osgi.plugins = List.of(plugin);
+		FakeUpdateService service = new FakeUpdateService();
+		service.status = status;
+		GlobalSettingsController controller = new GlobalSettingsController(null, osgi, settings,
+				new ThemeManager(null, settings), service);
+		SwingUtilities.invokeAndWait(() -> controller.onInit(null));
+		return controller.getPanel();
+	}
+
+	private static JButton findButton(Container root, String text) {
+		for (JButton button : findComponents(root, JButton.class)) {
+			if (text.equals(button.getText())) {
+				return button;
+			}
+		}
+		return null;
+	}
+
+	private static JPanel findPluginRow(Container root, String pluginId) {
+		for (JPanel panel : findComponents(root, JPanel.class)) {
+			if (panel.getBorder() instanceof TitledBorder border && pluginId.equals(border.getTitle())) {
+				return panel;
+			}
+		}
+		return null;
+	}
+
+	private static <T extends Component> List<T> findComponents(Container root, Class<T> type) {
+		List<T> found = new ArrayList<>();
+		for (Component child : root.getComponents()) {
+			if (type.isInstance(child)) {
+				found.add(type.cast(child));
+			}
+			if (child instanceof Container container) {
+				found.addAll(findComponents(container, type));
+			}
+		}
+		return found;
+	}
+
 	private static final class InMemorySettings implements SettingsService {
 
 		@Override
@@ -106,6 +194,8 @@ class GlobalSettingsControllerTest {
 	}
 
 	private static final class FakeOsgi implements OSGiFramework {
+
+		private List<Plugin> plugins = List.of();
 
 		@Override
 		public void start() {
@@ -155,12 +245,12 @@ class GlobalSettingsControllerTest {
 
 		@Override
 		public List<Plugin> bundles() {
-			return List.of();
+			return plugins;
 		}
 
 		@Override
 		public List<Plugin> availablePlugins() {
-			return List.of();
+			return plugins;
 		}
 
 		@Override
@@ -176,6 +266,7 @@ class GlobalSettingsControllerTest {
 
 		private final List<Consumer<PluginUpdateStatus>> listeners = new CopyOnWriteArrayList<>();
 		private String catalogUrl = CATALOG_URL;
+		private PluginUpdateStatus status;
 
 		@Override
 		public String defaultCatalogUrl() {
@@ -203,6 +294,9 @@ class GlobalSettingsControllerTest {
 
 		@Override
 		public PluginUpdateStatus statusOf(String pluginId) {
+			if (status != null && pluginId != null && pluginId.equals(status.pluginId())) {
+				return status;
+			}
 			return null;
 		}
 

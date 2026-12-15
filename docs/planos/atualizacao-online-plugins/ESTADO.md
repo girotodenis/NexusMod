@@ -13,13 +13,13 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | 4 | [04-instalacao-transacional-lock](04-instalacao-transacional-lock.md) | [x] | 2026-12-15 | Lock, hooks, watcher sync, `PluginInstaller` transacional com compensação/rollback e ajustes do adapter/loader; 88 testes em `osgi` verdes |
 | 5 | [05-servico-atualizacao](05-servico-atualizacao.md) | [x] | 2026-12-15 | `AppInfo`, `DefaultPluginUpdateService` (status/update/rollback/agendamento) e wiring `Main`/`AppController`/`GlobalSettingsController`; 15 novos testes verdes |
 | 6 | [06-ui-catalogo-atualizacao](06-ui-catalogo-atualizacao.md) | [x] | 2026-12-15 | `PluginUpdateUiModel` + UI de catálogo, verificação, badge, origem, atualização com progresso e ciclo de listener; 10 testes em `ui-core`; roteiro manual executado |
-| 7 | [07-ui-rollback](07-ui-rollback.md) | [ ] | — | — |
+| 7 | [07-ui-rollback](07-ui-rollback.md) | [x] | 2026-12-15 | Modelo e UI de rollback (candidato único/seletor, confirmação, progresso indeterminado, erro/refresh); 5 testes novos em `PluginUpdateUiModelTest` e 1 em `GlobalSettingsControllerTest`; roteiro manual executado |
 | 8 | [08-hardening-recuperacao-docs](08-hardening-recuperacao-docs.md) | [ ] | — | — |
 
 ## Handoff atual
 
-- **Próxima fase sugerida:** Fase 7 — UI de rollback e seleção de versões
-  anteriores (`07-ui-rollback.md`).
+- **Próxima fase sugerida:** Fase 8 — hardening, recuperação pós-crash,
+  limpeza, notificação e docs (`08-hardening-recuperacao-docs.md`).
 - **Contratos já disponíveis (Fase 1, `pf4j-common`):**
   - `com.dsg.nexusmod.updates.PluginVersion` (parser/comparador SemVer com
     `parse`, `tryParse`, `compareTo`, `major/minor/patch/prerelease/build`);
@@ -283,11 +283,67 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   - `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 19 testes em
     `pf4j-common`, 10 em `ui-core` e 103 em `osgi`, verdes;
   - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
+- **Entregas da Fase 7 (`ui-core`):**
+  - `PluginUpdateUiModel` estendido (construtores anteriores preservados):
+    candidatos de rollback normalizados e ordenados em SemVer decrescente
+    (`rollbackVersions()`), `hasRollbackCandidates()`,
+    `isRollbackButtonEnabled()`, `hasMultipleRollbackVersions()`,
+    `isVersionSelectorVisible()`, `singleRollbackVersion()`,
+    `rollbackButtonText()` (`Voltar para <versão>` para candidato único,
+    `Voltar` para múltiplos) e `rollbackButtonText(selecionada)` refletindo a
+    seleção; construtor aditivo com `anyOperationInProgress` desabilita
+    rollback durante verificação/atualização/rollback de qualquer plugin;
+    `updateAvailable()`/badge permanecem derivados do status pós-rollback.
+  - `GlobalSettingsController`:
+    - `PluginRow` exibe `JComboBox<String>` + botão quando há múltiplos
+      backups, ou botão `Voltar para <versão>` para candidato único, com
+      rótulo atualizado ao trocar a seleção; sem backup não renderiza
+      controles nem consulta disco na EDT (usa `PluginUpdateStatus`);
+    - ao acionar: confirmação (`JOptionPane`) com versão de origem/destino e
+      aviso de recarga/estado preservado, ocupa `rollbackingPluginId`,
+      desabilita ações da linha, exibe diálogo modal de progresso
+      indeterminado e chama `service.rollback(pluginId, versão)` em
+      background;
+    - sucesso (`whenComplete` + `SwingUtilities.invokeLater`): fecha diálogo,
+      notifica `Plugin restaurado para <versão>.` e atualiza a lista; menus
+      recarregados pelos hooks `PluginUiHooks` (`beforeReplace`/
+      `afterReplace` do `Main`);
+    - falha: fecha diálogo, mostra diálogo de erro + notificação indicando que
+      a versão atual foi mantida, libera a linha e recarrega a lista;
+    - rollback de plugin desativado preserva `plugins.disabled`/estado não
+      iniciado via backend, refletido na linha após o refresh.
+  - Testes novos: `PluginUpdateUiModelTest` +5 casos (sem backup, candidato
+    único, múltiplos ordenados/label selecionado, operação em outro
+    plugin/rollback próprio/verificação, pós-rollback com update disponível e
+    rollback reversível) e `GlobalSettingsControllerTest` +1 caso (controles
+    de rollback por backup, combo ordenado e label dinâmico).
+- **Roteiro manual executado (2026-12-15):** harness temporário com
+  `DefaultPluginUpdateService`, `PluginInstaller`, `Pf4jOSGiAdapter`,
+  `PluginBackupStore` e `HttpServer` local (JARs de fixture `plugin-teste`
+  1.0.0 → 1.0.1):
+  1. instalação 1.0.0 ativa (`STARTED`) e check com badge
+     `Nova versão 1.0.1 disponível`;
+  2. atualização para 1.0.1 ativa, `updateAvailable=false` e rótulo
+     `Voltar para 1.0.0`;
+  3. rollback para 1.0.0: plugin ativo (`STARTED`), hooks
+     `before`/`after`/watcher acionados, `updateAvailable=true`, badge de
+     1.0.1 de volta e rollback reversível para `Voltar para 1.0.1`;
+  4. rollback reversível para 1.0.1 confirmado;
+  5. plugin desativado (`STOPPED`): update para 1.0.1 mantém
+     `isPluginDisabled=true`/`RESOLVED`; rollback para 1.0.0 mantém
+     desativado/`RESOLVED`;
+  6. falha com versão inexistente (`ROLLBACK_UNAVAILABLE`) mantém a versão
+     atual 1.0.0 íntegra.
+- **Comandos/testes executados na Fase 7:**
+  - `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 19 testes em
+    `pf4j-common`, 16 em `ui-core` (13 `PluginUpdateUiModelTest` + 3
+    `GlobalSettingsControllerTest`) e 103 em `osgi`, verdes;
+  - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
 - **Pendências/bloqueios:** o JAR do `plugin-renda` 1.0.0 ainda não está
   publicado em `https://girotodenis.github.io/plugin-renda/` (404 no momento
   da validação); quando o workflow publicar o JAR, conferir/atualizar
   `sha256`/`sizeBytes` do catálogo para o artefato efetivamente publicado.
-  Rollback fica para a Fase 7.
+  Próxima fase: 08 (hardening/recuperação pós-crash/docs).
 
 ## Histórico de sessões
 
@@ -344,3 +400,13 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   `girotodenis.github.io` (`https://6271798ma.com.br/plugins.xml`) com
   `renda-plugin` 1.0.0, atualizado o catálogo padrão e a allowlist do host.
   Próxima: Fase 07.
+- 2026-12-15 — Fase 07 concluída: `PluginUpdateUiModel` estendido com
+  decisões/candidatos de rollback ordenados (SemVer decrescente), bloqueio
+  por operação global e rótulos de seleção; `GlobalSettingsController`
+  ganhou botão `Voltar para X`/seletor de versões, confirmação, progresso
+  indeterminado, chamada background ao `PluginUpdateService.rollback`,
+  tratamento de erro e refresh coerente; testes novos em
+  `PluginUpdateUiModelTest` e `GlobalSettingsControllerTest`; roteiro manual
+  executado (ativo/desativado, reversibilidade, recurso de menus e falha);
+  19 testes em `pf4j-common`, 16 em `ui-core` e 103 em `osgi` verdes,
+  `mvn -B -DskipTests package` verde. Próxima: Fase 08.

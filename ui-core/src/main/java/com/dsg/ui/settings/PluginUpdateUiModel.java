@@ -1,8 +1,10 @@
 package com.dsg.ui.settings;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
+import com.dsg.nexusmod.updates.PluginVersion;
 
 /**
  * Modelo puro (sem Swing) que deriva textos e estados da UI de atualização de
@@ -13,21 +15,32 @@ public final class PluginUpdateUiModel {
 	public static final String UPDATE_BUTTON_TEXT = "Atualizar";
 	public static final String UPDATING_BUTTON_TEXT = "Atualizando...";
 	public static final String ROLLBACKING_BUTTON_TEXT = "Revertendo...";
+	public static final String ROLLBACK_BUTTON_TEXT = "Voltar";
+	public static final String ROLLBACK_TO_PREFIX = "Voltar para ";
 
 	private final PluginUpdateStatus status;
 	private final boolean checking;
 	private final boolean updating;
 	private final boolean rollbacking;
+	private final boolean anyOperationInProgress;
+	private final List<String> rollbackVersions;
 
 	public PluginUpdateUiModel(PluginUpdateStatus status) {
 		this(status, false, false, false);
 	}
 
 	public PluginUpdateUiModel(PluginUpdateStatus status, boolean checking, boolean updating, boolean rollbacking) {
+		this(status, checking, updating, rollbacking, checking || updating || rollbacking);
+	}
+
+	public PluginUpdateUiModel(PluginUpdateStatus status, boolean checking, boolean updating, boolean rollbacking,
+			boolean anyOperationInProgress) {
 		this.status = status;
 		this.checking = checking;
 		this.updating = updating;
 		this.rollbacking = rollbacking;
+		this.anyOperationInProgress = anyOperationInProgress || checking || updating || rollbacking;
+		this.rollbackVersions = sortedRollbackVersions(status);
 	}
 
 	public PluginUpdateStatus status() {
@@ -48,6 +61,10 @@ public final class PluginUpdateUiModel {
 
 	public boolean isOperationInProgress() {
 		return checking || updating || rollbacking;
+	}
+
+	public boolean isAnyOperationInProgress() {
+		return anyOperationInProgress;
 	}
 
 	public boolean updateAvailable() {
@@ -114,11 +131,76 @@ public final class PluginUpdateUiModel {
 	}
 
 	public List<String> rollbackVersions() {
-		return status == null ? List.of() : status.rollbackVersions();
+		return rollbackVersions;
+	}
+
+	public boolean hasRollbackCandidates() {
+		return status != null && status.canRollback() && !rollbackVersions.isEmpty();
 	}
 
 	public boolean canRollback() {
-		return status != null && status.canRollback() && !isOperationInProgress();
+		return hasRollbackCandidates() && !anyOperationInProgress;
+	}
+
+	public boolean isRollbackButtonEnabled() {
+		return canRollback();
+	}
+
+	public boolean hasMultipleRollbackVersions() {
+		return rollbackVersions.size() > 1;
+	}
+
+	public boolean isVersionSelectorVisible() {
+		return hasRollbackCandidates() && hasMultipleRollbackVersions();
+	}
+
+	public String singleRollbackVersion() {
+		return hasRollbackCandidates() && rollbackVersions.size() == 1 ? rollbackVersions.get(0) : null;
+	}
+
+	public String rollbackButtonText() {
+		if (!hasRollbackCandidates()) {
+			return null;
+		}
+		if (rollbackVersions.size() == 1) {
+			return ROLLBACK_TO_PREFIX + rollbackVersions.get(0);
+		}
+		return ROLLBACK_BUTTON_TEXT;
+	}
+
+	public String rollbackButtonText(String selectedVersion) {
+		String selected = currentOrNull(selectedVersion);
+		if (selected != null && hasRollbackCandidates()) {
+			return ROLLBACK_TO_PREFIX + selected;
+		}
+		return rollbackButtonText();
+	}
+
+	private static List<String> sortedRollbackVersions(PluginUpdateStatus status) {
+		if (status == null) {
+			return List.of();
+		}
+		return status.rollbackVersions().stream()
+				.map(PluginUpdateUiModel::currentOrNull)
+				.filter(version -> version != null)
+				.distinct()
+				.sorted(PluginUpdateUiModel::compareVersionsDescending)
+				.toList();
+	}
+
+	private static int compareVersionsDescending(String left, String right) {
+		Optional<PluginVersion> leftVersion = PluginVersion.tryParse(left);
+		Optional<PluginVersion> rightVersion = PluginVersion.tryParse(right);
+		if (leftVersion.isPresent() && rightVersion.isPresent()) {
+			return rightVersion.get().compareTo(leftVersion.get());
+		}
+		if (leftVersion.isPresent()) {
+			return -1;
+		}
+		if (rightVersion.isPresent()) {
+			return 1;
+		}
+		return right.compareTo(left);
 	}
 
 	private static String currentOrNull(String value) {

@@ -95,6 +95,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 	private final AtomicBoolean checkingUpdates = new AtomicBoolean(false);
 	private final AtomicReference<String> updatingPluginId = new AtomicReference<>();
+	private final AtomicReference<String> rollbackingPluginId = new AtomicReference<>();
 	private boolean updateListenerRegistered;
 	private final Consumer<PluginUpdateStatus> updateStatusListener;
 	private JTextField catalogUrlField;
@@ -555,13 +556,18 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		private final JButton deleteButton;
 		private final JButton updateButton;
 		private final JButton originButton;
+		private final JComboBox<String> rollbackCombo;
+		private final JButton rollbackButton;
 
 		PluginRow(Plugin plugin) {
 			this.plugin = plugin;
 			this.status = readStatus(plugin.getPluginId());
-			boolean updating = plugin.getPluginId() != null
-					&& plugin.getPluginId().equals(updatingPluginId.get());
-			this.model = new PluginUpdateUiModel(status, checkingUpdates.get(), updating, false);
+			String pluginId = plugin.getPluginId();
+			boolean updating = pluginId != null && pluginId.equals(updatingPluginId.get());
+			boolean rollbacking = pluginId != null && pluginId.equals(rollbackingPluginId.get());
+			boolean anyOperation = checkingUpdates.get() || updatingPluginId.get() != null
+					|| rollbackingPluginId.get() != null;
+			this.model = new PluginUpdateUiModel(status, checkingUpdates.get(), updating, rollbacking, anyOperation);
 			this.originUrl = resolveOriginUrl();
 
 			setLayout(new GridBagLayout());
@@ -599,6 +605,31 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				buttons.add(originBtn);
 			}
 			originButton = originBtn;
+
+			JComboBox<String> rollbackBox = null;
+			JButton rollbackBtn = null;
+			if (pluginUpdateService != null && model.hasRollbackCandidates()) {
+				if (model.isVersionSelectorVisible()) {
+					rollbackBox = new JComboBox<>(model.rollbackVersions().toArray(new String[0]));
+					rollbackBox.setSelectedIndex(0);
+					rollbackBox.setEnabled(model.isRollbackButtonEnabled());
+					buttons.add(rollbackBox);
+				}
+				final JComboBox<String> comboRef = rollbackBox;
+				String initialSelection = comboRef == null ? model.singleRollbackVersion()
+						: (String) comboRef.getSelectedItem();
+				final JButton rollbackBtnRef = new JButton(model.rollbackButtonText(initialSelection));
+				rollbackBtnRef.setEnabled(model.isRollbackButtonEnabled());
+				rollbackBtnRef.addActionListener(e -> rollbackPlugin(comboRef));
+				if (comboRef != null) {
+					comboRef.addActionListener(e -> rollbackBtnRef
+							.setText(model.rollbackButtonText((String) comboRef.getSelectedItem())));
+				}
+				rollbackBtn = rollbackBtnRef;
+				buttons.add(rollbackBtnRef);
+			}
+			rollbackCombo = rollbackBox;
+			rollbackButton = rollbackBtn;
 
 			JButton updateBtn = null;
 			if (pluginUpdateService != null) {
@@ -686,6 +717,101 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			if (originButton != null) {
 				originButton.setEnabled(enabled);
 			}
+			if (rollbackButton != null) {
+				rollbackButton.setEnabled(enabled && model.isRollbackButtonEnabled());
+			}
+			if (rollbackCombo != null) {
+				rollbackCombo.setEnabled(enabled && model.isRollbackButtonEnabled());
+			}
+		}
+
+		private void rollbackPlugin(JComboBox<String> combo) {
+			if (pluginUpdateService == null || !model.canRollback()) {
+				return;
+			}
+			String pluginId = plugin.getPluginId();
+			String targetVersion = combo != null && combo.getSelectedItem() != null
+					? String.valueOf(combo.getSelectedItem()).trim()
+					: model.singleRollbackVersion();
+			if (targetVersion == null || targetVersion.isBlank()) {
+				return;
+			}
+			String originVersion = model.currentVersion() != null ? model.currentVersion() : plugin.getVersao();
+			int confirm = JOptionPane.showConfirmDialog(parentFrame(),
+					"Voltar o plugin '" + pluginId + "' da versão " + originVersion
+							+ " para a versão " + targetVersion + "?\n"
+							+ "O plugin será recarregado e o estado ativo/desativado será preservado.",
+					"Voltar plugin", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+			if (confirm != JOptionPane.YES_OPTION) {
+				return;
+			}
+			if (updatingPluginId.get() != null || !rollbackingPluginId.compareAndSet(null, pluginId)) {
+				notifyInfo("Já existe uma operação em andamento.");
+				return;
+			}
+			setRowActionsEnabled(false);
+			if (rollbackButton != null) {
+				rollbackButton.setText(PluginUpdateUiModel.ROLLBACKING_BUTTON_TEXT);
+			}
+
+			JProgressBar progressBar = new JProgressBar();
+			progressBar.setIndeterminate(true);
+			progressBar.setStringPainted(true);
+			progressBar.setString("Restaurando...");
+			JDialog dialog = createRollbackProgressDialog(pluginId, targetVersion, progressBar);
+
+			CompletableFuture<Void> future;
+			try {
+				future = pluginUpdateService.rollback(pluginId, targetVersion);
+			} catch (RuntimeException ex) {
+				finishRollback(pluginId, dialog, targetVersion, ex);
+				return;
+			}
+			if (future == null) {
+				finishRollback(pluginId, dialog, targetVersion, null);
+				return;
+			}
+			future.whenComplete((ignored, error) -> {
+				try {
+					SwingUtilities.invokeLater(() -> finishRollback(pluginId, dialog, targetVersion, error));
+				} catch (RuntimeException ex) {
+					log.warn("Erro ao agendar o término do rollback do plugin {}", pluginId, ex);
+				}
+			});
+			dialog.setVisible(true);
+		}
+
+		private JDialog createRollbackProgressDialog(String pluginId, String targetVersion,
+				JProgressBar progressBar) {
+			JDialog dialog = new JDialog(parentFrame(), "Voltando plugin", true);
+			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+			JPanel content = new JPanel(new BorderLayout(0, 10));
+			content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+			content.add(new JLabel("Restaurando o plugin '" + pluginId + "' para a versão "
+					+ targetVersion + "..."), BorderLayout.NORTH);
+			content.add(progressBar, BorderLayout.CENTER);
+			dialog.setContentPane(content);
+			dialog.setSize(380, 120);
+			dialog.setLocationRelativeTo(parentFrame());
+			return dialog;
+		}
+
+		private void finishRollback(String pluginId, JDialog dialog, String targetVersion, Throwable error) {
+			if (dialog != null) {
+				dialog.dispose();
+			}
+			rollbackingPluginId.compareAndSet(pluginId, null);
+			if (error != null) {
+				String message = formatErrorMessage(error);
+				showErrorDialog("Erro ao voltar plugin",
+						"Falha ao voltar o plugin '" + pluginId + "' para a versão " + targetVersion
+								+ ": " + message + "\nA versão atual foi mantida.");
+				notifyError("Erro ao voltar o plugin '" + pluginId + "' para " + targetVersion + ": " + message);
+			} else {
+				String restoredVersion = resolveInstalledVersion(pluginId, targetVersion);
+				notifyInfo("Plugin restaurado para " + restoredVersion + ".");
+			}
+			pluginsPanel.refresh();
 		}
 
 		private void updatePlugin() {
