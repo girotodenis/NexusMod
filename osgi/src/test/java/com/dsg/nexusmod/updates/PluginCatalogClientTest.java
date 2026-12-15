@@ -1,0 +1,540 @@
+package com.dsg.nexusmod.updates;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
+
+class PluginCatalogClientTest {
+
+    private static final String VALID_SHA = "3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3";
+
+    private HttpServer server;
+    private ExecutorService executor;
+    private InMemorySettingsService settingsService;
+    private PluginUpdateSettings settings;
+    private String baseUrl;
+
+    @BeforeEach
+    void clearSystemProperties() {
+        System.clearProperty(PluginUpdateSettings.KEY_CATALOG_URL);
+    }
+
+    @AfterEach
+    void tearDown() {
+        System.clearProperty(PluginUpdateSettings.KEY_CATALOG_URL);
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
+    }
+
+    private void startServer(HttpHandler handler) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        executor = Executors.newFixedThreadPool(4);
+        server.setExecutor(executor);
+        server.createContext("/", handler);
+        server.start();
+        baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        settingsService = new InMemorySettingsService();
+        settingsService.set(PluginUpdateSettings.NAMESPACE,
+                PluginUpdateSettings.KEY_CATALOG_URL, baseUrl + "/plugins.xml");
+        settings = new PluginUpdateSettings(settingsService);
+    }
+
+    private PluginCatalogClient newClient(Duration requestTimeout, int maxBodyBytes) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        return new PluginCatalogClient(settings, httpClient, requestTimeout, maxBodyBytes, true);
+    }
+
+    private PluginCatalogClient newClient() {
+        return newClient(Duration.ofSeconds(5), PluginUpdateSettings.MAX_CATALOG_XML_BYTES);
+    }
+
+    private static void respond(HttpExchange exchange, int status, String body, String etag) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        if (etag != null) {
+            exchange.getResponseHeaders().add("ETag", etag);
+        }
+        exchange.getResponseHeaders().add("Content-Type", "application/xml; charset=UTF-8");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private static String catalogXml(String pluginBlock) {
+        return """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugins schemaVersion="1">
+                  <updatedAt>2026-12-15T12:00:00Z</updatedAt>
+                  %s
+                </plugins>
+                """.formatted(pluginBlock);
+    }
+
+    private static String pluginXml(String id, String version) {
+        return """
+                <plugin id="%s">
+                  <name>Renda</name>
+                  <version>%s</version>
+                  <description>Módulo de controle de investimentos</description>
+                  <url>https://girotodenis.github.io/nexusmod-plugin-renda/</url>
+                  <sha256>%s</sha256>
+                  <sizeBytes>48213</sizeBytes>
+                  <minAppVersion>0.0.1</minAppVersion>
+                  <releaseNotes>Correções e novo painel de ativos.</releaseNotes>
+                  <publishedAt>2026-12-15T12:00:00Z</publishedAt>
+                </plugin>
+                """.formatted(id, version, VALID_SHA);
+    }
+
+    @Test
+    void xmlValidoGeraCatalogoEFallbackDeDownload() throws IOException {
+        List<String> acceptHeaders = new CopyOnWriteArrayList<>();
+        List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
+        startServer(exchange -> {
+            acceptHeaders.add(exchange.getRequestHeaders().getFirst("Accept"));
+            ifNoneMatchHeaders.add(exchange.getRequestHeaders().getFirst("If-None-Match"));
+            respond(exchange, 200, catalogXml(pluginXml("renda-plugin", "1.2.0")), "\"etag-1\"");
+        });
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(1, catalog.schemaVersion());
+        assertEquals(Instant.parse("2026-12-15T12:00:00Z"), catalog.updatedAt());
+        assertEquals(1, catalog.releases().size());
+        PluginRelease release = catalog.releases().get(0);
+        assertEquals("renda-plugin", release.pluginId());
+        assertEquals("1.2.0", release.version());
+        assertEquals("0.0.1", release.minAppVersion());
+        assertEquals("https://girotodenis.github.io/nexusmod-plugin-renda/", release.pageUrl());
+        assertEquals(
+                "https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.2.0.jar",
+                release.downloadUrl());
+        assertEquals(VALID_SHA, release.sha256());
+        assertEquals(48213L, release.sizeBytes());
+        assertEquals("Correções e novo painel de ativos.", release.notes());
+        assertEquals(Instant.parse("2026-12-15T12:00:00Z"), release.publishedAt());
+
+        assertEquals("application/xml", acceptHeaders.get(0));
+        assertNull(ifNoneMatchHeaders.get(0));
+        assertEquals("\"etag-1\"", settings.etag());
+        assertTrue(settings.lastCheckedAt().isPresent());
+    }
+
+    @Test
+    void camposOpcionaisUsamPadroes() throws IOException {
+        String xml = catalogXml("""
+                <plugin id="renda-plugin">
+                  <name>Renda</name>
+                  <version>1.0.0</version>
+                  <description></description>
+                  <url>https://girotodenis.github.io/nexusmod-plugin-renda</url>
+                  <sha256>%s</sha256>
+                  <sizeBytes>1024</sizeBytes>
+                </plugin>
+                """.formatted(VALID_SHA));
+        startServer(exchange -> respond(exchange, 200, xml, null));
+
+        PluginRelease release = newClient().fetch().releases().get(0);
+        assertEquals("0.0.0", release.minAppVersion());
+        assertEquals("", release.notes());
+        assertNull(release.publishedAt());
+        assertEquals("https://girotodenis.github.io/nexusmod-plugin-renda/", release.pageUrl());
+        assertEquals(
+                "https://girotodenis.github.io/nexusmod-plugin-renda/releases/renda-plugin-1.0.0.jar",
+                release.downloadUrl());
+    }
+
+    @Test
+    void usaDownloadUrlExplicito() throws IOException {
+        String explicit = "https://github.com/girotodenis/plugin-renda/releases/download/v1.2.0/renda.jar";
+        String xml = catalogXml(pluginXml("renda-plugin", "1.2.0")
+                .replace("</url>", "</url><downloadUrl>" + explicit + "</downloadUrl>"));
+        startServer(exchange -> respond(exchange, 200, xml, null));
+
+        PluginRelease release = newClient().fetch().releases().get(0);
+        assertEquals(explicit, release.downloadUrl());
+    }
+
+    @Test
+    void retorna304MantendoUltimoCatalogoComCache() throws IOException {
+        List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
+        String xml = catalogXml(pluginXml("renda-plugin", "1.2.0"));
+        startServer(exchange -> {
+            String header = exchange.getRequestHeaders().getFirst("If-None-Match");
+            ifNoneMatchHeaders.add(header);
+            if ("\"v1\"".equals(header)) {
+                exchange.sendResponseHeaders(304, -1);
+            } else {
+                respond(exchange, 200, xml, "\"v1\"");
+            }
+        });
+
+        PluginCatalogClient client = newClient();
+        PluginCatalog first = client.fetch();
+        CatalogFetchResult second = client.fetchResult();
+
+        assertTrue(second.notModified());
+        assertSame(first, second.catalog());
+        assertEquals(2, ifNoneMatchHeaders.size());
+        assertNull(ifNoneMatchHeaders.get(0));
+        assertEquals("\"v1\"", ifNoneMatchHeaders.get(1));
+        assertEquals("\"v1\"", settings.etag());
+    }
+
+    @Test
+    void reinicioComEtagPersistidoSemCacheFazGetCompleto() throws IOException {
+        List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
+        String xml = catalogXml(pluginXml("renda-plugin", "1.2.0"));
+        startServer(exchange -> {
+            ifNoneMatchHeaders.add(exchange.getRequestHeaders().getFirst("If-None-Match"));
+            respond(exchange, 200, xml, "\"v1\"");
+        });
+        settingsService.set(PluginUpdateSettings.NAMESPACE, PluginUpdateSettings.KEY_CATALOG_ETAG, "\"v1\"");
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(1, catalog.releases().size());
+        assertEquals(1, ifNoneMatchHeaders.size());
+        assertNull(ifNoneMatchHeaders.get(0));
+    }
+
+    @Test
+    void retorna304SemCacheEmMemoriaRefazSemIfNoneMatch() throws IOException {
+        List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
+        AtomicInteger calls = new AtomicInteger();
+        String xml = catalogXml(pluginXml("renda-plugin", "1.2.0"));
+        startServer(exchange -> {
+            ifNoneMatchHeaders.add(exchange.getRequestHeaders().getFirst("If-None-Match"));
+            if (calls.getAndIncrement() == 0) {
+                exchange.sendResponseHeaders(304, -1);
+            } else {
+                respond(exchange, 200, xml, "\"v2\"");
+            }
+        });
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(1, catalog.releases().size());
+        assertEquals(2, ifNoneMatchHeaders.size());
+        assertNull(ifNoneMatchHeaders.get(0));
+        assertNull(ifNoneMatchHeaders.get(1));
+    }
+
+    @Test
+    void erro404E500RetornamCatalogUnavailable() throws IOException {
+        startServer(exchange -> exchange.sendResponseHeaders(404, -1));
+        PluginUpdateException notFound = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_UNAVAILABLE, notFound.getErrorCode());
+
+        server.stop(0);
+        server = null;
+        startServer(exchange -> exchange.sendResponseHeaders(500, -1));
+        PluginUpdateException serverError = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_UNAVAILABLE, serverError.getErrorCode());
+    }
+
+    @Test
+    void timeoutRetornaCatalogUnavailable() throws IOException {
+        startServer(exchange -> {
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class,
+                () -> newClient(Duration.ofMillis(200), PluginUpdateSettings.MAX_CATALOG_XML_BYTES).fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_UNAVAILABLE, error.getErrorCode());
+    }
+
+    @Test
+    void xmlMalformadoRetornaCatalogInvalid() throws IOException {
+        startServer(exchange -> respond(exchange, 200, "<plugins schemaVersion=\"1\"><plugin>", null));
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
+    }
+
+    @Test
+    void doctypeEXXESaoRejeitados() throws IOException {
+        String xxe = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE plugins [
+                  <!ENTITY xxe SYSTEM "file:///etc/hostname">
+                ]>
+                <plugins schemaVersion="1">
+                  <plugin id="renda-plugin">
+                    <name>&xxe;</name>
+                    <version>1.0.0</version>
+                    <description>x</description>
+                    <url>https://girotodenis.github.io/nexusmod-plugin-renda/</url>
+                    <sha256>%s</sha256>
+                    <sizeBytes>1024</sizeBytes>
+                  </plugin>
+                </plugins>
+                """.formatted(VALID_SHA);
+        startServer(exchange -> respond(exchange, 200, xxe, null));
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
+    }
+
+    @Test
+    void schemaVersionDesconhecidoOuAusenteRetornaCatalogInvalid() throws IOException {
+        startServer(exchange -> respond(exchange, 200,
+                "<plugins schemaVersion=\"2\"><updatedAt>2026-12-15T12:00:00Z</updatedAt></plugins>", null));
+        PluginUpdateException unknown = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, unknown.getErrorCode());
+
+        server.stop(0);
+        server = null;
+        startServer(exchange -> respond(exchange, 200, "<plugins></plugins>", null));
+        PluginUpdateException missing = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, missing.getErrorCode());
+    }
+
+    @Test
+    void camposObrigatoriosAusentesRetornamCatalogInvalidComNomeDoCampo() throws IOException {
+        String missingName = catalogXml(pluginXml("renda-plugin", "1.0.0")
+                .replace("<name>Renda</name>", ""));
+        startServer(exchange -> respond(exchange, 200, missingName, null));
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
+        assertTrue(error.getMessage().contains("renda-plugin"));
+        assertTrue(error.getMessage().contains("name"));
+
+        server.stop(0);
+        server = null;
+        String missingSha = catalogXml(pluginXml("renda-plugin", "1.0.0")
+                .replace("<sha256>" + VALID_SHA + "</sha256>", ""));
+        startServer(exchange -> respond(exchange, 200, missingSha, null));
+        PluginUpdateException shaError = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, shaError.getErrorCode());
+        assertTrue(shaError.getMessage().contains("sha256"));
+
+        server.stop(0);
+        server = null;
+        String missingSize = catalogXml(pluginXml("renda-plugin", "1.0.0")
+                .replace("<sizeBytes>48213</sizeBytes>", ""));
+        startServer(exchange -> respond(exchange, 200, missingSize, null));
+        PluginUpdateException sizeError = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, sizeError.getErrorCode());
+        assertTrue(sizeError.getMessage().contains("sizeBytes"));
+    }
+
+    @Test
+    void hashVersaoTamanhoEIdInvalidosRetornamCatalogInvalid() throws IOException {
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace(VALID_SHA, "abc"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace(VALID_SHA, VALID_SHA.toUpperCase()));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("<version>1.0.0</version>", "<version>v1</version>"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("<sizeBytes>48213</sizeBytes>", "<sizeBytes>0</sizeBytes>"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("<sizeBytes>48213</sizeBytes>", "<sizeBytes>" + (PluginUpdateSettings.MAX_JAR_BYTES + 1) + "</sizeBytes>"));
+        assertInvalidCatalog(pluginXml("Renda_Plugin", "1.0.0"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("https://girotodenis.github.io/nexusmod-plugin-renda/",
+                        "http://girotodenis.github.io/nexusmod-plugin-renda/"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("https://girotodenis.github.io/nexusmod-plugin-renda/",
+                        "https://evil.example.com/plugin/"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("</url>", "</url><downloadUrl>https://evil.example.com/renda.jar</downloadUrl>"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("<minAppVersion>0.0.1</minAppVersion>", "<minAppVersion>zero</minAppVersion>"));
+        assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
+                .replace("<publishedAt>2026-12-15T12:00:00Z</publishedAt>", "<publishedAt>ontem</publishedAt>"));
+    }
+
+    private void assertInvalidCatalog(String pluginBlock) throws IOException {
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+        startServer(exchange -> respond(exchange, 200, catalogXml(pluginBlock), null));
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
+    }
+
+    @Test
+    void idsDuplicadosRetornamCatalogInvalid() throws IOException {
+        String xml = catalogXml(pluginXml("renda-plugin", "1.0.0") + pluginXml("renda-plugin", "1.1.0"));
+        startServer(exchange -> respond(exchange, 200, xml, null));
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
+        assertTrue(error.getMessage().contains("duplicado"));
+    }
+
+    @Test
+    void corpoMaiorQue256KbRetornaCatalogTooLarge() throws IOException {
+        String padding = " ".repeat(PluginUpdateSettings.MAX_CATALOG_XML_BYTES);
+        String xml = catalogXml(pluginXml("renda-plugin", "1.0.0") + padding);
+        startServer(exchange -> respond(exchange, 200, xml, null));
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_TOO_LARGE, error.getErrorCode());
+    }
+
+    @Test
+    void corpoGrandeSemContentLengthRetornaCatalogTooLarge() throws IOException {
+        byte[] bytes = catalogXml(pluginXml("renda-plugin", "1.0.0"))
+                .getBytes(StandardCharsets.UTF_8);
+        startServer(exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class,
+                () -> newClient(Duration.ofSeconds(5), 64).fetch());
+        assertEquals(PluginUpdateErrorCode.CATALOG_TOO_LARGE, error.getErrorCode());
+    }
+
+    @Test
+    void trocaDeUrlInvalidaCacheEhEtag() throws IOException {
+        List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
+        String xmlV1 = catalogXml(pluginXml("renda-plugin", "1.0.0"));
+        String xmlV2 = catalogXml(pluginXml("renda-plugin", "2.0.0"));
+        startServer(exchange -> {
+            ifNoneMatchHeaders.add(exchange.getRequestHeaders().getFirst("If-None-Match"));
+            if ("/outro.xml".equals(exchange.getRequestURI().getPath())) {
+                respond(exchange, 200, xmlV2, "\"etag-2\"");
+            } else {
+                respond(exchange, 200, xmlV1, "\"etag-1\"");
+            }
+        });
+
+        PluginCatalogClient client = newClient();
+        assertEquals("1.0.0", client.fetch().releases().get(0).version());
+        assertEquals("\"etag-1\"", settings.etag());
+
+        settingsService.set(PluginUpdateSettings.NAMESPACE,
+                PluginUpdateSettings.KEY_CATALOG_URL, baseUrl + "/outro.xml");
+        PluginCatalog catalog = client.fetch();
+
+        assertEquals("2.0.0", catalog.releases().get(0).version());
+        assertEquals("\"etag-2\"", settings.etag());
+        assertEquals(2, ifNoneMatchHeaders.size());
+        assertNull(ifNoneMatchHeaders.get(1));
+    }
+
+    @Test
+    void invalidateCacheLimpaCatalogoEEtag() throws IOException {
+        List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
+        String xml = catalogXml(pluginXml("renda-plugin", "1.0.0"));
+        startServer(exchange -> {
+            ifNoneMatchHeaders.add(exchange.getRequestHeaders().getFirst("If-None-Match"));
+            respond(exchange, 200, xml, "\"etag-1\"");
+        });
+
+        PluginCatalogClient client = newClient();
+        client.fetch();
+        assertTrue(client.cachedCatalog().isPresent());
+        assertEquals("\"etag-1\"", settings.etag());
+
+        client.invalidateCache();
+
+        assertTrue(client.cachedCatalog().isEmpty());
+        assertEquals("", settings.etag());
+        client.fetch();
+        assertEquals(2, ifNoneMatchHeaders.size());
+        assertNull(ifNoneMatchHeaders.get(1));
+    }
+
+    @Test
+    void construtorNaoFazRede() throws IOException {
+        AtomicInteger calls = new AtomicInteger();
+        startServer(exchange -> {
+            calls.incrementAndGet();
+            respond(exchange, 200, catalogXml(pluginXml("renda-plugin", "1.0.0")), null);
+        });
+
+        PluginUpdateSettings settings1 = new PluginUpdateSettings(settingsService);
+        PluginCatalogClient client = new PluginCatalogClient(settings1);
+        newClient();
+
+        assertEquals(0, calls.get());
+        assertTrue(client.cachedCatalog().isEmpty());
+        assertNotNull(settings1.catalogUrl());
+    }
+
+    @Test
+    void segueRedirecionamentoLocal() throws IOException {
+        String xml = catalogXml(pluginXml("renda-plugin", "1.0.0"));
+        startServer(exchange -> {
+            if ("/plugins.xml".equals(exchange.getRequestURI().getPath())) {
+                exchange.getResponseHeaders().add("Location", "/real.xml");
+                exchange.sendResponseHeaders(302, -1);
+            } else {
+                respond(exchange, 200, xml, "\"etag-real\"");
+            }
+        });
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(1, catalog.releases().size());
+        assertEquals("\"etag-real\"", settings.etag());
+    }
+
+    @Test
+    void erroDeConfiguracaoDeUrlRetornaInvalidConfiguration() throws IOException {
+        startServer(exchange -> respond(exchange, 200, catalogXml(""), null));
+        settingsService.set(PluginUpdateSettings.NAMESPACE,
+                PluginUpdateSettings.KEY_CATALOG_URL, "ftp://invalido/catalogo.xml");
+        System.setProperty(PluginUpdateSettings.KEY_CATALOG_URL, "http://example.com/plugins.xml");
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
+        assertEquals(PluginUpdateErrorCode.INVALID_CONFIGURATION, error.getErrorCode());
+    }
+
+    @Test
+    void catalogoSemPluginsEhValido() throws IOException {
+        startServer(exchange -> respond(exchange, 200, catalogXml(""), null));
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(0, catalog.releases().size());
+        assertEquals(1, catalog.schemaVersion());
+    }
+}
