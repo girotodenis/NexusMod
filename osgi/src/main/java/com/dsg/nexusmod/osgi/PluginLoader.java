@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
+import com.dsg.nexusmod.osgi.PluginInstallResult;
+import com.dsg.nexusmod.osgi.PluginInstallService;
 
 public class PluginLoader {
 	
@@ -35,7 +37,6 @@ public class PluginLoader {
 	private final Listener listener;
 	private final Map<String, String> loadedPlugins = new LinkedHashMap<>();
 	private ScheduledExecutorService scheduler;
-	private String atualizacao = null;
 
 	public PluginLoader(OSGiFramework pluginManager) {
 		this(pluginManager, null);
@@ -107,18 +108,21 @@ public class PluginLoader {
 
 				log.trace("install: {}", canonicalPath);
 				try {
-					String id = pluginManager.installBundle(canonicalPath, true);
-
-					loadedPlugins.forEach((k, v) -> {
-						if (v.equals(id)) {
-							atualizacao = k;
+					String id;
+					if (pluginManager instanceof PluginInstallService installer) {
+						PluginInstallResult result = installer.install(Path.of(canonicalPath));
+						if (!result.success()) {
+							log.error("Falha ao instalar o plugin {} [{}]: {}", canonicalPath,
+									result.errorCode(), result.message());
+							continue;
 						}
-					});
-
-					if (atualizacao != null) {
-						loadedPlugins.remove(atualizacao);
-						atualizacao = null;
+						id = result.pluginId();
+					} else {
+						id = pluginManager.installBundle(canonicalPath, true);
 					}
+
+					loadedPlugins.entrySet().removeIf(entry ->
+							entry.getValue().equals(id) && !entry.getKey().equals(canonicalPath));
 
 					loadedPlugins.put(canonicalPath, id);
 					if (listener != null) {
@@ -146,10 +150,14 @@ public class PluginLoader {
 		loadedPlugins.forEach((path, pluginId) -> {
 			if (!findJar.contains(path)) {
 				rm.add(path);
-				log.trace("remover: {}", pluginId);
-				pluginManager.uninstallBundle(pluginId);
-				if (listener != null) {
-					listener.onPluginRemoved(pluginId);
+				boolean stillLoaded = pluginManager.bundles().stream()
+						.anyMatch(p -> pluginId.equals(p.getPluginId()));
+				if (!stillLoaded) {
+					log.trace("remover: {}", pluginId);
+					pluginManager.uninstallBundle(pluginId);
+					if (listener != null) {
+						listener.onPluginRemoved(pluginId);
+					}
 				}
 			}
 		});

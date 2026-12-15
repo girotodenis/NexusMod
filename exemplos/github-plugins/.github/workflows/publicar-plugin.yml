@@ -1,0 +1,118 @@
+name: Publicar plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin_id:
+        description: "plugin.id (plugin.properties)"
+        required: true
+        default: "renda-plugin"
+      module:
+        description: "Módulo Maven que gera o JAR"
+        required: true
+        default: "plugin-renda"
+      version:
+        description: "Nova versão SemVer (deve estar em plugin.properties)"
+        required: true
+        default: "1.2.0"
+      min_app_version:
+        description: "Versão mínima do NexusMod"
+        required: true
+        default: "0.0.1"
+      notes:
+        description: "Notas da versão"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      PLUGIN_ID: ${{ inputs.plugin_id }}
+      MODULE: ${{ inputs.module }}
+      VERSION: ${{ inputs.version }}
+      MIN_APP_VERSION: ${{ inputs.min_app_version }}
+      NOTES: ${{ inputs.notes }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 25 e Maven
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Validar plugin.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROPS="${MODULE}/src/main/resources/plugin.properties"
+          test -f "$PROPS" || { echo "Descritor não encontrado: $PROPS"; exit 1; }
+          PROP_ID=$(grep -E '^plugin\.id=' "$PROPS" | cut -d= -f2- | tr -d '\r')
+          PROP_VERSION=$(grep -E '^plugin\.version=' "$PROPS" | cut -d= -f2- | tr -d '\r')
+          test "$PROP_ID" = "$PLUGIN_ID" || { echo "plugin.id divergente: $PROP_ID != $PLUGIN_ID"; exit 1; }
+          test "$PROP_VERSION" = "$VERSION" || { echo "plugin.version divergente: $PROP_VERSION != $VERSION"; exit 1; }
+
+      - name: Build do plugin
+        shell: bash
+        run: mvn -B -pl "$MODULE" -am package -DskipTests
+
+      - name: Preparar artefato
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR=$(find "$MODULE/target" -maxdepth 1 -type f -name '*.jar' ! -name 'original-*.jar' | head -n 1)
+          test -n "$JAR" || { echo "JAR não encontrado em $MODULE/target"; exit 1; }
+          mkdir -p artifacts
+          ASSET="plugin-${PLUGIN_ID}-${VERSION}.jar"
+          cp "$JAR" "artifacts/${ASSET}"
+          echo "ASSET=${ASSET}" >> "$GITHUB_ENV"
+          echo "SHA256=$(sha256sum "artifacts/${ASSET}" | awk '{print $1}')" >> "$GITHUB_ENV"
+          echo "SIZE=$(stat -c%s "artifacts/${ASSET}")" >> "$GITHUB_ENV"
+
+      - name: Criar GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${PLUGIN_ID}-v${VERSION}"
+          gh release create "$TAG" "artifacts/${ASSET}" \
+            --title "${PLUGIN_ID} ${VERSION}" \
+            --notes "${NOTES:-Release ${PLUGIN_ID} ${VERSION}}" \
+            --latest
+
+      - name: Atualizar plugins-index.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${PLUGIN_ID}-v${VERSION}"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET}"
+          python3 scripts/atualizar-indice.py \
+            --id "$PLUGIN_ID" \
+            --version "$VERSION" \
+            --min-app-version "$MIN_APP_VERSION" \
+            --sha256 "$SHA256" \
+            --size "$SIZE" \
+            --url "$URL" \
+            --notes "$NOTES"
+
+      - name: Commitar manifesto
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins-index.json
+          if git diff --cached --quiet; then
+            echo "Manifesto sem alterações."
+            exit 0
+          fi
+          git commit -m "chore: publicar ${PLUGIN_ID} ${VERSION}"
+          git push

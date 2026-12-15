@@ -257,13 +257,11 @@ public class JPanelApp extends JPanel {
         gbc.anchor = GridBagConstraints.EAST;
         infoPanel.add(versionLabel, gbc);
         
-     // Novo link (15% da largura)
-        JLabel logLabel = new JLabel("log");
-        logLabel.setFont(new Font("Arial", Font.PLAIN, 12));
-        logLabel.setForeground(Color.BLUE);
+     // Ícone de log
+        JLabel logLabel = new JLabel(UIManager.getIcon("FileView.fileIcon"));
         logLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        logLabel.setToolTipText("Logs");
         logLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
-        logLabel.setFont(underlinedFont);
         
         gbc.gridx = 2;
         gbc.weightx = 0.01;

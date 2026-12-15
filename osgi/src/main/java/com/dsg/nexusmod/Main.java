@@ -14,6 +14,7 @@ import com.dsg.nexusmod.database.DatabaseManager;
 import com.dsg.nexusmod.database.DatabaseSession;
 import com.dsg.nexusmod.model.Progress;
 import com.dsg.nexusmod.osgi.CoreResourses;
+import com.dsg.nexusmod.osgi.HostEnvironment;
 import com.dsg.nexusmod.osgi.LoadPlugin;
 import com.dsg.nexusmod.osgi.OsgiCore;
 import com.dsg.nexusmod.osgi.OsgiPlugin;
@@ -59,8 +60,10 @@ public class Main {
 		File dbDir = new File(APP_HOME, "db");
 		
 		creatSessionDB(dbDir);
-		
-		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService));
+
+		HostEnvironment hostEnvironment = new HostEnvironment(APP_HOME.toPath(), pluginDir.toPath(),
+				new File(APP_HOME, "staging").toPath());
+		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService, hostEnvironment));
 
 		app = AppUtilities.builder()
 				//.lookAndFeel(FlatDarculaLaf.class)
@@ -68,7 +71,7 @@ public class Main {
 				.getMain();
 
 		app.setAppServices(osgiCore, settingsService, themeRegistry);
-		registerPluginOrder(osgiCore, app);
+		registerPluginOrder(osgiCore, app, hostEnvironment);
 		
 		app.getPanel().addMenuItem("Sair", UIManager.getIcon("FileView.directoryIcon"), (item) -> {
 			try {
@@ -158,7 +161,7 @@ public class Main {
 		return fromRoot;
 	}
 
-	private static void registerPluginOrder(OsgiCore osgiCore, AppController app) {
+	private static void registerPluginOrder(OsgiCore osgiCore, AppController app, HostEnvironment hostEnvironment) {
 		
 		
 		app.registerEvent("app.loadMenu", eventLoadMenu);
@@ -172,7 +175,8 @@ public class Main {
 		
 		osgiCore.registerPlugin(OsgiPlugin.class, (extensionPoint, plugin) -> { 
 			if(extensionPoint!= null) {
-				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin, settingsService) );
+				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin, settingsService,
+						osgiCore, hostEnvironment));
 			}
 		});
 		

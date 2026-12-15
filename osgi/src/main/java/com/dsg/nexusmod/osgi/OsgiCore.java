@@ -1,9 +1,10 @@
 package com.dsg.nexusmod.osgi;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiConsumer;
 
-public class OsgiCore implements OSGiFramework {
+public class OsgiCore implements OSGiFramework, PluginInstallService {
 	
 	private OSGiFramework osgi;
 	
@@ -84,6 +85,29 @@ public class OsgiCore implements OSGiFramework {
 	@Override
 	public void copyInstallBundle(String canonicalPath) {
 		this.osgi.copyInstallBundle(canonicalPath);
+	}
+
+	@Override
+	public PluginInspection inspect(Path jarPath) {
+		return installer().inspect(jarPath);
+	}
+
+	@Override
+	public PluginInstallResult install(Path jarPath, PluginInstallOptions options) {
+		return installer().install(jarPath, options);
+	}
+
+	@Override
+	public PluginUninstallResult uninstall(String pluginId) {
+		return installer().uninstall(pluginId);
+	}
+
+	private PluginInstallService installer() {
+		if (osgi instanceof PluginInstallService service) {
+			return service;
+		}
+		throw new UnsupportedOperationException(
+				"Implementação do framework não oferece suporte a PluginInstallService: " + osgi.getClass().getName());
 	}
 
 //	@Override

@@ -98,6 +98,22 @@ pelo GC quando não estão mais visíveis:
   usado/máximo, threads e uptime; use-a para acompanhar a aplicação durante
   navegações repetidas.
 
+## Instalação programática de plugins
+
+A base expõe `PluginInstallService` (disponível também em
+`CoreResourses.getPluginInstallService()`), com resultado tipado e diagnóstico:
+
+- `inspect(Path)`: valida o descritor (`plugin.properties`), versão semântica,
+  compatibilidade com o host (`plugin.requires`) e dependências, sem alterar o
+  `PluginManager`.
+- `install(Path[, options])`: carrega e inicia o plugin retornando estado
+  `STARTED`/`FAILED`, com timeout configurável e rollback da versão anterior em
+  caso de falha.
+- `uninstall(String)`: remove o plugin e retorna o resultado da operação.
+
+`CoreResourses.getHostEnvironment()` expõe os caminhos do host (`appHome`,
+`pluginsDir` e `stagingDir`).
+
 ## Instalação
 
 Siga as etapas abaixo para configurar e executar o projeto localmente:
