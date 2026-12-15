@@ -20,7 +20,6 @@ import java.util.LinkedList;
 import java.util.Queue;
 
 import javax.swing.BorderFactory;
-import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
@@ -31,6 +30,8 @@ import javax.swing.Timer;
 import javax.swing.UIManager;
 
 import com.dsg.nexusmod.ui.TaskNotificationType;
+import com.dsg.ui.icons.AppIcon;
+import com.dsg.ui.icons.AppIcons;
 
 
 // Gerenciador de notificações
@@ -107,7 +108,8 @@ class TaskNotification extends JPanel {
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(12, 19, 14, 10));
 
-        JLabel titleLabel = new JLabel(getTitulo(type), getIcon(type), SwingConstants.LEFT);
+        JLabel titleLabel = new JLabel(getTitulo(type),
+                AppIcons.notification(type, 24, accentColor), SwingConstants.LEFT);
         titleLabel.setFont(baseFont().deriveFont(Font.BOLD, 14f));
         titleLabel.setIconTextGap(8);
         titleLabel.setForeground(accentColor);
@@ -144,19 +146,6 @@ class TaskNotification extends JPanel {
     private static Font baseFont() {
         Font font = UIManager.getFont("Label.font");
         return font != null ? font : new Font(Font.SANS_SERIF, Font.PLAIN, 14);
-    }
-
-    private Icon getIcon(TaskNotificationType type) {
-        switch (type) {
-            case INFO:
-                return UIManager.getIcon("OptionPane.informationIcon");
-            case WARN:
-                return UIManager.getIcon("OptionPane.warningIcon");
-            case ERROR:
-                return UIManager.getIcon("OptionPane.errorIcon");
-            default:
-                return null; // Sem ícone para outros casos
-        }
     }
 
     public void showNotification(Runnable onDismiss) {
@@ -208,9 +197,16 @@ class TaskNotification extends JPanel {
     }
 
     private Color getCardColor(TaskNotificationType type) {
+        if (type == null) {
+            return new Color(48, 52, 60, 215);
+        }
         switch (type) {
+            case SUCCESS:
+                return new Color(24, 84, 58, 215);
             case INFO:
-                return new Color(32, 78, 62, 215);
+                return new Color(28, 68, 104, 215);
+            case QUESTION:
+                return new Color(60, 52, 112, 215);
             case WARN:
                 return new Color(88, 66, 24, 215);
             case ERROR:
@@ -221,9 +217,16 @@ class TaskNotification extends JPanel {
     }
 
     private Color getAccentColor(TaskNotificationType type) {
+        if (type == null) {
+            return new Color(200, 205, 215);
+        }
         switch (type) {
+            case SUCCESS:
+                return new Color(96, 220, 150);
             case INFO:
-                return new Color(86, 214, 162);
+                return new Color(98, 176, 245);
+            case QUESTION:
+                return new Color(168, 156, 245);
             case WARN:
                 return new Color(250, 198, 82);
             case ERROR:
@@ -234,9 +237,16 @@ class TaskNotification extends JPanel {
     }
 
     private String getTitulo(TaskNotificationType type) {
+        if (type == null) {
+            return "";
+        }
         switch (type) {
-            case INFO:
+            case SUCCESS:
                 return "Sucesso";
+            case INFO:
+                return "Informação";
+            case QUESTION:
+                return "Pergunta";
             case WARN:
                 return "Alerta";
             case ERROR:
@@ -301,9 +311,8 @@ class TaskNotification extends JPanel {
         private static final long serialVersionUID = -6481278751940318376L;
 
         CloseButton(TaskNotification notification) {
-            super("×");
-            setFont(baseFont().deriveFont(Font.BOLD, 18f));
-            setForeground(new Color(255, 255, 255, 175));
+            super();
+            setIcon(AppIcons.get(AppIcon.CLOSE, 12, new Color(255, 255, 255, 175)));
             setToolTipText("Fechar");
             getAccessibleContext().setAccessibleName("Fechar notificação");
             setContentAreaFilled(false);
@@ -318,12 +327,12 @@ class TaskNotification extends JPanel {
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseEntered(MouseEvent e) {
-                    setForeground(Color.WHITE);
+                    setIcon(AppIcons.get(AppIcon.CLOSE, 12, Color.WHITE));
                 }
 
                 @Override
                 public void mouseExited(MouseEvent e) {
-                    setForeground(new Color(255, 255, 255, 175));
+                    setIcon(AppIcons.get(AppIcon.CLOSE, 12, new Color(255, 255, 255, 175)));
                 }
             });
         }

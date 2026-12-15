@@ -347,6 +347,18 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		}
 	}
 
+	private void notifySuccess(String message) {
+		if (root != null) {
+			root.addNotification(message, TaskNotificationType.SUCCESS);
+		}
+	}
+
+	private void notifyWarning(String message) {
+		if (root != null) {
+			root.addNotification(message, TaskNotificationType.WARN);
+		}
+	}
+
 	private void notifyAvailableUpdate(PluginUpdateStatus status) {
 		if (status == null || !status.updateAvailable()) {
 			return;
@@ -512,7 +524,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 						return;
 					}
 					syncCatalogUrlField();
-					notifyInfo("URL do catálogo salva. Verificando atualizações...");
+					notifySuccess("URL do catálogo salva. Verificando atualizações...");
 					refresh();
 				}
 			};
@@ -848,7 +860,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				return;
 			}
 			if (updatingPluginId.get() != null || !rollbackingPluginId.compareAndSet(null, pluginId)) {
-				notifyInfo("Já existe uma operação em andamento.");
+				notifyWarning("Já existe uma operação em andamento.");
 				return;
 			}
 			setRowActionsEnabled(false);
@@ -911,7 +923,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				notifyError("Erro ao voltar o plugin '" + pluginId + "' para " + targetVersion + ": " + message);
 			} else {
 				String restoredVersion = resolveInstalledVersion(pluginId, targetVersion);
-				notifyInfo("Plugin restaurado para " + restoredVersion + ".");
+				notifySuccess("Plugin restaurado para " + restoredVersion + ".");
 			}
 			pluginsPanel.refresh();
 		}
@@ -929,7 +941,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				return;
 			}
 			if (!updatingPluginId.compareAndSet(null, pluginId)) {
-				notifyInfo("Já existe uma atualização em andamento.");
+				notifyWarning("Já existe uma atualização em andamento.");
 				return;
 			}
 			setRowActionsEnabled(false);
@@ -997,7 +1009,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				notifyError("Erro ao atualizar o plugin '" + pluginId + "': " + message);
 			} else {
 				String newVersion = resolveInstalledVersion(pluginId, targetVersion);
-				notifyInfo("Plugin '" + pluginId + "' atualizado para " + newVersion + ".");
+				notifySuccess("Plugin '" + pluginId + "' atualizado para " + newVersion + ".");
 			}
 			pluginsPanel.refresh();
 		}
@@ -1116,7 +1128,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				return;
 			}
 			if (!installingPluginId.compareAndSet(null, pluginId)) {
-				notifyInfo("Já existe uma operação em andamento.");
+				notifyWarning("Já existe uma operação em andamento.");
 				return;
 			}
 			installButton.setEnabled(false);
@@ -1180,7 +1192,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 						"Falha ao instalar o plugin '" + pluginId + "': " + message);
 				notifyError("Erro ao instalar o plugin '" + pluginId + "': " + message);
 			} else {
-				notifyInfo("Plugin '" + pluginId + "' instalado na versão " + targetVersion + ".");
+				notifySuccess("Plugin '" + pluginId + "' instalado na versão " + targetVersion + ".");
 			}
 			pluginsPanel.refresh();
 		}

@@ -54,6 +54,8 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.ItemMenu;
+import com.dsg.ui.icons.AppIcon;
+import com.dsg.ui.icons.AppIcons;
 import com.dsg.ui.util.UIUtils;
 
 public class JPanelApp extends JPanel {
@@ -311,7 +313,7 @@ public class JPanelApp extends JPanel {
         infoPanel.add(versionLabel, gbc);
         
      // Ícone de log
-        JLabel logLabel = new JLabel(UIManager.getIcon("FileView.fileIcon"));
+        JLabel logLabel = new JLabel(AppIcons.get(AppIcon.LOGS, 16));
         logLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
         logLabel.setToolTipText("Logs");
         logLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
@@ -323,7 +325,7 @@ public class JPanelApp extends JPanel {
         infoPanel.add(logLabel, gbc);
         
         // Botão de engrenagem: abre as configurações globais do sistema
-        JLabel settingsLabel = new JLabel(UIManager.getIcon("FileView.computerIcon"));
+        JLabel settingsLabel = new JLabel(AppIcons.get(AppIcon.SETTINGS, 16));
         settingsLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
         settingsLabel.setToolTipText("Configurações globais");
         settingsLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
