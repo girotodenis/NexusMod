@@ -63,7 +63,7 @@ Isso compila todos os módulos e **monta a aplicação final** em:
 dist/target/NexusMod-app/
 ├── bin/osgi-0.0.1.jar        # JAR principal (main)
 ├── lib/*.jar                 # dependências
-├── plugins/*.jar             # plugins (configurar, renda, teste, theme)
+├── plugins/*.jar             # plugins instalados (ex.: teste-plugin)
 └── db/app.db                 # banco SQLite (criado na 1ª execução)
 ```
 
@@ -192,11 +192,7 @@ NexusMod/                     # raiz (pom.xml principal, packaging=pom)
 ├── ui-core/                  # UI base (Swing + FlatLaf)
 ├── osgi/                     # módulo principal — contém o Main
 ├── dist/                     # monta a aplicação executável final
-├── plugin-configurar/        # plugin: tela de configuração de plugins
-├── plugin-renda/             # plugin: carteiras/ativos
-├── plugin-teste/             # plugin: tela de testes/notificações
-├── plugin-theme-mac-ligth/   # plugin: tema FlatMacLight
-└── plugin-ia-teste/          # fora do build (comentado no pom raiz)
+└── plugin-configurar/        # plugin: tela de configuração de plugins
 ```
 
 ---

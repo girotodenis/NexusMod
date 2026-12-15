@@ -8,7 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Properties;
@@ -16,6 +18,8 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import java.util.zip.ZipException;
+
+import org.pf4j.PluginDependency;
 
 /**
  * Validação estrutural e criptográfica de JARs de plugin antes da instalação.
@@ -113,7 +117,35 @@ public class PluginArtifactValidator {
             throw invalidArtifact("plugin.homepage deve usar HTTPS");
         }
         verifyClassEntry(jar, className);
-        return new PluginArtifactMetadata(pluginId, version, className, homepage);
+        List<PluginArtifactMetadata.Dependency> dependencies = parseDependencies(properties);
+        return new PluginArtifactMetadata(pluginId, version, className, homepage, dependencies);
+    }
+
+    private static List<PluginArtifactMetadata.Dependency> parseDependencies(Properties properties) {
+        String rawDependencies = properties.getProperty("plugin.dependencies");
+        if (rawDependencies == null || rawDependencies.isBlank()) {
+            return List.of();
+        }
+        List<PluginArtifactMetadata.Dependency> dependencies = new ArrayList<>();
+        for (String token : rawDependencies.split(",")) {
+            String raw = token.trim();
+            if (raw.isEmpty()) {
+                continue;
+            }
+            PluginDependency parsed;
+            try {
+                parsed = new PluginDependency(raw);
+            } catch (RuntimeException ex) {
+                throw invalidArtifact("dependência inválida em plugin.dependencies: '" + raw + "'");
+            }
+            String dependencyId = trim(parsed.getPluginId());
+            if (dependencyId == null) {
+                throw invalidArtifact("dependência sem plugin.id em plugin.dependencies: '" + raw + "'");
+            }
+            dependencies.add(new PluginArtifactMetadata.Dependency(
+                    dependencyId, trim(parsed.getPluginVersionSupport()), parsed.isOptional()));
+        }
+        return dependencies;
     }
 
     private static Properties loadDescriptor(Path jar) {

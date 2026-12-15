@@ -35,6 +35,10 @@ plugin.homepage=https://girotodenis.github.io/plugin-renda/
 - `plugin.homepage` é opcional para o PF4J e informa a URL da GitHub Pages do
   plugin.
 - `plugin.version` deve ser igual à versão da tag usada para publicar.
+- `plugin.dependencies` (opcional) lista dependências no formato PF4J, por
+  exemplo `plugin.dependencies=base-plugin@>=1.0.0,opcional?`. Ao instalar
+  pelo catálogo, dependências obrigatórias ausentes são instaladas
+  automaticamente a partir do catálogo, inclusive em vários níveis.
 
 ## Habilitar o GitHub Pages
 

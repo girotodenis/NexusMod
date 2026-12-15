@@ -35,11 +35,7 @@ NexusMod/
 ├── pf4j-common/ # lib compartilhada (API do plugin)
 ├── ui-core/ # UI base (Swing + FlatLaf) + configurações globais, temas, logs
 ├── dist/ # monta a estrutura executável do projeto
-├── plugin-renda/ # plugin de carteiras/ativos
-├── plugin-teste/ # plugin de testes (menu, controller e seção de configurações)
 ├── plugin-configurar/ # experimento anterior (fora do build atual)
-├── plugin-theme-mac-ligth/ # experimento anterior (fora do build atual)
-├── plugin-ia-teste/ # experimento (fora do build)
 └── README.md # Este arquivo
 
 ### API do plugin (principais interfaces em `pf4j-common`)
@@ -139,6 +135,12 @@ Pages (ou outro host HTTPS configurado), sem reiniciar o aplicativo:
   catálogo**, mesmo sem nenhum plugin instalado, com nome, versão, descrição,
   origem e botão **Instalar** (download validado, instalação e carregamento
   sem reiniciar). Ao instalar, o item migra para a lista de plugins instalados.
+- **Dependências automáticas:** dependências obrigatórias declaradas em
+  `plugin.dependencies` no `plugin.properties` que não estejam instaladas são
+  baixadas e instaladas automaticamente do catálogo, em qualquer profundidade
+  e antes do plugin solicitado. Restrições de versão (`id@>=1.0.0`),
+  dependências ausentes e ciclos são validados; dependências opcionais (`id?`)
+  ausentes são ignoradas.
 - **Segurança:** somente HTTPS, allowlist de hosts para páginas/downloads e
   redirecionamentos, parser XML sem DOCTYPE/entidades externas, limite de
   256 KB no XML e 50 MB no JAR, SHA-256 obrigatório e validação estrutural do

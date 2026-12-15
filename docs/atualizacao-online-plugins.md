@@ -293,6 +293,14 @@ Regras do catálogo:
 - Um plugin deve aparecer apenas uma vez, com a versão mais recente; releases
   anteriores ficam no backup local para rollback.
 
+Dependências entre plugins são declaradas no descritor interno do JAR
+(`plugin.dependencies`), no formato do PF4J (`id`, `id@>=1.0.0` e `id?` para
+opcional). Ao instalar um plugin do catálogo, o app lê esse descritor, procura
+no catálogo as dependências obrigatórias ausentes e as instala recursivamente
+(da folha para a raiz) antes do plugin solicitado. Dependência obrigatória
+ausente do catálogo, versão incompatível ou ciclo encerram a instalação com
+erro; dependências opcionais ausentes são ignoradas.
+
 O template completo está em
 [`exemplos/github-plugins/indice-repo/`](../exemplos/github-plugins/indice-repo/README.md).
 

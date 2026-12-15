@@ -27,6 +27,11 @@ final class PluginJarFixture {
 
     static Path writeInstallableJar(Path dir, String fileName, String pluginId, String version, String homepage)
             throws IOException {
+        return writeInstallableJar(dir, fileName, pluginId, version, homepage, null);
+    }
+
+    static Path writeInstallableJar(Path dir, String fileName, String pluginId, String version, String homepage,
+            String dependencies) throws IOException {
         Files.createDirectories(dir);
         Path jar = dir.resolve(fileName);
         try (OutputStream out = Files.newOutputStream(jar);
@@ -39,6 +44,9 @@ final class PluginJarFixture {
                     .append("plugin.description=Plugin instalável de teste\n");
             if (homepage != null) {
                 props.append("plugin.homepage=").append(homepage).append('\n');
+            }
+            if (dependencies != null && !dependencies.isBlank()) {
+                props.append("plugin.dependencies=").append(dependencies).append('\n');
             }
             jarOut.putNextEntry(new JarEntry("plugin.properties"));
             jarOut.write(props.toString().getBytes(StandardCharsets.UTF_8));

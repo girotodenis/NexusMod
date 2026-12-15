@@ -41,6 +41,23 @@ class PluginArtifactValidatorTest {
     }
 
     @Test
+    void extractsDeclaredDependenciesFromDescriptor() throws IOException {
+        Path jar = PluginJarFixture.writeInstallableJar(tempDir, "plugin-teste-1.0.0.jar",
+                PLUGIN_ID, VERSION, PluginJarFixture.DEFAULT_HOMEPAGE,
+                "base-plugin@>=1.0.0, plugin-opcional?, simples");
+
+        PluginArtifactMetadata metadata = validator.validateDownloadedJar(jar, validRelease(jar));
+
+        assertEquals(3, metadata.dependencies().size());
+        assertEquals(new PluginArtifactMetadata.Dependency("base-plugin", ">=1.0.0", false),
+                metadata.dependencies().get(0));
+        assertEquals(new PluginArtifactMetadata.Dependency("plugin-opcional", "*", true),
+                metadata.dependencies().get(1));
+        assertEquals(new PluginArtifactMetadata.Dependency("simples", "*", false),
+                metadata.dependencies().get(2));
+    }
+
+    @Test
     void acceptsJarWithoutHomepage() throws IOException {
         Path jar = PluginJarFixture.writeJar(tempDir, "plugin-teste-1.0.0.jar",
                 PLUGIN_ID, VERSION, PluginJarFixture.DEFAULT_CLASS, null, true, true);

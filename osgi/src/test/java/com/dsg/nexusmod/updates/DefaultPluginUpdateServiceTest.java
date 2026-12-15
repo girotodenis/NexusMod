@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -201,6 +202,54 @@ class DefaultPluginUpdateServiceTest {
                 respond(exchange, 404, new byte[] { 1, 2, 3 }, "text/plain", null);
             }
         });
+    }
+
+    private void serveCatalogAndJars(String catalogXml, Map<String, byte[]> jarsByPath) {
+        byte[] catalogBytes = catalogXml.getBytes(StandardCharsets.UTF_8);
+        Map<String, byte[]> jars = Map.copyOf(jarsByPath);
+        handlerRef.set(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if ("/plugins.xml".equals(path)) {
+                respond(exchange, 200, catalogBytes, "application/xml; charset=UTF-8", "\"etag-1\"");
+            } else if (jars.containsKey(path)) {
+                respond(exchange, 200, jars.get(path), "application/java-archive", null);
+            } else {
+                respond(exchange, 404, new byte[] { 1, 2, 3 }, "text/plain", null);
+            }
+        });
+    }
+
+    private Path candidateJar(String pluginId, String version, String dependencies) throws IOException {
+        return PluginJarFixture.writeInstallableJar(
+                tempDir.resolve("candidates"),
+                pluginId + "-" + version + ".jar",
+                pluginId,
+                version,
+                "https://girotodenis.github.io/" + pluginId + "/",
+                dependencies);
+    }
+
+    private static String catalogXmlFor(Map<String, Path> jarsById) throws IOException {
+        StringBuilder plugins = new StringBuilder();
+        for (Map.Entry<String, Path> entry : jarsById.entrySet()) {
+            String id = entry.getKey();
+            Path jar = entry.getValue();
+            plugins.append("  <plugin id=\"").append(id).append("\">\n")
+                    .append("    <name>").append(id).append("</name>\n")
+                    .append("    <version>1.0.0</version>\n")
+                    .append("    <description>Plugin ").append(id).append("</description>\n")
+                    .append("    <url>https://girotodenis.github.io/").append(id).append("/</url>\n")
+                    .append("    <sha256>").append(PluginArtifactValidator.sha256(jar)).append("</sha256>\n")
+                    .append("    <sizeBytes>").append(Files.size(jar)).append("</sizeBytes>\n")
+                    .append("    <minAppVersion>0.0.1</minAppVersion>\n")
+                    .append("  </plugin>\n");
+        }
+        return """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugins schemaVersion="1">
+                  <updatedAt>2026-12-15T12:00:00Z</updatedAt>
+                %s</plugins>
+                """.formatted(plugins);
     }
 
     private static String catalogXml(String version, String minAppVersion, String sha256, long sizeBytes) {
@@ -420,6 +469,97 @@ class DefaultPluginUpdateServiceTest {
         PluginUpdateException duplicate = awaitFailure(service.install(PLUGIN_ID, null));
         assertEquals(PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE, duplicate.getErrorCode());
         assertEquals("1.0.0", loaded(PLUGIN_ID).getVersao());
+    }
+
+    @Test
+    void installAutomaticallyInstallsMissingDependenciesRecursively() throws Exception {
+        Path jarC = candidateJar("plugin-c", "1.0.0", null);
+        Path jarB = candidateJar("plugin-b", "1.0.0", "plugin-c@>=1.0.0");
+        Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-b");
+        Map<String, Path> jars = new LinkedHashMap<>();
+        jars.put("plugin-a", jarA);
+        jars.put("plugin-b", jarB);
+        jars.put("plugin-c", jarC);
+        Map<String, byte[]> jarBytes = new LinkedHashMap<>();
+        for (Map.Entry<String, Path> entry : jars.entrySet()) {
+            jarBytes.put("/releases/" + entry.getKey() + "-1.0.0.jar",
+                    Files.readAllBytes(entry.getValue()));
+        }
+        serveCatalogAndJars(catalogXmlFor(jars), jarBytes);
+        newService();
+
+        awaitDone(service.checkForUpdates(true));
+        awaitDone(service.install("plugin-a", null));
+
+        assertNotNull(loaded("plugin-c"));
+        assertNotNull(loaded("plugin-b"));
+        assertNotNull(loaded("plugin-a"));
+        assertEquals("STARTED", loaded("plugin-a").getState());
+        assertEquals("1.0.0", service.statusOf("plugin-c").installedVersion());
+        assertEquals("1.0.0", service.statusOf("plugin-b").installedVersion());
+        assertEquals("1.0.0", service.statusOf("plugin-a").installedVersion());
+        assertEquals(List.of(
+                "before:plugin-c", "after:plugin-c",
+                "before:plugin-b", "after:plugin-b",
+                "before:plugin-a", "after:plugin-a"), hooks.events);
+    }
+
+    @Test
+    void installFailsWhenRequiredDependencyIsNotInCatalog() throws Exception {
+        Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-ausente");
+        Map<String, Path> jars = new LinkedHashMap<>();
+        jars.put("plugin-a", jarA);
+        serveCatalogAndJars(catalogXmlFor(jars),
+                Map.of("/releases/plugin-a-1.0.0.jar", Files.readAllBytes(jarA)));
+        newService();
+
+        awaitDone(service.checkForUpdates(true));
+        PluginUpdateException error = awaitFailure(service.install("plugin-a", null));
+
+        assertEquals(PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE, error.getErrorCode());
+        assertTrue(error.getMessage().contains("plugin-ausente"));
+        assertNull(loaded("plugin-a"));
+        assertNull(service.statusOf("plugin-a").installedVersion());
+    }
+
+    @Test
+    void installFailsOnCircularDependencies() throws Exception {
+        Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-b");
+        Path jarB = candidateJar("plugin-b", "1.0.0", "plugin-a");
+        Map<String, Path> jars = new LinkedHashMap<>();
+        jars.put("plugin-a", jarA);
+        jars.put("plugin-b", jarB);
+        Map<String, byte[]> jarBytes = new LinkedHashMap<>();
+        for (Map.Entry<String, Path> entry : jars.entrySet()) {
+            jarBytes.put("/releases/" + entry.getKey() + "-1.0.0.jar",
+                    Files.readAllBytes(entry.getValue()));
+        }
+        serveCatalogAndJars(catalogXmlFor(jars), jarBytes);
+        newService();
+
+        awaitDone(service.checkForUpdates(true));
+        PluginUpdateException error = awaitFailure(service.install("plugin-a", null));
+
+        assertEquals(PluginUpdateErrorCode.INSTALL_FAILED, error.getErrorCode());
+        assertTrue(error.getMessage().contains("circular"));
+        assertNull(loaded("plugin-a"));
+        assertNull(loaded("plugin-b"));
+    }
+
+    @Test
+    void installSkipsOptionalMissingDependency() throws Exception {
+        Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-opcional?");
+        Map<String, Path> jars = new LinkedHashMap<>();
+        jars.put("plugin-a", jarA);
+        serveCatalogAndJars(catalogXmlFor(jars),
+                Map.of("/releases/plugin-a-1.0.0.jar", Files.readAllBytes(jarA)));
+        newService();
+
+        awaitDone(service.checkForUpdates(true));
+        awaitDone(service.install("plugin-a", null));
+
+        assertNotNull(loaded("plugin-a"));
+        assertEquals("STARTED", loaded("plugin-a").getState());
     }
 
     @Test

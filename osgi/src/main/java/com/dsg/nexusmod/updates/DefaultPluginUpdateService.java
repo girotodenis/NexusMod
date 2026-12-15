@@ -4,12 +4,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import org.pf4j.DefaultVersionManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +44,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
     static final long INITIAL_CHECK_DELAY_SECONDS = 2L;
 
     private static final Logger log = LoggerFactory.getLogger(DefaultPluginUpdateService.class);
+    private static final DefaultVersionManager VERSION_MANAGER = new DefaultVersionManager();
 
     private final OSGiFramework osgiService;
     private final PluginUpdatePaths paths;
@@ -54,7 +60,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
     private final ConcurrentHashMap<String, PluginUpdateStatus> statuses = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Consumer<PluginUpdateStatus>> listeners = new CopyOnWriteArrayList<>();
     private final AtomicReference<CompletableFuture<Void>> inFlightCheck = new AtomicReference<>();
-    private final java.util.Set<String> activeOperations = ConcurrentHashMap.newKeySet();
+    private final Set<String> activeOperations = ConcurrentHashMap.newKeySet();
     private final Object statusLock = new Object();
     private final Object lifecycleLock = new Object();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -496,11 +502,75 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             Instant lastCheckedAt,
             Consumer<DownloadProgress> progress,
             CompletableFuture<Void> future) {
+        Set<String> claimedOperations = new LinkedHashSet<>();
+        try {
+            installWithDependencies(pluginId, release, lastCheckedAt, progress,
+                    new ArrayDeque<>(), claimedOperations);
+            future.complete(null);
+        } catch (RuntimeException ex) {
+            future.completeExceptionally(asUpdateException(
+                    ex,
+                    PluginUpdateErrorCode.INSTALL_FAILED,
+                    "Falha ao instalar o plugin '" + pluginId + "'"));
+        } finally {
+            activeOperations.removeAll(claimedOperations);
+            activeOperations.remove(pluginId);
+        }
+    }
+
+    private void installWithDependencies(
+            String pluginId,
+            PluginRelease release,
+            Instant lastCheckedAt,
+            Consumer<DownloadProgress> progress,
+            Deque<String> chain,
+            Set<String> claimedOperations) {
+        if (chain.contains(pluginId)) {
+            throw circularDependency(chain, pluginId);
+        }
+        chain.addLast(pluginId);
         Path downloaded = null;
         try {
             PluginDownloader.DownloadedArtifact artifact = downloader.download(release, progress);
             downloaded = artifact.path();
-            validator.validateDownloadedJar(artifact.path(), release);
+            PluginArtifactMetadata metadata = validator.validateDownloadedJar(artifact.path(), release);
+            for (PluginArtifactMetadata.Dependency dependency : metadata.dependencies()) {
+                if (dependency.optional()) {
+                    continue;
+                }
+                String dependencyId = PluginUpdatePaths.sanitizePluginId(dependency.pluginId());
+                if (chain.contains(dependencyId)) {
+                    throw circularDependency(chain, dependencyId);
+                }
+                String installedDependencyVersion = currentInstalledVersion(dependencyId);
+                if (installedDependencyVersion != null) {
+                    checkDependencyVersion(pluginId, dependency, installedDependencyVersion);
+                    continue;
+                }
+                PluginRelease dependencyRelease = findCatalogRelease(dependencyId);
+                if (dependencyRelease == null) {
+                    throw new PluginUpdateException(
+                            PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                            "Dependência obrigatória '" + dependencyId + "' do plugin '" + pluginId
+                                    + "' não está disponível no catálogo");
+                }
+                checkDependencyVersion(pluginId, dependency, dependencyRelease.version());
+                if (!isAppCompatible(dependencyRelease)) {
+                    throw new PluginUpdateException(
+                            PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                            "Dependência '" + dependencyId + "' do plugin '" + pluginId
+                                    + "' requer a versão mínima " + dependencyRelease.minAppVersion()
+                                    + " do aplicativo");
+                }
+                if (!activeOperations.add(dependencyId)) {
+                    throw new PluginUpdateException(
+                            PluginUpdateErrorCode.OPERATION_IN_PROGRESS,
+                            "Já existe uma operação em andamento para o plugin '" + dependencyId + "'");
+                }
+                claimedOperations.add(dependencyId);
+                installWithDependencies(dependencyId, dependencyRelease, lastCheckedAt, progress,
+                        chain, claimedOperations);
+            }
             installer.installNew(pluginId, release.version(), artifact.path());
             deleteQuietly(downloaded);
             downloaded = null;
@@ -509,21 +579,67 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             if (installedVersion == null) {
                 installedVersion = release.version();
             }
-            PluginUpdateStatus updated = buildStatus(
-                    pluginId, installedVersion, release, effectiveCheckedAt(lastCheckedAt));
-            publishStatus(updated);
-            future.complete(null);
+            publishStatus(buildStatus(
+                    pluginId, installedVersion, release, effectiveCheckedAt(lastCheckedAt)));
         } catch (RuntimeException ex) {
             log.warn("Falha ao instalar o plugin {} na versão {}: {}",
                     pluginId, release.version(), ex.getMessage());
             cleanupAfterUpdateFailure(pluginId, release, downloaded);
-            future.completeExceptionally(asUpdateException(
-                    ex,
-                    PluginUpdateErrorCode.INSTALL_FAILED,
-                    "Falha ao instalar o plugin '" + pluginId + "'"));
+            throw ex;
         } finally {
-            activeOperations.remove(pluginId);
+            chain.removeLast();
         }
+    }
+
+    private static void checkDependencyVersion(
+            String ownerPluginId,
+            PluginArtifactMetadata.Dependency dependency,
+            String availableVersion) {
+        String support = dependency.versionSupport();
+        if (support == null || support.isBlank() || "*".equals(support.trim())) {
+            return;
+        }
+        try {
+            if (!VERSION_MANAGER.checkVersionConstraint(availableVersion, support.trim())) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                        "Dependência '" + dependency.pluginId() + "' do plugin '" + ownerPluginId
+                                + "' exige a versão " + support.trim() + ", mas a versão disponível é "
+                                + availableVersion);
+            }
+        } catch (PluginUpdateException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new PluginUpdateException(
+                    PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                    "Não foi possível validar a versão da dependência '" + dependency.pluginId()
+                            + "' do plugin '" + ownerPluginId + "': " + describe(ex),
+                    ex);
+        }
+    }
+
+    private PluginRelease findCatalogRelease(String pluginId) {
+        PluginUpdateStatus status = statuses.get(pluginId);
+        if (status != null && status.release() != null) {
+            return status.release();
+        }
+        try {
+            return catalogClient.cachedCatalog()
+                    .flatMap(catalog -> catalog.releases().stream()
+                            .filter(release -> pluginId.equals(release.pluginId()))
+                            .findFirst())
+                    .orElse(null);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static PluginUpdateException circularDependency(Deque<String> chain, String repeatedId) {
+        List<String> cycle = new ArrayList<>(chain);
+        cycle.add(repeatedId);
+        return new PluginUpdateException(
+                PluginUpdateErrorCode.INSTALL_FAILED,
+                "Dependência circular detectada: " + String.join(" -> ", cycle));
     }
 
     private void runRollback(String pluginId, String targetVersion, CompletableFuture<Void> future) {
