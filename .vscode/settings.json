@@ -1,5 +1,6 @@
 {
     "java.debug.settings.onBuildFailureProceed": true,
+    "java.jdt.ls.java.home": "/home/dsgiroto/.sdkman/candidates/java/25.0.4-amzn",
     "java.configuration.runtimes": [
         {
             "name": "JavaSE-25",

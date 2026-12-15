@@ -1,0 +1,28 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build NexusMod",
+      "type": "shell",
+      "command": "mvn clean install -DskipTests",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Run NexusMod",
+      "type": "shell",
+      "command": "./executar.sh",
+      "options": {
+        "cwd": "${workspaceFolder}/dist"
+      },
+      "problemMatcher": [],
+      "dependsOn": ["Build NexusMod"]
+    }
+  ]
+}
