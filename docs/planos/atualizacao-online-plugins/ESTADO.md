@@ -9,7 +9,7 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | --- | --- | --- | --- | --- |
 | 1 | [01-contratos-updates-semver](01-contratos-updates-semver.md) | [x] | 2026-12-15 | Contratos `com.dsg.nexusmod.updates`, SemVer e `Plugin.homepage`; testes verdes |
 | 2 | [02-catalogo-xml-cliente](02-catalogo-xml-cliente.md) | [x] | 2026-12-15 | `PluginUpdateSettings`, `PluginUpdateUrls`, `PluginCatalog`, parser XML seguro e `PluginCatalogClient` com ETag/304; 45 testes verdes |
-| 3 | [03-backup-download-validacao](03-backup-download-validacao.md) | [ ] | — | — |
+| 3 | [03-backup-download-validacao](03-backup-download-validacao.md) | [x] | 2026-12-15 | Backup local, validação de JAR e download seguro em `com.dsg.nexusmod.updates`; 33 novos testes offline verdes |
 | 4 | [04-instalacao-transacional-lock](04-instalacao-transacional-lock.md) | [ ] | — | — |
 | 5 | [05-servico-atualizacao](05-servico-atualizacao.md) | [ ] | — | — |
 | 6 | [06-ui-catalogo-atualizacao](06-ui-catalogo-atualizacao.md) | [ ] | — | — |
@@ -18,8 +18,8 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 
 ## Handoff atual
 
-- **Próxima fase sugerida:** Fase 3 — backup local, download e validação de
-  JAR (`03-backup-download-validacao.md`).
+- **Próxima fase sugerida:** Fase 4 — instalação transacional, lock e watcher
+  (`04-instalacao-transacional-lock.md`).
 - **Contratos já disponíveis (Fase 1, `pf4j-common`):**
   - `com.dsg.nexusmod.updates.PluginVersion` (parser/comparador SemVer com
     `parse`, `tryParse`, `compareTo`, `major/minor/patch/prerelease/build`);
@@ -71,6 +71,53 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
     `PluginUpdateUrlsTest` 7, `PluginCatalogClientTest` 22, além dos 10
     existentes de `Pf4jOSGiAdapterInstallTest`), verdes;
   - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
+- **Contratos criados na Fase 3 (`osgi`, `com.dsg.nexusmod.updates`):**
+  - `PluginUpdatePaths` — construtores `(Path appHome)` e padrão (deriva de
+    `app.home` via `HostEnvironment.resolve()`); `appHome()`, `pluginsDir()`
+    (`appHome/plugins`), `cacheDir()` (`appHome/plugin-cache`),
+    `backupsDir()` (`appHome/plugin-backups`), `backupVersionDir(id, version)`,
+    `ensureDirectories()` (cria apenas cache/backups),
+    `sanitizePluginId(String)` (`[a-z0-9._-]+`, rejeita `.`/`..`) e
+    `sanitizeVersion` package-private; `moveAtomically` package-private.
+  - `BackupInfo` (record) — `pluginId`, `version`, `fileName`, `jarPath`,
+    `sha256`, `sizeBytes`, `backedUpAt`, `originalFileName`.
+  - `PluginBackupStore(PluginUpdatePaths)` — layout
+    `plugin-backups/<pluginId>/<version>/<jar>` +
+    `metadata.properties` (`version`, `fileName`, `sha256`, `sizeBytes`,
+    `backedUpAt`, `originalFileName`); `backup(Path, String, String)` com
+    cópia temporária/atômica, hash/tamanho e verificação de integridade;
+    `versions(String)` SemVer decrescente ignorando entradas inválidas;
+    `find(String, String)` revalidando hash/tamanho; `prune(String, int)` e
+    `delete(String, String)` circunscritos a `backupsDir`.
+  - `PluginArtifactMetadata` (record) — `pluginId`, `version`, `className`,
+    `homepage` (nullable).
+  - `PluginArtifactValidator()` / `(long maxJarBytes)` —
+    `validateDownloadedJar(Path, PluginRelease)` valida tamanho/limite,
+    SHA-256, ZIP/JAR, `plugin.properties`, `plugin.id`, `plugin.version`,
+    classe `plugin.class` no JAR e `plugin.homepage` HTTPS opcional;
+    `validateBackupJar(Path, BackupInfo)` revalida metadata e descritor;
+    erros tipados `SIZE_MISMATCH`, `CHECKSUM_MISMATCH`, `INVALID_ARTIFACT`
+    e `IO_ERROR`; helpers package-private `sha256(Path)`/`toHex(byte[])`.
+  - `PluginDownloader(PluginUpdatePaths, HttpClient, int maxJarBytes)` —
+    `download(PluginRelease, Consumer<DownloadProgress>)` com allowlist/HTTPS
+    via `PluginUpdateUrls`, redirects manuais até 5 saltos revalidando cada
+    `Location`, streaming para `cacheDir/<id>-<version>.jar.part` com limite
+    incremental e SHA-256 incremental, validação de tamanho/hash, promoção
+    atômica para `<id>-<version>.jar`, limpeza de `.part` em erro, progresso
+    com throttle 64 KB/100 ms e 100% no sucesso; `cleanupCache()` remove
+    `.part`/temporários; record interno `DownloadedArtifact(path, sizeBytes,
+    sha256)`; construtor package-private com timeout/`allowLocalHttp` para
+    testes offline.
+  - Fixture de teste `PluginJarFixture` (JARs PF4J com `JarOutputStream`) e
+    `InMemorySettingsService` reutilizado; testes `PluginBackupStoreTest`,
+    `PluginArtifactValidatorTest` e `PluginDownloaderTest` com `HttpServer`
+    local.
+- **Comandos/testes executados na Fase 3:**
+  - `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 18 testes em
+    `pf4j-common` e 78 em `osgi` (incluindo 8 de `PluginBackupStoreTest`,
+    15 de `PluginArtifactValidatorTest`, 10 de `PluginDownloaderTest`),
+    verdes;
+  - `mvn -B -DskipTests package` — BUILD SUCCESS (todos os módulos).
 - **Pendências/bloqueios:** nenhum.
 
 ## Histórico de sessões
@@ -91,3 +138,10 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   (`PluginUpdateSettingsTest`, `PluginUpdateUrlsTest`,
   `PluginCatalogClientTest`); `mvn -B -pl pf4j-common,osgi,ui-core -am test`
   e `mvn -B -DskipTests package` verdes. Próxima: Fase 03.
+- 2026-12-15 — Fase 03 concluída: criados `PluginUpdatePaths`, `BackupInfo`,
+  `PluginBackupStore`, `PluginArtifactMetadata`, `PluginArtifactValidator` e
+  `PluginDownloader` em `osgi/com.dsg.nexusmod.updates`, com fixture
+  `PluginJarFixture` e testes offline (`PluginBackupStoreTest`,
+  `PluginArtifactValidatorTest`, `PluginDownloaderTest`); 78 testes em `osgi`
+  e 18 em `pf4j-common` verdes, `mvn -B -DskipTests package` verde. Próxima:
+  Fase 04.

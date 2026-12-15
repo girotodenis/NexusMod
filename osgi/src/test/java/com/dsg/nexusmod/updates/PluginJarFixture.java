@@ -1,0 +1,112 @@
+package com.dsg.nexusmod.updates;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+
+final class PluginJarFixture {
+
+    static final String DEFAULT_PLUGIN_ID = "plugin-teste";
+    static final String DEFAULT_VERSION = "1.0.0";
+    static final String DEFAULT_CLASS = "com.example.PluginActivator";
+    static final String DEFAULT_HOMEPAGE = "https://girotodenis.github.io/plugin-teste/";
+
+    private PluginJarFixture() {
+    }
+
+    static Path writeJar(Path dir, String fileName) throws IOException {
+        return writeJar(dir, fileName, DEFAULT_PLUGIN_ID, DEFAULT_VERSION, DEFAULT_CLASS,
+                DEFAULT_HOMEPAGE, true, true);
+    }
+
+    static Path writeJar(
+            Path dir,
+            String fileName,
+            String pluginId,
+            String version,
+            String className,
+            String homepage,
+            boolean includeDescriptor,
+            boolean includeClass) throws IOException {
+        Files.createDirectories(dir);
+        Path jar = dir.resolve(fileName);
+        try (OutputStream out = Files.newOutputStream(jar);
+                JarOutputStream jarOut = new JarOutputStream(out)) {
+            if (includeDescriptor) {
+                StringBuilder props = new StringBuilder()
+                        .append("plugin.id=").append(pluginId).append('\n')
+                        .append("plugin.version=").append(version).append('\n')
+                        .append("plugin.class=").append(className).append('\n')
+                        .append("plugin.provider=Fixture Provider\n");
+                if (homepage != null) {
+                    props.append("plugin.homepage=").append(homepage).append('\n');
+                }
+                jarOut.putNextEntry(new JarEntry("plugin.properties"));
+                jarOut.write(props.toString().getBytes(StandardCharsets.UTF_8));
+                jarOut.closeEntry();
+            }
+            if (includeClass && className != null && !className.isBlank()) {
+                jarOut.putNextEntry(new JarEntry(className.replace('.', '/') + ".class"));
+                jarOut.write(new byte[] { (byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, 0, 0, 0, 52 });
+                jarOut.closeEntry();
+            }
+        }
+        return jar;
+    }
+
+    static PluginRelease release(Path jar, String pluginId, String version, String downloadUrl) throws IOException {
+        return new PluginRelease(
+                pluginId,
+                version,
+                "0.0.1",
+                "https://girotodenis.github.io/plugin-teste/",
+                downloadUrl,
+                PluginArtifactValidator.sha256(jar),
+                Files.size(jar),
+                "Notas da versão",
+                Instant.parse("2026-12-15T12:00:00Z"));
+    }
+
+    static PluginRelease withSha(PluginRelease release, String sha256) {
+        return new PluginRelease(
+                release.pluginId(),
+                release.version(),
+                release.minAppVersion(),
+                release.pageUrl(),
+                release.downloadUrl(),
+                sha256,
+                release.sizeBytes(),
+                release.notes(),
+                release.publishedAt());
+    }
+
+    static PluginRelease withSize(PluginRelease release, long sizeBytes) {
+        return new PluginRelease(
+                release.pluginId(),
+                release.version(),
+                release.minAppVersion(),
+                release.pageUrl(),
+                release.downloadUrl(),
+                release.sha256(),
+                sizeBytes,
+                release.notes(),
+                release.publishedAt());
+    }
+
+    static String sha256Hex(byte[] bytes) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(bytes));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 não disponível", ex);
+        }
+    }
+}
