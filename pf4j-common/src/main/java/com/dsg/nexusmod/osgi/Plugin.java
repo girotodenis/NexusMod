@@ -6,6 +6,7 @@ public class Plugin {
 	private String versao;
 	private String state;
 	private String description;
+	private String homepage;
 
 	public Plugin(String pluginId, String versao, String state, String description) {
 		super();
@@ -29,6 +30,14 @@ public class Plugin {
 	
 	public String getDescription() {
 		return description;
+	}
+
+	public String getHomepage() {
+		return homepage;
+	}
+
+	public void setHomepage(String homepage) {
+		this.homepage = homepage;
 	}
 	
 
