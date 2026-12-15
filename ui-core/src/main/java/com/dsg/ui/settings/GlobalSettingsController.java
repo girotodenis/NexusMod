@@ -15,8 +15,13 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.RuntimeMXBean;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -62,6 +67,7 @@ import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.TaskNotificationType;
 import com.dsg.nexusmod.updates.DownloadProgress;
+import com.dsg.nexusmod.updates.PluginRelease;
 import com.dsg.nexusmod.updates.PluginUpdateException;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
@@ -96,6 +102,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 	private final AtomicBoolean checkingUpdates = new AtomicBoolean(false);
 	private final AtomicReference<String> updatingPluginId = new AtomicReference<>();
+	private final AtomicReference<String> installingPluginId = new AtomicReference<>();
 	private final AtomicReference<String> rollbackingPluginId = new AtomicReference<>();
 	private boolean updateListenerRegistered;
 	private final Consumer<PluginUpdateStatus> updateStatusListener;
@@ -204,6 +211,18 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		if (pluginsPanel != null) {
 			pluginsPanel.refresh();
 		}
+		requestCatalogCheck();
+	}
+
+	private void requestCatalogCheck() {
+		if (pluginUpdateService == null) {
+			return;
+		}
+		try {
+			pluginUpdateService.checkForUpdates(false);
+		} catch (RuntimeException ex) {
+			log.warn("Não foi possível solicitar a atualização do catálogo de plugins", ex);
+		}
 	}
 
 	@Override
@@ -286,6 +305,28 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			log.warn("Não foi possível ler a URL do catálogo", ex);
 			return "";
 		}
+	}
+
+	private boolean anyOperationInProgress() {
+		return checkingUpdates.get() || updatingPluginId.get() != null || installingPluginId.get() != null
+				|| rollbackingPluginId.get() != null;
+	}
+
+	private void applyProgress(JProgressBar progressBar, DownloadProgress progress) {
+		if (progress == null) {
+			return;
+		}
+		double percent = progress.percent();
+		if (Double.isNaN(percent) || percent < 0) {
+			percent = 0;
+		}
+		if (percent > 100) {
+			percent = 100;
+		}
+		int value = (int) Math.round(percent);
+		progressBar.setIndeterminate(false);
+		progressBar.setValue(value);
+		progressBar.setString(value + "%");
 	}
 
 	private PluginUpdateStatus readStatus(String pluginId) {
@@ -564,8 +605,43 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 		void refresh() {
 			listPanel.removeAll();
-			for (Plugin plugin : osgiService.availablePlugins()) {
-				listPanel.add(new PluginRow(plugin));
+			Set<String> installedIds = new HashSet<>();
+			List<Plugin> plugins = osgiService.availablePlugins();
+			if (plugins != null) {
+				for (Plugin plugin : plugins) {
+					if (plugin.getPluginId() != null) {
+						installedIds.add(plugin.getPluginId());
+					}
+					listPanel.add(new PluginRow(plugin));
+				}
+			}
+			if (pluginUpdateService != null) {
+				List<PluginUpdateStatus> catalogItems = new ArrayList<>();
+				try {
+					Map<String, PluginUpdateStatus> statuses = pluginUpdateService.statuses();
+					if (statuses != null) {
+						for (PluginUpdateStatus status : statuses.values()) {
+							if (status != null && status.release() != null
+									&& !installedIds.contains(status.pluginId())) {
+								catalogItems.add(status);
+							}
+						}
+					}
+				} catch (RuntimeException ex) {
+					log.warn("Não foi possível listar os plugins disponíveis no catálogo", ex);
+				}
+				catalogItems.sort(Comparator.comparing(PluginUpdateStatus::pluginId,
+						Comparator.nullsLast(String::compareTo)));
+				if (!catalogItems.isEmpty()) {
+					JLabel catalogTitle = new JLabel("Plugins disponíveis no catálogo");
+					catalogTitle.setFont(catalogTitle.getFont().deriveFont(Font.BOLD));
+					catalogTitle.setAlignmentX(LEFT_ALIGNMENT);
+					catalogTitle.setBorder(BorderFactory.createEmptyBorder(8, 4, 4, 4));
+					listPanel.add(catalogTitle);
+					for (PluginUpdateStatus status : catalogItems) {
+						listPanel.add(new CatalogRow(status.release()));
+					}
+				}
 			}
 			listPanel.revalidate();
 			listPanel.repaint();
@@ -592,8 +668,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			String pluginId = plugin.getPluginId();
 			boolean updating = pluginId != null && pluginId.equals(updatingPluginId.get());
 			boolean rollbacking = pluginId != null && pluginId.equals(rollbackingPluginId.get());
-			boolean anyOperation = checkingUpdates.get() || updatingPluginId.get() != null
-					|| rollbackingPluginId.get() != null;
+			boolean anyOperation = anyOperationInProgress();
 			this.model = new PluginUpdateUiModel(status, checkingUpdates.get(), updating, rollbacking, anyOperation);
 			this.originUrl = resolveOriginUrl();
 
@@ -909,23 +984,6 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			return dialog;
 		}
 
-		private void applyProgress(JProgressBar progressBar, DownloadProgress progress) {
-			if (progress == null) {
-				return;
-			}
-			double percent = progress.percent();
-			if (Double.isNaN(percent) || percent < 0) {
-				percent = 0;
-			}
-			if (percent > 100) {
-				percent = 100;
-			}
-			int value = (int) Math.round(percent);
-			progressBar.setIndeterminate(false);
-			progressBar.setValue(value);
-			progressBar.setString(value + "%");
-		}
-
 		private void finishUpdate(String pluginId, JDialog dialog, String targetVersion, Throwable error) {
 			if (dialog != null) {
 				dialog.dispose();
@@ -977,6 +1035,173 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 				root.removeMenuByPlugin(id);
 				reloadMenus();
 				pluginsPanel.refresh();
+			}
+		}
+	}
+
+	private class CatalogRow extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+		private final PluginRelease release;
+		private final JButton installButton;
+		private final JButton originButton;
+
+		CatalogRow(PluginRelease release) {
+			this.release = release;
+			setLayout(new GridBagLayout());
+			setBorder(BorderFactory.createTitledBorder(release.pluginId()));
+			setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
+			setAlignmentX(LEFT_ALIGNMENT);
+
+			GridBagConstraints gbc = new GridBagConstraints();
+			gbc.insets = new Insets(4, 6, 4, 6);
+
+			String displayName = release.name() == null || release.name().isBlank()
+					|| release.name().equals(release.pluginId())
+							? null
+							: release.name();
+			String versionText = displayName == null
+					? String.format("Versão %s | Não instalado", release.version())
+					: String.format("%s | Versão %s | Não instalado", displayName, release.version());
+			JLabel versionLabel = new JLabel(versionText);
+			gbc.gridx = 0;
+			gbc.gridy = 0;
+			gbc.weightx = 1.0;
+			gbc.anchor = GridBagConstraints.WEST;
+			gbc.fill = GridBagConstraints.HORIZONTAL;
+			add(versionLabel, gbc);
+
+			gbc.gridx = 1;
+			gbc.gridy = 0;
+			gbc.weightx = 0;
+			gbc.anchor = GridBagConstraints.EAST;
+			gbc.fill = GridBagConstraints.NONE;
+			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+			JButton originBtn = null;
+			if (release.pageUrl() != null && !release.pageUrl().isBlank()) {
+				originBtn = new JButton("Origem");
+				originBtn.setToolTipText(release.pageUrl());
+				originBtn.addActionListener(e -> openOrigin());
+				buttons.add(originBtn);
+			}
+			originButton = originBtn;
+			installButton = new JButton("Instalar");
+			installButton.setEnabled(!anyOperationInProgress());
+			installButton.addActionListener(e -> install());
+			buttons.add(installButton);
+			add(buttons, gbc);
+
+			String descriptionText = release.description() == null || release.description().isBlank()
+					? (release.notes() == null ? "" : release.notes())
+					: release.description();
+			gbc.gridx = 0;
+			gbc.gridy = 1;
+			gbc.gridwidth = 2;
+			gbc.weightx = 1.0;
+			gbc.anchor = GridBagConstraints.WEST;
+			gbc.fill = GridBagConstraints.HORIZONTAL;
+			add(new JLabel(descriptionText), gbc);
+		}
+
+		private void install() {
+			if (pluginUpdateService == null) {
+				return;
+			}
+			String pluginId = release.pluginId();
+			String version = release.version();
+			int confirm = JOptionPane.showConfirmDialog(parentFrame(),
+					"Instalar o plugin '" + pluginId + "' na versão " + version + "?",
+					"Instalar plugin", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+			if (confirm != JOptionPane.YES_OPTION) {
+				return;
+			}
+			if (!installingPluginId.compareAndSet(null, pluginId)) {
+				notifyInfo("Já existe uma operação em andamento.");
+				return;
+			}
+			installButton.setEnabled(false);
+			installButton.setText("Instalando...");
+
+			JProgressBar progressBar = new JProgressBar(0, 100);
+			progressBar.setIndeterminate(true);
+			progressBar.setStringPainted(true);
+			progressBar.setString("Preparando...");
+			JDialog dialog = createInstallProgressDialog(pluginId, version, progressBar);
+
+			CompletableFuture<Void> future;
+			try {
+				future = pluginUpdateService.install(pluginId, progress -> {
+					try {
+						SwingUtilities.invokeLater(() -> applyProgress(progressBar, progress));
+					} catch (RuntimeException ex) {
+						log.warn("Erro ao agendar progresso da instalação do plugin {}", pluginId, ex);
+					}
+				});
+			} catch (RuntimeException ex) {
+				finishInstall(pluginId, version, dialog, ex);
+				return;
+			}
+			if (future == null) {
+				finishInstall(pluginId, version, dialog, null);
+				return;
+			}
+			future.whenComplete((ignored, error) -> {
+				try {
+					SwingUtilities.invokeLater(() -> finishInstall(pluginId, version, dialog, error));
+				} catch (RuntimeException ex) {
+					log.warn("Erro ao agendar o término da instalação do plugin {}", pluginId, ex);
+				}
+			});
+			dialog.setVisible(true);
+		}
+
+		private JDialog createInstallProgressDialog(String pluginId, String version, JProgressBar progressBar) {
+			JDialog dialog = new JDialog(parentFrame(), "Instalando plugin", true);
+			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+			JPanel content = new JPanel(new BorderLayout(0, 10));
+			content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+			content.add(new JLabel("Instalando o plugin '" + pluginId + "' na versão " + version + "..."),
+					BorderLayout.NORTH);
+			content.add(progressBar, BorderLayout.CENTER);
+			dialog.setContentPane(content);
+			dialog.setSize(380, 120);
+			dialog.setLocationRelativeTo(parentFrame());
+			return dialog;
+		}
+
+		private void finishInstall(String pluginId, String targetVersion, JDialog dialog, Throwable error) {
+			if (dialog != null) {
+				dialog.dispose();
+			}
+			installingPluginId.compareAndSet(pluginId, null);
+			if (error != null) {
+				String message = formatErrorMessage(error);
+				showErrorDialog("Erro ao instalar plugin",
+						"Falha ao instalar o plugin '" + pluginId + "': " + message);
+				notifyError("Erro ao instalar o plugin '" + pluginId + "': " + message);
+			} else {
+				notifyInfo("Plugin '" + pluginId + "' instalado na versão " + targetVersion + ".");
+			}
+			pluginsPanel.refresh();
+		}
+
+		private void openOrigin() {
+			if (release.pageUrl() == null || release.pageUrl().isBlank()) {
+				return;
+			}
+			try {
+				if (!Desktop.isDesktopSupported()) {
+					throw new UnsupportedOperationException("A área de trabalho não suporta abertura de navegador");
+				}
+				Desktop desktop = Desktop.getDesktop();
+				if (!desktop.isSupported(Desktop.Action.BROWSE)) {
+					throw new UnsupportedOperationException("A área de trabalho não suporta abertura de navegador");
+				}
+				desktop.browse(URI.create(release.pageUrl()));
+			} catch (Exception ex) {
+				log.warn("Não foi possível abrir a origem do plugin {}: {}", release.pluginId(), ex.getMessage());
+				showErrorDialog("Não foi possível abrir a página do plugin",
+						ex.getMessage() == null ? "Erro desconhecido" : ex.getMessage());
 			}
 		}
 	}

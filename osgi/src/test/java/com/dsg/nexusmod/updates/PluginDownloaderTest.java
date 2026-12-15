@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -265,6 +266,20 @@ class PluginDownloaderTest {
         assertEquals(finalPath(), artifact.path());
         assertArrayEquals(payload, Files.readAllBytes(artifact.path()));
         assertFalse(Files.exists(partPath()));
+    }
+
+    @Test
+    void redirecionamentoHttpDeHostPermitidoEhElevadoParaHttps() {
+        URI upgraded = PluginDownloader.upgradeRedirectUri(URI.create(
+                "http://6271798ma.com.br/plugin-renda/releases/renda-plugin-1.0.0.jar"));
+        assertEquals(
+                "https://6271798ma.com.br/plugin-renda/releases/renda-plugin-1.0.0.jar",
+                upgraded.toString());
+
+        URI forbidden = URI.create("http://evil.example.com/plugin.jar");
+        assertEquals(forbidden, PluginDownloader.upgradeRedirectUri(forbidden));
+        URI credentials = URI.create("http://user:pass@6271798ma.com.br/plugin.jar");
+        assertEquals(credentials, PluginDownloader.upgradeRedirectUri(credentials));
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -353,6 +354,72 @@ class DefaultPluginUpdateServiceTest {
 
         PluginUpdateException noUpdate = awaitFailure(service.update(PLUGIN_ID, null));
         assertEquals(PluginUpdateErrorCode.UPDATE_NOT_AVAILABLE, noUpdate.getErrorCode());
+    }
+
+    @Test
+    void catalogListsUninstalledPluginsAndInstallInstallsFromCatalog() throws Exception {
+        Path candidate = candidateJar("1.0.0");
+        serveCatalogAndJar(catalogFor(candidate, "1.0.0"), Files.readAllBytes(candidate));
+        newService();
+
+        awaitDone(service.checkForUpdates(true));
+
+        PluginUpdateStatus catalogStatus = service.statusOf(PLUGIN_ID);
+        assertNotNull(catalogStatus);
+        assertNull(catalogStatus.installedVersion());
+        assertEquals("1.0.0", catalogStatus.latestVersion());
+        assertFalse(catalogStatus.updateAvailable());
+        assertNotNull(catalogStatus.release());
+        assertEquals("Plugin Teste", catalogStatus.release().name());
+        assertEquals("Plugin instalável de teste", catalogStatus.release().description());
+
+        List<PluginUpdateStatus> notified = new CopyOnWriteArrayList<>();
+        service.addListener(notified::add);
+        List<DownloadProgress> progress = new CopyOnWriteArrayList<>();
+
+        awaitDone(service.install(PLUGIN_ID, progress::add));
+
+        Plugin installed = loaded(PLUGIN_ID);
+        assertNotNull(installed);
+        assertEquals("1.0.0", installed.getVersao());
+        assertEquals("STARTED", installed.getState());
+        assertTrue(Files.exists(paths.pluginsDir().resolve(PLUGIN_ID + "-1.0.0.jar")));
+        assertFalse(Files.exists(paths.cacheDir().resolve(PLUGIN_ID + "-1.0.0.jar")));
+
+        PluginUpdateStatus status = service.statusOf(PLUGIN_ID);
+        assertEquals("1.0.0", status.installedVersion());
+        assertFalse(status.updateAvailable());
+        assertFalse(status.canRollback());
+        assertTrue(status.rollbackVersions().isEmpty());
+        assertFalse(notified.isEmpty());
+        assertEquals("1.0.0", notified.get(notified.size() - 1).installedVersion());
+        assertFalse(progress.isEmpty());
+        assertEquals(100.0, progress.get(progress.size() - 1).percent());
+    }
+
+    @Test
+    void installRejectsBeforeCatalogIncompatibleAndAlreadyInstalled() throws Exception {
+        newService();
+
+        PluginUpdateException beforeCheck = awaitFailure(service.install(PLUGIN_ID, null));
+        assertEquals(PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE, beforeCheck.getErrorCode());
+
+        Path candidate = candidateJar("1.0.0");
+        String incompatibleXml = catalogXml("1.0.0", "99.0.0",
+                PluginArtifactValidator.sha256(candidate), Files.size(candidate));
+        serveCatalogAndJar(incompatibleXml, Files.readAllBytes(candidate));
+
+        awaitDone(service.checkForUpdates(true));
+        PluginUpdateException incompatible = awaitFailure(service.install(PLUGIN_ID, null));
+        assertEquals(PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE, incompatible.getErrorCode());
+
+        serveCatalogAndJar(catalogFor(candidate, "1.0.0"), Files.readAllBytes(candidate));
+        awaitDone(service.checkForUpdates(true));
+        awaitDone(service.install(PLUGIN_ID, null));
+
+        PluginUpdateException duplicate = awaitFailure(service.install(PLUGIN_ID, null));
+        assertEquals(PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE, duplicate.getErrorCode());
+        assertEquals("1.0.0", loaded(PLUGIN_ID).getVersao());
     }
 
     @Test

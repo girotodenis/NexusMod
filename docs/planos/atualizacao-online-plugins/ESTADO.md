@@ -517,3 +517,11 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   segurança realizada; `mvn test` (19 `pf4j-common`, 21 `ui-core`, 112 `osgi`)
   e `mvn -B -DskipTests package` verdes; roteiro manual E2E executado.
   Todas as fases 01–08 concluídas.
+- 2026-12-15 — Melhoria de catálogo: `PluginRelease` passou a expor
+  `name`/`description`; `DefaultPluginUpdateService` publica status para todos
+  os releases do catálogo (inclusive não instalados, com `installedVersion`
+  nulo) e ganhou `install(pluginId, progress)` com validação de compatibilidade;
+  `PluginInstaller.installNew` instala um plugin novo com validação/compensação
+  em falha; `GlobalSettingsController` lista os plugins disponíveis no catálogo
+  com botão **Instalar** e progresso, inclusive sem plugins instalados; testes
+  de serviço, instalador, parser e UI adicionados.

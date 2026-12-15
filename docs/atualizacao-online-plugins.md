@@ -27,10 +27,15 @@ publicações no GitHub, oferecendo:
 - A URL desse XML fica configurável nas configurações globais do aplicativo e
   pode ser alterada pelo usuário.
 
-Fora do escopo desta entrega (candidatos a evolução futura): catálogo/loja para
-instalar plugins ainda não instalados, assinatura criptográfica dos JARs,
-atualização do próprio aplicativo e rollback remoto de versões que não estejam
-no cache local.
+O catálogo também lista os plugins publicados que ainda não estão instalados
+(em **Configurações → Plugins**, seção **Plugins disponíveis no catálogo**),
+permitindo baixar e instalar a versão publicada mesmo quando o aplicativo inicia
+sem nenhum plugin; a instalação usa o mesmo download validado (HTTPS/SHA-256),
+validação estrutural do JAR, lock e hooks de UI da atualização.
+
+Fora do escopo desta entrega (candidatos a evolução futura): assinatura
+criptográfica dos JARs, atualização do próprio aplicativo e rollback remoto de
+versões que não estejam no cache local.
 
 > **Plano de execução por fases:** os planos numerados, testáveis e executáveis
 > em sessões separadas estão em

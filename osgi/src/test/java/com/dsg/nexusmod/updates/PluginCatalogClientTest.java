@@ -137,6 +137,8 @@ class PluginCatalogClientTest {
         assertEquals(1, catalog.releases().size());
         PluginRelease release = catalog.releases().get(0);
         assertEquals("renda-plugin", release.pluginId());
+        assertEquals("Renda", release.name());
+        assertEquals("Módulo de controle de investimentos", release.description());
         assertEquals("1.2.0", release.version());
         assertEquals("0.0.1", release.minAppVersion());
         assertEquals("https://girotodenis.github.io/nexusmod-plugin-renda/", release.pageUrl());

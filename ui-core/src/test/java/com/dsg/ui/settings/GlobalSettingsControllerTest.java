@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.updates.DownloadProgress;
+import com.dsg.nexusmod.updates.PluginRelease;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
 import com.dsg.ui.theme.ThemeManager;
@@ -154,6 +156,32 @@ class GlobalSettingsControllerTest {
 
 		SwingUtilities.invokeAndWait(() -> combo.setSelectedItem("1.0.0"));
 		assertEquals("Voltar para 1.0.0", multiButton.getText());
+	}
+
+	@Test
+	void painelListaPluginsDisponiveisNoCatalogoComBotaoInstalar() throws Exception {
+		PluginRelease release = new PluginRelease("plugin-catalogo", "1.2.0", "0.0.1",
+				"https://example.github.io/plugin-catalogo/",
+				"https://example.github.io/plugin-catalogo/releases/plugin-catalogo-1.2.0.jar",
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1024L,
+				"Notas", Instant.parse("2026-12-15T12:00:00Z"), "Plugin Catálogo",
+				"Plugin publicado no catálogo");
+		PluginUpdateStatus catalogOnly = new PluginUpdateStatus("plugin-catalogo", null, "1.2.0", false,
+				false, List.of(), release, Instant.parse("2026-12-15T12:00:00Z"), null);
+		SettingsService settings = new InMemorySettings();
+		FakeUpdateService service = new FakeUpdateService();
+		service.statuses = Map.of("plugin-catalogo", catalogOnly);
+		GlobalSettingsController controller = new GlobalSettingsController(null, new FakeOsgi(), settings,
+				new ThemeManager(null, settings), service);
+
+		SwingUtilities.invokeAndWait(() -> controller.onInit(null));
+		JPanel panel = controller.getPanel();
+		JPanel catalogRow = findPluginRow(panel, "plugin-catalogo");
+
+		assertNotNull(catalogRow);
+		assertNotNull(findButton(catalogRow, "Instalar"));
+		assertTrue(findButton(catalogRow, "Instalar").isEnabled());
+		assertNotNull(findButton(catalogRow, "Origem"));
 	}
 
 	private JPanel buildPluginsPanel(Plugin plugin, PluginUpdateStatus status) throws Exception {
@@ -308,6 +336,7 @@ class GlobalSettingsControllerTest {
 		private final List<Consumer<PluginUpdateStatus>> listeners = new CopyOnWriteArrayList<>();
 		private String catalogUrl = CATALOG_URL;
 		private PluginUpdateStatus status;
+		private Map<String, PluginUpdateStatus> statuses = Map.of();
 
 		@Override
 		public String defaultCatalogUrl() {
@@ -343,6 +372,12 @@ class GlobalSettingsControllerTest {
 
 		@Override
 		public Map<String, PluginUpdateStatus> statuses() {
+			if (!statuses.isEmpty()) {
+				return statuses;
+			}
+			if (status != null) {
+				return Map.of(status.pluginId(), status);
+			}
 			return Map.of();
 		}
 
@@ -358,6 +393,11 @@ class GlobalSettingsControllerTest {
 
 		@Override
 		public CompletableFuture<Void> update(String pluginId, Consumer<DownloadProgress> progress) {
+			return CompletableFuture.completedFuture(null);
+		}
+
+		@Override
+		public CompletableFuture<Void> install(String pluginId, Consumer<DownloadProgress> progress) {
 			return CompletableFuture.completedFuture(null);
 		}
 

@@ -3,6 +3,7 @@ package com.dsg.nexusmod.updates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -56,6 +57,48 @@ class PluginInstallerTest {
         watcherSync = new RecordingWatcherSync();
         installer = new PluginInstaller(adapter, backupStore, lock, paths,
                 new PluginArtifactValidator(), hooks, watcherSync);
+    }
+
+    @Test
+    void installsNewPluginFromValidatedJarAndRejectsDuplicate() throws IOException {
+        Path candidate = writeCandidateJar("1.0.0");
+
+        UpdateResult result = installer.installNew(PLUGIN_ID, "1.0.0", candidate);
+
+        assertEquals(PLUGIN_ID, result.pluginId());
+        assertNull(result.previousVersion());
+        assertEquals("1.0.0", result.newVersion());
+        assertTrue(result.wasStarted());
+        assertTrue(result.rollbackVersions().isEmpty());
+        Path targetJar = paths.pluginsDir().resolve("plugin-teste-1.0.0.jar");
+        assertTrue(Files.exists(targetJar));
+        assertFalse(Files.exists(candidate));
+        assertLoadedState(adapter, "1.0.0", "STARTED");
+        assertEquals(HOMEPAGE, findAvailable(adapter, PLUGIN_ID).getHomepage());
+        assertTrue(backupStore.versions(PLUGIN_ID).isEmpty());
+        assertEquals(List.of("before:" + PLUGIN_ID, "after:" + PLUGIN_ID), hooks.events);
+        assertEquals(List.of(PLUGIN_ID + ":" + targetJar), watcherSync.installed);
+
+        PluginUpdateException duplicate = assertThrows(PluginUpdateException.class,
+                () -> installer.installNew(PLUGIN_ID, "1.0.0", writeCandidateJar("1.0.0")));
+        assertEquals(PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE, duplicate.getErrorCode());
+    }
+
+    @Test
+    void compensatesFailureWhileInstallingNewPlugin() throws IOException {
+        FailingInstallAdapter failingAdapter = new FailingInstallAdapter(settings, hostEnvironment);
+        PluginInstaller failingInstaller = new PluginInstaller(failingAdapter, backupStore, lock, paths,
+                new PluginArtifactValidator(), hooks, watcherSync);
+        Path candidate = writeCandidateJar("2.0.0");
+
+        PluginUpdateException error = assertThrows(PluginUpdateException.class,
+                () -> failingInstaller.installNew(PLUGIN_ID, "2.0.0", candidate));
+
+        assertEquals(PluginUpdateErrorCode.INSTALL_FAILED, error.getErrorCode());
+        assertFalse(Files.exists(paths.pluginsDir().resolve("plugin-teste-2.0.0.jar")));
+        assertTrue(failingAdapter.bundles().isEmpty());
+        assertTrue(watcherSync.installed.isEmpty());
+        assertEquals(List.of("before:" + PLUGIN_ID, "after:" + PLUGIN_ID), hooks.events);
     }
 
     @Test

@@ -27,6 +27,8 @@ public interface PluginUpdateService extends AutoCloseable {
 
     CompletableFuture<Void> update(String pluginId, Consumer<DownloadProgress> progress);
 
+    CompletableFuture<Void> install(String pluginId, Consumer<DownloadProgress> progress);
+
     CompletableFuture<Void> rollback(String pluginId, String targetVersion);
 
     List<String> rollbackVersions(String pluginId);

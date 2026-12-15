@@ -134,6 +134,11 @@ Pages (ou outro host HTTPS configurado), sem reiniciar o aplicativo:
   thread virtual, ou manual pelo botão **Verificar atualizações**. Plugins
   desatualizados exibem badge `Nova versão X disponível` e botão
   **Atualizar**; a notificação global aparece uma única vez por plugin/versão.
+- **Catálogo de disponíveis:** todos os plugins publicados no catálogo são
+  listados em **Configurações → Plugins** na seção **Plugins disponíveis no
+  catálogo**, mesmo sem nenhum plugin instalado, com nome, versão, descrição,
+  origem e botão **Instalar** (download validado, instalação e carregamento
+  sem reiniciar). Ao instalar, o item migra para a lista de plugins instalados.
 - **Segurança:** somente HTTPS, allowlist de hosts para páginas/downloads e
   redirecionamentos, parser XML sem DOCTYPE/entidades externas, limite de
   256 KB no XML e 50 MB no JAR, SHA-256 obrigatório e validação estrutural do

@@ -211,7 +211,9 @@ final class PluginCatalogParser {
                 sha256,
                 sizeBytes,
                 notes,
-                publishedAt);
+                publishedAt,
+                name,
+                description);
     }
 
     private static String requiredText(Element parent, String tagName, String pluginLabel) {

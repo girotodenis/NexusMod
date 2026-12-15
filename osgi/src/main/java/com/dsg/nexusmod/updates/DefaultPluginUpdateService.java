@@ -252,6 +252,52 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
     }
 
     @Override
+    public CompletableFuture<Void> install(String pluginId, Consumer<DownloadProgress> progress) {
+        String safeId;
+        try {
+            safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
+        } catch (PluginUpdateException ex) {
+            return CompletableFuture.failedFuture(ex);
+        }
+        if (activeOperations.contains(safeId)) {
+            return operationInProgress(safeId);
+        }
+        PluginUpdateStatus current = statuses.get(safeId);
+        if (current == null || current.release() == null) {
+            return CompletableFuture.failedFuture(new PluginUpdateException(
+                    PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                    "Plugin '" + safeId + "' não está disponível no catálogo"));
+        }
+        if (currentInstalledVersion(safeId) != null) {
+            return CompletableFuture.failedFuture(new PluginUpdateException(
+                    PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                    "Plugin '" + safeId + "' já está instalado"));
+        }
+        PluginRelease release = current.release();
+        if (!isAppCompatible(release)) {
+            return CompletableFuture.failedFuture(new PluginUpdateException(
+                    PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                    "Plugin '" + safeId + "' requer a versão mínima " + release.minAppVersion()
+                            + " do aplicativo"));
+        }
+        if (!activeOperations.add(safeId)) {
+            return operationInProgress(safeId);
+        }
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        try {
+            workExecutor.execute(() -> runInstall(
+                    safeId, release, current.lastCheckedAt(), progress, future));
+        } catch (RuntimeException ex) {
+            activeOperations.remove(safeId);
+            future.completeExceptionally(new PluginUpdateException(
+                    PluginUpdateErrorCode.INSTALL_FAILED,
+                    "Não foi possível agendar a instalação do plugin '" + safeId + "'",
+                    ex));
+        }
+        return future;
+    }
+
+    @Override
     public CompletableFuture<Void> rollback(String pluginId, String targetVersion) {
         String safeId;
         try {
@@ -377,23 +423,24 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
     }
 
     private void publishCatalogStatuses(PluginCatalog catalog, Instant checkedAt) {
-        Map<String, PluginRelease> releasesById = new LinkedHashMap<>();
-        for (PluginRelease release : catalog.releases()) {
-            releasesById.put(release.pluginId(), release);
-        }
-        Map<String, PluginUpdateStatus> computed = new LinkedHashMap<>();
+        Map<String, String> installedVersions = new LinkedHashMap<>();
         List<Plugin> available = osgiService.availablePlugins();
         if (available != null) {
             for (Plugin plugin : available) {
                 String pluginId = plugin.getPluginId();
-                if (pluginId == null) {
-                    continue;
+                if (pluginId != null) {
+                    installedVersions.put(pluginId, plugin.getVersao());
                 }
-                PluginRelease release = releasesById.get(pluginId);
-                if (release == null) {
-                    continue;
-                }
-                computed.put(pluginId, buildStatus(pluginId, plugin.getVersao(), release, checkedAt));
+            }
+        }
+        Map<String, PluginUpdateStatus> computed = new LinkedHashMap<>();
+        for (PluginRelease release : catalog.releases()) {
+            String pluginId = release.pluginId();
+            if (installedVersions.containsKey(pluginId)) {
+                computed.put(pluginId,
+                        buildStatus(pluginId, installedVersions.get(pluginId), release, checkedAt));
+            } else {
+                computed.put(pluginId, buildCatalogOnlyStatus(release, checkedAt));
             }
         }
         List<PluginUpdateStatus> changed = new ArrayList<>();
@@ -438,6 +485,42 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                     ex,
                     PluginUpdateErrorCode.INSTALL_FAILED,
                     "Falha ao atualizar o plugin '" + pluginId + "'"));
+        } finally {
+            activeOperations.remove(pluginId);
+        }
+    }
+
+    private void runInstall(
+            String pluginId,
+            PluginRelease release,
+            Instant lastCheckedAt,
+            Consumer<DownloadProgress> progress,
+            CompletableFuture<Void> future) {
+        Path downloaded = null;
+        try {
+            PluginDownloader.DownloadedArtifact artifact = downloader.download(release, progress);
+            downloaded = artifact.path();
+            validator.validateDownloadedJar(artifact.path(), release);
+            installer.installNew(pluginId, release.version(), artifact.path());
+            deleteQuietly(downloaded);
+            downloaded = null;
+
+            String installedVersion = currentInstalledVersion(pluginId);
+            if (installedVersion == null) {
+                installedVersion = release.version();
+            }
+            PluginUpdateStatus updated = buildStatus(
+                    pluginId, installedVersion, release, effectiveCheckedAt(lastCheckedAt));
+            publishStatus(updated);
+            future.complete(null);
+        } catch (RuntimeException ex) {
+            log.warn("Falha ao instalar o plugin {} na versão {}: {}",
+                    pluginId, release.version(), ex.getMessage());
+            cleanupAfterUpdateFailure(pluginId, release, downloaded);
+            future.completeExceptionally(asUpdateException(
+                    ex,
+                    PluginUpdateErrorCode.INSTALL_FAILED,
+                    "Falha ao instalar o plugin '" + pluginId + "'"));
         } finally {
             activeOperations.remove(pluginId);
         }
@@ -511,6 +594,19 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                 null);
     }
 
+    private static PluginUpdateStatus buildCatalogOnlyStatus(PluginRelease release, Instant lastCheckedAt) {
+        return new PluginUpdateStatus(
+                release.pluginId(),
+                null,
+                release.version(),
+                false,
+                false,
+                List.of(),
+                release,
+                lastCheckedAt,
+                null);
+    }
+
     private static boolean isUpdateAvailable(PluginRelease release, String installedVersion) {
         if (release == null) {
             return false;
@@ -521,6 +617,13 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             return false;
         }
         if (latest.get().compareTo(installed.get()) <= 0) {
+            return false;
+        }
+        return isAppCompatible(release);
+    }
+
+    private static boolean isAppCompatible(PluginRelease release) {
+        if (release == null) {
             return false;
         }
         String minAppVersion = release.minAppVersion() == null || release.minAppVersion().isBlank()

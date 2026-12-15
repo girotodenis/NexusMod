@@ -272,6 +272,7 @@ public class PluginDownloader {
                             "Redirecionamento com URL inválida",
                             ex);
                 }
+                next = upgradeRedirectUri(next);
                 validateUri(next, local);
                 current = next;
                 continue;
@@ -293,6 +294,23 @@ public class PluginDownloader {
         throw new PluginUpdateException(
                 PluginUpdateErrorCode.DOWNLOAD_FAILED,
                 "Excesso de redirecionamentos no download");
+    }
+
+    static URI upgradeRedirectUri(URI uri) {
+        if (uri == null || uri.getScheme() == null || !"http".equalsIgnoreCase(uri.getScheme())) {
+            return uri;
+        }
+        String host = uri.getHost();
+        if (uri.getRawUserInfo() != null || host == null || !PluginUpdateUrls.isAllowedHost(host)) {
+            return uri;
+        }
+        StringBuilder upgraded = new StringBuilder("https://").append(uri.getRawAuthority());
+        String path = uri.getRawPath();
+        upgraded.append(path == null || path.isEmpty() ? "/" : path);
+        if (uri.getRawQuery() != null) {
+            upgraded.append('?').append(uri.getRawQuery());
+        }
+        return URI.create(upgraded.toString());
     }
 
     private void validateUri(URI uri, boolean local) {

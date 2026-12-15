@@ -102,6 +102,57 @@ public class PluginInstaller {
         }
     }
 
+    public UpdateResult installNew(String pluginId, String targetVersion, Path validatedJar) {
+        String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
+        String safeTarget = PluginUpdatePaths.sanitizeVersion(targetVersion);
+        if (validatedJar == null) {
+            throw new PluginUpdateException(
+                    PluginUpdateErrorCode.INVALID_ARTIFACT,
+                    "JAR validado não informado");
+        }
+        Path sourceJar = validatedJar.toAbsolutePath().normalize();
+        try (PluginOperationLock.Lease ignored = operationLock.acquireWrite()) {
+            if (locateCurrentPlugin(safeId) != null) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
+                        "Plugin '" + safeId + "' já está instalado em " + paths.pluginsDir());
+            }
+            validateJarDescriptor(sourceJar, safeId, safeTarget);
+            try {
+                uiHooks.beforeReplace(safeId);
+            } catch (Throwable t) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.INSTALL_FAILED,
+                        "Falha ao preparar a UI para instalar o plugin '" + safeId + "': " + describe(t),
+                        t);
+            }
+            Path targetJar = paths.pluginsDir().resolve(safeId + "-" + safeTarget + ".jar")
+                    .toAbsolutePath().normalize();
+            try {
+                Files.createDirectories(paths.pluginsDir());
+                moveIntoPlugins(sourceJar, targetJar);
+                osgi.installBundle(targetJar.toString(), true);
+                verifyLoaded(safeId, safeTarget, true);
+                watcherSync.onExternalInstall(safeId, targetJar);
+                safeAfterReplace(safeId);
+                return new UpdateResult(safeId, null, safeTarget, true, List.of());
+            } catch (Throwable failure) {
+                try {
+                    osgi.uninstallBundle(safeId);
+                } catch (Throwable t) {
+                    failure.addSuppressed(t);
+                }
+                deleteJarInsidePlugins(targetJar);
+                safeAfterReplace(safeId);
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.INSTALL_FAILED,
+                        "Falha ao instalar o plugin '" + safeId + "' na versão " + safeTarget
+                                + ": " + describe(failure),
+                        failure);
+            }
+        }
+    }
+
     public UpdateResult rollback(String pluginId, String targetVersion) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
         String safeTarget;
