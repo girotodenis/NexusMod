@@ -33,6 +33,9 @@ public class CadastroCarteiraController implements ControllerContent<CadastroCar
 	@Override
 	public void onChage(ControllerRoot contextApp) {
 		
+		if (this.panel != null) {
+			this.model.removeObserver(this.panel);
+		}
 		this.panel = new CadastroCarteiraPanel(model);
 		
 		this.panel.botaoSalvar.addActionListener(e ->{
@@ -64,6 +67,11 @@ public class CadastroCarteiraController implements ControllerContent<CadastroCar
 		this.model.notifyObservers();
 	}
 
-	
+	@Override
+	public void onHide() {
+		if (this.panel != null) {
+			this.model.removeObserver(this.panel);
+		}
+	}
 
 }

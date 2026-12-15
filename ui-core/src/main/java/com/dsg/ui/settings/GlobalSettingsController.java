@@ -39,6 +39,9 @@ import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.Plugin;
+import com.dsg.nexusmod.ui.OnChange;
+import com.dsg.nexusmod.ui.OnDispose;
+import com.dsg.nexusmod.ui.OnHide;
 import com.dsg.nexusmod.ui.OnInit;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
@@ -50,7 +53,7 @@ import com.dsg.ui.theme.ThemeManager;
  * plugins (instalar, ativar/desativar, remover), temas, observabilidade do
  * sistema e seções de configuração contribuídas por plugins.
  */
-public class GlobalSettingsController implements ControllerContent<JPanel>, OnInit {
+public class GlobalSettingsController implements ControllerContent<JPanel>, OnInit, OnChange, OnHide, OnDispose {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalSettingsController.class);
 
@@ -135,12 +138,30 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 	@Override
 	public void onInit(ControllerRoot contextApp) {
+		getPanel();
 		if (pluginsPanel != null) {
 			pluginsPanel.refresh();
 		}
+	}
+
+	@Override
+	public void onChage(ControllerRoot contextApp) {
+		getPanel();
 		if (systemPanel != null) {
 			systemPanel.start();
 		}
+	}
+
+	@Override
+	public void onHide() {
+		if (systemPanel != null) {
+			systemPanel.stop();
+		}
+	}
+
+	@Override
+	public void onDispose() {
+		onHide();
 	}
 
 	private void reloadMenus() {
@@ -376,6 +397,13 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			refresh();
 			timer = new Timer(2000, e -> refresh());
 			timer.start();
+		}
+
+		void stop() {
+			if (timer != null) {
+				timer.stop();
+				timer = null;
+			}
 		}
 
 		private void refresh() {

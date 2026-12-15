@@ -50,12 +50,53 @@ NexusMod/
 - `SettingsContributor` — adiciona uma seção de configurações nas configurações globais.
 - `ThemeContributor` — adiciona um tema (Look & Feel) à seção "Aparência" das configurações.
 - `ControllerContent` + `OnInit`/`OnChange` — telas com ciclo de vida.
+- `OnHide` — chamado quando a tela deixa de ser exibida (navegação). Libere
+  timers, observers e listeners aqui.
+- `OnDispose` — chamado quando o controller é descartado definitivamente
+  (plugin desativado/removido).
 - `MenuItem.builder()` — item de menu com grupo, texto, ícone, ordem e controller.
 - `Session` — acesso ao banco (SQLite) com transações e queries.
 - `SettingsService` — persistência de configurações chave/valor por plugin.
 
 Um plugin é instalado copiando seu `.jar` para a pasta `plugins/`; o sistema
 detecta e inicia o plugin automaticamente (hot deploy).
+
+## Boas práticas de memória e recursos (plugins)
+
+O ciclo de navegação da base foi desenhado para que telas possam ser coletadas
+pelo GC quando não estão mais visíveis:
+
+- **Menu → controller**: `MenuItem.builder().controller(Supplier)` é chamado a
+  cada clique. Para telas sem estado, retorne uma nova instância
+  (`() -> new MinhaController()`), que deixa de ser referenciada ao sair. Se a
+  tela precisa manter estado, guarde a instância e reutilize-a. Controllers
+  exibidos são rastreados por referência fraca; não os acumule em listas ou
+  campos estáticos.
+- **Telas com recursos ativos** (Swing `Timer`, `SwingWorker`, listeners em
+  serviços/menus, observers de modelos): implemente `OnHide` e pare/remova
+  esses recursos ao sair da tela. Implemente `OnChange` para recriá-los quando
+  a tela for reexibida.
+- **Modelos observáveis**: `ModelAbstract` mantém observers por
+  `WeakReference` e remove automaticamente os já coletados. Ainda assim, remova
+  o observer explicitamente (`removeObserver`) em `OnHide` para evitar que uma
+  tela descartada continue recebendo atualizações.
+- **Eventos globais**: `ContextApp` também usa referências fracas, mas só o
+  listener fica vivo enquanto o objeto que o contém estiver vivo. Listeners
+  anônimos/lambda sem referência forte em algum componente podem ser coletados
+  e deixar de receber eventos; mantenha o listener em um campo do controller,
+  view ou componente dono.
+- **Ciclo de vida do plugin**: encerre threads, executores, timers, conexões e
+  listeners em `OsgiPlugin.stop()` e finalize em `OsgiPlugin.dispose()`. Evite
+  campos `static` que apontem para telas, models ou `CoreResourses` (eles
+  impedem a liberação do classloader do plugin ao desativar/atualizar).
+- **Recursos de SO/banco**: feche `InputStream`/`ResultSet` com
+  try-with-resources e prefira `Session.query(sql, handler, params)`.
+- **Coleções**: use limites para buffers e listas de histórico (o
+  `SwingLogAppender`, por exemplo, é limitado a 1000 entradas). Pagine ou
+  carregue dados sob demanda em tabelas/listas grandes.
+- **Observabilidade**: a tela **Configurações globais → Sistema** mostra heap
+  usado/máximo, threads e uptime; use-a para acompanhar a aplicação durante
+  navegações repetidas.
 
 ## Instalação
 

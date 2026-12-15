@@ -1,6 +1,8 @@
 package com.dsg.ui;
 
+import java.util.Collections;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -17,6 +19,8 @@ import com.dsg.nexusmod.model.Progress;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.ui.OnChange;
+import com.dsg.nexusmod.ui.OnDispose;
+import com.dsg.nexusmod.ui.OnHide;
 import com.dsg.nexusmod.ui.OnInit;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.TaskNotificationType;
@@ -33,7 +37,12 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	
 	private JPanelApp panel;
 	private JFrame frame;
-	private Set<String> oninit = new java.util.HashSet<>();
+	// Referências fracas: evita acumular controllers já descartados a cada navegação.
+	private final Set<Controller> initialized = Collections.synchronizedSet(
+			Collections.newSetFromMap(new WeakHashMap<>()));
+	private ControllerContent<? extends JPanel> currentContent;
+	private final java.util.Map<ControllerContent<?>, String> contentPluginIds =
+			Collections.synchronizedMap(new WeakHashMap<>());
 	private TaskNotificationManager notificationManager;
 	
 	private OSGiFramework osgiService;
@@ -96,26 +105,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	}
 	
 	private void show(CustomSideMenu.MenuItem itemMenu, ControllerContent<? extends JPanel> controller) {
-		
-		if(controller == null) {
-			return;
-		}
-		
-		String id = controller.getClass().getName()+controller.hashCode();
-		if(!oninit.contains(id)) {
-			if(controller instanceof OnInit) {
-				log.trace("onInit: {}",controller.getClass().getSimpleName());
-				((OnInit)controller).onInit(this);
-			}
-			oninit.add(id);
-		}
-		
-		if(controller instanceof OnChange) {
-			log.trace("onChange: {}",controller.getClass().getSimpleName());
-			((OnChange)controller).onChage(this);
-		}
-		
-		getPanel().showContent( controller.getPanel() );
+		showContent(controller, itemMenu == null ? null : itemMenu.getPluginId());
 	}
 	
 	
@@ -123,15 +113,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		if(controller == null) {
 			return;
 		}
-		String id = controller.getClass().getName()+controller.hashCode();
-		if(!oninit.contains(id)) {
-			if(controller instanceof OnInit) {
-				log.trace("onInit: {}",controller.getClass().getSimpleName());
-				((OnInit)controller).onInit(this);
-			}
-			oninit.add(id);
-		}
-		
+		initializeIfNeeded(controller);
 		if(controller instanceof OnChange) {
 			log.trace("onChange: {}",controller.getClass().getSimpleName());
 			((OnChange)controller).onChage(this);
@@ -141,28 +123,73 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	
 
 	public void showContent(ControllerContent<? extends JPanel> controller) {
+		showContent(controller, null);
+	}
+
+	private void showContent(ControllerContent<? extends JPanel> controller, String pluginId) {
 		
 		if(controller == null) {
 			return;
 		}
-		
-		String id = controller.getClass().getName()+controller.hashCode();
-		if(!oninit.contains(id)) {
-			if(controller instanceof OnInit) {
-				log.trace("onInit: {}",controller.getClass().getSimpleName());
-				((OnInit)controller).onInit(this);
-			}
-			oninit.add(id);
-		}
-		
+
+		hideCurrent(controller);
+		initializeIfNeeded(controller);
 		
 		if(controller instanceof OnChange) {
 			log.trace("onChange: {}",controller.getClass().getSimpleName());
 			((OnChange)controller).onChage(this);
 		}
+
+		currentContent = controller;
+		if (pluginId != null) {
+			contentPluginIds.put(controller, pluginId);
+		}
 		
 		getPanel().showContent( controller.getPanel() );
 		
+	}
+
+	private void initializeIfNeeded(ControllerContent<? extends JPanel> controller) {
+		if(!initialized.contains(controller)) {
+			if(controller instanceof OnInit) {
+				log.trace("onInit: {}",controller.getClass().getSimpleName());
+				((OnInit)controller).onInit(this);
+			}
+			initialized.add(controller);
+		}
+	}
+
+	private void hideCurrent(ControllerContent<?> next) {
+		if (currentContent == null || currentContent == next) {
+			return;
+		}
+		ControllerContent<?> previous = currentContent;
+		currentContent = null;
+		if (previous instanceof OnHide) {
+			try {
+				log.trace("onHide: {}", previous.getClass().getSimpleName());
+				((OnHide) previous).onHide();
+			} catch (RuntimeException e) {
+				log.error("Erro ao executar onHide de {}", previous.getClass().getSimpleName(), e);
+			}
+		}
+	}
+
+	private void disposeController(Controller controller, boolean wasVisible) {
+		if (wasVisible && controller instanceof OnHide) {
+			try {
+				((OnHide) controller).onHide();
+			} catch (RuntimeException e) {
+				log.error("Erro ao executar onHide de {}", controller.getClass().getSimpleName(), e);
+			}
+		}
+		if (controller instanceof OnDispose) {
+			try {
+				((OnDispose) controller).onDispose();
+			} catch (RuntimeException e) {
+				log.error("Erro ao executar onDispose de {}", controller.getClass().getSimpleName(), e);
+			}
+		}
 	}
 
 	@Override
@@ -205,16 +232,26 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			return;
 		}
 		getPanel().removeMenuByPlugin(pluginId);
+
+		if (currentContent != null && pluginId.equals(contentPluginIds.get(currentContent))) {
+			ControllerContent<?> previous = currentContent;
+			currentContent = null;
+			contentPluginIds.remove(previous);
+			disposeController(previous, true);
+			getPanel().clearContent();
+		}
 		
 		java.util.Set<Controller> controllers = controllersByPlugin.remove(pluginId);
 		if (controllers != null) {
 			controllers.forEach(c -> {
-				if (c instanceof OnInit) {
-					// libera recursos visuais registrados pelo plugin
+				boolean wasVisible = (c == currentContent);
+				if (wasVisible) {
+					currentContent = null;
+					contentPluginIds.remove(c);
+					getPanel().clearContent();
 				}
-				if (c instanceof ControllerContent) {
-					log.trace("removendo controller: {}", c.getClass().getSimpleName());
-				}
+				log.trace("removendo controller: {}", c.getClass().getSimpleName());
+				disposeController(c, wasVisible);
 			});
 		}
 	}

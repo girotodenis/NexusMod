@@ -174,7 +174,18 @@ public class JPanelApp extends JPanel {
 		var remove = new ArrayList<ItemMenu>();
 		for (ItemMenu item : itens) {
 			if (item.getSubItems() != null) {
-				item.getSubItems().removeIf(sub -> pluginId.equals(sub.getPluginId()));
+				var removedSubs = new ArrayList<ItemMenu>();
+				for (ItemMenu sub : item.getSubItems()) {
+					if (pluginId.equals(sub.getPluginId())) {
+						removedSubs.add(sub);
+					}
+				}
+				removedSubs.forEach(sub -> {
+					if (sideMenu != null) {
+						sideMenu.removeMenu(sub);
+					}
+					item.getSubItems().remove(sub);
+				});
 				if (item.getAction() == null && item.getSubItems().isEmpty()) {
 					remove.add(item);
 				}
@@ -182,7 +193,12 @@ public class JPanelApp extends JPanel {
 				remove.add(item);
 			}
 		}
-		remove.forEach(itens::remove);
+		remove.forEach(item -> {
+			if (sideMenu != null) {
+				sideMenu.removeMenu(item);
+			}
+			itens.remove(item);
+		});
 		loadMenu();
 	}
     
@@ -411,6 +427,12 @@ public class JPanelApp extends JPanel {
         // Adicionar o novo conteúdo ao painel de conteúdo
         contentPanel.add(scrollPane, BorderLayout.CENTER); // Adiciona o painel no centro
         // Atualizar o painel
+        contentPanel.revalidate();
+        contentPanel.repaint();
+    }
+
+    public void clearContent() {
+        contentPanel.removeAll();
         contentPanel.revalidate();
         contentPanel.repaint();
     }

@@ -289,6 +289,10 @@ public class CustomSideMenu extends JPanel {
 		public String getId() {
 			return this.item.getId();
 		}
+
+		public String getPluginId() {
+			return this.item.getPluginId();
+		}
 		
     }
 
