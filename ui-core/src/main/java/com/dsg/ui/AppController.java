@@ -38,6 +38,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	
 	private OSGiFramework osgiService;
 	private SettingsService settingsService;
+	private ThemeRegistry themeRegistry;
 	private final java.util.Map<String, java.util.Set<Controller>> controllersByPlugin = new java.util.HashMap<>();
 	
 	private final AbstractEventListener<Object> eventOpenSettings = (data) -> openGlobalSettings();
@@ -65,8 +66,24 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	 * globais, temas, etc.).
 	 */
 	public void setAppServices(OSGiFramework osgiService, SettingsService settingsService) {
+		setAppServices(osgiService, settingsService, null);
+	}
+
+	public void setAppServices(OSGiFramework osgiService, SettingsService settingsService, ThemeRegistry themeRegistry) {
 		this.osgiService = osgiService;
 		this.settingsService = settingsService;
+		this.themeRegistry = themeRegistry;
+	}
+
+	/**
+	 * Aplica o tema salvo nas configurações (chamado na inicialização).
+	 */
+	public void applySavedTheme() {
+		if (settingsService == null) {
+			return;
+		}
+		new ThemeManager(this, settingsService, themeRegistry).apply(
+				settingsService.get(ThemeManager.THEME_NS, ThemeManager.THEME_KEY, ThemeManager.DEFAULT_THEME));
 	}
 
 	public void openGlobalSettings() {
@@ -74,7 +91,8 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			log.warn("Serviços da base ainda não inicializados");
 			return;
 		}
-		showContent(new GlobalSettingsController(this, osgiService, settingsService, new ThemeManager(this, settingsService)));
+		showContent(new GlobalSettingsController(this, osgiService, settingsService,
+				new ThemeManager(this, settingsService, themeRegistry)));
 	}
 	
 	private void show(CustomSideMenu.MenuItem itemMenu, ControllerContent<? extends JPanel> controller) {
@@ -251,6 +269,11 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	
 	public void updateAll(Class lookAndFeel) {
 		log.trace("{} updateAll",this.getClass().getSimpleName());
+		getPanel().updateAll(lookAndFeel);
+	}
+
+	public void updateAll(javax.swing.LookAndFeel lookAndFeel) {
+		log.trace("{} updateAll", this.getClass().getSimpleName());
 		getPanel().updateAll(lookAndFeel);
 	}
 

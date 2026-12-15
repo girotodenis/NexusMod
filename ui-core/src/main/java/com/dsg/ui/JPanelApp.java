@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.LookAndFeel;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -422,30 +423,44 @@ public class JPanelApp extends JPanel {
     	try {
     		log.trace("updateAll: "+classLook);
     		UIManager.setLookAndFeel(classLook);
-    		this.removeAll();
-    		setLayout(new BorderLayout());
-    		
-    		headerPanel = createHeaderPanel();
-    		add(headerPanel, BorderLayout.NORTH);
-    		
-    		// Menu lateral
-    		sideMenuPanel = createSideMenuPanel(); // Não precisa mais do frame aqui
-    		add(sideMenuPanel, BorderLayout.WEST);
-
-    		// Conteúdo principal
-    		contentPanel = createContentPanel(); // Inicializa o painel de conteúdo
-    		add(contentPanel, BorderLayout.CENTER);
-
-    		// Rodapé
-    		footerPanel = createFooterPanel();
-    		add(footerPanel, BorderLayout.SOUTH);
-    		
-    		loadMenu();
-    		revalidate();
-    		repaint();
+    		rebuildShell();
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
+    }
+
+    public void updateAll(LookAndFeel lookAndFeel) {
+    	try {
+    		log.trace("updateAll: {}", lookAndFeel.getName());
+    		UIManager.setLookAndFeel(lookAndFeel);
+    		rebuildShell();
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+    }
+
+    private void rebuildShell() {
+		this.removeAll();
+		setLayout(new BorderLayout());
+		
+		headerPanel = createHeaderPanel();
+		add(headerPanel, BorderLayout.NORTH);
+		
+		// Menu lateral
+		sideMenuPanel = createSideMenuPanel();
+		add(sideMenuPanel, BorderLayout.WEST);
+
+		// Conteúdo principal
+		contentPanel = createContentPanel();
+		add(contentPanel, BorderLayout.CENTER);
+
+		// Rodapé
+		footerPanel = createFooterPanel();
+		add(footerPanel, BorderLayout.SOUTH);
+		
+		loadMenu();
+		revalidate();
+		repaint();
     }
 
 	public void lastItemMenu(String id) {

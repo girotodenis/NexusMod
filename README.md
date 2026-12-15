@@ -48,6 +48,7 @@ NexusMod/
 - `ItemMenu` — adiciona itens/subitens ao menu lateral.
 - `ControllerPlugin` — registra controllers/serviços sem menu.
 - `SettingsContributor` — adiciona uma seção de configurações nas configurações globais.
+- `ThemeContributor` — adiciona um tema (Look & Feel) à seção "Aparência" das configurações.
 - `ControllerContent` + `OnInit`/`OnChange` — telas com ciclo de vida.
 - `MenuItem.builder()` — item de menu com grupo, texto, ícone, ordem e controller.
 - `Session` — acesso ao banco (SQLite) com transações e queries.

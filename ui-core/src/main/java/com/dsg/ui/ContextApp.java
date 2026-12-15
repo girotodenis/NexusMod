@@ -67,6 +67,9 @@ public class ContextApp {
 	        }
 	        // Remove referências "mortas"
 	        listeners.removeAll(toRemove);
+	        if (listeners.isEmpty()) {
+	            eventListeners.remove(event);
+	        }
 	        log.trace("####################################");
 	    }
 	}
@@ -83,14 +86,12 @@ public class ContextApp {
 	}
 	
 	public <T> void registerEvent(String event, AbstractEventListener<T> eventListener) {
-		//List<AbstractEventListener<?>> listenersForEvent = eventListeners.get(event);
 		List<WeakReference<AbstractEventListener<?>>> listenersForEvent = eventListeners.get(event);
 	    
 		if (listenersForEvent == null) {
 			listenersForEvent = new ArrayList<>();
 		}
-//		listenersForEvent.clear();
-//		listenersForEvent.add(eventListener);
+		listenersForEvent.removeIf(ref -> ref.get() == null);
 		listenersForEvent.add(new WeakReference<>(eventListener));
 		
 		eventListeners.put(event, listenersForEvent);

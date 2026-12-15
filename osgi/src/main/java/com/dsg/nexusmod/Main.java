@@ -23,9 +23,12 @@ import com.dsg.nexusmod.osgi.PluginLoader;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
 import com.dsg.nexusmod.ui.ControllerPlugin;
+import com.dsg.nexusmod.ui.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.ItemMenu;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.nexusmod.ui.ThemeContributor;
+import com.dsg.nexusmod.ui.ThemeRegistry;
 import com.dsg.ui.AppController;
 import com.dsg.ui.AppUtilities;
 
@@ -40,6 +43,7 @@ public class Main {
 	
 	private static DatabaseSession SESSION;
 	private static SettingsService settingsService;
+	private static ThemeRegistry themeRegistry;
 	private static File APP_HOME = resolveAppHome();
 	private static PluginLoader pluginLoader;
 	
@@ -63,7 +67,7 @@ public class Main {
 				.size(1124, 768).title("NexusMod").build()
 				.getMain();
 
-		app.setAppServices(osgiCore, settingsService);
+		app.setAppServices(osgiCore, settingsService, themeRegistry);
 		registerPluginOrder(osgiCore, app);
 		
 		app.getPanel().addMenuItem("Sair", UIManager.getIcon("FileView.directoryIcon"), (item) -> {
@@ -81,6 +85,10 @@ public class Main {
 		
 		loadPlugin(osgiCore, app, pluginDir);
 		
+		// Aplica o tema salvo somente após os plugins carregarem, para que
+		// temas contribuídos por plugins também possam ser reaplicados.
+		app.applySavedTheme();
+		
 	}
 
 	private static void creatSessionDB(File dbDir) {
@@ -92,6 +100,7 @@ public class Main {
 			DatabaseManager.initialize(dbURL);
 			SESSION = new DatabaseSession();
 			settingsService = new SqliteSettingsService(SESSION);
+			themeRegistry = new DefaultThemeRegistry();
 		} catch (Exception e) {
 			log.error("Erro ao inicializar o banco de dados", e);
 		}
@@ -170,6 +179,12 @@ public class Main {
 		osgiCore.registerPlugin(SettingsContributor.class, (extensionPoint, plugin) -> {
 			if(extensionPoint != null && settingsService != null) {
 				settingsService.register((SettingsContributor) extensionPoint);
+			}
+		});
+		
+		osgiCore.registerPlugin(ThemeContributor.class, (extensionPoint, plugin) -> {
+			if(extensionPoint != null && themeRegistry != null) {
+				themeRegistry.register((ThemeContributor) extensionPoint);
 			}
 		});
 		

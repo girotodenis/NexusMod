@@ -16,6 +16,8 @@ import com.dsg.nexusmod.osgi.CoreResourses;
 import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.ui.ItemMenu;
 import com.dsg.nexusmod.ui.SettingsContributor;
+import com.dsg.nexusmod.ui.ThemeContributor;
+import com.formdev.flatlaf.themes.FlatMacLightLaf;
 
 public class TesteActivator extends Plugin {
 
@@ -79,6 +81,25 @@ public class TesteActivator extends Plugin {
 			);
 			
 			
+		}
+    }
+
+    @Extension
+    public static class ThemeContributorImpl implements ThemeContributor {
+
+		@Override
+		public String id() {
+			return "mac-light-contribuido";
+		}
+
+		@Override
+		public String name() {
+			return "Mac Light (contribuído)";
+		}
+
+		@Override
+		public Class<? extends javax.swing.LookAndFeel> lookAndFeel() {
+			return FlatMacLightLaf.class;
 		}
     }
 
