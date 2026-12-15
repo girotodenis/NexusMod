@@ -4,7 +4,6 @@ import java.io.File;
 import java.net.http.HttpClient;
 
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 
 import org.pf4j.PluginState;
 import org.slf4j.Logger;
@@ -89,20 +88,6 @@ public class Main {
 
 		app.setAppServices(osgiCore, settingsService, themeRegistry);
 		registerPluginOrder(osgiCore, app, hostEnvironment);
-		
-		app.getPanel().addMenuItem("Sair", UIManager.getIcon("FileView.directoryIcon"), (item) -> {
-			try {
-				closeUpdateService();
-				if (pluginLoader != null) {
-					pluginLoader.stop();
-				}
-				osgiCore.stop();
-			} catch (Exception e) {
-				log.error("Erro ao parar o OSGi", e);
-			}finally {
-				System.exit(0);
-			}
-		});
 		
 		runStartupPluginMaintenance();
 		loadPlugin(osgiCore, app, pluginDir);
