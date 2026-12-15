@@ -63,12 +63,34 @@ public class DatabaseSession implements Session {
     }
 
     /**
+     * Executa um comando SQL que retorna resultados (SELECT), fechando o
+     * {@link ResultSet} ao final do processamento.
+     * @param sql Comando SQL.
+     * @param handler Processador do ResultSet.
+     * @param params Parâmetros para o comando SQL.
+     * @return O resultado produzido pelo handler.
+     * @throws SQLException Se ocorrer um erro na execução do comando.
+     */
+    @Override
+	public <T> T query(String sql, Session.ResultSetHandler<T> handler, Object... params) throws SQLException {
+        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+            setParameters(stmt, params);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return handler.handle(rs);
+            }
+        }
+    }
+
+    /**
      * Executa um comando SQL que retorna resultados (SELECT).
+     * @deprecated Use {@link #query(String, ResultSetHandler, Object...)} para
+     *             garantir que o {@link ResultSet} seja fechado.
      * @param sql Comando SQL.
      * @param params Parâmetros para o comando SQL.
      * @return Um ResultSet com os resultados da consulta.
      * @throws SQLException Se ocorrer um erro na execução do comando.
      */
+    @Deprecated
     @Override
 	public ResultSet executeQuery(String sql, Object... params) throws SQLException {
         PreparedStatement stmt = connection.prepareStatement(sql);

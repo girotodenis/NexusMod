@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
+import org.pf4j.PluginState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -107,7 +108,7 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 	                    	osgiService.copyInstallBundle(selectedFile.getCanonicalPath());
 //	                    	osgiService.installBundle(selectedFile.getCanonicalPath(), false);
 	                    } catch (Exception e2) {
-	                    	e2.printStackTrace();
+	                    	log.error("Erro ao instalar o plugin selecionado", e2);
 	                    }
 	                }
 	                
@@ -140,7 +141,7 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 
 	@Override
 	public void update(Plugin plugin) {
-		if("STOPED".equals(plugin.getState())) {
+		if(PluginState.STOPPED.name().equals(plugin.getState())) {
 			this.osgiService.stopBundle(plugin.getPluginId());
 		}else if("DELETED".equals(plugin.getState())) {
 			this.osgiService.deleteBundle(plugin.getPluginId());

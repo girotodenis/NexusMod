@@ -21,13 +21,17 @@ public class PluginLoader {
 	
 	private final OSGiFramework pluginManager;
 	private final Map<String, String> loadedPlugins = new LinkedHashMap<>(); // Para rastrear quais plugins já foram carregados
-	String atualizacao = null;
+	private ScheduledExecutorService scheduler;
+	private String atualizacao = null;
 	public PluginLoader(OSGiFramework pluginManager) {
 		this.pluginManager = pluginManager;
 	}
 
 	public void startMonitoring(String directoryPath, BiConsumer<String,Boolean> consumer) {
-		ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+		if (scheduler != null) {
+			return;
+		}
+		scheduler = Executors.newScheduledThreadPool(1, Thread.ofVirtual().name("plugin-monitor-", 0).factory());
 		
 		findJars(directoryPath, true, null);
 		consumer.accept(System.getProperty("app.home.plugins"), true);
@@ -38,6 +42,13 @@ public class PluginLoader {
 
 		// Agendar a execução do monitoramento a cada 2 segundos
 		scheduler.scheduleAtFixedRate(task, 5, 2, TimeUnit.SECONDS);
+	}
+
+	public void stop() {
+		if (scheduler != null) {
+			scheduler.shutdownNow();
+			scheduler = null;
+		}
 	}
 
 	private void findJars(String directoryPath, Boolean started, BiConsumer<String, Boolean> consumer) {
@@ -69,23 +80,26 @@ public class PluginLoader {
 					// Verifica se este plugin já foi carregado
 					if (!loadedPlugins.keySet().contains(canonicalPath)) {
 						log.trace("install: {}", canonicalPath);
-						var id = pluginManager.installBundle(canonicalPath , started);
-						
-						
-						loadedPlugins.forEach((k,v)->{
-							if(v.equals(id)) {
-								atualizacao = k;
+						try {
+							String id = pluginManager.installBundle(canonicalPath, started);
+							
+							loadedPlugins.forEach((k,v)->{
+								if(v.equals(id)) {
+									atualizacao = k;
+								}
+							});
+							
+							if(atualizacao!=null) {
+								loadedPlugins.remove(atualizacao);
+								atualizacao = null;
 							}
-						});
-						
-						if(atualizacao!=null) {
-							loadedPlugins.remove(atualizacao);
-							atualizacao = null;
+							
+							loadedPlugins.put(canonicalPath, id); // Marca o plugin como carregado
+							if(consumer!=null)
+								consumer.accept(canonicalPath, started); // Notifica o consumidor, se fornecido
+						} catch (RuntimeException e) {
+							log.error("Falha ao instalar o plugin: {}", canonicalPath, e);
 						}
-						
-						loadedPlugins.put(canonicalPath, id); // Marca o plugin como carregado
-						if(consumer!=null)
-							consumer.accept(canonicalPath, started); // Notifica o consumidor, se fornecido
 					}
 				}
 			}
@@ -99,8 +113,6 @@ public class PluginLoader {
 		List<String> rm = new ArrayList<String>();
 		loadedPlugins.forEach((path, pluginId) -> {
 			if(!findJar.contains(path)) {
-				if(new File(path).isFile()) {
-				}
 				rm.add(path);
 				log.trace("remover: {}", pluginId);
 				pluginManager.uninstallBundle(pluginId);

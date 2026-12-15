@@ -1,24 +1,14 @@
 
+# IDE
 .project
-
 .settings/
+.classpath
 
-osgi/.classpath
+# Build Maven
+target/
 
-pf4j-common/.classpath
+# Artefatos de build / banco / logs
+*.jar
+*.db
+logs/
 
-plugin-configurar/.classpath
-
-ui-core/.classpath
-
-plugin-teste/.classpath
-
-dist/.classpath
-
-osgi/lib/
-
-plugin-theme-mac-ligth/.classpath
-
-osgi/logs/
-
-plugin-renda/.classpath

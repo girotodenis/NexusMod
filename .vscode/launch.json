@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "NexusMod",
+      "request": "launch",
+      "mainClass": "com.dsg.nexusmod.Main",
+      "projectName": "osgi",
+      "cwd": "${workspaceFolder}/dist",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED"
+    }
+  ]
+}

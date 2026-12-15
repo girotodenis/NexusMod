@@ -15,6 +15,8 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 
+import org.pf4j.PluginState;
+
 import com.dsg.nexusmod.configuracao.model.PluginModel;
 import com.dsg.nexusmod.configuracao.model.PluginlObserver;
 import com.dsg.nexusmod.osgi.Plugin;
@@ -58,9 +60,10 @@ public class ListPluginView extends JPanel implements PluginlObserver{
         gbc.gridwidth = 1;
         gbc.anchor = GridBagConstraints.WEST;
         
+        String started = PluginState.STARTED.name();
         JButton deleteButton = new JButton("Deletar");
-        JToggleButton toggleButton = new JToggleButton(plugin.getState().equals("STARTED") ? "Desativar" : "Ativar   ");
-        toggleButton.setSelected("STARTED".equals(plugin.getState())); // Define estado inicial do botão
+        JToggleButton toggleButton = new JToggleButton(started.equals(plugin.getState()) ? "Desativar" : "Ativar   ");
+        toggleButton.setSelected(started.equals(plugin.getState())); // Define estado inicial do botão
         toggleButton.setEnabled(!plugin.isDisable()); // Define visibilidade do botão com base no estado do plugin
         toggleButton.addActionListener(new ActionListener() {
             @Override
@@ -69,17 +72,17 @@ public class ListPluginView extends JPanel implements PluginlObserver{
             		plugin.setNotificacao(false);
             	}
             	if(toggleButton.isSelected() ) {
-            		plugin.setState( "STARTED");
+            		plugin.setState( PluginState.STARTED.name());
             		deleteButton.setEnabled(false);
             	}else {
             		
-            		plugin.setState( "STOPED");
+            		plugin.setState( PluginState.STOPPED.name());
             		deleteButton.setEnabled(true);
             	}
             }
         });
         
-        deleteButton.setEnabled(plugin.getState().equals("STARTED") ? false : true); // Define visibilidade do botão com base no estado do plugin
+        deleteButton.setEnabled(started.equals(plugin.getState()) ? false : true); // Define visibilidade do botão com base no estado do plugin
         deleteButton.addActionListener(new ActionListener() {
         	@Override
         	public void actionPerformed(ActionEvent e) {
@@ -103,7 +106,7 @@ public class ListPluginView extends JPanel implements PluginlObserver{
 	
 	@Override
 	public void update(Plugin plugin) {
-		toggleButton.setText("STARTED".equals(plugin.getState())? "Desativar": "Ativar");
+		toggleButton.setText(PluginState.STARTED.name().equals(plugin.getState())? "Desativar": "Ativar");
 	}
 
 }

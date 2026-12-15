@@ -1,0 +1,10 @@
+{
+    "java.debug.settings.onBuildFailureProceed": true,
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-25",
+            "path": "/home/dsgiroto/.sdkman/candidates/java/25.0.4-amzn",
+            "default": true
+        }
+    ]
+}

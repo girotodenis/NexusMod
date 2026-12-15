@@ -33,12 +33,37 @@ public interface Session {
 	int executeUpdate(String sql, Object... params) throws SQLException;
 
 	/**
+	 * Manipulador de resultados de uma consulta. Permite fechar o
+	 * {@link ResultSet} automaticamente após o processamento.
+	 *
+	 * @param <T> tipo de retorno do processamento
+	 */
+	@FunctionalInterface
+	interface ResultSetHandler<T> {
+		T handle(ResultSet rs) throws SQLException;
+	}
+
+	/**
+	 * Executa um comando SQL que retorna resultados (SELECT) e fecha o
+	 * {@link ResultSet} automaticamente ao final do processamento.
+	 * @param sql Comando SQL.
+	 * @param handler Processador do ResultSet.
+	 * @param params Parâmetros para o comando SQL.
+	 * @return O resultado produzido pelo handler.
+	 * @throws SQLException Se ocorrer um erro na execução do comando.
+	 */
+	<T> T query(String sql, ResultSetHandler<T> handler, Object... params) throws SQLException;
+
+	/**
 	 * Executa um comando SQL que retorna resultados (SELECT).
+	 * @deprecated Use {@link #query(String, ResultSetHandler, Object...)} para
+	 *             garantir que o {@link ResultSet} seja fechado.
 	 * @param sql Comando SQL.
 	 * @param params Parâmetros para o comando SQL.
 	 * @return Um ResultSet com os resultados da consulta.
 	 * @throws SQLException Se ocorrer um erro na execução do comando.
 	 */
+	@Deprecated
 	ResultSet executeQuery(String sql, Object... params) throws SQLException;
 
 }

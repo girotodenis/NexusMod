@@ -4,6 +4,7 @@ import java.io.File;
 
 import javax.swing.UIManager;
 
+import org.pf4j.PluginState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,9 +29,9 @@ public class Main {
 	
 	private static final Logger log = LoggerFactory.getLogger(Main.class);
 	
-	private static  DatabaseSession SESSION ;
-	private static  String PLUGIN_DIRECTORY = "./plugins"; // Diretório padrão para plugins
-	private static  String DB_DIRECTORY = "./db"; // Diretório padrão banco
+	private static DatabaseSession SESSION;
+	private static File APP_HOME = resolveAppHome();
+	private static PluginLoader pluginLoader;
 	
 	static AppController app;
 	
@@ -41,10 +42,11 @@ public class Main {
 	public static void main(String[] args) {
 		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter());
 
-		PLUGIN_DIRECTORY = "../dist/target/NexusMod-app/plugins";
-		DB_DIRECTORY = "../dist/target/NexusMod-app/db";
+		APP_HOME = resolveAppHome();
+		File pluginDir = new File(APP_HOME, "plugins");
+		File dbDir = new File(APP_HOME, "db");
 		
-		creatSessionDB();
+		creatSessionDB(dbDir);
 		
 		app = AppUtilities.builder()
 				//.lookAndFeel(FlatDarculaLaf.class)
@@ -55,41 +57,41 @@ public class Main {
 		
 		app.getPanel().addMenuItem("Sair", UIManager.getIcon("FileView.directoryIcon"), (item) -> {
 			try {
+				if (pluginLoader != null) {
+					pluginLoader.stop();
+				}
 				osgiCore.stop();
 			} catch (Exception e) {
-				System.err.println("Erro ao parar o OSGi: " + e.getMessage());
+				log.error("Erro ao parar o OSGi", e);
 			}finally {
 				System.exit(0);
 			}
 		});
 		
-		loadPlugin(osgiCore, app);
+		loadPlugin(osgiCore, app, pluginDir);
 		
 	}
 
-	private static void creatSessionDB() {
+	private static void creatSessionDB(File dbDir) {
 		try {
-			File dir = new File(DB_DIRECTORY);
-			if(!dir.exists()) {
-				dir.mkdirs();
+			if(!dbDir.exists()) {
+				dbDir.mkdirs();
 			}
-			DB_DIRECTORY = dir.getCanonicalPath();
-			String dbURL = String.format("jdbc:sqlite:%s/%s", DB_DIRECTORY, "app.db");
+			String dbURL = String.format("jdbc:sqlite:%s/%s", dbDir.getCanonicalPath(), "app.db");
 			DatabaseManager.initialize(dbURL);
 			SESSION = new DatabaseSession();
 		} catch (Exception e) {
-			e.printStackTrace();
+			log.error("Erro ao inicializar o banco de dados", e);
 		}
 	}
 
-	private static void loadPlugin(OsgiCore osgiCore, AppController app) {
+	private static void loadPlugin(OsgiCore osgiCore, AppController app, File pluginDir) {
 		try {
-    		File dir = new File(PLUGIN_DIRECTORY);
-    		if(dir.exists()) {
-    			dir.mkdirs();
+    		if(!pluginDir.exists()) {
+    			pluginDir.mkdirs();
     		}
-    		PLUGIN_DIRECTORY = dir.getCanonicalPath();
-    		new PluginLoader(osgiCore).startMonitoring(PLUGIN_DIRECTORY, (pathJar, started)->{
+    		pluginLoader = new PluginLoader(osgiCore);
+    		pluginLoader.startMonitoring(pluginDir.getCanonicalPath(), (pathJar, started)->{
     			log.trace("loadMenu started: {}", started);
 				app.getPanel().loadMenu();
     		});
@@ -98,13 +100,31 @@ public class Main {
     			Thread.sleep(50);
     			app.fireEvent(new Progress(0,"Bem vindo! ") );
     		} catch (InterruptedException e) {
-    			// TODO Auto-generated catch block
-    			e.printStackTrace();
+    			Thread.currentThread().interrupt();
     		}
     		
 		} catch (Exception e) {
-			e.printStackTrace();
+			log.error("Erro ao carregar plugins", e);
 		}
+	}
+
+	private static File resolveAppHome() {
+		String configured = System.getProperty("app.home");
+		if (configured != null && !configured.isBlank()) {
+			return new File(configured);
+		}
+
+		File fromRoot = new File("dist/target/NexusMod-app");
+		if (fromRoot.isDirectory()) {
+			return fromRoot;
+		}
+
+		File fromDist = new File("target/NexusMod-app");
+		if (fromDist.isDirectory()) {
+			return fromDist;
+		}
+
+		return fromRoot;
 	}
 
 	private static void registerPluginOrder(OsgiCore osgiCore, AppController app) {
@@ -114,7 +134,7 @@ public class Main {
 		
 		osgiCore.registerPlugin(LoadPlugin.class, (item, plugin) ->  {
 			Plugin pluginDTO = (Plugin) plugin;
-			if(!"STARTED".equals(pluginDTO.getState())) {
+			if(!PluginState.STARTED.name().equals(pluginDTO.getState())) {
 				app.fireEvent("ConfiguracaoController.notificacao", pluginDTO.getPluginId());
 			}
 		});

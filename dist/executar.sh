@@ -1,23 +1,24 @@
 #!/bin/bash
+set -e
 
-# Obtém o diretório onde o script está localizado (a pasta "home" do programa)
-PROG_HOME="$(cd "$(dirname "$0")" && pwd)"
+# Pasta onde o script está localizado (módulo dist/)
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-PROG_HOME="$PROG_HOME/target/NexusMod-app"
+# Aplicação montada pelo maven-assembly-plugin
+APP_HOME="$SCRIPT_DIR/target/NexusMod-app"
 
-cd "$PROG_HOME"
-ls -l
+if [ ! -d "$APP_HOME" ]; then
+  echo "Aplicação não encontrada em $APP_HOME" >&2
+  echo "Execute 'mvn clean install' na raiz do projeto antes." >&2
+  exit 1
+fi
 
-# Define o classpath (JAR principal + dependências na pasta lib)
-CLASSPATH="$PROG_HOME/bin/osgi-0.0.1.jar"
-for jar in "$PROG_HOME/lib/"*.jar; do
-  CLASSPATH="$CLASSPATH:$jar"
-done
+# Usa JAVA_HOME se definido; caso contrário, usa 'java' do PATH
+JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 
-# Define variáveis de ambiente específicas do programa (se necessário)
-#export CONFIG_DIR="$PROG_HOME/config"
-#export LOG_DIR="$PROG_HOME/logs"
+# Mantém o diretório do script como working directory (os caminhos relativos
+# do Main resolvem 'target/NexusMod-app' a partir daqui).
+cd "$SCRIPT_DIR"
 
-# Executa o programa Java
-#java -cp "$CLASSPATH" -Dconfig.dir="$CONFIG_DIR" -Dlog.dir="$LOG_DIR" com.exemplo.Main "$@"
-$JAVA_HOME/bin/java -jar ./bin/osgi-0.0.1.jar
+exec "$JAVA_BIN" --enable-native-access=ALL-UNNAMED \
+  -Dapp.home="$APP_HOME" -jar "$APP_HOME/bin/osgi-0.0.1.jar" "$@"
