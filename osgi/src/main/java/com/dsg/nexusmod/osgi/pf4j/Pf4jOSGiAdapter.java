@@ -107,6 +107,15 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
         // Carrega e inicia todos os plugins
         pluginManager.loadPlugins();
         pluginManager.startPlugins();
+        for (PluginWrapper wrapper : pluginManager.getPlugins()) {
+            if (isPluginDisabled(wrapper.getPluginId()) && wrapper.getPluginState() == PluginState.STARTED) {
+                try {
+                    pluginManager.stopPlugin(wrapper.getPluginId());
+                } catch (Throwable e) {
+                    log.warn("Falha ao impedir início do plugin desativado {}", wrapper.getPluginId(), e);
+                }
+            }
+        }
     }
 
     @Override
@@ -195,7 +204,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
         OldPlugin old = null;
         if (existing != null) {
             try {
-                old = backupAndRemove(existing, options.rollbackOnFailure());
+                old = backupAndRemove(existing, options.rollbackOnFailure(), normalizedPath);
             } catch (Throwable t) {
                 return PluginInstallResult.failure(normalizedPath, pluginId, version,
                         existing.getPluginState() != null ? existing.getPluginState().name() : null,
@@ -223,7 +232,8 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
                 throw new PluginRuntimeException("Id do plugin carregado ('%s') difere do descritor ('%s').", loadedId, pluginId);
             }
 
-            if (options.start()) {
+            boolean shouldStart = options.start() && !isPluginDisabled(pluginId);
+            if (shouldStart) {
                 failureCode = PluginInstallErrorCode.START_FAILED;
                 checkDeadline(deadline, "iniciar o plugin " + pluginId);
                 PluginState state = pluginManager.startPlugin(pluginId);
@@ -274,7 +284,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
     private PluginInstallResult ensureRunning(PluginWrapper existing, PluginInstallOptions options, Path jarPath,
             String version, String hash, long deadline) {
         String pluginId = existing.getPluginId();
-        if (!options.start() || existing.getPluginState() == PluginState.STARTED) {
+        if (!options.start() || isPluginDisabled(pluginId) || existing.getPluginState() == PluginState.STARTED) {
             rememberInstalled(pluginId, jarPath, hash);
             return PluginInstallResult.success(pluginId, version, existing.getPluginState().name(), jarPath);
         }
@@ -328,7 +338,6 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
             }
             extensionsByPlugin.remove(pluginId);
             deleteBackup(installedJars.remove(pluginId));
-            removeDisabled(pluginId);
             if (pluginManager.getPlugin(pluginId) != null) {
                 return PluginUninstallResult.failure(pluginId, PluginInstallErrorCode.UNINSTALL_FAILED,
                         "Plugin '" + pluginId + "' continua carregado após a desinstalação.", null);
@@ -528,7 +537,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
         }
     }
 
-    private OldPlugin backupAndRemove(PluginWrapper existing, boolean backup) throws IOException {
+    private OldPlugin backupAndRemove(PluginWrapper existing, boolean backup, Path newPath) throws IOException {
         String pluginId = existing.getPluginId();
         Path jarPath = existing.getPluginPath();
         String version = existing.getDescriptor().getVersion();
@@ -552,11 +561,21 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
             fireLifecycle(pluginId, OsgiPlugin::stop);
         }
         fireLifecycle(pluginId, OsgiPlugin::dispose);
-        boolean unloaded = pluginManager.unloadPlugin(pluginId);
-        if (!unloaded && pluginManager.getPlugin(pluginId) != null) {
-            throw new IllegalStateException("PluginManager não conseguiu descarregar o plugin " + pluginId);
-        }
         extensionsByPlugin.remove(pluginId);
+        boolean deleteFromManager = jarPath != null && !isSamePath(jarPath, newPath);
+        if (deleteFromManager) {
+            try {
+                pluginManager.deletePlugin(pluginId);
+            } catch (Throwable e) {
+                log.warn("Falha ao remover o plugin {} do PluginManager", pluginId, e);
+            }
+        }
+        if (pluginManager.getPlugin(pluginId) != null) {
+            boolean unloaded = pluginManager.unloadPlugin(pluginId);
+            if (!unloaded && pluginManager.getPlugin(pluginId) != null) {
+                throw new IllegalStateException("PluginManager não conseguiu descarregar o plugin " + pluginId);
+            }
+        }
         installedJars.remove(pluginId);
         return new OldPlugin(pluginId, jarPath, version, started, backupPath);
     }
@@ -797,7 +816,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 	private void loadgetExtensions(String pluginId, PluginWrapper plugin, boolean started) {
 		List<ExtensionPoint> loaded = new ArrayList<>();
 		pluginPaths.forEach((classPlugin, putter) -> {
-			var pluginDTO = new Plugin(plugin.getPluginId(), plugin.getDescriptor().getVersion() , plugin.getPluginState().name(), plugin.getDescriptor().getPluginDescription());
+			var pluginDTO = toPluginDto(plugin);
 			putter.accept(null, pluginDTO);
 			
 			List<ExtensionPoint> listeners = pluginManager.getExtensions(classPlugin, pluginId);
@@ -810,11 +829,44 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 		});
 		extensionsByPlugin.put(pluginId, loaded);
 		
-		if (started) {
+		if (started && !isPluginDisabled(pluginId)) {
 			loaded.stream()
 				.filter(OsgiPlugin.class::isInstance)
 				.map(OsgiPlugin.class::cast)
 				.forEach(OsgiPlugin::start);
+		}
+	}
+
+	private Plugin toPluginDto(PluginWrapper wrapper) {
+		Plugin dto = new Plugin(
+				wrapper.getPluginId(),
+				wrapper.getDescriptor().getVersion(),
+				wrapper.getPluginState().name(),
+				wrapper.getDescriptor().getPluginDescription());
+		dto.setHomepage(readHomepage(wrapper.getPluginPath()));
+		return dto;
+	}
+
+	private static String readHomepage(Path pluginPath) {
+		if (pluginPath == null) {
+			return null;
+		}
+		try {
+			if (Files.isDirectory(pluginPath)) {
+				Path descriptor = pluginPath.resolve("plugin.properties");
+				if (!Files.isRegularFile(descriptor)) {
+					return null;
+				}
+				try (InputStream in = Files.newInputStream(descriptor)) {
+					Properties properties = new Properties();
+					properties.load(in);
+					return trimToNull(properties.getProperty("plugin.homepage"));
+				}
+			}
+			return trimToNull(loadPluginProperties(pluginPath).getProperty("plugin.homepage"));
+		} catch (Exception e) {
+			log.trace("Não foi possível ler plugin.homepage de {}", pluginPath, e);
+			return null;
 		}
 	}
 
@@ -864,7 +916,8 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
     		pluginManager.stopPlugin(pluginId);
     		fireLifecycle(pluginId, OsgiPlugin::stop);
     	}
-    	if(state.equals(PluginState.STOPPED) || state.equals(PluginState.RESOLVED)) {
+    	if((state.equals(PluginState.STOPPED) || state.equals(PluginState.RESOLVED))
+    			&& !isPluginDisabled(pluginId)) {
     		pluginManager.startPlugin(pluginId);
     		var pluginStart = pluginManager.getPlugin(pluginId);
     		loadgetExtensions(pluginId, pluginStart, true);
@@ -980,7 +1033,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 		// TODO Auto-generated method stub
 		return pluginManager.getPlugins()
 				.stream()
-				.map(e -> new Plugin(e.getPluginId(), e.getDescriptor().getVersion() , e.getPluginState().name(), e.getDescriptor().getPluginDescription()) )
+				.map(this::toPluginDto)
 				.toList();
 	}
 
@@ -989,9 +1042,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 		Map<String, Plugin> result = new LinkedHashMap<>();
 
 		pluginManager.getPlugins().forEach(p -> {
-			Plugin dto = new Plugin(p.getPluginId(), p.getDescriptor().getVersion(), p.getPluginState().name(),
-					p.getDescriptor().getPluginDescription());
-			result.put(p.getPluginId(), dto);
+			result.put(p.getPluginId(), toPluginDto(p));
 		});
 
 		File[] files = hostEnvironment.getPluginsDir().toFile().listFiles((dir, name) -> name.endsWith(".jar"));
@@ -1002,8 +1053,10 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 					String id = trimToNull(props.getProperty("plugin.id"));
 					if (id != null && !result.containsKey(id)) {
 						String state = isPluginDisabled(id) ? "DISABLED" : "NOT_LOADED";
-						result.put(id, new Plugin(id, props.getProperty("plugin.version"), state,
-								props.getProperty("plugin.description")));
+						Plugin dto = new Plugin(id, props.getProperty("plugin.version"), state,
+								props.getProperty("plugin.description"));
+						dto.setHomepage(trimToNull(props.getProperty("plugin.homepage")));
+						result.put(id, dto);
 					}
 				} catch (IOException e) {
 					log.trace("Ignorando arquivo que não é plugin: {}", file.getName());

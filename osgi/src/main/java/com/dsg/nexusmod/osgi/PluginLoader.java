@@ -18,8 +18,10 @@ import org.slf4j.LoggerFactory;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.osgi.PluginInstallResult;
 import com.dsg.nexusmod.osgi.PluginInstallService;
+import com.dsg.nexusmod.updates.PluginOperationLock;
+import com.dsg.nexusmod.updates.PluginWatcherSync;
 
-public class PluginLoader {
+public class PluginLoader implements PluginWatcherSync {
 	
 	private static final Logger log = LoggerFactory.getLogger(PluginLoader.class);
 
@@ -35,7 +37,9 @@ public class PluginLoader {
 
 	private final OSGiFramework pluginManager;
 	private final Listener listener;
+	private final PluginOperationLock operationLock;
 	private final Map<String, String> loadedPlugins = new LinkedHashMap<>();
+	private final Object scanLock = new Object();
 	private ScheduledExecutorService scheduler;
 
 	public PluginLoader(OSGiFramework pluginManager) {
@@ -43,8 +47,13 @@ public class PluginLoader {
 	}
 
 	public PluginLoader(OSGiFramework pluginManager, Listener listener) {
+		this(pluginManager, listener, new PluginOperationLock());
+	}
+
+	public PluginLoader(OSGiFramework pluginManager, Listener listener, PluginOperationLock operationLock) {
 		this.pluginManager = pluginManager;
 		this.listener = listener;
+		this.operationLock = operationLock != null ? operationLock : new PluginOperationLock();
 	}
 
 	public void startMonitoring(String directoryPath) {
@@ -58,7 +67,43 @@ public class PluginLoader {
 		Runnable task = () -> findJars(directoryPath);
 
 		// Agendar a execução do monitoramento a cada 2 segundos
-		scheduler.scheduleAtFixedRate(task, 5, 2, TimeUnit.SECONDS);
+		scheduler.scheduleAtFixedRate(task, 2, 2, TimeUnit.SECONDS);
+	}
+
+	@Override
+	public void onExternalInstall(String pluginId, Path jar) {
+		if (pluginId == null || jar == null) {
+			return;
+		}
+		String canonical = canonicalPath(jar);
+		synchronized (loadedPlugins) {
+			loadedPlugins.entrySet().removeIf(entry -> pluginId.equals(entry.getValue()));
+			loadedPlugins.put(canonical, pluginId);
+		}
+	}
+
+	@Override
+	public void onExternalRemove(String pluginId, Path jar) {
+		if (pluginId == null) {
+			return;
+		}
+		String canonical = jar == null ? null : canonicalPath(jar);
+		synchronized (loadedPlugins) {
+			if (canonical != null) {
+				loadedPlugins.remove(canonical);
+			}
+			if (jar == null) {
+				loadedPlugins.entrySet().removeIf(entry -> pluginId.equals(entry.getValue()));
+			}
+		}
+	}
+
+	private static String canonicalPath(Path path) {
+		try {
+			return path.toFile().getCanonicalPath();
+		} catch (Exception e) {
+			return path.toAbsolutePath().normalize().toString();
+		}
 	}
 
 	public void stop() {
@@ -69,6 +114,14 @@ public class PluginLoader {
 	}
 
 	private void findJars(String directoryPath) {
+		try (PluginOperationLock.Lease ignored = operationLock.acquireRead()) {
+			synchronized (scanLock) {
+				scanJars(directoryPath);
+			}
+		}
+	}
+
+	private void scanJars(String directoryPath) {
 		File pluginsDir = new File(directoryPath);
 
 		if (!pluginsDir.exists() || !pluginsDir.isDirectory()) {
@@ -95,8 +148,10 @@ public class PluginLoader {
 					continue;
 				}
 
-				if (loadedPlugins.containsKey(canonicalPath)) {
-					continue;
+				synchronized (loadedPlugins) {
+					if (loadedPlugins.containsKey(canonicalPath)) {
+						continue;
+					}
 				}
 
 				// Não instala plugins marcados como desativados nas configurações.
@@ -121,10 +176,11 @@ public class PluginLoader {
 						id = pluginManager.installBundle(canonicalPath, true);
 					}
 
-					loadedPlugins.entrySet().removeIf(entry ->
-							entry.getValue().equals(id) && !entry.getKey().equals(canonicalPath));
-
-					loadedPlugins.put(canonicalPath, id);
+					synchronized (loadedPlugins) {
+						loadedPlugins.entrySet().removeIf(entry ->
+								entry.getValue().equals(id) && !entry.getKey().equals(canonicalPath));
+						loadedPlugins.put(canonicalPath, id);
+					}
 					if (listener != null) {
 						listener.onPluginInstalled(id);
 					}
@@ -147,23 +203,25 @@ public class PluginLoader {
 
 	private void removePlugins(Set<String> findJar) {
 		List<String> rm = new ArrayList<>();
-		loadedPlugins.forEach((path, pluginId) -> {
-			if (!findJar.contains(path)) {
-				rm.add(path);
-				boolean stillLoaded = pluginManager.bundles().stream()
-						.anyMatch(p -> pluginId.equals(p.getPluginId()));
-				if (!stillLoaded) {
-					log.trace("remover: {}", pluginId);
-					pluginManager.uninstallBundle(pluginId);
-					if (listener != null) {
-						listener.onPluginRemoved(pluginId);
+		synchronized (loadedPlugins) {
+			loadedPlugins.forEach((path, pluginId) -> {
+				if (!findJar.contains(path)) {
+					rm.add(path);
+					boolean stillLoaded = pluginManager.bundles().stream()
+							.anyMatch(p -> pluginId.equals(p.getPluginId()));
+					if (!stillLoaded) {
+						log.trace("remover: {}", pluginId);
+						pluginManager.uninstallBundle(pluginId);
+						if (listener != null) {
+							listener.onPluginRemoved(pluginId);
+						}
 					}
 				}
+			});
+			rm.forEach(p -> log.trace("removido: {} {}", p, loadedPlugins.remove(p)));
+			if (!rm.isEmpty()) {
+				loadedPlugins.keySet().forEach(p -> log.trace("mantidos: {}", p));
 			}
-		});
-		rm.forEach(p -> log.trace("removido: {} {}", p, loadedPlugins.remove(p)));
-		if (!rm.isEmpty()) {
-			loadedPlugins.keySet().forEach(p -> log.trace("mantidos: {}", p));
 		}
 	}
 

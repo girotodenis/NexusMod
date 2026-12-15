@@ -23,6 +23,7 @@ import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.osgi.PluginLoader;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
+import com.dsg.nexusmod.updates.PluginOperationLock;
 import com.dsg.nexusmod.ui.ControllerPlugin;
 import com.dsg.nexusmod.ui.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.ItemMenu;
@@ -46,6 +47,7 @@ public class Main {
 	private static SettingsService settingsService;
 	private static ThemeRegistry themeRegistry;
 	private static File APP_HOME = resolveAppHome();
+	private static final PluginOperationLock PLUGIN_OPERATION_LOCK = new PluginOperationLock();
 	private static PluginLoader pluginLoader;
 	
 	static AppController app;
@@ -127,7 +129,7 @@ public class Main {
 					app.removeMenuByPlugin(pluginId);
 					app.getPanel().loadMenu();
 				}
-			});
+			}, PLUGIN_OPERATION_LOCK);
     		pluginLoader.startMonitoring(pluginDir.getCanonicalPath());
     		
     		try {
