@@ -41,6 +41,7 @@ public class CustomSideMenu extends JPanel {
     private final Color menuContainerColor; 
     private final Color itemMenuColor; 
     private final Color toggleMenuColor; 
+    private Consumer<Boolean> toggleListener;
     
     private final AbstractEventListener<Object> eventToggleMenu = (date)-> {
     	this.toggleMenu();
@@ -94,6 +95,31 @@ public class CustomSideMenu extends JPanel {
     // Método para alternar entre expandir e encolher o menu
     private void toggleMenu() {
         expanded = !expanded;
+        applyExpandedState();
+        if (toggleListener != null) {
+            toggleListener.accept(expanded);
+        }
+    }
+
+    /**
+     * Define o estado expandido/encolhido sem notificar o usuário.
+     */
+    public void setExpanded(boolean expanded) {
+        if (this.expanded != expanded) {
+            this.expanded = expanded;
+            applyExpandedState();
+        }
+    }
+
+    public boolean isExpanded() {
+        return expanded;
+    }
+
+    public void setToggleListener(Consumer<Boolean> toggleListener) {
+        this.toggleListener = toggleListener;
+    }
+
+    private void applyExpandedState() {
         setPreferredSize(new Dimension(expanded ? expandedWidth : collapsedWidth, getHeight()));
         revalidate();
         repaint();

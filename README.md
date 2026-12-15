@@ -13,7 +13,9 @@ O principal objetivo do NexusMod é fornecer uma base sólida para aplicações 
 - Configurações globais: tela central (engrenagem no rodapé) com gerenciamento de plugins, temas, observabilidade e seções contribuídas por plugins.
 - Gerenciamento de plugins: instalar (upload), ativar/desativar (persistido) e remover plugins em tempo de execução.
 - Atualização online de plugins: catálogo XML configurável em **Configurações → Plugins**, verificação automática/manual, badge de nova versão, download validado por HTTPS/SHA-256, atualização sem reiniciar, rollback local e recuperação pós-crash.
-- Temas: seleção e persistência de Look & Feel (FlatLaf).
+- Aparência: seleção e persistência de Look & Feel (FlatLaf), texto do
+  cabeçalho e estado inicial do menu lateral (aberto, fechado ou lembrar a
+  última ação do usuário).
 - Observabilidade: métricas de JVM (memória, threads, uptime) na tela de configurações.
 - Logs: tela de logs com buffer ao vivo e leitura de arquivos diários (`sistema_2026_12_22.log`).
 - Ciclo de vida: hooks `load`/`start`/`stop`/`dispose` com liberação automática de menus, controllers e recursos.

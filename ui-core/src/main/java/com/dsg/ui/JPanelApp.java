@@ -60,9 +60,16 @@ public class JPanelApp extends JPanel {
 
 	private static final long serialVersionUID = 8898685804729074138L;
 
+	public static final String DEFAULT_HEADER_TEXT = "Cabeçalho do Aplicativo";
+
 	private static final Logger log = LoggerFactory.getLogger(JPanelApp.class);
 	
 	private JPanel headerPanel;
+	private JLabel headerTitleLabel;
+	private boolean customHeaderVisible;
+	private String headerText = DEFAULT_HEADER_TEXT;
+	private boolean sideMenuExpanded = true;
+	private Consumer<Boolean> sideMenuToggleListener;
 	private JPanel sideMenuPanel;
 	private JPanel contentPanel;
 	private JPanel footerPanel;
@@ -97,10 +104,44 @@ public class JPanelApp extends JPanel {
         JPanel headerPanel = new JPanel();
         headerPanel.setPreferredSize(new Dimension(800, 50));
         headerPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
-        JLabel titleLabel = new JLabel("Cabeçalho do Aplicativo");
-        titleLabel.setFont(new Font("Arial", Font.BOLD, 16));
-        headerPanel.add(titleLabel);
+        headerTitleLabel = new JLabel(headerText);
+        headerTitleLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        headerPanel.add(headerTitleLabel);
+        customHeaderVisible = false;
         return headerPanel;
+    }
+
+    public void setHeaderText(String text) {
+        this.headerText = normalizeHeaderText(text);
+        if (headerTitleLabel != null && !customHeaderVisible) {
+            headerTitleLabel.setText(this.headerText);
+        }
+    }
+
+    public String getHeaderText() {
+        return headerText;
+    }
+
+    private static String normalizeHeaderText(String text) {
+        if (text == null || text.isBlank()) {
+            return DEFAULT_HEADER_TEXT;
+        }
+        return text.trim();
+    }
+
+    public void setSideMenuExpanded(boolean expanded) {
+        this.sideMenuExpanded = expanded;
+        if (sideMenu != null) {
+            sideMenu.setExpanded(expanded);
+        }
+    }
+
+    public boolean isSideMenuExpanded() {
+        return sideMenuExpanded;
+    }
+
+    public void setSideMenuToggleListener(Consumer<Boolean> listener) {
+        this.sideMenuToggleListener = listener;
     }
     
     public void addMenuItem(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
@@ -146,14 +187,26 @@ public class JPanelApp extends JPanel {
     	if(sideMenu!=null) {
     		sideMenu.removeAll();
     	}
-    	sideMenu = new CustomSideMenu();
+    	sideMenu = createSideMenu();
         return sideMenu;
+    }
+
+    private CustomSideMenu createSideMenu() {
+        CustomSideMenu menu = new CustomSideMenu();
+        menu.setExpanded(sideMenuExpanded);
+        menu.setToggleListener(expanded -> {
+            sideMenuExpanded = expanded;
+            if (sideMenuToggleListener != null) {
+                sideMenuToggleListener.accept(expanded);
+            }
+        });
+        return menu;
     }
 
 	public void loadMenu() {
 		log.trace("loadMenu");
 		if(sideMenu==null) {
-			sideMenu = new CustomSideMenu();
+			sideMenu = createSideMenu();
     	}
 		
     	List<ItemMenu> sorted = new ArrayList<>(itens);
@@ -405,6 +458,7 @@ public class JPanelApp extends JPanel {
         headerPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
     	
         headerPanel.add(panel);
+        customHeaderVisible = true;
     	
     	// Atualizar o painel
         headerPanel.revalidate();

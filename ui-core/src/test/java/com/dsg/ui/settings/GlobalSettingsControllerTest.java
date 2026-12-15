@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.border.TitledBorder;
 
@@ -182,6 +183,43 @@ class GlobalSettingsControllerTest {
 		assertNotNull(findButton(catalogRow, "Instalar"));
 		assertTrue(findButton(catalogRow, "Instalar").isEnabled());
 		assertNotNull(findButton(catalogRow, "Origem"));
+	}
+
+	@Test
+	void painelAparenciaPermiteAlterarCabecalhoEModoInicialDoMenu() throws Exception {
+		InMemorySettings settings = new InMemorySettings();
+		GlobalSettingsController controller = new GlobalSettingsController(null, new FakeOsgi(), settings,
+				new ThemeManager(null, settings), new FakeUpdateService());
+
+		SwingUtilities.invokeAndWait(() -> controller.onInit(null));
+		JPanel panel = controller.getPanel();
+
+		JTextField headerField = findComponents(panel, JTextField.class).stream()
+				.filter(field -> AppearanceSettings.DEFAULT_HEADER_TEXT.equals(field.getText()))
+				.findFirst().orElse(null);
+		assertNotNull(headerField);
+		JButton saveButton = findButton(panel, "Salvar");
+		assertNotNull(saveButton);
+
+		JComboBox<?> menuCombo = findComponents(panel, JComboBox.class).stream()
+				.filter(combo -> combo.getItemCount() == 3)
+				.findFirst().orElse(null);
+		assertNotNull(menuCombo);
+		assertEquals("Aberto", menuCombo.getItemAt(0).toString());
+		assertEquals("Fechado", menuCombo.getItemAt(1).toString());
+		assertEquals("Lembrar a última ação", menuCombo.getItemAt(2).toString());
+
+		SwingUtilities.invokeAndWait(() -> {
+			headerField.setText("Meu Cabeçalho");
+			saveButton.doClick();
+			menuCombo.setSelectedItem(AppearanceSettings.MenuStartupMode.CLOSED);
+		});
+
+		assertEquals("Meu Cabeçalho", settings.get(AppearanceSettings.NAMESPACE,
+				AppearanceSettings.KEY_HEADER_TEXT, ""));
+		assertEquals("closed", settings.get(AppearanceSettings.NAMESPACE,
+				AppearanceSettings.KEY_MENU_STARTUP_MODE, ""));
+		controller.onDispose();
 	}
 
 	private JPanel buildPluginsPanel(Plugin plugin, PluginUpdateStatus status) throws Exception {

@@ -1214,6 +1214,8 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		private static final long serialVersionUID = 1L;
 
 		AppearancePanel() {
+			AppearanceSettings appearance = new AppearanceSettings(settingsService);
+
 			setLayout(new GridBagLayout());
 			GridBagConstraints gbc = new GridBagConstraints();
 			gbc.insets = new Insets(6, 6, 6, 6);
@@ -1241,10 +1243,59 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 			gbc.gridx = 0;
 			gbc.gridy = 1;
+			add(new JLabel("Texto do cabeçalho:"), gbc);
+
+			JPanel headerRow = new JPanel(new BorderLayout(6, 0));
+			JTextField headerField = new JTextField(appearance.headerText(), 24);
+			JButton saveHeaderButton = new JButton("Salvar");
+			Runnable saveHeader = () -> {
+				appearance.saveHeaderText(headerField.getText());
+				String applied = appearance.headerText();
+				headerField.setText(applied);
+				if (root != null) {
+					root.getPanel().setHeaderText(applied);
+				}
+			};
+			saveHeaderButton.addActionListener(e -> saveHeader.run());
+			headerField.addActionListener(e -> saveHeader.run());
+			headerRow.add(headerField, BorderLayout.CENTER);
+			headerRow.add(saveHeaderButton, BorderLayout.EAST);
+
+			gbc.gridx = 1;
+			gbc.gridy = 1;
+			gbc.weightx = 1.0;
+			gbc.fill = GridBagConstraints.HORIZONTAL;
+			add(headerRow, gbc);
+
+			gbc.gridx = 0;
+			gbc.gridy = 2;
+			gbc.weightx = 0;
+			gbc.fill = GridBagConstraints.NONE;
+			add(new JLabel("Menu lateral na inicialização:"), gbc);
+
+			JComboBox<AppearanceSettings.MenuStartupMode> menuCombo = new JComboBox<>();
+			for (AppearanceSettings.MenuStartupMode mode : AppearanceSettings.MenuStartupMode.values()) {
+				menuCombo.addItem(mode);
+			}
+			menuCombo.setSelectedItem(appearance.menuStartupMode());
+			menuCombo.addActionListener(e -> {
+				Object selected = menuCombo.getSelectedItem();
+				if (selected instanceof AppearanceSettings.MenuStartupMode mode) {
+					appearance.saveMenuStartupMode(mode);
+				}
+			});
+
+			gbc.gridx = 1;
+			gbc.gridy = 2;
+			add(menuCombo, gbc);
+
+			gbc.gridx = 0;
+			gbc.gridy = 3;
 			gbc.gridwidth = 2;
 			gbc.weightx = 1.0;
 			gbc.fill = GridBagConstraints.HORIZONTAL;
-			JLabel hint = new JLabel("O tema selecionado é salvo e reaplicado na próxima execução.");
+			JLabel hint = new JLabel(
+					"Tema, texto do cabeçalho e opção do menu são salvos e reaplicados na próxima execução.");
 			hint.setFont(new Font("Arial", Font.ITALIC, 12));
 			add(hint, gbc);
 		}

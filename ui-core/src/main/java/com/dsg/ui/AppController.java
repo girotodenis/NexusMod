@@ -29,6 +29,7 @@ import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
+import com.dsg.ui.settings.AppearanceSettings;
 import com.dsg.ui.settings.GlobalSettingsController;
 import com.dsg.ui.theme.ThemeManager;
 
@@ -90,6 +91,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		this.settingsService = settingsService;
 		this.themeRegistry = themeRegistry;
 		this.pluginUpdateService = pluginUpdateService;
+		applySavedAppearance();
 	}
 
 	/**
@@ -101,6 +103,21 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		}
 		new ThemeManager(this, settingsService, themeRegistry).apply(
 				settingsService.get(ThemeManager.THEME_NS, ThemeManager.THEME_KEY, ThemeManager.DEFAULT_THEME));
+		applySavedAppearance();
+	}
+
+	/**
+	 * Aplica texto do cabeçalho e estado inicial do menu lateral persistidos nas
+	 * configurações globais de aparência.
+	 */
+	public void applySavedAppearance() {
+		if (settingsService == null || panel == null) {
+			return;
+		}
+		AppearanceSettings appearance = new AppearanceSettings(settingsService);
+		panel.setHeaderText(appearance.headerText());
+		panel.setSideMenuExpanded(appearance.initialMenuExpanded());
+		panel.setSideMenuToggleListener(appearance::rememberMenuState);
 	}
 
 	public void openGlobalSettings() {
