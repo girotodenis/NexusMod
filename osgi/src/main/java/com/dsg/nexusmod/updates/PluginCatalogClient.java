@@ -145,26 +145,9 @@ public class PluginCatalogClient {
             String ifNoneMatch,
             boolean local,
             boolean retriedWithoutConditional) {
-        HttpRequest.Builder builder;
         try {
-            builder = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(requestTimeout)
-                    .header("Accept", "application/xml")
-                    .header("User-Agent", USER_AGENT)
-                    .GET();
-        } catch (IllegalArgumentException ex) {
-            throw new PluginUpdateException(
-                    PluginUpdateErrorCode.INVALID_CONFIGURATION,
-                    "URL do catálogo inválida: " + ex.getMessage(),
-                    ex);
-        }
-        if (ifNoneMatch != null && !ifNoneMatch.isBlank()) {
-            builder.header("If-None-Match", ifNoneMatch);
-        }
-
-        try {
-            HttpResponse<InputStream> response = httpClient.send(
-                    builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = sendFollowingRedirects(
+                    url, ifNoneMatch, local, "Catálogo XML");
             try (InputStream body = response.body()) {
                 validateFinalUri(response.uri(), local);
                 int status = response.statusCode();
@@ -255,27 +238,11 @@ public class PluginCatalogClient {
             CachedMetadata cached,
             boolean local,
             boolean retriedWithoutConditional) {
-        HttpRequest.Builder builder;
-        try {
-            builder = HttpRequest.newBuilder(URI.create(metadataUrl))
-                    .timeout(requestTimeout)
-                    .header("Accept", "application/xml")
-                    .header("User-Agent", USER_AGENT)
-                    .GET();
-        } catch (IllegalArgumentException ex) {
-            throw new PluginUpdateException(
-                    PluginUpdateErrorCode.CATALOG_INVALID,
-                    "URL de metadados inválida para o plugin '" + entry.pluginId() + "': "
-                            + ex.getMessage(),
-                    ex);
-        }
-        if (cached != null && cached.etag() != null && !cached.etag().isBlank()) {
-            builder.header("If-None-Match", cached.etag());
-        }
         String label = "Metadados do plugin '" + entry.pluginId() + "'";
+        String ifNoneMatch = cached != null ? cached.etag() : null;
         try {
-            HttpResponse<InputStream> response = httpClient.send(
-                    builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = sendFollowingRedirects(
+                    metadataUrl, ifNoneMatch, local, label);
             try (InputStream body = response.body()) {
                 validateFinalUri(response.uri(), local);
                 int status = response.statusCode();
@@ -323,6 +290,80 @@ public class PluginCatalogClient {
                     "Download de " + label + " interrompido",
                     ex);
         }
+    }
+
+    private HttpResponse<InputStream> sendFollowingRedirects(
+            String rawUrl,
+            String ifNoneMatch,
+            boolean local,
+            String label) throws IOException, InterruptedException {
+        URI current;
+        try {
+            current = URI.create(rawUrl);
+        } catch (IllegalArgumentException ex) {
+            throw new PluginUpdateException(
+                    PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
+                    label + ": URL inválida: " + ex.getMessage(),
+                    ex);
+        }
+        for (int hop = 0; hop <= PluginDownloader.MAX_REDIRECTS; hop++) {
+            HttpRequest request;
+            try {
+                HttpRequest.Builder builder = HttpRequest.newBuilder(current)
+                        .timeout(requestTimeout)
+                        .header("Accept", "application/xml")
+                        .header("User-Agent", USER_AGENT)
+                        .GET();
+                if (ifNoneMatch != null && !ifNoneMatch.isBlank()) {
+                    builder.header("If-None-Match", ifNoneMatch);
+                }
+                request = builder.build();
+            } catch (IllegalArgumentException ex) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
+                        label + ": URL inválida: " + ex.getMessage(),
+                        ex);
+            }
+            HttpResponse<InputStream> response = httpClient.send(
+                    request, HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            if (!isRedirect(status)) {
+                return response;
+            }
+            String location = response.headers().firstValue("Location").orElse(null);
+            try (InputStream ignored = response.body()) {
+                // Descarta o corpo do redirecionamento.
+            }
+            if (location == null || location.isBlank()) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
+                        label + ": redirecionamento sem Location (HTTP " + status + ")");
+            }
+            if (hop == PluginDownloader.MAX_REDIRECTS) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
+                        label + ": excesso de redirecionamentos");
+            }
+            URI next;
+            try {
+                next = current.resolve(location.trim());
+            } catch (IllegalArgumentException ex) {
+                throw new PluginUpdateException(
+                        PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
+                        label + ": redirecionamento com URL inválida",
+                        ex);
+            }
+            next = PluginDownloader.upgradeRedirectUri(next);
+            validateFinalUri(next, local);
+            current = next;
+        }
+        throw new PluginUpdateException(
+                PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
+                label + ": excesso de redirecionamentos");
+    }
+
+    private static boolean isRedirect(int status) {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
     private void validateFinalUri(URI finalUri, boolean local) {

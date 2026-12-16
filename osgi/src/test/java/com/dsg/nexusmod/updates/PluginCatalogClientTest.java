@@ -697,5 +697,62 @@ class PluginCatalogClientTest {
         assertEquals(1, catalog.releases().size());
         assertEquals("plugin-b", catalog.releases().get(0).pluginId());
     }
+
+    @Test
+    void segueRedirecionamentosManualmenteInclusiveMetadados() throws IOException {
+        String catalog = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugins schemaVersion="2">
+                  <plugin id="renda-plugin">
+                    <name>Renda</name>
+                    <description>Descrição</description>
+                    <url>%s/plugin-renda/</url>
+                  </plugin>
+                </plugins>
+                """;
+        String metadata = """
+                <plugin id="renda-plugin">
+                  <version>1.2.0</version>
+                  <release version="1.2.0">
+                    <sha256>%s</sha256>
+                    <sizeBytes>1024</sizeBytes>
+                  </release>
+                </plugin>
+                """.formatted(VALID_SHA);
+        List<String> paths = new CopyOnWriteArrayList<>();
+        startServer(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
+            if ("/plugins.xml".equals(path)) {
+                exchange.getResponseHeaders().add("Location", "/catalog-real.xml");
+                exchange.sendResponseHeaders(302, -1);
+            } else if ("/catalog-real.xml".equals(path)) {
+                respond(exchange, 200, catalog.formatted(baseUrl), null);
+            } else if ("/plugin-renda/plugin.xml".equals(path)) {
+                exchange.getResponseHeaders().add("Location", "/metadata-real.xml");
+                exchange.sendResponseHeaders(302, -1);
+            } else if ("/metadata-real.xml".equals(path)) {
+                respond(exchange, 200, metadata, null);
+            } else {
+                exchange.sendResponseHeaders(404, -1);
+            }
+        });
+        HttpClient noRedirect = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        PluginCatalogClient client = new PluginCatalogClient(
+                settings, noRedirect, Duration.ofSeconds(5),
+                PluginUpdateSettings.MAX_CATALOG_XML_BYTES, true);
+
+        PluginCatalog result = client.fetch();
+
+        assertEquals(2, result.schemaVersion());
+        assertEquals("1.2.0", result.releases().get(0).version());
+        assertEquals(List.of(
+                "/plugins.xml", "/catalog-real.xml",
+                "/plugin-renda/plugin.xml", "/metadata-real.xml"), paths);
+    }
 }
+
 
