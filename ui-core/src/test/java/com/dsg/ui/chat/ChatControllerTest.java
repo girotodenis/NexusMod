@@ -339,7 +339,22 @@ class ChatControllerTest {
 		ChatEntry.ToolCard card = controller.state().entriesOf(ChatEntry.ToolCard.class).get(0);
 		assertEquals(ToolCardStatus.SUCCESS, card.status());
 		assertEquals("resultado-ok", card.detail());
-		assertTrue(controller.history().stream().anyMatch(message -> message.role() == ChatRole.TOOL
+		List<ChatMessage> history = controller.history();
+		int assistantWithTools = -1;
+		int toolMessage = -1;
+		for (int i = 0; i < history.size(); i++) {
+			ChatMessage message = history.get(i);
+			if (message.role() == ChatRole.ASSISTANT && message.toolCalls().size() == 1
+					&& "call-eco".equals(message.toolCalls().get(0).id())) {
+				assistantWithTools = i;
+			}
+			if (message.role() == ChatRole.TOOL && "call-eco".equals(message.toolCallId())) {
+				toolMessage = i;
+			}
+		}
+		assertTrue(assistantWithTools >= 0, () -> "Histórico: " + history);
+		assertTrue(toolMessage > assistantWithTools, () -> "Histórico: " + history);
+		assertTrue(history.stream().anyMatch(message -> message.role() == ChatRole.TOOL
 				&& "call-eco".equals(message.toolCallId())
 				&& message.content().equals("resultado-ok")));
 

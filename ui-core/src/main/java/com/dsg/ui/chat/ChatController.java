@@ -302,6 +302,7 @@ public class ChatController implements AutoCloseable {
 	private void beginRoundLocked(Run run) {
 		run.assistantEntryId = null;
 		run.assistantCommitted = false;
+		run.assistantToolCalls = List.of();
 		run.pendingError = null;
 	}
 
@@ -369,21 +370,38 @@ public class ChatController implements AutoCloseable {
 			if (!isActiveLocked(run)) {
 				return;
 			}
+			List<ToolCall> toolCalls = response.toolCalls();
 			ChatEntry.Message assistant = assistantEntryLocked(run);
 			if (!response.content().isBlank()) {
 				if (assistant == null) {
 					entries.add(new ChatEntry.Message(nextIdLocked(), ChatRole.ASSISTANT,
 							response.content(), null, false));
-					history.add(ChatMessage.assistant(response.content()));
+					history.add(ChatMessage.assistant(response.content(), toolCalls));
 					run.assistantCommitted = true;
+					run.assistantEntryId = null;
 				} else if (assistant.content().isBlank()) {
 					replaceEntryLocked(assistant.id(), assistant.withContent(response.content(), false));
-					history.add(ChatMessage.assistant(response.content()));
+					history.add(ChatMessage.assistant(response.content(), toolCalls));
 					run.assistantCommitted = true;
+				} else {
+					if (!toolCalls.isEmpty()) {
+						run.assistantToolCalls = toolCalls;
+					}
+					commitAssistantLocked(run);
 				}
+			} else if (!toolCalls.isEmpty() && !run.assistantCommitted) {
+				if (assistant != null && !assistant.content().isBlank()) {
+					run.assistantToolCalls = toolCalls;
+					commitAssistantLocked(run);
+				} else {
+					history.add(ChatMessage.assistant("", toolCalls));
+					run.assistantCommitted = true;
+					run.assistantEntryId = null;
+				}
+			} else {
+				commitAssistantLocked(run);
 			}
-			commitAssistantLocked(run);
-			for (ToolCall call : response.toolCalls()) {
+			for (ToolCall call : toolCalls) {
 				if (findToolCardLocked(call.id()) == null) {
 					entries.add(new ChatEntry.ToolCard(nextIdLocked(), call, initialToolStatus(call), "", 0L));
 				}
@@ -408,7 +426,9 @@ public class ChatController implements AutoCloseable {
 			removeEntryLocked(assistant.id());
 			return;
 		}
-		history.add(ChatMessage.assistant(content));
+		List<ToolCall> toolCalls = run.assistantToolCalls;
+		run.assistantToolCalls = List.of();
+		history.add(ChatMessage.assistant(content, toolCalls));
 		replaceEntryLocked(assistant.id(), assistant.withContent(content, false));
 	}
 
@@ -691,6 +711,7 @@ public class ChatController implements AutoCloseable {
 		boolean finished;
 		String assistantEntryId;
 		boolean assistantCommitted;
+		List<ToolCall> assistantToolCalls = List.of();
 		ChatError pendingError;
 	}
 }

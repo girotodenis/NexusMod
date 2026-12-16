@@ -25,7 +25,7 @@ public record ChatResponse(String content, List<ToolCall> toolCalls) {
 	}
 
 	public ChatMessage assistantMessage() {
-		return ChatMessage.assistant(content);
+		return ChatMessage.assistant(content, toolCalls);
 	}
 
 	public boolean hasToolCalls() {

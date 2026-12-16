@@ -156,4 +156,15 @@ class ChatProviderTest {
 		assertTrue(response.hasToolCalls());
 		assertEquals(call, ((ChatStreamEvent.ToolCallEvent) events.get(0)).toolCall());
 	}
+
+	@Test
+	void assistantMessagePreservaToolCallsNoHistorico() {
+		ToolCall call = ToolCall.of("echo", java.util.Map.of("texto", "oi"));
+		ChatResponse response = ChatResponse.of("vou chamar", java.util.List.of(call));
+		ChatMessage message = response.assistantMessage();
+		assertEquals(1, message.toolCalls().size());
+		assertEquals(call, message.toolCalls().get(0));
+		assertEquals(response, ChatResponse.of(message.content(), message.toolCalls()));
+	}
+
 }
