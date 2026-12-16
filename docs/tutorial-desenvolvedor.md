@@ -8,6 +8,55 @@ testar e publicar atualizações.
   [Documento de arquitetura](arquitetura.md).
 - Para a visão geral do projeto, veja o [README](../README.md).
 
+## Guia de migração — Fase 3 (`nexusmod-api` 1.0.0)
+
+A base foi reorganizada em camadas (`nexusmod-domain`, `nexusmod-api`,
+`nexusmod-application`, `nexusmod-infrastructure`, `nexusmod-presentation`,
+`nexusmod-bootstrap`). O módulo `pf4j-common` 1.0.0 é apenas compatibilidade
+depreciada e re-exporta `nexusmod-api` por uma release. Plugins novos devem
+depender somente de `nexusmod-api` 1.0.0.
+
+| Antes | Agora |
+| --- | --- |
+| `load(CoreResourses)` | Extensão `@Extension` (~`ScreenProvider`, `SidePanelProvider`, `FooterActionProvider`) com `@Inject PluginServices` e métodos `@OnInit`/`@OnDispose` |
+| `ControllerContent<T extends JPanel>` + `MenuItem` com `Icon` | `ScreenDefinition.builder()...factory(...)` registrado por `ScreenProvider` (o host resolve Swing) |
+| `SidePanelContributor` com `JPanel`/`Icon` | `SidePanelProvider` retornando `List<SidePanelDefinition>` (ícone por descrição, modo DOCKED/OVERLAY, larguras) |
+| `FooterAction`/`FooterMenuItem` com `Icon` | `FooterActionProvider` retornando `List<FooterActionDefinition>` e `FooterActionDefinition.Item` |
+| `ThemeContributor.lookAndFeel()` | `ThemeContributor.lookAndFeelClassName()` (nome da classe) |
+| `SettingsContributor.createPanel()` | `SettingsContributor.fields()` com `SettingsField.text(...)`/`SettingsField.bool(...)` |
+| `Session`/JDBC no plugin | `PluginServices.pluginSettings()`, `appSettings()` e `UnitOfWork` (`begin/commit/rollback/update/queryRows`) |
+| `PluginServices.session()` | Removido; use `pluginSettings()`, `appSettings()` ou `unitOfWork()` |
+| Eventos por string | `EventBus.publish(evento)` + `@Observer` em método de extensão |
+| `PluginServicesAware.bindServices(...)` | `@Inject PluginServices` na extensão |
+| `ControllerRoot` | `UiHost` (ou `MenuHost`/`SidePanelHost`/`NotificationService` segregados) |
+
+Exemplo mínimo de extensão de tela:
+
+```java
+@Extension
+public class MinhaExtensao implements ScreenProvider {
+    @Inject private PluginServices services;
+
+    @OnInit
+    void onInit() { /* inicializa use-cases/repositórios do plugin */ }
+
+    @OnDispose
+    void onDispose() { /* libera recursos; o PluginScope é fechado no unload */ }
+
+    @Override
+    public List<ScreenDefinition> screens() {
+        return List.of(ScreenDefinition.builder()
+                .id("meu.plugin.tela")
+                .title("Minha tela")
+                .group("Meus plugins")
+                .order(1)
+                .iconDescription("FileChooser.detailsViewIcon")
+                .factory(() -> new MinhaTelaController(/* deps por construtor */))
+                .build());
+    }
+}
+```
+
 ## Índice
 
 1. [Pré-requisitos](#1-pré-requisitos)
@@ -60,7 +109,7 @@ mvn -DskipTests package
 mvn test
 
 # Rodar os testes dos módulos base
-mvn -pl pf4j-common,osgi,ui-core -am test
+mvn -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 
 # Rodar uma classe de teste específica
 mvn -pl osgi -Dtest=PluginInstallerTest test
@@ -157,7 +206,7 @@ Para instalar um plugin manualmente, copie o `.jar` para
 
 | Módulo | O que contém | Quando alterar |
 | --- | --- | --- |
-| `pf4j-common/` | API pública para plugins: `OsgiPlugin`, `CoreResourses`, `ControllerRoot`, `ControllerContent`, `MenuItem`, pontos de extensão de UI, `Session`, `SettingsService`, DTOs de atualização. | Ao criar/ajustar contratos públicos (mantendo compatibilidade). |
+| `nexusmod-api/` | SPI puro de plugins: extensões descritivas (`ScreenDefinition`, `SidePanelDefinition`, `FooterActionDefinition`), `@Inject`/`@Service`/`@Provides`, `PluginServices`, eventos tipados e ports. Sem Swing/JDBC. | Ao criar/ajustar contratos públicos de plugins. |
 | `osgi/` | `Main`, adaptador PF4J, `PluginLoader`, banco SQLite, `SqliteSettingsService` e todo o subsistema de atualização online. | Ao mexer no runtime, banco, carregamento de plugins ou updates. |
 | `ui-core/` | Janela Swing, `AppController`, menu lateral, `SidePanelWorkspace`, rodapé, configurações globais, temas, logs, notificações. | Ao mexer na shell ou nas telas da própria base. |
 | `dist/` | `pom.xml`, assembly e `executar.sh` que montam a pasta executável. | Ao mudar empacotamento ou layout de execução. |

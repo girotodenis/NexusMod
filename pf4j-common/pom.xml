@@ -8,32 +8,23 @@
 		<version>0.0.1</version>
 	</parent>
 	<artifactId>pf4j-common</artifactId>
-
-	
-
-	
+	<version>1.0.0</version>
+	<description>Módulo de compatibilidade depreciado: re-exporta nexusmod-api</description>
 	<dependencies>
-	
 		<dependency>
-		  <groupId>org.slf4j</groupId>
-		  <artifactId>slf4j-api</artifactId>
-		  <scope>provided</scope>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-api</artifactId>
+			<version>1.0.0</version>
 		</dependency>
-
-		<!-- PF4J -->
 		<dependency>
-			<groupId>org.pf4j</groupId>
-			<artifactId>pf4j</artifactId>
-			<scope>compile</scope>
-		</dependency>		
-
-		<dependency>
-			<groupId>org.junit.jupiter</groupId>
-			<artifactId>junit-jupiter</artifactId>
-			<scope>test</scope>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-domain</artifactId>
+			<version>1.0.0</version>
 		</dependency>
-
+		<dependency>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-application</artifactId>
+			<version>1.0.0</version>
+		</dependency>
 	</dependencies>
-
-
 </project>

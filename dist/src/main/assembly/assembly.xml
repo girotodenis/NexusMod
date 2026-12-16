@@ -14,8 +14,8 @@
             <!-- Inclui apenas módulos que NÃO sejam plugins (excluímos os que têm "plugin-" no artifactId) -->
             <includes>
 <!--                 <include>com.dsg.nexusmod:pf4j-common</include> -->
-<!-- 	            <include>com.dsg.nexusmod:ui-core</include> -->
-	            <include>com.dsg.nexusmod:osgi</include>
+<!-- 	            <include>com.dsg.nexusmod:nexusmod-presentation</include> -->
+	            <include>com.dsg.nexusmod:nexusmod-bootstrap</include>
             </includes>
             <excludes>
                 <exclude>com.dsg.nexusmod:plugin*</exclude>
@@ -32,12 +32,12 @@
             <!-- Inclui apenas módulos que NÃO sejam plugins (excluímos os que têm "plugin-" no artifactId) -->
             <includes>
                 <include>com.dsg.nexusmod:pf4j-common</include>
-	            <include>com.dsg.nexusmod:ui-core</include>
-	            <include>com.dsg.nexusmod:osgi</include>
+	            <include>com.dsg.nexusmod:nexusmod-presentation</include>
+	            <include>com.dsg.nexusmod:nexusmod-bootstrap</include>
 	            <include>com.dsg.nexusmod:*</include>
             </includes>
             <excludes>
-                <exclude>com.dsg.nexusmod:osgi*</exclude>
+                <exclude>com.dsg.nexusmod:nexusmod-bootstrap*</exclude>
                 <exclude>com.dsg.nexusmod:plugin*</exclude>
             </excludes>
             <useAllReactorProjects>true</useAllReactorProjects>
