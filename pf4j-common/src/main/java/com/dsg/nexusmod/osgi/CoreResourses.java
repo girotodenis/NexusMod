@@ -1,5 +1,8 @@
 package com.dsg.nexusmod.osgi;
 
+import com.dsg.nexusmod.chat.ChatProvider;
+import com.dsg.nexusmod.chat.ChatToolRegistry;
+import com.dsg.nexusmod.chat.ToolApprovalHandler;
 import com.dsg.nexusmod.ui.SettingsService;
 
 public class CoreResourses {
@@ -11,23 +14,42 @@ public class CoreResourses {
 	private PluginInstallService pluginInstallService;
 	private HostEnvironment hostEnvironment;
 	private PluginWorkspaceService pluginWorkspaceService;
+	private ChatToolRegistry chatToolRegistry;
+	private ChatProvider chatProvider;
+	private ToolApprovalHandler toolApprovalHandler;
 	
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin) {
-		this(session, osgiService, plugin, null, null, null, null);
+		this(session, osgiService, plugin, null, null, null, null, null, null, null);
 	}
 
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService) {
-		this(session, osgiService, plugin, settingsService, null, null, null);
+		this(session, osgiService, plugin, settingsService, null, null, null, null, null, null);
 	}
 
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
 			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment) {
-		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment, null);
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment, null, null, null,
+				null);
 	}
 
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
 			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
 			PluginWorkspaceService pluginWorkspaceService) {
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment,
+				pluginWorkspaceService, null, null, null);
+	}
+
+	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
+			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
+			PluginWorkspaceService pluginWorkspaceService, ChatToolRegistry chatToolRegistry) {
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment,
+				pluginWorkspaceService, chatToolRegistry, null, null);
+	}
+
+	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
+			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
+			PluginWorkspaceService pluginWorkspaceService, ChatToolRegistry chatToolRegistry,
+			ChatProvider chatProvider, ToolApprovalHandler toolApprovalHandler) {
 		super();
 		this.session = session;
 		this.osgiService = osgiService;
@@ -36,6 +58,9 @@ public class CoreResourses {
 		this.pluginInstallService = pluginInstallService;
 		this.hostEnvironment = hostEnvironment;
 		this.pluginWorkspaceService = pluginWorkspaceService;
+		this.chatToolRegistry = chatToolRegistry;
+		this.chatProvider = chatProvider;
+		this.toolApprovalHandler = toolApprovalHandler;
 	}
 
 	public Session getSession() {
@@ -80,6 +105,30 @@ public class CoreResourses {
 	 */
 	public PluginWorkspaceService getPluginWorkspaceService() {
 		return pluginWorkspaceService;
+	}
+
+	/**
+	 * Registro de ferramentas de chat (pode ser {@code null} em contextos onde
+	 * o serviço ainda não foi inicializado).
+	 */
+	public ChatToolRegistry getChatToolRegistry() {
+		return chatToolRegistry;
+	}
+
+	/**
+	 * Provedor de chat configurado (pode ser {@code null} quando não houver
+	 * provedor disponível).
+	 */
+	public ChatProvider getChatProvider() {
+		return chatProvider;
+	}
+
+	/**
+	 * Manipulador de aprovação de ferramentas sensíveis (pode ser {@code null}
+	 * quando não houver fluxo de aprovação configurado).
+	 */
+	public ToolApprovalHandler getToolApprovalHandler() {
+		return toolApprovalHandler;
 	}
 	
 }
