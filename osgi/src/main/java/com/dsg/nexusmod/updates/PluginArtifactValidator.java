@@ -97,12 +97,41 @@ public class PluginArtifactValidator {
         return readAndValidateDescriptor(path, info.pluginId(), info.version());
     }
 
+    /**
+     * Valida estruturalmente um JAR local sem comparar com metadados de release
+     * (tamanho máximo, descritor, SemVer, homepage HTTPS e classe principal no
+     * JAR).
+     */
+    public PluginArtifactMetadata validatePluginJar(Path jar) {
+        Path path = requireArtifactPath(jar);
+        long actualSize = readSize(path);
+        if (actualSize > maxJarBytes) {
+            throw invalidArtifact("tamanho do JAR excede o limite permitido");
+        }
+        Properties properties = loadDescriptor(path);
+        String pluginId = trim(properties.getProperty("plugin.id"));
+        String version = trim(properties.getProperty("plugin.version"));
+        if (pluginId == null || pluginId.isBlank()) {
+            throw invalidArtifact("plugin.id ausente no descritor");
+        }
+        try {
+            PluginUpdatePaths.sanitizePluginId(pluginId);
+        } catch (RuntimeException ex) {
+            throw invalidArtifact("plugin.id inválido no descritor");
+        }
+        if (version == null || version.isBlank()) {
+            throw invalidArtifact("plugin.version ausente no descritor");
+        }
+        if (PluginVersion.tryParse(version).isEmpty()) {
+            throw invalidArtifact("plugin.version deve usar SemVer");
+        }
+        return validateDescriptor(path, properties, pluginId, version);
+    }
+
     private PluginArtifactMetadata readAndValidateDescriptor(Path jar, String expectedId, String expectedVersion) {
         Properties properties = loadDescriptor(jar);
         String pluginId = trim(properties.getProperty("plugin.id"));
         String version = trim(properties.getProperty("plugin.version"));
-        String className = trim(properties.getProperty("plugin.class"));
-        String homepage = trim(properties.getProperty("plugin.homepage"));
 
         if (pluginId == null || !pluginId.equals(expectedId)) {
             throw invalidArtifact("plugin.id divergente do esperado");
@@ -110,6 +139,13 @@ public class PluginArtifactValidator {
         if (version == null || !version.equals(expectedVersion)) {
             throw invalidArtifact("plugin.version divergente do esperado");
         }
+        return validateDescriptor(jar, properties, pluginId, version);
+    }
+
+    private PluginArtifactMetadata validateDescriptor(Path jar, Properties properties, String pluginId,
+            String version) {
+        String className = trim(properties.getProperty("plugin.class"));
+        String homepage = trim(properties.getProperty("plugin.homepage"));
         if (className == null || className.isBlank()) {
             throw invalidArtifact("plugin.class ausente no descritor");
         }

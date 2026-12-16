@@ -22,6 +22,7 @@ import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.osgi.PluginLoader;
+import com.dsg.nexusmod.osgi.PluginWorkspaceService;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
 import com.dsg.nexusmod.updates.DefaultPluginUpdateService;
@@ -37,6 +38,7 @@ import com.dsg.nexusmod.updates.PluginUpdatePaths;
 import com.dsg.nexusmod.updates.PluginUpdateRecovery;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateSettings;
+import com.dsg.nexusmod.workspace.DefaultPluginWorkspaceService;
 import com.dsg.nexusmod.ui.ControllerPlugin;
 import com.dsg.nexusmod.ui.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.ItemMenu;
@@ -87,7 +89,8 @@ public class Main {
 				.getMain();
 
 		app.setAppServices(osgiCore, settingsService, themeRegistry);
-		registerPluginOrder(osgiCore, app, hostEnvironment);
+		PluginWorkspaceService pluginWorkspaceService = new DefaultPluginWorkspaceService(hostEnvironment, osgiCore);
+		registerPluginOrder(osgiCore, app, hostEnvironment, pluginWorkspaceService);
 		
 		runStartupPluginMaintenance();
 		loadPlugin(osgiCore, app, pluginDir);
@@ -249,7 +252,8 @@ public class Main {
 		return fromRoot;
 	}
 
-	private static void registerPluginOrder(OsgiCore osgiCore, AppController app, HostEnvironment hostEnvironment) {
+	private static void registerPluginOrder(OsgiCore osgiCore, AppController app, HostEnvironment hostEnvironment,
+			PluginWorkspaceService pluginWorkspaceService) {
 		
 		
 		app.registerEvent("app.loadMenu", eventLoadMenu);
@@ -264,7 +268,7 @@ public class Main {
 		osgiCore.registerPlugin(OsgiPlugin.class, (extensionPoint, plugin) -> { 
 			if(extensionPoint!= null) {
 				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin, settingsService,
-						osgiCore, hostEnvironment));
+						osgiCore, hostEnvironment, pluginWorkspaceService));
 			}
 		});
 		

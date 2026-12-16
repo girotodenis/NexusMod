@@ -10,17 +10,24 @@ public class CoreResourses {
 	private SettingsService settingsService;
 	private PluginInstallService pluginInstallService;
 	private HostEnvironment hostEnvironment;
+	private PluginWorkspaceService pluginWorkspaceService;
 	
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin) {
-		this(session, osgiService, plugin, null, null, null);
+		this(session, osgiService, plugin, null, null, null, null);
 	}
 
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService) {
-		this(session, osgiService, plugin, settingsService, null, null);
+		this(session, osgiService, plugin, settingsService, null, null, null);
 	}
 
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
 			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment) {
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment, null);
+	}
+
+	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
+			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
+			PluginWorkspaceService pluginWorkspaceService) {
 		super();
 		this.session = session;
 		this.osgiService = osgiService;
@@ -28,6 +35,7 @@ public class CoreResourses {
 		this.settingsService = settingsService;
 		this.pluginInstallService = pluginInstallService;
 		this.hostEnvironment = hostEnvironment;
+		this.pluginWorkspaceService = pluginWorkspaceService;
 	}
 
 	public Session getSession() {
@@ -64,6 +72,14 @@ public class CoreResourses {
 	 */
 	public HostEnvironment getHostEnvironment() {
 		return hostEnvironment;
+	}
+
+	/**
+	 * Serviço de workspace/build de plugins (pode ser {@code null} em contextos
+	 * onde o serviço ainda não foi inicializado).
+	 */
+	public PluginWorkspaceService getPluginWorkspaceService() {
+		return pluginWorkspaceService;
 	}
 	
 }

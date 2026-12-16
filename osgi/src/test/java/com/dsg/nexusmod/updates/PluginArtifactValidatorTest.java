@@ -68,6 +68,26 @@ class PluginArtifactValidatorTest {
     }
 
     @Test
+    void validatesLocalPluginJarStructureAndSemVer() throws IOException {
+        Path valid = PluginJarFixture.writeJar(tempDir, "local-valido.jar");
+        PluginArtifactMetadata metadata = validator.validatePluginJar(valid);
+        assertEquals(PLUGIN_ID, metadata.pluginId());
+        assertEquals(VERSION, metadata.version());
+
+        Path invalidVersion = PluginJarFixture.writeJar(tempDir, "local-versao.jar",
+                PLUGIN_ID, "1.0", PluginJarFixture.DEFAULT_CLASS, null, true, true);
+        PluginUpdateException versionEx = assertThrows(PluginUpdateException.class,
+                () -> validator.validatePluginJar(invalidVersion));
+        assertEquals(PluginUpdateErrorCode.INVALID_ARTIFACT, versionEx.getErrorCode());
+
+        Path invalidHomepage = PluginJarFixture.writeJar(tempDir, "local-homepage.jar",
+                PLUGIN_ID, VERSION, PluginJarFixture.DEFAULT_CLASS, "http://example.com", true, true);
+        PluginUpdateException homepageEx = assertThrows(PluginUpdateException.class,
+                () -> validator.validatePluginJar(invalidHomepage));
+        assertEquals(PluginUpdateErrorCode.INVALID_ARTIFACT, homepageEx.getErrorCode());
+    }
+
+    @Test
     void rejectsInvalidZipFile() throws IOException {
         Path jar = tempDir.resolve("invalid.jar");
         Files.writeString(jar, "isto não é um zip");
