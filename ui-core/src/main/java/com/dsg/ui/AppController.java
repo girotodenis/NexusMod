@@ -126,6 +126,9 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			log.warn("Serviços da base ainda não inicializados");
 			return;
 		}
+		if (panel != null) {
+			panel.setSideMenuExpanded(false);
+		}
 		showContent(new GlobalSettingsController(this, osgiService, settingsService,
 				new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService));
 	}
