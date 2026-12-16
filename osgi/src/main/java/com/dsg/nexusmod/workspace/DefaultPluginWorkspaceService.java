@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -13,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -24,6 +22,8 @@ import com.dsg.nexusmod.osgi.PluginInstallService;
 import com.dsg.nexusmod.osgi.PluginInstallErrorCode;
 import com.dsg.nexusmod.osgi.PluginInspection;
 import com.dsg.nexusmod.osgi.PluginWorkspaceService;
+import com.dsg.nexusmod.security.DefaultToolPermissionPolicy;
+import com.dsg.nexusmod.security.ToolPermissionPolicy;
 import com.dsg.nexusmod.updates.PluginArtifactMetadata;
 import com.dsg.nexusmod.updates.PluginArtifactValidator;
 import com.dsg.nexusmod.updates.PluginUpdatePaths;
@@ -39,7 +39,6 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 	public static final List<String> DEFAULT_BUILD_COMMAND = List.of(
 			"mvn", "-B", "-o", "-DskipTests", "package");
 
-	private static final Pattern DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:.*");
 	private static final String GENERATED_PACKAGE_PREFIX = "com.dsg.nexusmod.generated";
 	private static final String ACTIVATOR_CLASS = "PluginActivator";
 
@@ -49,6 +48,7 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 	private final PluginBuildRunner buildRunner;
 	private final Duration defaultTimeout;
 	private final List<String> buildCommand;
+	private final ToolPermissionPolicy permissionPolicy;
 
 	public DefaultPluginWorkspaceService(HostEnvironment hostEnvironment, PluginInstallService installService) {
 		this(hostEnvironment, installService, new ProcessPluginBuildRunner(),
@@ -56,18 +56,32 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 	}
 
 	public DefaultPluginWorkspaceService(HostEnvironment hostEnvironment, PluginInstallService installService,
+			ToolPermissionPolicy permissionPolicy) {
+		this(hostEnvironment, installService, new PluginArtifactValidator(), new ProcessPluginBuildRunner(),
+				DEFAULT_BUILD_TIMEOUT, DEFAULT_BUILD_COMMAND, permissionPolicy);
+	}
+
+	public DefaultPluginWorkspaceService(HostEnvironment hostEnvironment, PluginInstallService installService,
 			PluginBuildRunner buildRunner, Duration defaultTimeout, List<String> buildCommand) {
 		this(hostEnvironment, installService, new PluginArtifactValidator(), buildRunner, defaultTimeout,
-				buildCommand);
+				buildCommand, null);
 	}
 
 	public DefaultPluginWorkspaceService(HostEnvironment hostEnvironment, PluginInstallService installService,
 			PluginArtifactValidator artifactValidator, PluginBuildRunner buildRunner, Duration defaultTimeout,
 			List<String> buildCommand) {
+		this(hostEnvironment, installService, artifactValidator, buildRunner, defaultTimeout, buildCommand, null);
+	}
+
+	public DefaultPluginWorkspaceService(HostEnvironment hostEnvironment, PluginInstallService installService,
+			PluginArtifactValidator artifactValidator, PluginBuildRunner buildRunner, Duration defaultTimeout,
+			List<String> buildCommand, ToolPermissionPolicy permissionPolicy) {
 		this.hostEnvironment = Objects.requireNonNull(hostEnvironment, "hostEnvironment");
 		this.installService = Objects.requireNonNull(installService, "installService");
 		this.artifactValidator = Objects.requireNonNull(artifactValidator, "artifactValidator");
 		this.buildRunner = Objects.requireNonNull(buildRunner, "buildRunner");
+		this.permissionPolicy = permissionPolicy != null ? permissionPolicy
+				: new DefaultToolPermissionPolicy(hostEnvironment);
 		if (defaultTimeout == null || defaultTimeout.isZero() || defaultTimeout.isNegative()) {
 			throw new IllegalArgumentException("Timeout padrão de build deve ser positivo");
 		}
@@ -110,7 +124,7 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 			Path parent = target.getParent();
 			if (parent != null) {
 				Files.createDirectories(parent);
-				verifyInsideWorkspace(workspace, parent, relativePath);
+				PluginUpdatePaths.resolveWithinDirectory(workspace, relativePath);
 			}
 			Files.writeString(target, content, StandardCharsets.UTF_8);
 		} catch (IOException ex) {
@@ -182,6 +196,12 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 					"Workspace do plugin não encontrado: " + id);
 		}
 
+		try {
+			permissionPolicy.validateBuildCommand(buildCommand);
+		} catch (IllegalArgumentException ex) {
+			return PluginBuildResult.failure(PluginBuildErrorCode.COMMAND_NOT_ALLOWED, -1, "",
+					ex.getMessage());
+		}
 		PluginBuildExecution execution;
 		try {
 			execution = buildRunner.run(workspace, buildCommand, effectiveTimeout);
@@ -254,18 +274,19 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 	}
 
 	private Path workspacePath(String pluginId) {
-		String id = sanitizePluginId(pluginId);
-		Path staging = hostEnvironment.getStagingDir().toAbsolutePath().normalize();
-		Path workspace = staging.resolve(id).normalize();
-		if (!workspace.startsWith(staging) || workspace.equals(staging)) {
-			throw new IllegalArgumentException("Workspace fora do diretório de staging: " + pluginId);
+		try {
+			return permissionPolicy.resolveWorkspace(pluginId);
+		} catch (IllegalArgumentException ex) {
+			if (ex.getMessage() != null && ex.getMessage().contains("symlink")) {
+				throw ex;
+			}
+			throw new IllegalArgumentException("Id de plugin inválido: " + pluginId, ex);
 		}
-		return workspace;
 	}
 
 	private String sanitizePluginId(String pluginId) {
 		try {
-			return PluginUpdatePaths.sanitizePluginId(pluginId);
+			return permissionPolicy.validatePluginId(pluginId);
 		} catch (RuntimeException ex) {
 			throw new IllegalArgumentException("Id de plugin inválido: " + pluginId, ex);
 		}
@@ -273,64 +294,14 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 
 	private String validateVersion(String version) {
 		try {
-			return PluginVersion.parse(version).toString();
+			return permissionPolicy.validateVersion(version);
 		} catch (RuntimeException ex) {
 			throw new IllegalArgumentException("Versão SemVer inválida: " + version, ex);
 		}
 	}
 
 	private Path resolveSafe(Path workspace, String relativePath) {
-		if (relativePath == null || relativePath.isBlank()) {
-			throw new IllegalArgumentException("Caminho relativo não informado");
-		}
-		if (relativePath.indexOf('\0') >= 0
-				|| relativePath.startsWith("/")
-				|| relativePath.startsWith("\\")
-				|| DRIVE_PREFIX.matcher(relativePath).matches()) {
-			throw new IllegalArgumentException("Caminho absoluto não permitido no workspace: " + relativePath);
-		}
-		for (String segment : relativePath.split("[\\\\/]")) {
-			if ("..".equals(segment)) {
-				throw new IllegalArgumentException("Caminho com '..' não permitido no workspace: " + relativePath);
-			}
-		}
-		Path relative;
-		try {
-			relative = Path.of(relativePath);
-		} catch (InvalidPathException ex) {
-			throw new IllegalArgumentException("Caminho inválido no workspace: " + relativePath, ex);
-		}
-		if (relative.isAbsolute()) {
-			throw new IllegalArgumentException("Caminho absoluto não permitido no workspace: " + relativePath);
-		}
-		Path candidate = workspace.resolve(relative).normalize();
-		if (!candidate.startsWith(workspace) || candidate.equals(workspace)) {
-			throw new IllegalArgumentException("Caminho fora do workspace: " + relativePath);
-		}
-		verifyInsideWorkspace(workspace, candidate, relativePath);
-		return candidate;
-	}
-
-	private void verifyInsideWorkspace(Path workspace, Path candidate, String relativePath) {
-		try {
-			Path current = workspace;
-			for (Path part : workspace.relativize(candidate)) {
-				current = current.resolve(part);
-				if (Files.isSymbolicLink(current)) {
-					throw new IllegalArgumentException("Symlink não permitido no workspace: " + relativePath);
-				}
-			}
-			Path workspaceReal = workspace.toRealPath();
-			Path existing = Files.exists(candidate, LinkOption.NOFOLLOW_LINKS) ? candidate : candidate.getParent();
-			if (existing != null && Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
-				Path existingReal = existing.toRealPath();
-				if (!existingReal.startsWith(workspaceReal)) {
-					throw new IllegalArgumentException("Caminho fora do workspace: " + relativePath);
-				}
-			}
-		} catch (IOException ex) {
-			throw new UncheckedIOException("Não foi possível validar o caminho '" + relativePath + "'", ex);
-		}
+		return PluginUpdatePaths.resolveWithinDirectory(workspace, relativePath);
 	}
 
 	private Path locateJar(Path workspace) {

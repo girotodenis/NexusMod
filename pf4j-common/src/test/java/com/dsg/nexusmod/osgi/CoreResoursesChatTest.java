@@ -10,6 +10,11 @@ import com.dsg.nexusmod.chat.ChatProvider;
 import com.dsg.nexusmod.chat.ChatToolRegistry;
 import com.dsg.nexusmod.chat.ToolApprovalDecision;
 import com.dsg.nexusmod.chat.ToolApprovalHandler;
+import com.dsg.nexusmod.security.AuditService;
+import com.dsg.nexusmod.security.InMemorySecretStore;
+import com.dsg.nexusmod.security.SecretStore;
+import com.dsg.nexusmod.security.SecurityLimits;
+import com.dsg.nexusmod.security.ToolPermissionPolicy;
 
 class CoreResoursesChatTest {
 
@@ -110,4 +115,61 @@ class CoreResoursesChatTest {
 		assertNull(withRegistry.getToolApprovalHandler());
 		assertEquals(0, registry.size());
 	}
+
+	@Test
+	void construtorAditivoExpoeServicosDeSegurancaEAuditoria() {
+		SecretStore secretStore = new InMemorySecretStore();
+		AuditService auditService = AuditService.noop();
+		SecurityLimits limits = SecurityLimits.defaults();
+		ToolPermissionPolicy policy = new ToolPermissionPolicy() {
+			@Override
+			public String validatePluginId(String pluginId) {
+				return pluginId;
+			}
+
+			@Override
+			public String validateVersion(String version) {
+				return version;
+			}
+
+			@Override
+			public java.nio.file.Path resolveWorkspace(String pluginId) {
+				return java.nio.file.Path.of(pluginId);
+			}
+
+			@Override
+			public java.nio.file.Path resolveWorkspacePath(String pluginId, String relativePath) {
+				return java.nio.file.Path.of(relativePath);
+			}
+
+			@Override
+			public void validateBuildCommand(java.util.List<String> command) {
+			}
+
+			@Override
+			public java.util.List<String> validateToolCall(String toolName,
+					java.util.Map<String, Object> arguments) {
+				return java.util.List.of();
+			}
+
+			@Override
+			public boolean requiresApproval(String toolName) {
+				return false;
+			}
+
+			@Override
+			public boolean isDestructive(String toolName) {
+				return false;
+			}
+		};
+
+		CoreResourses resources = new CoreResourses(null, null, null, null, null, null, null, null, null, null,
+				null, null, secretStore, auditService, policy, limits);
+
+		assertSame(secretStore, resources.getSecretStore());
+		assertSame(auditService, resources.getAuditService());
+		assertSame(policy, resources.getToolPermissionPolicy());
+		assertSame(limits, resources.getSecurityLimits());
+	}
+
 }

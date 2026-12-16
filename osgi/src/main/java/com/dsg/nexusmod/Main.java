@@ -26,6 +26,14 @@ import com.dsg.nexusmod.osgi.PluginManagementService;
 import com.dsg.nexusmod.osgi.PluginTestService;
 import com.dsg.nexusmod.osgi.PluginWorkspaceService;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
+import com.dsg.nexusmod.security.AuditService;
+import com.dsg.nexusmod.security.DefaultAuditService;
+import com.dsg.nexusmod.security.DefaultSecretStore;
+import com.dsg.nexusmod.security.DefaultToolPermissionPolicy;
+import com.dsg.nexusmod.security.SecretRedactor;
+import com.dsg.nexusmod.security.SecretStore;
+import com.dsg.nexusmod.security.SecurityLimits;
+import com.dsg.nexusmod.security.ToolPermissionPolicy;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
 import com.dsg.nexusmod.test.DefaultPluginTestService;
 import com.dsg.nexusmod.updates.DefaultPluginManagementService;
@@ -85,6 +93,11 @@ public class Main {
 
 		HostEnvironment hostEnvironment = new HostEnvironment(APP_HOME.toPath(), pluginDir.toPath(),
 				new File(APP_HOME, "staging").toPath());
+		SecurityLimits securityLimits = SecurityLimits.load(settingsService);
+		SecretRedactor secretRedactor = new SecretRedactor();
+		SecretStore secretStore = DefaultSecretStore.forAppHome(APP_HOME.toPath());
+		AuditService auditService = DefaultAuditService.forAppHome(APP_HOME.toPath(), securityLimits, secretRedactor);
+		ToolPermissionPolicy permissionPolicy = new DefaultToolPermissionPolicy(hostEnvironment);
 		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService, hostEnvironment));
 
 		app = AppUtilities.builder()
@@ -93,7 +106,8 @@ public class Main {
 				.getMain();
 
 		app.setAppServices(osgiCore, settingsService, themeRegistry);
-		PluginWorkspaceService pluginWorkspaceService = new DefaultPluginWorkspaceService(hostEnvironment, osgiCore);
+		PluginWorkspaceService pluginWorkspaceService = new DefaultPluginWorkspaceService(hostEnvironment, osgiCore,
+				permissionPolicy);
 		PluginUpdatePaths updatePaths = new PluginUpdatePaths(APP_HOME.toPath());
 		PluginArtifactValidator artifactValidator = new PluginArtifactValidator();
 		PluginUiHooks uiHooks = createUiHooks();
@@ -104,7 +118,8 @@ public class Main {
 		PluginTestService pluginTestService = new DefaultPluginTestService(
 				osgiCore, pluginManagementService, PLUGIN_OPERATION_LOCK);
 		registerPluginOrder(osgiCore, app, hostEnvironment, pluginWorkspaceService,
-				pluginManagementService, pluginTestService);
+				pluginManagementService, pluginTestService, secretStore, auditService, permissionPolicy,
+				securityLimits);
 		
 		runStartupPluginMaintenance();
 		startPluginLoader(pluginLoader, pluginDir);
@@ -273,7 +288,8 @@ public class Main {
 
 	private static void registerPluginOrder(OsgiCore osgiCore, AppController app, HostEnvironment hostEnvironment,
 			PluginWorkspaceService pluginWorkspaceService, PluginManagementService pluginManagementService,
-			PluginTestService pluginTestService) {
+			PluginTestService pluginTestService, SecretStore secretStore, AuditService auditService,
+			ToolPermissionPolicy permissionPolicy, SecurityLimits securityLimits) {
 		
 		
 		app.registerEvent("app.loadMenu", eventLoadMenu);
@@ -289,7 +305,8 @@ public class Main {
 			if(extensionPoint!= null) {
 				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin, settingsService,
 						osgiCore, hostEnvironment, pluginWorkspaceService, null, null, null,
-						pluginManagementService, pluginTestService));
+						pluginManagementService, pluginTestService, secretStore, auditService,
+						permissionPolicy, securityLimits));
 			}
 		});
 		

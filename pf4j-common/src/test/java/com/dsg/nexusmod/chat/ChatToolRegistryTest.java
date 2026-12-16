@@ -379,4 +379,39 @@ class ChatToolRegistryTest {
 		assertFalse(ToolSchema.of(new ToolSchema.ToolParameter("a", "boolean", "", true))
 				.validate(Map.of("a", "sim")).isEmpty());
 	}
+
+	@Test
+	void validadorAdicionalRejeitaAntesDaAprovacaoEExecucao() {
+		ChatToolRegistry registry = new ChatToolRegistry();
+		AtomicInteger executions = new AtomicInteger();
+		AtomicInteger approvals = new AtomicInteger();
+		registry.register(new FakeTool("sensivel", ToolSchema.empty(), (context, call) -> {
+			executions.incrementAndGet();
+			return ToolResult.success(call, "ok");
+		}, Duration.ofSeconds(5), true));
+		registry.setCallValidator(call -> List.of("caminho negado pela política"));
+
+		ToolResult result = registry.execute(ToolCall.of("sensivel", Map.of()),
+				ToolExecutionContext.of("conv"), request -> {
+					approvals.incrementAndGet();
+					return ToolApprovalDecision.allow();
+				});
+
+		assertEquals(ToolResultStatus.ERROR, result.status());
+		assertEquals(ToolErrorCode.INVALID_ARGUMENTS, result.errorCode());
+		assertTrue(result.errorMessage().contains("política"));
+		assertEquals(0, executions.get());
+		assertEquals(0, approvals.get());
+
+		registry.setCallValidator(call -> List.of());
+		ToolResult allowed = registry.execute(ToolCall.of("sensivel", Map.of()),
+				ToolExecutionContext.of("conv"), request -> {
+					approvals.incrementAndGet();
+					return ToolApprovalDecision.allow();
+				});
+		assertTrue(allowed.isSuccess());
+		assertEquals(1, executions.get());
+		assertEquals(1, approvals.get());
+	}
+
 }

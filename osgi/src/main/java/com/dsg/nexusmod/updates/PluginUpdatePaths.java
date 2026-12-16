@@ -1,8 +1,11 @@
 package com.dsg.nexusmod.updates;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
@@ -18,6 +21,7 @@ public final class PluginUpdatePaths {
 
     private static final Pattern PLUGIN_ID = Pattern.compile("[a-z0-9._-]+");
     private static final Pattern VERSION_SEGMENT = Pattern.compile("[0-9A-Za-z][0-9A-Za-z.+_-]*");
+    private static final Pattern DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:.*");
 
     private final Path appHome;
     private final Path pluginsDir;
@@ -88,7 +92,7 @@ public final class PluginUpdatePaths {
         return trimmed;
     }
 
-    static String sanitizeVersion(String version) {
+    public static String sanitizeVersion(String version) {
         if (version == null || version.isBlank()) {
             throw invalidVersion();
         }
@@ -100,6 +104,77 @@ public final class PluginUpdatePaths {
             throw invalidVersion();
         }
         return trimmed;
+    }
+
+    /**
+     * Resolve um caminho relativo dentro de {@code baseDir}, rejeitando
+     * caminhos absolutos, drive letters, segmentos {@code '..'} e symlinks que
+     * escapem do diretório base. Nenhum arquivo é criado ou modificado.
+     */
+    public static Path resolveWithinDirectory(Path baseDir, String relativePath) {
+        if (baseDir == null) {
+            throw new IllegalArgumentException("Diretório base não informado");
+        }
+        Path base = baseDir.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(base)) {
+            throw new IllegalArgumentException("Diretório base não pode ser um symlink");
+        }
+        if (relativePath == null || relativePath.isBlank()) {
+            throw new IllegalArgumentException("Caminho relativo não informado");
+        }
+        if (relativePath.indexOf('\0') >= 0
+                || relativePath.startsWith("/")
+                || relativePath.startsWith("\\")
+                || DRIVE_PREFIX.matcher(relativePath).matches()) {
+            throw new IllegalArgumentException("Caminho absoluto não permitido no workspace: " + relativePath);
+        }
+        for (String segment : relativePath.split("[\\\\/]")) {
+            if ("..".equals(segment)) {
+                throw new IllegalArgumentException("Caminho com '..' não permitido no workspace: " + relativePath);
+            }
+        }
+        Path relative;
+        try {
+            relative = Path.of(relativePath);
+        } catch (InvalidPathException ex) {
+            throw new IllegalArgumentException("Caminho inválido no workspace: " + relativePath, ex);
+        }
+        if (relative.isAbsolute()) {
+            throw new IllegalArgumentException("Caminho absoluto não permitido no workspace: " + relativePath);
+        }
+        Path candidate = base.resolve(relative).normalize();
+        if (!candidate.startsWith(base) || candidate.equals(base)) {
+            throw new IllegalArgumentException("Caminho fora do workspace: " + relativePath);
+        }
+        verifyInsideBase(base, candidate, relativePath);
+        return candidate;
+    }
+
+    private static void verifyInsideBase(Path base, Path candidate, String relativePath) {
+        try {
+            Path current = base;
+            for (Path part : base.relativize(candidate)) {
+                current = current.resolve(part);
+                if (Files.isSymbolicLink(current)) {
+                    throw new IllegalArgumentException("Symlink não permitido no workspace: " + relativePath);
+                }
+            }
+            Path existing = Files.exists(candidate, LinkOption.NOFOLLOW_LINKS) ? candidate : candidate.getParent();
+            if (Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
+                Path baseReal = base.toRealPath();
+                while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+                    existing = existing.getParent();
+                }
+                if (existing != null && Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+                    Path existingReal = existing.toRealPath();
+                    if (!existingReal.startsWith(baseReal)) {
+                        throw new IllegalArgumentException("Caminho fora do workspace: " + relativePath);
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Não foi possível validar o caminho '" + relativePath + "'", ex);
+        }
     }
 
     static void moveAtomically(Path source, Path target) throws IOException {

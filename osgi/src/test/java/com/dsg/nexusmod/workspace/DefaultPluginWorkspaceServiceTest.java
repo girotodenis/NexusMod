@@ -333,4 +333,22 @@ class DefaultPluginWorkspaceServiceTest {
 			}
 		}
 	}
+
+	@Test
+	void buildComComandoForaDaAllowlistEhNegadoSemExecutarRunner() throws IOException {
+		List<Integer> executions = new ArrayList<>();
+		DefaultPluginWorkspaceService service = new DefaultPluginWorkspaceService(hostEnvironment, adapter,
+				(workspace, command, timeout) -> {
+					executions.add(1);
+					return PluginBuildExecution.completed(0, "ok");
+				}, Duration.ofSeconds(10), List.of("rm", "-rf", "/"));
+		service.applyTemplate("plugin-cmd", "1.0.0");
+
+		PluginBuildResult result = service.build("plugin-cmd");
+
+		assertFalse(result.success());
+		assertEquals(PluginBuildErrorCode.COMMAND_NOT_ALLOWED, result.errorCode());
+		assertTrue(executions.isEmpty());
+	}
+
 }

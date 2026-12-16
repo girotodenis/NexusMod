@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import com.dsg.nexusmod.security.DefaultToolPermissionPolicy;
+
 /**
  * Executa o comando de build como processo externo com limite de tempo e
  * saída combinada.
@@ -23,6 +25,14 @@ public final class ProcessPluginBuildRunner implements PluginBuildRunner {
 	public PluginBuildExecution run(Path workspaceDir, List<String> command, Duration timeout) {
 		if (command == null || command.isEmpty()) {
 			return PluginBuildExecution.unavailable("", "Comando de build não configurado");
+		}
+		try {
+			DefaultToolPermissionPolicy.validateAllowlistedCommand(command);
+		} catch (IllegalArgumentException ex) {
+			return PluginBuildExecution.unavailable("", ex.getMessage());
+		}
+		if (workspaceDir == null || !workspaceDir.toFile().isDirectory()) {
+			return PluginBuildExecution.unavailable("", "Diretório de trabalho do build inválido");
 		}
 		ProcessBuilder builder = new ProcessBuilder(command);
 		builder.directory(workspaceDir.toFile());

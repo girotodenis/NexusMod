@@ -29,6 +29,7 @@ public class ChatToolRegistry {
 
 	private final Map<String, ChatTool> tools = new LinkedHashMap<>();
 	private final int maxOutputChars;
+	private volatile ToolCallValidator callValidator;
 
 	public ChatToolRegistry() {
 		this(DEFAULT_MAX_OUTPUT_CHARS);
@@ -39,6 +40,18 @@ public class ChatToolRegistry {
 			throw new IllegalArgumentException("maxOutputChars deve ser positivo");
 		}
 		this.maxOutputChars = maxOutputChars;
+	}
+
+	/**
+	 * Define uma validação adicional executada antes da aprovação e da
+	 * execução da ferramenta. {@code null} desativa a validação.
+	 */
+	public void setCallValidator(ToolCallValidator validator) {
+		this.callValidator = validator;
+	}
+
+	public ToolCallValidator callValidator() {
+		return callValidator;
 	}
 
 	/**
@@ -123,6 +136,21 @@ public class ChatToolRegistry {
 		if (!issues.isEmpty()) {
 			return ToolResult.error(call, ToolErrorCode.INVALID_ARGUMENTS,
 					String.join("; ", issues));
+		}
+
+		ToolCallValidator validator = callValidator;
+		if (validator != null) {
+			List<String> permissionIssues;
+			try {
+				permissionIssues = validator.validate(call);
+			} catch (RuntimeException e) {
+				return ToolResult.error(call, ToolErrorCode.INVALID_ARGUMENTS,
+						"Falha ao validar permissões: " + describe(e));
+			}
+			if (permissionIssues != null && !permissionIssues.isEmpty()) {
+				return ToolResult.error(call, ToolErrorCode.INVALID_ARGUMENTS,
+						String.join("; ", permissionIssues));
+			}
 		}
 
 		if (tool.requiresApproval()) {

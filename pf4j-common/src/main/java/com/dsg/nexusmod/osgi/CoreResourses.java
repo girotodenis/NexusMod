@@ -3,6 +3,10 @@ package com.dsg.nexusmod.osgi;
 import com.dsg.nexusmod.chat.ChatProvider;
 import com.dsg.nexusmod.chat.ChatToolRegistry;
 import com.dsg.nexusmod.chat.ToolApprovalHandler;
+import com.dsg.nexusmod.security.AuditService;
+import com.dsg.nexusmod.security.SecretStore;
+import com.dsg.nexusmod.security.SecurityLimits;
+import com.dsg.nexusmod.security.ToolPermissionPolicy;
 import com.dsg.nexusmod.ui.SettingsService;
 
 public class CoreResourses {
@@ -19,6 +23,10 @@ public class CoreResourses {
 	private ToolApprovalHandler toolApprovalHandler;
 	private PluginManagementService pluginManagementService;
 	private PluginTestService pluginTestService;
+	private SecretStore secretStore;
+	private AuditService auditService;
+	private ToolPermissionPolicy toolPermissionPolicy;
+	private SecurityLimits securityLimits;
 	
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin) {
 		this(session, osgiService, plugin, null, null, null, null, null, null, null);
@@ -61,6 +69,18 @@ public class CoreResourses {
 			PluginWorkspaceService pluginWorkspaceService, ChatToolRegistry chatToolRegistry,
 			ChatProvider chatProvider, ToolApprovalHandler toolApprovalHandler,
 			PluginManagementService pluginManagementService, PluginTestService pluginTestService) {
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment,
+				pluginWorkspaceService, chatToolRegistry, chatProvider, toolApprovalHandler,
+				pluginManagementService, pluginTestService, null, null, null, null);
+	}
+
+	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
+			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
+			PluginWorkspaceService pluginWorkspaceService, ChatToolRegistry chatToolRegistry,
+			ChatProvider chatProvider, ToolApprovalHandler toolApprovalHandler,
+			PluginManagementService pluginManagementService, PluginTestService pluginTestService,
+			SecretStore secretStore, AuditService auditService,
+			ToolPermissionPolicy toolPermissionPolicy, SecurityLimits securityLimits) {
 		super();
 		this.session = session;
 		this.osgiService = osgiService;
@@ -74,6 +94,10 @@ public class CoreResourses {
 		this.toolApprovalHandler = toolApprovalHandler;
 		this.pluginManagementService = pluginManagementService;
 		this.pluginTestService = pluginTestService;
+		this.secretStore = secretStore;
+		this.auditService = auditService;
+		this.toolPermissionPolicy = toolPermissionPolicy;
+		this.securityLimits = securityLimits;
 	}
 
 	public Session getSession() {
@@ -158,6 +182,38 @@ public class CoreResourses {
 	 */
 	public PluginTestService getPluginTestService() {
 		return pluginTestService;
+	}
+
+	/**
+	 * Armazenamento de segredos (pode ser {@code null} em contextos onde o
+	 * serviço ainda não foi inicializado).
+	 */
+	public SecretStore getSecretStore() {
+		return secretStore;
+	}
+
+	/**
+	 * Serviço de auditoria estruturada (pode ser {@code null} em contextos onde
+	 * o serviço ainda não foi inicializado).
+	 */
+	public AuditService getAuditService() {
+		return auditService;
+	}
+
+	/**
+	 * Política de permissões das ferramentas de IA (pode ser {@code null} em
+	 * contextos onde o serviço ainda não foi inicializado).
+	 */
+	public ToolPermissionPolicy getToolPermissionPolicy() {
+		return toolPermissionPolicy;
+	}
+
+	/**
+	 * Limites configuráveis do fluxo de IA (pode ser {@code null}, usando
+	 * padrões).
+	 */
+	public SecurityLimits getSecurityLimits() {
+		return securityLimits;
 	}
 	
 }
