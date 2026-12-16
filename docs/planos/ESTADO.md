@@ -10,13 +10,74 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | 1 | [01-workspace-scaffold-build](01-workspace-scaffold-build.md) | [x] | 2026-12-15 | Workspace em staging, template Maven/PF4J, build com timeout e validação; testes verdes |
 | 2 | [02-contratos-chat-ferramentas](02-contratos-chat-ferramentas.md) | [x] | 2026-12-15 | Contratos neutros de chat, streaming/cancelamento, ferramentas, registry e aprovação em `pf4j-common`; testes verdes |
 | 3 | [03-painel-chat-ui](03-painel-chat-ui.md) | [x] | 2026-12-15 | `ChatPanel`/`ChatController` no `ui-core`: streaming, cancelamento, markdown/código, cartões de ferramenta, aprovação dialogada e centralização na EDT; testes headless verdes e demo manual OK |
-| 4 | [04-harness-testes-plugin](04-harness-testes-plugin.md) | [ ] | — | — |
+| 4 | [04-harness-testes-plugin](04-harness-testes-plugin.md) | [x] | 2026-12-15 | `PluginManagementService` coordenado (lock/watcher/UI/paths) e harness `PluginTestService`/`PluginSelfTest` com passos, timeout, logs e cleanup; testes verdes |
 | 5 | [05-plugin-chat-basico](05-plugin-chat-basico.md) | [ ] | — | — |
 | 6 | [06-ferramentas-geracao-instalacao](06-ferramentas-geracao-instalacao.md) | [ ] | — | — |
 | 7 | [07-seguranca-auditoria](07-seguranca-auditoria.md) | [ ] | — | — |
 
 ## Handoff atual
 
+- **Fase 04 concluída (2026-12-15):**
+  - `pf4j-common` (`com.dsg.nexusmod.osgi`): novos contratos aditivos
+    `PluginManagementService` (`inspect`, `install`, `uninstall`,
+    `findInstalledJar`), `PluginTestService` (`testJar`/`testInstalled` com
+    overload de timeout), `PluginTestReport` (sucesso, plugin/versão/JAR,
+    `installedByTest`, passos, logs, duração e resumo), `PluginTestStep` +
+    `PluginTestStepStatus` (`PASSED`/`FAILED`/`SKIPPED`/`TIMED_OUT`, com
+    constantes de passos `INSPECT`/`INSTALL`/`START`/`SELF_TEST`/`CLEANUP`/
+    `LOGS`) e extension point `PluginSelfTest` (`name`, `timeout`, `run`) com
+    `PluginSelfTestContext`/`PluginSelfTestResult`.
+  - `CoreResourses`: construtor aditivo e getters opcionais
+    `getPluginManagementService()`/`getPluginTestService()` (construtores
+    existentes preservados). `OSGiFramework.getExtensions(Class, pluginId)` é
+    método default; `OsgiCore` delega e `Pf4jOSGiAdapter` retorna as instâncias
+    carregadas das extensions registradas (com fallback para o
+    `PluginManager`). `SettingsService.unregister(SettingsContributor)` e
+    `ThemeRegistry.unregister(ThemeContributor)` aditivos; `SqliteSettingsService`
+    e `DefaultThemeRegistry` implementam a remoção.
+  - `osgi` (`com.dsg.nexusmod.updates.DefaultPluginManagementService`):
+    encapsula `PluginInstallService`, compartilha a mesma `PluginOperationLock`
+    do `Main`/`PluginLoader`/`PluginInstaller`, valida com
+    `PluginArtifactValidator.validatePluginJar` + `inspect`, publica/remove JARs
+    atomicamente em `pluginsDir` com `PluginUpdatePaths`/`sanitizePluginId`,
+    preserva JAR anterior em falha, sincroniza `PluginWatcherSync` e
+    `PluginUiHooks` (antes/depois), remove JARs antigos/órfãos e limpa
+    contribuições de menu/controller via hooks e de settings/tema via
+    extension points/unregister. Também remove contribuições de plugins
+    substituídos e restaura o estado anterior em rollback.
+  - `osgi` (`com.dsg.nexusmod.test.DefaultPluginTestService` + captura de logs):
+    executa apenas sob demanda, sob lease de escrita do lock compartilhado
+    durante toda a operação; passos `INSPECT` (validator + inspect), `INSTALL`
+    (publicação/instalação/restauração), `START` (estado `STARTED` e
+    contribuições/self-tests), `SELF_TEST` (cada extension com executor virtual
+    e timeout, sucesso/falha/exceção/timeout), `CLEANUP` (remove instância
+    temporária/restaura plugin anterior e verifica preservação) e `LOGS`
+    (captura Logback limitada a ~16 KB via `PluginLogCapture`). Plugin já
+    instalado é apenas verificado e não é desinstalado ao final.
+  - `Main`: cria `PluginLoader` antes do registro dos extension points e injeta
+    o mesmo `PLUGIN_OPERATION_LOCK`, `PluginUpdatePaths`, `PluginArtifactValidator`
+    e `PluginUiHooks` no management, no teste e no serviço de atualização;
+    `CoreResourses` entregue aos plugins expõe os novos serviços. Nenhuma
+    execução automática no bootstrap; sem chat/LLM/UI novos.
+  - Testes: `DefaultPluginTestServiceTest` (11: jar válido com self-tests/logs/
+    cleanup de menus/controllers/settings/tema, jar sem self-test, descritor
+    inválido, dependência ausente, falha de start, self-test falho, self-test
+    timeout, preservação de plugin anterior em falha, restauração após teste
+    bem-sucedido, plugin já instalado preservado e bloqueio durante lease de
+    escrita do updater), `DefaultPluginManagementServiceTest` (3: publicação/
+    remoção com watcher/hooks, rollback com contribuições, inspeção combinada)
+    e caso aditivo em `CoreResoursesChatTest` — 4 testes novos em
+    `pf4j-common`. Fixtures em `osgi/src/test/java/com/dsg/nexusmod/test/fixture`
+    e `PluginJarFixture` ampliado com `writePluginJar`.
+  - Repositório alterado: NexusMod (base). Commit local (sem push): `49ba2f3`
+    — Fase 04 (código, testes e fixtures); este handoff em
+    `docs/planos/ESTADO.md` é commit separado.
+  - Validação: `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 41 testes em
+    `pf4j-common`, 57 em `ui-core` e 148 em `osgi`, todos verdes;
+    `mvn -B -DskipTests package` — BUILD SUCCESS.
+  - Fora de escopo mantido: sem chat/LLM/gerador de código, sem UI nova e sem
+    execução automática no startup; nenhum arquivo em `plugin-backups`/
+    `plugin-cache` do updater foi alterado pelo harness.
 - **Fase 03 concluída (2026-12-15):**
   - `ui-core` (`com.dsg.ui.chat`): componente reutilizável sem registro de menu
     nem alteração de telas existentes.
@@ -144,9 +205,9 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   - Validação: `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 19 testes em
     `pf4j-common`, 41 em `ui-core` e 134 em `osgi`, todos verdes;
     `mvn -B -DskipTests package` — BUILD SUCCESS.
-- **Próxima fase sugerida:** Fase 04 (harness de testes de plugin, sem
-  dependência de fase) e/ou Fase 05 (plugin-chat, depende das Fases 02 e 03,
-  agora concluídas).
+- **Próxima fase sugerida:** Fase 05 (módulo `plugin-chat` com chat e
+  provider; depende das Fases 02 e 03, concluídas). Fase 04 já concluída e a
+  Fase 06 fica condicionada às Fases 01, 04 e 05.
 - **Repositórios:** base no NexusMod
   (`/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod`); plugin no
   `plugin-chat` (`/home/dsgiroto/Projetos/aiterminal/projetos/plugin-chat`,
@@ -161,7 +222,8 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   `HostEnvironment`, `CoreResourses` com os novos getters, `PluginOperationLock`,
   `PluginWatcherSync`, `PluginUiHooks`, `PluginUpdatePaths`,
   `PluginBackupStore`, `PluginArtifactValidator`, `PluginVersion`,
-  `PluginWorkspaceService` e `AppInfo.VERSION`.
+  `PluginWorkspaceService`, `PluginManagementService`, `PluginTestService`,
+  `PluginSelfTest` e `AppInfo.VERSION`.
 - **Ordem/dependências:** 2 → 3; 1 + 4 + 5 → 6; 5 + 6 → 7. Fases 1 e 4 usam
   apenas os pré-requisitos da base.
 
@@ -172,3 +234,4 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | 2026-12-15 | 01 | Workspace, template e build em `pf4j-common`/`osgi`; `CoreResourses`/`Main`; 6 testes novos em `DefaultPluginWorkspaceServiceTest` + caso em `PluginArtifactValidatorTest`; suíte verde e package OK. Próxima: Fase 02. |
 | 2026-12-15 | 02 | Contratos de chat/streaming/cancelamento, `ChatTool` (extension point), `ToolCall`/`ToolResult` tipados, `ChatToolRegistry` (nome único, validação, timeout, truncamento) e aprovação em `pf4j-common`; getters opcionais em `CoreResourses`; 21 testes novos (40/41/134 verdes) e package OK. Commit local `f7972b0`. Próxima: Fase 03 e/ou Fase 04. |
 | 2026-12-15 | 03 | `ChatController`/`ChatPanel`/`ChatMarkdownRenderer`/`ApprovalDialogHandler` e modelos `ChatEntry`/`ChatViewState` em `ui-core` (`com.dsg.ui.chat`); streaming/cancelamento/erro/aprovação negada, cartões de ferramenta, EDT e cleanup no fechamento; 16 testes novos (40/57/134 verdes), package OK e demo manual isolado validado. Commit local `57984d1`. Próxima: Fase 04 e/ou Fase 05. |
+| 2026-12-15 | 04 | `PluginManagementService` coordenado (lock/watcher/UI/paths/rollback) e harness `PluginTestService`/`PluginTestReport`/`PluginSelfTest` com passos inspect/install/start/self-test/logs/cleanup, timeout, captura de logs e limpeza de menus/controllers/settings/tema; 15 testes novos (41/57/148 verdes), package OK. Commit local `49ba2f3`. Próxima: Fase 05. |
