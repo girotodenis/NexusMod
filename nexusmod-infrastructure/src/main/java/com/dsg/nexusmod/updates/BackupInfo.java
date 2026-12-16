@@ -5,7 +5,24 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Dados de um backup local validado de uma versão de plugin.
+ * Instantâneo imutável de um backup local validado de uma versão de plugin.
+ *
+ * <p>Cada instância representa um JAR copiado para
+ * {@code plugin-backups/<pluginId>/<versão>/} por {@link PluginBackupStore},
+ * acompanhado do metadata necessário para revalidá-lo (tamanho e SHA-256)
+ * antes de uma restauração. É usado pelo
+ * {@link PluginArtifactValidator#validateBackupJar(Path, BackupInfo)} e pelo
+ * {@link PluginInstaller} durante o rollback e a compensação de uma troca
+ * transacional que falhou.</p>
+ *
+ * @param pluginId identificador sanitizado do plugin
+ * @param version versão SemVer armazenada no backup
+ * @param fileName nome do arquivo do JAR dentro do diretório de backup
+ * @param jarPath caminho absoluto normalizado do JAR de backup
+ * @param sha256 hash SHA-256 do JAR em hexadecimal minúsculo
+ * @param sizeBytes tamanho do JAR em bytes
+ * @param backedUpAt instante em que o backup foi criado
+ * @param originalFileName nome original do arquivo no diretório de plugins
  */
 public record BackupInfo(
         String pluginId,
@@ -17,6 +34,12 @@ public record BackupInfo(
         Instant backedUpAt,
         String originalFileName) {
 
+    /**
+     * Construtor canônico do registro; valida que os componentes obrigatórios
+     * não são nulos.
+     *
+     * @throws NullPointerException se qualquer componente obrigatório for nulo
+     */
     public BackupInfo {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(version, "version");

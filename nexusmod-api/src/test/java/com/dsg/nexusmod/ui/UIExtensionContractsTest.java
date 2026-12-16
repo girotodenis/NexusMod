@@ -11,8 +11,26 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.controller.UiHost;
 
+/**
+ * Testes dos contratos de extensão de interface do usuário no pacote
+ * {@code com.dsg.nexusmod.ui}.
+ *
+ * <p>Valida os valores padrão e comportamentos dos builders de
+ * {@link SidePanelDefinition}, {@link ScreenDefinition},
+ * {@link FooterActionDefinition} e {@link SettingsField}, além dos métodos padrão
+ * (no-op) de {@link UiHost}.</p>
+ */
 class UIExtensionContractsTest {
 
+	/**
+	 * Verifica os valores padrão de {@link SidePanelDefinition} após a construção.
+	 *
+	 * <p>Cenário: constrói uma definição com id, título e factory informados. Resultado
+	 * esperado: id e título preservados; {@code iconDescription} nulo; modo
+	 * {@link SidePanelMode#DOCKED}; largura preferida {@code 380}; largura mínima
+	 * {@code 280}; largura máxima {@code 0}; {@code collapsible} verdadeiro;
+	 * {@code startCollapsed} falso; ordem {@code 100}.</p>
+	 */
 	@Test
 	void sidePanelDefinitionDefaults() {
 		SidePanelDefinition def = SidePanelDefinition.builder()
@@ -33,6 +51,15 @@ class UIExtensionContractsTest {
 		assertEquals(100, def.order());
 	}
 
+	/**
+	 * Verifica que {@link ScreenDefinition} cria o conteúdo pela factory e o descarta
+	 * pelo disposer configurado.
+	 *
+	 * <p>Cenário: constrói uma definição cuja factory retorna {@code "conteudo"} e cujo
+	 * disposer sinaliza uma flag quando recebe esse mesmo valor. Resultado esperado:
+	 * {@code create()} retorna {@code "conteudo"} e {@code dispose(screen)} aciona o
+	 * disposer.</p>
+	 */
 	@Test
 	void screenDefinitionCreatesAndDisposes() {
 		AtomicBoolean disposed = new AtomicBoolean();
@@ -49,6 +76,16 @@ class UIExtensionContractsTest {
 		assertTrue(disposed.get());
 	}
 
+	/**
+	 * Verifica os valores padrão de {@link FooterActionDefinition}, o registro de ação
+	 * via {@code onAction} e a criação de itens separadores.
+	 *
+	 * <p>Cenário: constrói uma ação com id, tooltip e ícone; registra um {@link UiHost}
+	 * anônimo em {@code onAction}; cria um separador com
+	 * {@link FooterActionDefinition.Item#separator()}. Resultado esperado: campos
+	 * preservados, ordem padrão {@code 100}, lista de itens vazia e ação inativa; o
+	 * separador é marcado como separador e não possui texto.</p>
+	 */
 	@Test
 	void footerActionDefinitionDefaultsAndItems() {
 		FooterActionDefinition action = FooterActionDefinition.builder()
@@ -71,6 +108,15 @@ class UIExtensionContractsTest {
 		assertNull(separator.text());
 	}
 
+	/**
+	 * Verifica a normalização de tipos e valores padrão em {@link SettingsField}.
+	 *
+	 * <p>Cenário: cria um campo booleano com {@code SettingsField.bool(...)} e um campo
+	 * de texto com valor padrão nulo. Resultado esperado: o campo booleano assume tipo
+	 * {@link SettingsField.Type#BOOLEAN} com padrão textual {@code "true"}; o campo de
+	 * texto assume {@link SettingsField.Type#TEXT} com valor padrão vazio
+	 * {@code ""}.</p>
+	 */
 	@Test
 	void settingsFieldNormalizesDefaults() {
 		SettingsField bool = SettingsField.bool("flag", "Flag", true);
@@ -82,6 +128,14 @@ class UIExtensionContractsTest {
 		assertEquals("", text.defaultValue());
 	}
 
+	/**
+	 * Verifica que os métodos padrão de {@link UiHost} são no-op e retornam valores
+	 * neutros quando não sobrescritos.
+	 *
+	 * <p>Cenário: instancia um {@link UiHost} anônimo vazio e invoca as operações de
+	 * painel lateral, conteúdo e menu. Resultado esperado: nenhuma exceção é lançada e
+	 * {@code isSidePanelOpen()} e {@code isSidePanelCollapsed()} retornam falso.</p>
+	 */
 	@Test
 	void uiHostDefaultsAreNoOp() {
 		UiHost host = new UiHost() {

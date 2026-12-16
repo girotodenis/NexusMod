@@ -17,11 +17,30 @@ import com.dsg.nexusmod.osgi.PluginUninstallResult;
 import static com.dsg.nexusmod.osgi.pf4j.LifecycleFixturePlugin.PLUGIN_ID;
 import static com.dsg.nexusmod.osgi.pf4j.LifecycleTestHost.onEdt;
 
+/**
+ * Testa a ausência de vazamentos de referências após o unload de um plugin.
+ * Verifica que classloaders, contribuidores de configuração e tema, ouvintes do
+ * barramento de eventos, menus e recursos de UI são liberados corretamente quando
+ * o plugin é desinstalado ou parado.
+ */
 class PluginLifecycleLeakTest {
 
 	@TempDir
 	Path tempDir;
 
+	/**
+	 * Valida que o classloader do plugin é coletado após o unload completo e que
+	 * todos os recursos registrados são removidos.
+	 *
+	 * O cenário instala o plugin, carrega menu, tela, painéis laterais e observador
+	 * de abertura de configurações, exercitando os pontos de extensão de UI e o
+	 * barramento de eventos. A ação desinstala o plugin, limpa a tela atual e força a
+	 * coleta do classloader. O resultado esperado inclui remoção dos contribuidores
+	 * de settings e tema, ausência de novos callbacks do observador após o unload,
+	 * retorno da contagem de assinaturas do EventBus ao valor inicial,
+	 * {@code stop}/{@code dispose} únicos, execução dos callbacks de UI apenas na EDT
+	 * e coleta bem-sucedida da referência fraca do classloader.
+	 */
 	@Test
 	void classLoaderDoPluginEhColetadoAposUnload() throws Exception {
 		PluginLifecycleProbe.resetAll();
@@ -72,6 +91,16 @@ class PluginLifecycleLeakTest {
 				"ClassLoader do plugin deveria ser coletado após unload + GC");
 	}
 
+	/**
+	 * Valida que parar o bundle remove contribuidores, ouvintes de eventos e menus
+	 * registrados pelo plugin.
+	 *
+	 * O cenário instala o plugin, abre menu e tela e confirma a presença dos
+	 * contribuidores e de assinaturas extras no barramento. A ação para o bundle e
+	 * publica um evento de abertura de configurações. O resultado esperado é que os
+	 * contribuidores sejam removidos, o observador não seja mais acionado e o número
+	 * de assinaturas ativas volte ao baseline.
+	 */
 	@Test
 	void unloadRemoveContributorsListenersEMenusDoPlugin() throws Exception {
 		PluginLifecycleProbe.resetAll();

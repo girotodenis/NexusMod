@@ -26,8 +26,30 @@ import com.dsg.nexusmod.ui.lifecycle.OnHide;
 import com.dsg.nexusmod.ui.lifecycle.OnInit;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
+/**
+ * Testes de integração do ciclo de vida dos controllers do aplicativo.
+ * <p>
+ * Valida que a criação de componentes Swing e a execução dos hooks de ciclo de
+ * vida ({@code OnInit}, {@code OnHide}, {@code OnDispose}) ocorrem sempre na EDT
+ * (Event Dispatch Thread), mesmo quando as operações são disparadas de outra
+ * thread. Também verifica que listeners registrados no {@link EventBus} e
+ * listeners Swing são removidos ao esconder, descarregar (unload) ou fechar
+ * telas e painéis laterais, evitando vazamentos.
+ */
 class ControllerLifecycleEdtTest {
 
+
+	/**
+	 * Verifica que criação e descarte de uma tela ocorrem na EDT.
+	 * <p>
+	 * Cenário: uma tela registrada por {@code ScreenDefinition} cujo factory cria
+	 * um controller que marca se cada hook rodou na EDT e assina um evento no
+	 * barramento. Ação: abre a tela, depois troca o conteúdo principal por um novo
+	 * painel. Resultado esperado: factory, criação do {@link JPanel},
+	 * {@code OnInit}, {@code OnHide} e {@code OnDispose} executam na EDT, e as
+	 * assinaturas do barramento voltam ao valor inicial após o descarte.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void criacaoEDisposeDeTelaEOcorremNaEdtMesmoChamandoDeOutraThread() throws Exception {
 		HostEventBus bus = new HostEventBus();
@@ -64,6 +86,16 @@ class ControllerLifecycleEdtTest {
 				"listener da tela deveria ser removido no dispose");
 	}
 
+	/**
+	 * Verifica que conteúdo sem {@code ScreenDefinition} também é descartado ao
+	 * esconder.
+	 * <p>
+	 * Cenário: um controller é exibido diretamente via {@code showContent}. Ação:
+	 * substitui-se o conteúdo por um novo painel. Resultado esperado:
+	 * {@code OnInit} ocorre uma única vez na EDT e, ao esconder, {@code OnDispose}
+	 * também ocorre uma vez na EDT.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void conteudoSemScreenDefinitionTambemEDescartadoAoEsconder() throws Exception {
 		HostEventBus bus = new HostEventBus();
@@ -85,6 +117,15 @@ class ControllerLifecycleEdtTest {
 		assertEquals(1, first.disposes.get());
 	}
 
+	/**
+	 * Verifica o descarte de painel lateral em modo overlay.
+	 * <p>
+	 * Cenário: um painel lateral overlay é registrado e aberto. Ação: fecha-se o
+	 * painel lateral. Resultado esperado: {@code OnInit} e a criação do painel
+	 * ocorrem na EDT, assinaturas são adicionadas ao abrir, {@code OnDispose} roda
+	 * na EDT ao fechar e as assinaturas retornam ao patamar anterior.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void painelOverlayEDisposeNaEdtEListenerRemovido() throws Exception {
 		HostEventBus bus = new HostEventBus();
@@ -116,6 +157,16 @@ class ControllerLifecycleEdtTest {
 				"listener do painel deveria ser removido no dispose do overlay");
 	}
 
+	/**
+	 * Verifica que o unload de um plugin remove listeners do barramento e do
+	 * Swing.
+	 * <p>
+	 * Cenário: um menu de plugin é adicionado e aberto, criando um controller. Ação:
+	 * o menu do plugin é removido por {@code removeMenuByPlugin}. Resultado
+	 * esperado: o número de assinaturas do {@link EventBus} e de listeners Swing
+	 * retorna ao baseline, sem vazamentos.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void unloadRemoveListenersDoEventBusEContadoresDeSwing() throws Exception {
 		HostEventBus bus = new HostEventBus();
@@ -153,6 +204,16 @@ class ControllerLifecycleEdtTest {
 		assertEquals(baselineSwing, ListenerProbe.swingListeners(panel));
 	}
 
+	/**
+	 * Verifica que o evento {@link PluginUnloaded} remove menus e painéis do plugin.
+	 * <p>
+	 * Cenário: são registrados um painel docked e uma tela associados ao mesmo
+	 * plugin, e ambos são abertos. Ação: publica-se um evento
+	 * {@link PluginUnloaded} para o plugin. Resultado esperado: o painel lateral
+	 * deixa de existir no aplicativo e as assinaturas do barramento voltam ao
+	 * baseline.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void eventoPluginUnloadedRemoveMenusEPaineisDoPlugin() throws Exception {
 		HostEventBus bus = new HostEventBus();
@@ -187,6 +248,18 @@ class ControllerLifecycleEdtTest {
 		assertEquals(baseline, ListenerProbe.eventBusSubscriptions(bus));
 	}
 
+	/**
+	 * Verifica que recarregar o menu e chamar {@code updateAll} não acumulam
+	 * assinaturas.
+	 * <p>
+	 * Cenário: um item de menu é adicionado para um plugin. Ação: executa-se
+	 * {@code loadMenu} repetidas vezes, remove-se o menu, adiciona-se outro item e
+	 * executa-se {@code updateAll} intercalado com {@code loadMenu}. Resultado
+	 * esperado: recarregar o menu mantém a quantidade de assinaturas estável e,
+	 * após remover o menu, o total volta ao baseline, sem assinaturas antigas do
+	 * {@code CustomSideMenu}.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void loadMenuEUpdateAllNaoAcumulamListeners() throws Exception {
 		HostEventBus bus = new HostEventBus();
@@ -222,22 +295,48 @@ class ControllerLifecycleEdtTest {
 				"updateAll/rebuild não deve deixar assinaturas antigas do CustomSideMenu");
 	}
 
+	/**
+	 * Controller de teste que registra em qual thread cada etapa do ciclo de vida
+	 * foi executada.
+	 * <p>
+	 * Cada hook marca uma flag booleana indicando se rodou na EDT e incrementa um
+	 * contador. Ao iniciar, assina um evento no barramento; ao descartar, cancela
+	 * a assinatura, permitindo que os testes verifiquem remoção de listeners.
+	 */
 	static class EdtTrackedController implements ControllerContent<JPanel> {
+		/** Indica se {@code OnInit} executou na EDT. */
 		final AtomicBoolean initOnEdt = new AtomicBoolean();
+		/** Indica se {@code OnHide} executou na EDT. */
 		final AtomicBoolean hideOnEdt = new AtomicBoolean();
+		/** Indica se {@code OnDispose} executou na EDT. */
 		final AtomicBoolean disposeOnEdt = new AtomicBoolean();
+		/** Indica se a criação do painel executou na EDT. */
 		final AtomicBoolean panelOnEdt = new AtomicBoolean();
+		/** Contador de execuções de {@code OnInit}. */
 		final AtomicInteger inits = new AtomicInteger();
+		/** Contador de execuções de {@code OnHide}. */
 		final AtomicInteger hides = new AtomicInteger();
+		/** Contador de execuções de {@code OnDispose}. */
 		final AtomicInteger disposes = new AtomicInteger();
+		/** Barramento usado para assinar eventos no início do ciclo de vida. */
 		private final EventBus events;
+		/** Assinatura ativa criada em {@code OnInit}, se houver barramento. */
 		private Subscription subscription;
+		/** Painel criado sob demanda em {@link #getPanel()}. */
 		private JPanel panel;
 
+		/**
+		 * Cria o controller de teste.
+		 * @param events barramento de eventos opcional para assinaturas de teste
+		 */
 		EdtTrackedController(EventBus events) {
 			this.events = events;
 		}
 
+		/**
+		 * Hook de inicialização: contabiliza a chamada, registra se rodou na EDT e
+		 * assina {@link OpenSettingsRequested} quando há barramento configurado.
+		 */
 		@OnInit
 		void onInit() {
 			inits.incrementAndGet();
@@ -248,12 +347,19 @@ class ControllerLifecycleEdtTest {
 			}
 		}
 
+		/**
+		 * Hook de ocultação: contabiliza a chamada e registra se rodou na EDT.
+		 */
 		@OnHide
 		void onHide() {
 			hides.incrementAndGet();
 			hideOnEdt.set(SwingUtilities.isEventDispatchThread());
 		}
 
+		/**
+		 * Hook de descarte: contabiliza a chamada, registra se rodou na EDT e cancela
+		 * a assinatura do barramento, se existente.
+		 */
 		@OnDispose
 		void onDispose() {
 			disposes.incrementAndGet();
@@ -264,6 +370,11 @@ class ControllerLifecycleEdtTest {
 			}
 		}
 
+		/**
+		 * Retorna o painel do controller, criando-o uma única vez e registrando se a
+		 * criação ocorreu na EDT.
+		 * @return painel {@link JPanel} do controller
+		 */
 		@Override
 		public JPanel getPanel() {
 			if (panel == null) {
@@ -274,6 +385,15 @@ class ControllerLifecycleEdtTest {
 		}
 	}
 
+	/**
+	 * Executa um trecho de código na EDT e propaga falhas ocorridas lá.
+	 * <p>
+	 * Utiliza {@link SwingUtilities#invokeAndWait(Runnable)} para garantir a
+	 * execução em thread correta e repassa {@link AssertionError} diretamente,
+	 * embrulhando outras exceções em {@link AssertionError}.
+	 * @param runnable trecho de código a executar na EDT
+	 * @throws Exception se a chamada à EDT for interrompida
+	 */
 	private static void onEdt(ThrowingRunnable runnable) throws Exception {
 		AtomicReference<Throwable> failure = new AtomicReference<>();
 		SwingUtilities.invokeAndWait(() -> {
@@ -291,7 +411,15 @@ class ControllerLifecycleEdtTest {
 		}
 	}
 
+	/**
+	 * Abstração funcional para trechos de código que podem lançar exceções
+	 * verificadas, usada por {@link #onEdt(ThrowingRunnable)}.
+	 */
 	private interface ThrowingRunnable {
+		/**
+		 * Executa o trecho de código.
+		 * @throws Exception se ocorrer erro durante a execução
+		 */
 		void run() throws Exception;
 	}
 }

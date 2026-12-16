@@ -14,21 +14,49 @@ import javax.swing.Timer;
 import com.dsg.nexusmod.application.PluginManagementUseCase;
 
 /**
- * Seção de métricas da JVM e dos plugins carregados.
+ * Painel da seção <b>Sistema</b> das configurações globais.
+ *
+ * <p>Exibe métricas da JVM obtidas por {@link ManagementFactory}
+ * ({@link MemoryMXBean} e {@link RuntimeMXBean}) e do runtime de plugins:
+ * memória heap e não-heap, threads ativas, uptime, processadores disponíveis e
+ * quantidade de bundles/plugins carregados via
+ * {@link PluginManagementUseCase#bundles()}.</p>
+ *
+ * <p>O painel não coleta métricas continuamente por conta própria: o dono do
+ * ciclo de vida ({@link GlobalSettingsController}) chama {@link #start()} ao
+ * exibir a tela e {@link #stop()} ao ocultá-la. Enquanto ativo, um
+ * {@link javax.swing.Timer} (executado na EDT do Swing) atualiza os rótulos a
+ * cada 2 segundos, sem iniciar threads adicionais.</p>
  */
 public class SystemMetricsSection extends JPanel {
 
+	/** Identificador de versão para serialização Swing. */
 	private static final long serialVersionUID = 1L;
 
+	/** Caso de uso consultado para contar os bundles carregados. */
 	private final PluginManagementUseCase osgiService;
+	/** Rótulo da memória heap usada/máxima. */
 	private final JLabel heapLabel = new JLabel();
+	/** Rótulo da memória não-heap usada/máxima. */
 	private final JLabel nonHeapLabel = new JLabel();
+	/** Rótulo da contagem de threads ativas. */
 	private final JLabel threadsLabel = new JLabel();
+	/** Rótulo do tempo de atividade da JVM. */
 	private final JLabel uptimeLabel = new JLabel();
+	/** Rótulo da quantidade de processadores disponíveis. */
 	private final JLabel cpusLabel = new JLabel();
+	/** Rótulo da quantidade de plugins carregados. */
 	private final JLabel pluginsLabel = new JLabel();
+	/** Timer Swing que atualiza as métricas; {@code null} enquanto parado. */
 	private Timer timer;
 
+	/**
+	 * Cria a seção de métricas montando as linhas de rótulos na EDT.
+	 *
+	 * <p>A coleta só é iniciada depois, por {@link #start()}.</p>
+	 *
+	 * @param osgiService caso de uso de gerenciamento de plugins
+	 */
 	public SystemMetricsSection(PluginManagementUseCase osgiService) {
 		this.osgiService = osgiService;
 		setLayout(new GridBagLayout());
@@ -45,6 +73,14 @@ public class SystemMetricsSection extends JPanel {
 		addRow(gbc, 5, "Plugins carregados:", pluginsLabel);
 	}
 
+	/**
+	 * Adiciona uma linha composta por rótulo descritivo e valor à grade.
+	 *
+	 * @param gbc restrições de grade reutilizadas (mutadas a cada chamada)
+	 * @param row índice da linha na grade
+	 * @param label texto fixo da coluna esquerda
+	 * @param value componente que exibe o valor na coluna direita
+	 */
 	private void addRow(GridBagConstraints gbc, int row, String label, JLabel value) {
 		gbc.gridx = 0;
 		gbc.gridy = row;
@@ -59,6 +95,12 @@ public class SystemMetricsSection extends JPanel {
 		add(value, gbc);
 	}
 
+	/**
+	 * Inicia a atualização periódica das métricas na EDT.
+	 *
+	 * <p>Faz uma coleta imediata e agenda um {@link Timer} Swing de 2 segundos. Se
+	 * o timer já estiver ativo, a chamada não tem efeito.</p>
+	 */
 	public void start() {
 		if (timer != null) {
 			return;
@@ -68,6 +110,12 @@ public class SystemMetricsSection extends JPanel {
 		timer.start();
 	}
 
+	/**
+	 * Interrompe a atualização periódica das métricas.
+	 *
+	 * <p>Pode ser chamado mesmo sem timer ativo; é seguro invocar mais de uma
+	 * vez.</p>
+	 */
 	public void stop() {
 		if (timer != null) {
 			timer.stop();
@@ -75,6 +123,13 @@ public class SystemMetricsSection extends JPanel {
 		}
 	}
 
+	/**
+	 * Coleta as métricas atuais e atualiza os rótulos na EDT.
+	 *
+	 * <p>Valores máximos não definidos ({@code -1}) são apresentados como
+	 * {@code "indefinido"} ou reaproveitam o valor usado. Conta bundles por
+	 * {@code osgiService.bundles().size()}.</p>
+	 */
 	private void refresh() {
 		MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
 		RuntimeMXBean runtime = ManagementFactory.getRuntimeMXBean();
@@ -93,10 +148,22 @@ public class SystemMetricsSection extends JPanel {
 		pluginsLabel.setText(String.valueOf(osgiService.bundles().size()));
 	}
 
+	/**
+	 * Formata uma quantidade de bytes em megabytes com uma casa decimal.
+	 *
+	 * @param bytes valor em bytes
+	 * @return texto no formato {@code "12.3 MB"}
+	 */
 	private String mb(long bytes) {
 		return String.format("%.1f MB", bytes / 1024.0 / 1024.0);
 	}
 
+	/**
+	 * Formata o uptime da JVM em dias, horas, minutos e segundos.
+	 *
+	 * @param millis tempo de atividade em milissegundos
+	 * @return texto no formato {@code "1d 02:03:04"}
+	 */
 	private String formatUptime(long millis) {
 		long totalSeconds = millis / 1000;
 		long days = totalSeconds / 86400;

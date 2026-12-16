@@ -28,34 +28,95 @@ import com.dsg.ui.AppController;
 import com.dsg.ui.theme.ThemeManager;
 
 /**
- * Tela de configurações globais. Compõe as seções independentes de plugins,
- * catálogo, aparência, sistema e contribuições dos plugins.
+ * Controller da tela de <b>Configurações globais</b>.
+ *
+ * <p>Implementa {@link ControllerContent} devolvendo um {@link JPanel} composto
+ * por uma lista lateral de seções ({@link JList}) e um painel central com
+ * {@link CardLayout}. As seções fixas são <b>Plugins</b> (que reúne
+ * {@link CatalogSettingsSection} e {@link PluginsSettingsSection}),
+ * <b>Aparência</b> ({@link AppearanceSettingsSection}) e <b>Sistema</b>
+ * ({@link SystemMetricsSection}); depois são acrescentadas dinamicamente as
+ * seções declaradas por cada
+ * {@link com.dsg.nexusmod.ui.SettingsContributor} registrado no
+ * {@link SettingsService}.</p>
+ *
+ * <p>O ciclo de vida é dirigido pelo host de UI por meio das anotações
+ * {@code @OnInit}, {@code @OnChange}, {@code @OnHide} e {@code @OnDispose}: o
+ * controller constrói a interface sob demanda, registra o listener do serviço
+ * de atualização ({@link PluginUpdateSection}), inicia o timer de métricas do
+ * sistema e desfaz isso ao ocultar/descartar a tela. Todos os callbacks de UI
+ * executam na EDT do Swing.</p>
+ *
+ * <p>As contribuições de plugins são renderizadas por
+ * {@link #renderContribution(com.dsg.nexusmod.ui.SettingsContributor)} e
+ * persistem cada campo no namespace igual a {@code contributor.id()} do
+ * {@link SettingsService}, conforme
+ * {@code com.dsg.nexusmod.ui.SettingsField}.</p>
  */
 public class GlobalSettingsController implements ControllerContent<JPanel> {
 
+	/** Shell principal usada pelas seções para aplicar mudanças e notificar. */
 	private final AppController root;
+	/** Caso de uso de gerenciamento de plugins (listar, ativar, remover, iniciar). */
 	private final PluginManagementUseCase osgiService;
+	/** Serviço de configurações e registro de contribuições de seções. */
 	private final SettingsService settingsService;
+	/** Gerenciador de temas usado pela seção de aparência. */
 	private final ThemeManager themeManager;
+	/** Estado compartilhado de atualização/instalação de plugins entre as seções. */
 	private final PluginUpdateSection updateSection;
 
+	/** Painel raiz lazily criado por {@link #getPanel()}. */
 	private JPanel panel;
+	/** Layout de cartões que alterna a seção visível. */
 	private CardLayout cardLayout;
+	/** Container dos cartões de seção. */
 	private JPanel cardPanel;
+	/** Modelo da lista lateral com os títulos das seções. */
 	private DefaultListModel<String> sectionModel;
+	/** Lista lateral usada para selecionar a seção exibida. */
 	private JList<String> sectionList;
+	/** Mapa do título exibido na lista para a chave do cartão correspondente. */
 	private final Map<String, String> titleToCardKey = new LinkedHashMap<>();
 
+	/** Seção de plugins instalados (ativação, remoção, update, rollback). */
 	private PluginsSettingsSection pluginsSection;
+	/** Seção de catálogo (URL e plugins disponíveis). */
 	private CatalogSettingsSection catalogSection;
+	/** Seção de aparência (tema, cabeçalho, menu, janela). */
 	private AppearanceSettingsSection appearanceSection;
+	/** Seção de métricas da JVM e contagem de plugins. */
 	private SystemMetricsSection systemSection;
 
+	/**
+	 * Cria o controller sem serviço de atualização de plugins.
+	 *
+	 * @param root shell principal
+	 * @param osgiService caso de uso de gerenciamento de plugins
+	 * @param settingsService serviço de configurações
+	 * @param themeManager gerenciador de temas
+	 * @see #GlobalSettingsController(AppController, PluginManagementUseCase,
+	 *      SettingsService, ThemeManager, PluginUpdateService)
+	 */
 	public GlobalSettingsController(AppController root, PluginManagementUseCase osgiService, SettingsService settingsService,
 			ThemeManager themeManager) {
 		this(root, osgiService, settingsService, themeManager, null);
 	}
 
+	/**
+	 * Cria o controller completo, com acesso opcional ao serviço de atualização.
+	 *
+	 * <p>Instancia imediatamente o {@link PluginUpdateSection} compartilhado, mas
+	 * apenas registra o listener quando a tela é inicializada/exibida.</p>
+	 *
+	 * @param root shell principal
+	 * @param osgiService caso de uso de gerenciamento de plugins
+	 * @param settingsService serviço de configurações
+	 * @param themeManager gerenciador de temas
+	 * @param pluginUpdateService serviço de verificação/instalação/atualização de
+	 *        plugins; pode ser {@code null}, caso em que os controles de catálogo
+	 *        e atualização ficam indisponíveis
+	 */
 	public GlobalSettingsController(AppController root, PluginManagementUseCase osgiService, SettingsService settingsService,
 			ThemeManager themeManager, PluginUpdateService pluginUpdateService) {
 		this.root = root;
@@ -65,10 +126,23 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		this.updateSection = new PluginUpdateSection(root, osgiService, settingsService, pluginUpdateService);
 	}
 
+	/**
+	 * Expõe o serviço de atualização de plugins usado pela tela.
+	 *
+	 * @return o {@link PluginUpdateService} configurado, ou {@code null} quando
+	 *         ausente
+	 */
 	public PluginUpdateService getPluginUpdateService() {
 		return updateSection.service();
 	}
 
+	/**
+	 * Devolve o painel da tela de configurações, construindo-o sob demanda.
+	 *
+	 * <p>Deve ser chamado na EDT do Swing (o host invoca na thread correta).</p>
+	 *
+	 * @return painel raiz com lista lateral e área de seções
+	 */
 	@Override
 	public JPanel getPanel() {
 		if (panel == null) {
@@ -77,6 +151,15 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		return panel;
 	}
 
+	/**
+	 * Monta a interface completa na EDT.
+	 *
+	 * <p>Cria a lista lateral, o {@link CardLayout}, as seções fixas e as
+	 * contribuições de plugins, registra o listener de seleção da lista e
+	 * seleciona a primeira seção (<b>Plugins</b>) por padrão. Também liga o
+	 * callback {@link #refresh()} ao {@link PluginUpdateSection} para que mudanças
+	 * de status atualizem as listas.</p>
+	 */
 	private void build() {
 		panel = new JPanel(new BorderLayout(10, 0));
 		panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -130,6 +213,19 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		panel.add(cardPanel, BorderLayout.CENTER);
 	}
 
+	/**
+	 * Gera o painel de uma seção contribuída por um plugin.
+	 *
+	 * <p>Para cada {@link com.dsg.nexusmod.ui.SettingsField}, lê o valor atual em
+	 * {@code settingsService.get(contributor.id(), field.key(), defaultValue)} e
+	 * cria um {@code JCheckBox} para campos booleanos ou um {@code JTextField}
+	 * para texto. As alterações são persistidas imediatamente no namespace
+	 * {@code contributor.id()} (checkbox ao alternar; texto ao pressionar Enter
+	 * ou ao perder o foco).</p>
+	 *
+	 * @param contributor contribuição que fornece id, título e campos
+	 * @return painel Swing com os campos da contribuição
+	 */
 	private JPanel renderContribution(SettingsContributor contributor) {
 		JPanel content = new JPanel(new java.awt.GridBagLayout());
 		content.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 16, 16, 16));
@@ -155,6 +251,12 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 				javax.swing.JTextField text = new javax.swing.JTextField(current == null ? "" : current, 24);
 				text.addActionListener(e -> settingsService.set(contributor.id(), field.key(), text.getText()));
 				text.addFocusListener(new java.awt.event.FocusAdapter() {
+					/**
+					 * Persiste o texto do campo no namespace do contribuidor quando
+					 * ele perde o foco na EDT.
+					 *
+					 * @param e evento de perda de foco
+					 */
 					@Override
 					public void focusLost(java.awt.event.FocusEvent e) {
 						settingsService.set(contributor.id(), field.key(), text.getText());
@@ -170,12 +272,25 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		return content;
 	}
 
+	/**
+	 * Registra uma seção na lista lateral e no {@link CardLayout}.
+	 *
+	 * @param key chave única do cartão no {@link CardLayout}
+	 * @param title título exibido na lista lateral
+	 * @param content painel da seção
+	 */
 	private void addSection(String key, String title, JPanel content) {
 		sectionModel.addElement(title);
 		titleToCardKey.put(title, key);
 		cardPanel.add(content, key);
 	}
 
+	/**
+	 * Atualiza as seções dependentes de dados assíncronos (plugins e catálogo).
+	 *
+	 * <p>Executa na EDT; é usado como callback de {@link PluginUpdateSection} e
+	 * das próprias seções.</p>
+	 */
 	private void refresh() {
 		if (pluginsSection != null) {
 			pluginsSection.refresh();
@@ -186,6 +301,15 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		}
 	}
 
+	/**
+	 * Hook de inicialização do controller pelo host, executado na EDT.
+	 *
+	 * <p>Garante a construção do painel, ativa o {@link PluginUpdateSection}
+	 * (registra listener e solicita verificação do catálogo) e atualiza as
+	 * listas.</p>
+	 *
+	 * @param contextApp host da UI injetado pelo dispatcher de ciclo de vida
+	 */
 	@OnInit
 	public void onInit(UiHost contextApp) {
 		getPanel();
@@ -193,6 +317,15 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		refresh();
 	}
 
+	/**
+	 * Hook de exibição/alteração chamado quando a tela passa a ser exibida.
+	 *
+	 * <p>Os nomes dos métodos seguem o contrato de lifecycle do host. Aqui o
+	 * controller garante o painel, reanexa o listener de atualizações (idempotente),
+	 * recarrega as listas e inicia o timer de métricas da JVM.</p>
+	 *
+	 * @param contextApp host da UI injetado pelo dispatcher de ciclo de vida
+	 */
 	@OnChange
 	public void onChage(UiHost contextApp) {
 		getPanel();
@@ -203,6 +336,12 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		}
 	}
 
+	/**
+	 * Hook de ocultação chamado quando o usuário sai da tela de configurações.
+	 *
+	 * <p>Remove o listener de atualizações para evitar callbacks fora de tela e
+	 * interrompe o timer de métricas do sistema.</p>
+	 */
 	@OnHide
 	public void onHide() {
 		updateSection.deactivate();
@@ -211,11 +350,22 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		}
 	}
 
+	/**
+	 * Hook de descarte chamado quando a tela é destruída pelo host.
+	 *
+	 * <p>Reaproveita {@link #onHide()} para garantir a liberação de listeners e
+	 * timers.</p>
+	 */
 	@OnDispose
 	public void onDispose() {
 		onHide();
 	}
 
+	/**
+	 * Verifica se o listener de atualizações está registrado no serviço.
+	 *
+	 * @return {@code true} se o listener do {@link PluginUpdateSection} está ativo
+	 */
 	boolean isUpdateListenerRegistered() {
 		return updateSection.isUpdateListenerRegistered();
 	}

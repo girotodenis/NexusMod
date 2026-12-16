@@ -4,6 +4,18 @@ import java.util.List;
 
 /**
  * Consulta e manipulação do repositório de plugins do host.
+ *
+ * <p>Contrato de baixo nível usado pelo bootstrap, pelo monitor de pasta de
+ * plugins e pela UI de gerenciamento para instalar, copiar, remover e listar
+ * plugins/bundles. Para operações transacionais com diagnóstico tipado
+ * prefira {@link PluginInstallService}.</p>
+ *
+ * <p>A implementação concreta integra o PF4J e o sistema de arquivos; as
+ * operações que alteram o repositório têm efeitos colaterais (cópia/remoção de
+ * arquivos e transições no gerenciador de plugins).</p>
+ *
+ * @see PluginInstallService
+ * @see Plugin
  */
 public interface PluginRepository {
 
@@ -31,11 +43,15 @@ public interface PluginRepository {
 	void uninstallBundle(String bundleId);
 
 	/**
+	 * Lista os plugins atualmente carregados no gerenciador.
+	 *
 	 * @return lista de plugins carregados no gerenciador.
 	 */
 	List<Plugin> bundles();
 
 	/**
+	 * Lista os plugins disponíveis na pasta de plugins.
+	 *
 	 * @return lista de plugins disponíveis na pasta de plugins, incluindo os que
 	 *         estão desativados ou ainda não carregados.
 	 */

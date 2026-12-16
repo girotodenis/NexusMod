@@ -20,16 +20,46 @@ import com.dsg.ui.AppController;
 import com.dsg.ui.theme.ThemeManager;
 
 /**
- * Seção de aparência: tema, cabeçalho e menu lateral.
+ * Painel Swing da seção <b>Aparência</b> das configurações globais.
+ *
+ * <p>Esta seção é composta por {@link GlobalSettingsController} e exibe controles
+ * para tema visual, texto do cabeçalho, largura do menu lateral e modos de
+ * abertura do menu e da janela na próxima execução. Os valores são lidos e
+ * gravados por meio de {@link AppearanceSettings}, que persiste no namespace
+ * {@code system} do {@link SettingsService}.</p>
+ *
+ * <p>A interação toda (construção dos componentes e listeners) ocorre na EDT do
+ * Swing. Tema, texto do cabeçalho e largura do menu são aplicados imediatamente
+ * por {@link ThemeManager} e {@link AppController}; os modos de inicialização do
+ * menu e da janela apenas persistem a preferência para o próximo carregamento do
+ * aplicativo.</p>
+ *
+ * <p>Os campos {@code root}, {@code settingsService} e {@code themeManager}
+ * toleram {@code null} em partes da lógica, evitando erros quando a seção é
+ * construída em testes ou sem shell completa.</p>
  */
 public class AppearanceSettingsSection extends JPanel {
 
+	/** Identificador de versão para serialização Swing. */
 	private static final long serialVersionUID = 1L;
 
+	/** Shell principal usado para aplicar o texto do cabeçalho e a largura do menu. */
 	private final AppController root;
+	/** Serviço de persistência entregue à fachada {@link AppearanceSettings}. */
 	private final SettingsService settingsService;
+	/** Gerenciador de temas responsável por listar e aplicar os temas disponíveis. */
 	private final ThemeManager themeManager;
 
+	/**
+	 * Cria a seção de aparência e monta os componentes na EDT.
+	 *
+	 * @param root controlador da janela principal; pode ser {@code null} quando
+	 *        não há efeitos visuais a aplicar
+	 * @param settingsService serviço de configurações no qual as preferências são
+	 *        persistidas
+	 * @param themeManager gerenciador de temas usado para listar e aplicar o tema
+	 *        selecionado
+	 */
 	public AppearanceSettingsSection(AppController root, SettingsService settingsService,
 			ThemeManager themeManager) {
 		this.root = root;
@@ -38,6 +68,15 @@ public class AppearanceSettingsSection extends JPanel {
 		build();
 	}
 
+	/**
+	 * Monta o layout em grade da seção e registra os listeners de cada controle.
+	 *
+	 * <p>As ações dos controles gravam imediatamente as preferências via
+	 * {@link AppearanceSettings} e atualizam a shell quando aplicável: mudança de
+	 * tema chama {@link ThemeManager#apply(String)}, salvamento do cabeçalho chama
+	 * {@code root.getPanel().setHeaderText(String)} e mudança de largura chama
+	 * {@code root.getPanel().configureSideMenuWidth(boolean, int)}.</p>
+	 */
 	private void build() {
 		AppearanceSettings appearance = new AppearanceSettings(settingsService);
 
@@ -189,6 +228,12 @@ public class AppearanceSettingsSection extends JPanel {
 		add(hint, gbc);
 	}
 
+	/**
+	 * Descobre o nome exibível do tema atualmente aplicado.
+	 *
+	 * @return nome do tema cujo identificador coincide com o tema atual; quando
+	 *         não há correspondência, o nome do primeiro tema disponível
+	 */
 	private String currentThemeName() {
 		String current = themeManager.getCurrentThemeId();
 		return themeManager.getThemes().stream().filter(t -> t.id().equals(current)).map(ThemeManager.Theme::name)

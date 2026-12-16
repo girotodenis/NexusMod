@@ -11,11 +11,21 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Testa {@link PluginUpdateSettings}, verificando valores padrão, precedência
+ * entre propriedades do sistema e configurações persistidas, validação de URLs,
+ * limpeza de ETag e data da última verificação ao trocar a URL do catálogo e
+ * aplicação de limites mínimos e máximos de configuração.
+ */
 class PluginUpdateSettingsTest {
 
     private InMemorySettingsService settingsService;
     private PluginUpdateSettings settings;
 
+    /**
+     * Limpa propriedades do sistema potencialmente conflitantes e cria o serviço de
+     * configurações em memória e o objeto de configuração sob teste.
+     */
     @BeforeEach
     void setUp() {
         clearSystemProperties();
@@ -23,11 +33,19 @@ class PluginUpdateSettingsTest {
         settings = new PluginUpdateSettings(settingsService);
     }
 
+    /**
+     * Limpa as propriedades do sistema ao final de cada teste para evitar
+     * interferência entre cenários.
+     */
     @AfterEach
     void tearDown() {
         clearSystemProperties();
     }
 
+    /**
+     * Remove as propriedades do sistema que influenciam as configurações de
+     * atualização de plugins.
+     */
     private static void clearSystemProperties() {
         System.clearProperty(PluginUpdateSettings.KEY_CATALOG_URL);
         System.clearProperty(PluginUpdateSettings.KEY_UPDATE_AUTO_CHECK);
@@ -35,6 +53,11 @@ class PluginUpdateSettingsTest {
         System.clearProperty(PluginUpdateSettings.KEY_BACKUP_KEEP);
     }
 
+    /**
+     * Verifica que, sem nenhuma configuração informada, são usados os valores
+     * padrão de URL do catálogo, intervalo, verificação automática, retenção de
+     * backups, ETag vazio, última verificação ausente e limites de tamanho.
+     */
     @Test
     void usaPadroesQuandoNadaConfigurado() {
         assertEquals(PluginUpdateSettings.DEFAULT_CATALOG_URL, settings.catalogUrl());
@@ -49,6 +72,11 @@ class PluginUpdateSettingsTest {
         assertEquals(50L * 1024 * 1024, PluginUpdateSettings.MAX_JAR_BYTES);
     }
 
+    /**
+     * Verifica que propriedades do sistema têm precedência sobre valores
+     * persistidos no serviço de configurações para a URL do catálogo e o intervalo
+     * de verificação.
+     */
     @Test
     void systemPropertyTemPrecedenciaSobrePersistido() {
         settings.saveCatalogUrl("https://girotodenis.github.io/outro/plugins.xml");
@@ -61,6 +89,10 @@ class PluginUpdateSettingsTest {
         assertEquals(6, settings.intervalHours());
     }
 
+    /**
+     * Verifica que uma URL de catálogo válida é normalizada (removendo espaços) e
+     * persistida no serviço de configurações.
+     */
     @Test
     void persisteUrlValidaEClassificaPersistencia() {
         String url = "https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml";
@@ -71,6 +103,11 @@ class PluginUpdateSettingsTest {
                 PluginUpdateSettings.NAMESPACE, PluginUpdateSettings.KEY_CATALOG_URL, ""));
     }
 
+    /**
+     * Verifica que URLs inválidas (HTTP, com credenciais ou malformadas) são
+     * rejeitadas com {@link PluginUpdateErrorCode#INVALID_CONFIGURATION} e que a URL
+     * persistida anteriormente permanece inalterada.
+     */
     @Test
     void rejeitaUrlInvalidaSemPersistir() {
         settings.saveCatalogUrl("https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml");
@@ -88,6 +125,11 @@ class PluginUpdateSettingsTest {
                 settings.persistedCatalogUrl());
     }
 
+    /**
+     * Verifica que salvar a mesma URL do catálogo preserva o ETag e a data da
+     * última verificação, enquanto trocar para uma URL diferente limpa ambos os
+     * valores.
+     */
     @Test
     void trocarUrlLimpaEtagEUltimaVerificacao() {
         settings.saveCatalogUrl("https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml");
@@ -108,6 +150,11 @@ class PluginUpdateSettingsTest {
         assertEquals("https://girotodenis.github.io/outro/plugins.xml", settings.catalogUrl());
     }
 
+    /**
+     * Verifica os limites e o parsing das configurações: retenção de backups entre
+     * 1 e 20 com fallback para o padrão, horário de intervalo válido e precedência da
+     * propriedade do sistema, além do parsing booleano de verificação automática.
+     */
     @Test
     void aplicaLimitesDeConfiguracao() {
         settingsService.set(PluginUpdateSettings.NAMESPACE, PluginUpdateSettings.KEY_BACKUP_KEEP, "0");

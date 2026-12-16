@@ -19,6 +19,15 @@ import com.dsg.nexusmod.osgi.PluginUninstallResult;
 import static com.dsg.nexusmod.osgi.pf4j.LifecycleFixturePlugin.PLUGIN_ID;
 import static com.dsg.nexusmod.osgi.pf4j.LifecycleTestHost.onEdt;
 
+/**
+ * Testa a resiliência do ciclo de vida de plugins submetidos a várias rodadas de
+ * hot reload, verificando que os classloaders das versões antigas são coletados
+ * pelo garbage collector e que a memória retida não cresce de forma monotônica.
+ *
+ * Cada ciclo instala uma versão do plugin, aciona seus pontos de extensão de UI e
+ * observadores, tenta uma atualização que falha na inicialização (forçando o
+ * rollback para a versão anterior) e, por fim, desinstala o plugin.
+ */
 class PluginHotReloadTest {
 
 	private static final int CYCLES = 10;
@@ -28,6 +37,21 @@ class PluginHotReloadTest {
 	@TempDir
 	Path tempDir;
 
+	/**
+	 * Executa {@code CYCLES} ciclos completos de instalação, uso, falha de
+	 * atualização com rollback e desinstalação do plugin de demonstração.
+	 *
+	 * Em cada ciclo, o cenário é montado instalando a versão {@code 1.0.0}, abrindo
+	 * menu, tela e painéis laterais, tentando instalar uma versão {@code 2.0.0} cujo
+	 * start falha e desinstalando o plugin em seguida. A ação verifica se todas as
+	 * referências fracas de classloaders criadas no ciclo são coletadas e armazena
+	 * uma amostra de heap usado.
+	 *
+	 * O resultado esperado é que nenhuma referência de classloader permaneça viva,
+	 * que o crescimento de heap entre a primeira e a última amostra fique dentro da
+	 * tolerância e que não ocorram aumentos significativos consecutivos em todos os
+	 * ciclos (indicando ausência de vazamento monotônico).
+	 */
 	@Test
 	void ciclosDeHotReloadNaoRetemClassLoadersNemCrescemMonotonicamente() throws Exception {
 		PluginLifecycleProbe.resetAll();

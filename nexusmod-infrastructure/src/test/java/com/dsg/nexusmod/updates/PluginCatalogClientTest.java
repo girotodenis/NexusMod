@@ -29,6 +29,12 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
+/**
+ * Testa {@link PluginCatalogClient} contra um servidor HTTP local, cobrindo o
+ * parsing do catálogo XML (schema versão 1 e 2), validação de campos e URLs,
+ * cache com ETag/If-None-Match, tratamento de respostas 304, erros HTTP, timeout,
+ * XML malformado e XXE, limites de tamanho do corpo e redirecionamentos.
+ */
 class PluginCatalogClientTest {
 
     private static final String VALID_SHA = "3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3";
@@ -39,11 +45,19 @@ class PluginCatalogClientTest {
     private PluginUpdateSettings settings;
     private String baseUrl;
 
+    /**
+     * Remove a propriedade do sistema referente à URL do catálogo antes de cada
+     * teste, evitando interferência entre cenários.
+     */
     @BeforeEach
     void clearSystemProperties() {
         System.clearProperty(PluginUpdateSettings.KEY_CATALOG_URL);
     }
 
+    /**
+     * Limpa a propriedade do sistema e encerra o servidor HTTP local e seu executor
+     * ao final de cada teste.
+     */
     @AfterEach
     void tearDown() {
         System.clearProperty(PluginUpdateSettings.KEY_CATALOG_URL);
@@ -57,6 +71,14 @@ class PluginCatalogClientTest {
         }
     }
 
+    /**
+     * Sobe um servidor HTTP local com o handler informado, inicializa o serviço de
+     * configurações em memória e configura a URL do catálogo apontando para o
+     * servidor.
+     *
+     * @param handler manipulador das requisições HTTP
+     * @throws IOException se não for possível criar ou iniciar o servidor
+     */
     private void startServer(HttpHandler handler) throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         executor = Executors.newFixedThreadPool(4);
@@ -70,6 +92,14 @@ class PluginCatalogClientTest {
         settings = new PluginUpdateSettings(settingsService);
     }
 
+    /**
+     * Cria um cliente de catálogo com timeout de requisição e limite de corpo
+     * ajustáveis, permitindo HTTP local para os testes.
+     *
+     * @param requestTimeout tempo limite da requisição HTTP
+     * @param maxBodyBytes tamanho máximo permitido para o corpo XML
+     * @return cliente de catálogo configurado
+     */
     private PluginCatalogClient newClient(Duration requestTimeout, int maxBodyBytes) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
@@ -78,10 +108,25 @@ class PluginCatalogClientTest {
         return new PluginCatalogClient(settings, httpClient, requestTimeout, maxBodyBytes, true);
     }
 
+    /**
+     * Cria um cliente de catálogo com os valores padrão de timeout e limite de
+     * corpo.
+     *
+     * @return cliente de catálogo configurado
+     */
     private PluginCatalogClient newClient() {
         return newClient(Duration.ofSeconds(5), PluginUpdateSettings.MAX_CATALOG_XML_BYTES);
     }
 
+    /**
+     * Responde a uma requisição HTTP com corpo XML e ETag opcional.
+     *
+     * @param exchange troca HTTP a ser respondida
+     * @param status código de status HTTP
+     * @param body corpo XML da resposta
+     * @param etag valor do cabeçalho {@code ETag}, ou {@code null}
+     * @throws IOException se ocorrer erro ao escrever a resposta
+     */
     private static void respond(HttpExchange exchange, int status, String body, String etag) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         if (etag != null) {
@@ -94,6 +139,13 @@ class PluginCatalogClientTest {
         }
     }
 
+    /**
+     * Monta um documento de catálogo schema versão 1 contendo o bloco de plugins
+     * informado.
+     *
+     * @param pluginBlock fragmento XML com um ou mais elementos {@code plugin}
+     * @return documento XML completo do catálogo
+     */
     private static String catalogXml(String pluginBlock) {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -104,6 +156,13 @@ class PluginCatalogClientTest {
                 """.formatted(pluginBlock);
     }
 
+    /**
+     * Monta o bloco XML de um plugin schema versão 1 com todos os campos válidos.
+     *
+     * @param id identificador do plugin
+     * @param version versão do plugin
+     * @return fragmento XML do plugin
+     */
     private static String pluginXml(String id, String version) {
         return """
                 <plugin id="%s">
@@ -120,6 +179,16 @@ class PluginCatalogClientTest {
                 """.formatted(id, version, VALID_SHA);
     }
 
+    /**
+     * Verifica que um XML de catálogo válido gera os releases com metadados
+     * completos e que a URL de download é derivada por fallback quando ausente.
+     *
+     * O cenário sobe um catálogo schema versão 1 com um plugin e executa
+     * {@code fetch}. O resultado esperado inclui versão do schema, data de
+     * atualização, todos os campos do release (incluindo URL de download calculada a
+     * partir da página), cabeçalhos {@code Accept} e {@code If-None-Match} iniciais,
+     * persistência do ETag e registro da última verificação.
+     */
     @Test
     void xmlValidoGeraCatalogoEFallbackDeDownload() throws IOException {
         List<String> acceptHeaders = new CopyOnWriteArrayList<>();
@@ -156,6 +225,11 @@ class PluginCatalogClientTest {
         assertTrue(settings.lastCheckedAt().isPresent());
     }
 
+    /**
+     * Verifica que campos opcionais ausentes no XML assumem padrões: versão mínima
+     * {@code 0.0.0}, notas vazias, data de publicação {@code null} e normalização da
+     * URL da página com barra final.
+     */
     @Test
     void camposOpcionaisUsamPadroes() throws IOException {
         String xml = catalogXml("""
@@ -180,6 +254,10 @@ class PluginCatalogClientTest {
                 release.downloadUrl());
     }
 
+    /**
+     * Verifica que um elemento {@code downloadUrl} explícito no XML do plugin é
+     * utilizado como URL de download do release.
+     */
     @Test
     void usaDownloadUrlExplicito() throws IOException {
         String explicit = "https://github.com/girotodenis/plugin-renda/releases/download/v1.2.0/renda.jar";
@@ -191,6 +269,15 @@ class PluginCatalogClientTest {
         assertEquals(explicit, release.downloadUrl());
     }
 
+    /**
+     * Verifica que uma resposta HTTP 304 (Not Modified) reaproveita o catálogo em
+     * cache, mantendo a mesma instância e reportando {@code notModified}.
+     *
+     * O cenário realiza dois fetches sequenciais: o primeiro recebe 200 com ETag e o
+     * segundo envia {@code If-None-Match} e recebe 304. O resultado esperado é que o
+     * segundo resultado indique cache mantido, com a mesma instância de catálogo e o
+     * ETag persistido.
+     */
     @Test
     void retorna304MantendoUltimoCatalogoComCache() throws IOException {
         List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
@@ -217,6 +304,11 @@ class PluginCatalogClientTest {
         assertEquals("\"v1\"", settings.etag());
     }
 
+    /**
+     * Verifica que, após reinício (ETag persistido mas sem cache em memória), o
+     * cliente faz uma requisição completa sem {@code If-None-Match} para obter o
+     * catálogo relevante.
+     */
     @Test
     void reinicioComEtagPersistidoSemCacheFazGetCompleto() throws IOException {
         List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
@@ -234,6 +326,14 @@ class PluginCatalogClientTest {
         assertNull(ifNoneMatchHeaders.get(0));
     }
 
+    /**
+     * Verifica que uma resposta 304 sem catálogo em cache em memória faz o cliente
+     * refazer a requisição sem {@code If-None-Match}, obtendo o corpo completo.
+     *
+     * O cenário responde 304 na primeira chamada e 200 na segunda. O resultado
+     * esperado é o catálogo populado e duas requisições sem cabeçalho
+     * {@code If-None-Match}.
+     */
     @Test
     void retorna304SemCacheEmMemoriaRefazSemIfNoneMatch() throws IOException {
         List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
@@ -256,6 +356,10 @@ class PluginCatalogClientTest {
         assertNull(ifNoneMatchHeaders.get(1));
     }
 
+    /**
+     * Verifica que respostas HTTP 404 e 500 resultam em
+     * {@link PluginUpdateErrorCode#CATALOG_UNAVAILABLE}.
+     */
     @Test
     void erro404E500RetornamCatalogUnavailable() throws IOException {
         startServer(exchange -> exchange.sendResponseHeaders(404, -1));
@@ -269,6 +373,10 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_UNAVAILABLE, serverError.getErrorCode());
     }
 
+    /**
+     * Verifica que o estouro do timeout de requisição resulta em
+     * {@link PluginUpdateErrorCode#CATALOG_UNAVAILABLE}.
+     */
     @Test
     void timeoutRetornaCatalogUnavailable() throws IOException {
         startServer(exchange -> {
@@ -285,6 +393,10 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_UNAVAILABLE, error.getErrorCode());
     }
 
+    /**
+     * Verifica que um XML malformado resulta em
+     * {@link PluginUpdateErrorCode#CATALOG_INVALID}.
+     */
     @Test
     void xmlMalformadoRetornaCatalogInvalid() throws IOException {
         startServer(exchange -> respond(exchange, 200, "<plugins schemaVersion=\"1\"><plugin>", null));
@@ -293,6 +405,11 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
     }
 
+    /**
+     * Verifica que documentos XML com {@code DOCTYPE} e entidades externas (XXE)
+     * são rejeitados com {@link PluginUpdateErrorCode#CATALOG_INVALID}, evitando
+     * leitura de arquivos locais.
+     */
     @Test
     void doctypeEXXESaoRejeitados() throws IOException {
         String xxe = """
@@ -317,6 +434,10 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
     }
 
+    /**
+     * Verifica que versões de schema desconhecidas ou ausentes resultam em
+     * {@link PluginUpdateErrorCode#CATALOG_INVALID}.
+     */
     @Test
     void schemaVersionDesconhecidoOuAusenteRetornaCatalogInvalid() throws IOException {
         startServer(exchange -> respond(exchange, 200,
@@ -331,6 +452,11 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, missing.getErrorCode());
     }
 
+    /**
+     * Verifica que a ausência de campos obrigatórios ({@code name}, {@code sha256} e
+     * {@code sizeBytes}) produz {@link PluginUpdateErrorCode#CATALOG_INVALID} com
+     * mensagem identificando o plugin e o campo ausente.
+     */
     @Test
     void camposObrigatoriosAusentesRetornamCatalogInvalidComNomeDoCampo() throws IOException {
         String missingName = catalogXml(pluginXml("renda-plugin", "1.0.0")
@@ -360,6 +486,13 @@ class PluginCatalogClientTest {
         assertTrue(sizeError.getMessage().contains("sizeBytes"));
     }
 
+    /**
+     * Verifica que valores inválidos de hash (formato ou maiúsculas), versão fora do
+     * padrão semântico, tamanho zero ou acima do máximo, identificador com caracteres
+     * inválidos, URLs HTTP ou de host proibido, {@code downloadUrl} proibida, versão
+     * mínima inválida e data de publicação malformada resultam em
+     * {@link PluginUpdateErrorCode#CATALOG_INVALID}.
+     */
     @Test
     void hashVersaoTamanhoEIdInvalidosRetornamCatalogInvalid() throws IOException {
         assertInvalidCatalog(pluginXml("renda-plugin", "1.0.0")
@@ -387,6 +520,13 @@ class PluginCatalogClientTest {
                 .replace("<publishedAt>2026-12-15T12:00:00Z</publishedAt>", "<publishedAt>ontem</publishedAt>"));
     }
 
+    /**
+     * Sobe um catálogo contendo o bloco de plugin informado e verifica que o fetch
+     * falha com {@link PluginUpdateErrorCode#CATALOG_INVALID}.
+     *
+     * @param pluginBlock fragmento XML do plugin a ser validado
+     * @throws IOException se ocorrer erro ao iniciar o servidor ou responder
+     */
     private void assertInvalidCatalog(String pluginBlock) throws IOException {
         if (server != null) {
             server.stop(0);
@@ -397,6 +537,10 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, error.getErrorCode());
     }
 
+    /**
+     * Verifica que identificadores de plugin duplicados no catálogo resultam em
+     * {@link PluginUpdateErrorCode#CATALOG_INVALID} com menção a duplicidade.
+     */
     @Test
     void idsDuplicadosRetornamCatalogInvalid() throws IOException {
         String xml = catalogXml(pluginXml("renda-plugin", "1.0.0") + pluginXml("renda-plugin", "1.1.0"));
@@ -407,6 +551,10 @@ class PluginCatalogClientTest {
         assertTrue(error.getMessage().contains("duplicado"));
     }
 
+    /**
+     * Verifica que um corpo de resposta maior que o limite de 256 KiB resulta em
+     * {@link PluginUpdateErrorCode#CATALOG_TOO_LARGE}.
+     */
     @Test
     void corpoMaiorQue256KbRetornaCatalogTooLarge() throws IOException {
         String padding = " ".repeat(PluginUpdateSettings.MAX_CATALOG_XML_BYTES);
@@ -417,6 +565,10 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_TOO_LARGE, error.getErrorCode());
     }
 
+    /**
+     * Verifica que um corpo que excede o limite configurado é rejeitado mesmo quando
+     * a resposta não declara {@code Content-Length}.
+     */
     @Test
     void corpoGrandeSemContentLengthRetornaCatalogTooLarge() throws IOException {
         byte[] bytes = catalogXml(pluginXml("renda-plugin", "1.0.0"))
@@ -433,6 +585,11 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.CATALOG_TOO_LARGE, error.getErrorCode());
     }
 
+    /**
+     * Verifica que a troca da URL do catálogo invalida o cache em memória e o ETag,
+     * fazendo a próxima requisição ocorrer sem {@code If-None-Match} e retornar o
+     * catálogo do novo endereço.
+     */
     @Test
     void trocaDeUrlInvalidaCacheEhEtag() throws IOException {
         List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
@@ -461,6 +618,11 @@ class PluginCatalogClientTest {
         assertNull(ifNoneMatchHeaders.get(1));
     }
 
+    /**
+     * Verifica que {@code invalidateCache} limpa o catálogo em cache e o ETag
+     * persistido, fazendo o próximo fetch ser uma requisição completa sem
+     * {@code If-None-Match}.
+     */
     @Test
     void invalidateCacheLimpaCatalogoEEtag() throws IOException {
         List<String> ifNoneMatchHeaders = new CopyOnWriteArrayList<>();
@@ -484,6 +646,10 @@ class PluginCatalogClientTest {
         assertNull(ifNoneMatchHeaders.get(1));
     }
 
+    /**
+     * Verifica que a construção do cliente não realiza nenhuma chamada de rede e
+     * que o catálogo em cache permanece vazio até o primeiro fetch.
+     */
     @Test
     void construtorNaoFazRede() throws IOException {
         AtomicInteger calls = new AtomicInteger();
@@ -501,6 +667,10 @@ class PluginCatalogClientTest {
         assertNotNull(settings1.catalogUrl());
     }
 
+    /**
+     * Verifica que o cliente segue redirecionamentos HTTP locais e persiste o ETag
+     * da resposta final.
+     */
     @Test
     void segueRedirecionamentoLocal() throws IOException {
         String xml = catalogXml(pluginXml("renda-plugin", "1.0.0"));
@@ -519,6 +689,11 @@ class PluginCatalogClientTest {
         assertEquals("\"etag-real\"", settings.etag());
     }
 
+    /**
+     * Verifica que uma URL de catálogo inválida, configurada no serviço ou como
+     * propriedade do sistema, resulta em
+     * {@link PluginUpdateErrorCode#INVALID_CONFIGURATION}.
+     */
     @Test
     void erroDeConfiguracaoDeUrlRetornaInvalidConfiguration() throws IOException {
         startServer(exchange -> respond(exchange, 200, catalogXml(""), null));
@@ -530,6 +705,10 @@ class PluginCatalogClientTest {
         assertEquals(PluginUpdateErrorCode.INVALID_CONFIGURATION, error.getErrorCode());
     }
 
+    /**
+     * Verifica que um catálogo válido sem plugins é aceito, gerando um catálogo com
+     * lista de releases vazia e schema versão 1.
+     */
     @Test
     void catalogoSemPluginsEhValido() throws IOException {
         startServer(exchange -> respond(exchange, 200, catalogXml(""), null));
@@ -540,6 +719,15 @@ class PluginCatalogClientTest {
         assertEquals(1, catalog.schemaVersion());
     }
 
+    /**
+     * Verifica o fluxo do catálogo schema versão 2: o catálogo lista metadados
+     * mínimos e o cliente busca o {@code plugin.xml} de cada plugin para obter a
+     * versão, o release, o hash, o tamanho e os demais campos.
+     *
+     * O cenário serve um catálogo v2 e o metadado do plugin em rotas distintas. O
+     * resultado esperado é um release completo, na ordem das requisições esperada
+     * ({@code /plugins.xml} e {@code /plugin-renda/plugin.xml}).
+     */
     @Test
     void catalogoMinimoV2LeMetadadosDoPluginXml() throws IOException {
         List<String> paths = new CopyOnWriteArrayList<>();
@@ -600,6 +788,15 @@ class PluginCatalogClientTest {
         assertEquals(List.of("/plugins.xml", "/plugin-renda/plugin.xml"), paths);
     }
 
+    /**
+     * Verifica que, mesmo quando o catálogo v2 responde 304, os {@code plugin.xml}
+     * são revalidados, enviando {@code If-None-Match} e atualizando o catálogo em
+     * cache com versões mais recentes.
+     *
+     * O cenário realiza dois fetches; o segundo recebe 304 para o catálogo e 200 com
+     * nova versão para os metadados. O resultado esperado é {@code notModified} com a
+     * versão atualizada retornada e armazenada em cache.
+     */
     @Test
     void catalogoV2RevalidaPluginXmlMesmoCom304DoCatalogo() throws IOException {
         List<String> metadataIfNoneMatch = new CopyOnWriteArrayList<>();
@@ -655,6 +852,10 @@ class PluginCatalogClientTest {
         assertEquals("\"meta-1\"", metadataIfNoneMatch.get(1));
     }
 
+    /**
+     * Verifica que a falha na obtenção do {@code plugin.xml} de um plugin (por
+     * exemplo, 404) não impede o processamento dos demais plugins do catálogo v2.
+     */
     @Test
     void falhaDeMetadadosDeUmPluginNaoImpedeOsDemais() throws IOException {
         String minimal = """
@@ -698,6 +899,11 @@ class PluginCatalogClientTest {
         assertEquals("plugin-b", catalog.releases().get(0).pluginId());
     }
 
+    /**
+     * Verifica que o cliente segue redirecionamentos manualmente tanto para o
+     * catálogo quanto para o {@code plugin.xml}, mesmo quando o {@link HttpClient}
+     * está configurado para não seguir redirecionamentos automaticamente.
+     */
     @Test
     void segueRedirecionamentosManualmenteInclusiveMetadados() throws IOException {
         String catalog = """

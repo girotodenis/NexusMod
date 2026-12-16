@@ -1,8 +1,6 @@
 package com.dsg.ui.controller;
 
 /**
- * @author Denis Giroto
- * 
  * Componente representa uma ação, normalmente vinculada a intervenção do usuário nos componentes de interface gráfica,
  * para solicitar uma operação ao sistema.
  * 
@@ -22,7 +20,19 @@ package com.dsg.ui.controller;
  *   <li><code>actionFailure()</code>: Acionando caso a execução de <code>action()</code> falhe.</li>
  * </ul>
  *  
+ * <p>O fluxo completo é orquestrado por {@link #executar()}, que é
+ * {@code final} para garantir que a sequência e o tratamento de erros não
+ * sejam alterados por subclasses. O despacho dessas ações a partir de eventos
+ * Swing normalmente é feito por {@link ActionDispatcher}.</p>
  *
+ * <p>Subclasses implementam apenas {@link #action()} e podem sobrescrever os
+ * hooks de pré/pós-processamento e falha. Como ações disparadas por
+ * componentes Swing executam na EDT, operações demoradas devem ser movidas
+ * para threads de fundo (por exemplo, {@link javax.swing.SwingWorker}).</p>
+ *
+ * @author Denis Giroto
+ * @see Action
+ * @see ActionDispatcher
  */
 public abstract class AbstractAction implements Action{
 	
@@ -32,7 +42,7 @@ public abstract class AbstractAction implements Action{
 	protected abstract void action();
 	
 	/**
-	 * Método acionado <strong>antes</string> de <code>action()</code>.
+	 * Método acionado <strong>antes</strong> de <code>action()</code>.
 	 * <p>Caso uma exceção (<code>RuntimeException</code>) seja lançada, a execução de toda a <code>AbstractAction</code> é interrompida.</p>
 	 */
 	protected void preAction() {}
@@ -44,12 +54,28 @@ public abstract class AbstractAction implements Action{
 	
 	/**
 	 * Método é acionado quando alguma falha ocorre durante a execução de <code>action</code>, <code>preAction</code> ou <code>posAction</code>.
+	 *
+	 * <p>O retorno é intencionalmente vazio por padrão; subclasses podem
+	 * registrar logs ou exibir avisos, mas a exceção original continua sendo
+	 * propagada por {@link #executar()} em seguida.</p>
+	 *
+	 * @throws RuntimeException se a própria rotina de tratamento desejar
+	 *                          sinalizar uma falha
 	 */
 	protected void actionFailure() throws RuntimeException{}
 	
 	/**
 	 * Método responsável por organizar e executar a cadeia de métodos de <code>AbstractAction</code>.
-	 * @throws <code>RuntimeException</code> caso algum erro ocorra.
+	 *
+	 * <p>Ordem de execução: {@link #preAction()}, {@link #action()} e
+	 * {@link #posAction()}. Se qualquer etapa lançar uma
+	 * {@link RuntimeException}, {@link #actionFailure()} é invocada e a
+	 * exceção original é relançada. Exceções verificadas são envolvidas em uma
+	 * {@link RuntimeException} preservando a causa; nesse caso também se chama
+	 * {@link #actionFailure()}.</p>
+	 *
+	 * @throws RuntimeException caso algum erro ocorra em qualquer etapa da
+	 *                          cadeia
 	 */
 	public final void executar() {
     	try {

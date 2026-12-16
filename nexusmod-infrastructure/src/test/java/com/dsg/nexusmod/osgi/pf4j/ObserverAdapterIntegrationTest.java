@@ -21,11 +21,29 @@ import com.dsg.nexusmod.osgi.HostEnvironment;
 import com.dsg.nexusmod.osgi.PluginInstallResult;
 import com.dsg.ui.HostEventBus;
 
+/**
+ * Teste de integração que valida o registro de observers de extensões PF4J pelo
+ * {@link Pf4jOSGiAdapter} e o cancelamento das assinaturas ao parar o plugin.
+ *
+ * <p>Monta um JAR real contendo {@link FixturePlugin} e {@link FixtureObserverExtension}, instala-o,
+ * publica eventos no {@link HostEventBus} e verifica o efeito observável da entrega e da remoção.</p>
+ */
 class ObserverAdapterIntegrationTest {
 
+	/** Diretório temporário fornecido pelo JUnit para os arquivos do teste. */
 	@TempDir
 	Path tempDir;
 
+	/**
+	 * Cenário: um JAR de plugin com uma extensão observer é instalado no adaptador.<br>
+	 * Ação: publica {@link OpenSettingsRequested} com o plugin iniciado, limpa a propriedade de
+	 * observação, para o bundle e publica o evento novamente.<br>
+	 * Resultado esperado: enquanto o plugin está iniciado, a propriedade
+	 * {@code nexusmod.observer.received} contém o nome do evento; após {@code stopBundle}, a
+	 * propriedade permanece ausente, indicando que a assinatura foi removida.
+	 *
+	 * @throws Exception se a montagem do JAR falhar ou o plugin não iniciar
+	 */
 	@Test
 	void adapterRegistraObserverDaExtensaoEDesassinaAoPararPlugin() throws Exception {
 		Path appHome = tempDir.resolve("app");
@@ -51,6 +69,14 @@ class ObserverAdapterIntegrationTest {
 		assertNull(System.getProperty("nexusmod.observer.received"));
 	}
 
+	/**
+	 * Cria um JAR de plugin contendo o descritor, {@link FixturePlugin}, a extensão observer e o
+	 * índice {@code META-INF/extensions.idx}.
+	 *
+	 * @param jarPath caminho de destino do JAR
+	 * @return o caminho do JAR criado
+	 * @throws IOException se a escrita falhar
+	 */
 	private Path createObserverPluginJar(Path jarPath) throws IOException {
 		try (OutputStream out = Files.newOutputStream(jarPath);
 				JarOutputStream jar = new JarOutputStream(out)) {
@@ -65,6 +91,13 @@ class ObserverAdapterIntegrationTest {
 		return jarPath;
 	}
 
+	/**
+	 * Copia o bytecode de uma classe para dentro do JAR.
+	 *
+	 * @param jar fluxo do JAR de destino
+	 * @param type classe a copiar
+	 * @throws IOException se a escrita falhar
+	 */
 	private static void copyClass(JarOutputStream jar, Class<?> type) throws IOException {
 		String path = type.getName().replace('.', '/') + ".class";
 		try (InputStream in = type.getResourceAsStream(type.getSimpleName() + ".class")) {
@@ -72,6 +105,14 @@ class ObserverAdapterIntegrationTest {
 		}
 	}
 
+	/**
+	 * Escreve uma entrada no JAR.
+	 *
+	 * @param jar fluxo do JAR de destino
+	 * @param name nome da entrada
+	 * @param bytes conteúdo da entrada
+	 * @throws IOException se a escrita falhar
+	 */
 	private static void writeEntry(JarOutputStream jar, String name, byte[] bytes) throws IOException {
 		jar.putNextEntry(new JarEntry(name));
 		jar.write(bytes);

@@ -21,20 +21,73 @@ import static com.dsg.nexusmod.osgi.pf4j.PluginDescriptorReader.readPluginProper
 import static com.dsg.nexusmod.osgi.pf4j.PluginDescriptorReader.trimToNull;
 
 /**
- * Resolve e valida as dependências obrigatórias/opcionais de um plugin.
+ * Resolve e valida as dependências obrigatórias e opcionais declaradas em
+ * {@code plugin.dependencies} de um plugin antes da instalação.
+ *
+ * <p>Colabora diretamente com {@link PluginDescriptorReader}, que delega a este resolvedor a
+ * verificação das dependências descobertas no descritor, e com o {@link PluginManager} do
+ * PF4J, utilizado tanto para consultar plugins já carregados quanto para validar restrições
+ * de versão. Quando a dependência não está carregada no {@link PluginManager}, o resolvedor
+ * varre a pasta de plugins do host ({@link HostEnvironment#getPluginsDir()}) em busca de um
+ * JAR cujo {@code plugin.properties} declare o {@code plugin.id} procurado, permitindo
+ * validar dependências que ainda serão instaladas.</p>
+ *
+ * <p>Os problemas encontrados não são lançados como exceção: eles são acumulados como
+ * {@link PluginInspection.Issue} na lista fornecida pelo chamador, com códigos de
+ * {@link PluginInstallErrorCode} ({@code INVALID_DESCRIPTOR}, {@code DEPENDENCY_MISSING} e
+ * {@code DEPENDENCY_VERSION_MISMATCH}), de modo que a inspeção possa reportar todos os
+ * problemas de uma só vez.</p>
+ *
+ * <p>Esta classe não mantém estado mutável além das referências recebidas no construtor e
+ * não realiza sincronização própria; o acesso à pasta de plugins e ao {@link PluginManager}
+ * deve ser feito sob o lock de operações do host ({@code PluginOperationLock}) quando
+ * aplicável.</p>
  */
 public class PluginDependencyResolver {
 
+	/** Logger usado para registrar, em nível {@code TRACE}, arquivos ignorados na varredura. */
 	private static final Logger log = LoggerFactory.getLogger(PluginDependencyResolver.class);
 
+	/** Gerenciador PF4J usado para consultar plugins carregados e validar versões. */
 	private final PluginManager pluginManager;
+
+	/** Ambiente do host, fornecido para localizar a pasta de plugins em disco. */
 	private final HostEnvironment hostEnvironment;
 
+	/**
+	 * Cria o resolvedor de dependências.
+	 *
+	 * @param pluginManager   gerenciador PF4J do host, usado para consultar plugins e
+	 *                        restrições de versão
+	 * @param hostEnvironment ambiente do host que expõe a pasta de plugins
+	 */
 	public PluginDependencyResolver(PluginManager pluginManager, HostEnvironment hostEnvironment) {
 		this.pluginManager = pluginManager;
 		this.hostEnvironment = hostEnvironment;
 	}
 
+	/**
+	 * Avalia todas as dependências declaradas e acrescenta à lista {@code issues} as
+	 * inconsistências encontradas.
+	 *
+	 * <p>Para cada dependência:</p>
+	 * <ul>
+	 *   <li>rejeita auto dependência (o plugin declarando a si mesmo) com
+	 *       {@code INVALID_DESCRIPTOR};</li>
+	 *   <li>procura a versão disponível via {@link #findDependencyVersion(String, Path)}; se
+	 *       ausente e a dependência não for opcional, registra {@code DEPENDENCY_MISSING};</li>
+	 *   <li>quando há restrição de versão diferente de vazia ou {@code *}, valida com o
+	 *       {@code VersionManager} do PF4J e registra {@code DEPENDENCY_VERSION_MISMATCH} em
+	 *       caso de incompatibilidade; restrições inválidas geram {@code INVALID_DESCRIPTOR}.</li>
+	 * </ul>
+	 *
+	 * @param pluginId      identificador do plugin em inspeção, usado para detectar auto
+	 *                      dependência
+	 * @param currentJar    caminho do JAR em inspeção, excluído da varredura para não
+	 *                      encontrar a si próprio
+	 * @param dependencies  dependências extraídas do descritor
+	 * @param issues        lista coletora onde os problemas são adicionados
+	 */
 	public void resolveIssues(String pluginId, Path currentJar, List<PluginInspection.Dependency> dependencies,
 			List<PluginInspection.Issue> issues) {
 		for (PluginInspection.Dependency dependency : dependencies) {
@@ -69,6 +122,23 @@ public class PluginDependencyResolver {
 		}
 	}
 
+	/**
+	 * Descobre a versão disponível de uma dependência, preferindo o plugin já carregado no
+	 * {@link PluginManager} e recorrendo aos JARs da pasta de plugins.
+	 *
+	 * <p>Primeiro consulta {@link PluginManager#getPlugin(String)}; se encontrado, devolve a
+	 * versão do descritor em memória. Caso contrário, percorre os arquivos {@code .jar} da
+	 * pasta de plugins do host, ignorando o próprio JAR em inspeção
+	 * ({@code currentJar}), e retorna a versão do primeiro descritor cujo {@code plugin.id}
+	 * coincida. Arquivos que não sejam JARs de plugin válidos são silenciosamente ignorados
+	 * (registro em {@code TRACE}).</p>
+	 *
+	 * @param dependencyId identificador do plugin dependência
+	 * @param currentJar   caminho do JAR em inspeção, que não deve ser considerado como
+	 *                     satisfazendo a dependência
+	 * @return a versão encontrada (string possivelmente vazia quando o descritor não a
+	 *         informa) ou {@code null} se a dependência não estiver disponível
+	 */
 	public String findDependencyVersion(String dependencyId, Path currentJar) {
 		PluginWrapper loaded = pluginManager.getPlugin(dependencyId);
 		if (loaded != null) {

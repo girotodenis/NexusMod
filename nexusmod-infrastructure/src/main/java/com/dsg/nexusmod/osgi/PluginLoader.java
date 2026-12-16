@@ -21,6 +21,39 @@ import com.dsg.nexusmod.osgi.PluginInstallService;
 import com.dsg.nexusmod.updates.PluginOperationLock;
 import com.dsg.nexusmod.updates.PluginWatcherSync;
 
+/**
+ * Monitor de hot deploy que observa a pasta {@code plugins/} e sincroniza seu
+ * conteúdo com o {@link PluginRuntime}.
+ * <p>
+ * Responsabilidades:
+ * <ul>
+ * <li>executar uma varredura inicial imediata e repeti-la periodicamente
+ * (a cada 2 segundos) em uma thread virtual dedicada;</li>
+ * <li>instalar os JARs encontrados que ainda não foram carregados, ignorando
+ * plugins marcados como desativados no {@link PluginStateStore};</li>
+ * <li>desinstalar plugins cujo arquivo foi removido da pasta e que não estão
+ * mais carregados no runtime;</li>
+ * <li>notificar um {@link Listener} nos eventos de instalação e remoção;</li>
+ * <li>sincronizar seu mapa interno após instalações feitas fora dele pelo
+ * subsistema de atualização, por meio da interface {@link PluginWatcherSync}.</li>
+ * </ul>
+ * <p>
+ * Concorrência e transações: cada varredura adquire um lease de leitura do
+ * {@link PluginOperationLock}, impedindo que operações transacionais de
+ * captura/carga escrevam na pasta simultaneamente; além disso, o método
+ * {@code findJars} é serializado por {@code scanLock} e o mapa
+ * {@code loadedPlugins} é acessado sob seu próprio monitor. Um mesmo plugin é
+ * identificado pelo caminho canônico do JAR, garantindo que renomeações ou
+ * caminhos relativos não causem instalações duplicadas. A falha em um JAR não
+ * interrompe a varredura dos demais.
+ * <p>
+ * Recursos: cria um {@link ScheduledExecutorService} em {@link #startMonitoring}
+ * que deve ser encerrado com {@link #stop()}.
+ *
+ * @see PluginWatcherSync
+ * @see PluginOperationLock
+ * @see PluginRuntime
+ */
 public class PluginLoader implements PluginWatcherSync {
 	
 	private static final Logger log = LoggerFactory.getLogger(PluginLoader.class);
@@ -30,32 +63,79 @@ public class PluginLoader implements PluginWatcherSync {
 	 * plugins. Permite que a base atualize menus e libere recursos.
 	 */
 	public interface Listener {
+		/**
+		 * Chamado após a instalação bem-sucedida de um plugin detectado na pasta
+		 * monitorada.
+		 *
+		 * @param pluginId identificador do plugin instalado
+		 */
 		void onPluginInstalled(String pluginId);
 
+		/**
+		 * Chamado após a desinstalação de um plugin cujo JAR removido da pasta
+		 * não estava mais carregado no runtime.
+		 *
+		 * @param pluginId identificador do plugin removido
+		 */
 		void onPluginRemoved(String pluginId);
 	}
 
+	/** Runtime de plugins sobre o qual os JARs são instalados e removidos. */
 	private final PluginRuntime pluginManager;
+	/** Listener opcional de eventos de instalação/remoção. */
 	private final Listener listener;
+	/** Lock que coordena leituras da pasta com operações transacionais. */
 	private final PluginOperationLock operationLock;
+	/** Mapa de caminho canônico do JAR para identificador do plugin carregado. */
 	private final Map<String, String> loadedPlugins = new LinkedHashMap<>();
+	/** Monitor que serializa varreduras concorrentes da pasta. */
 	private final Object scanLock = new Object();
+	/** Agendador do monitoramento periódico; {@code null} quando parado. */
 	private ScheduledExecutorService scheduler;
 
+	/**
+	 * Cria o carregador sem listener.
+	 *
+	 * @param pluginManager runtime de plugins; não deve ser {@code null}
+	 */
 	public PluginLoader(PluginRuntime pluginManager) {
 		this(pluginManager, null);
 	}
 
+	/**
+	 * Cria o carregador com listener e um {@link PluginOperationLock} próprio.
+	 *
+	 * @param pluginManager runtime de plugins; não deve ser {@code null}
+	 * @param listener      listener opcional de eventos; pode ser {@code null}
+	 */
 	public PluginLoader(PluginRuntime pluginManager, Listener listener) {
 		this(pluginManager, listener, new PluginOperationLock());
 	}
 
+	/**
+	 * Cria o carregador com listener e lock compartilhado com o subsistema de
+	 * atualização.
+	 *
+	 * @param pluginManager runtime de plugins; não deve ser {@code null}
+	 * @param listener      listener opcional de eventos; pode ser {@code null}
+	 * @param operationLock lock de operações; se {@code null}, um novo lock é
+	 *                      criado
+	 */
 	public PluginLoader(PluginRuntime pluginManager, Listener listener, PluginOperationLock operationLock) {
 		this.pluginManager = pluginManager;
 		this.listener = listener;
 		this.operationLock = operationLock != null ? operationLock : new PluginOperationLock();
 	}
 
+	/**
+	 * Inicia o monitoramento periódico da pasta de plugins.
+	 * <p>
+	 * Realiza uma varredura imediata e agenda novas varreduras a cada 2
+	 * segundos em uma thread virtual chamada {@code plugin-monitor-}. Chamadas
+	 * subsequentes enquanto já existe um agendador ativo são ignoradas.
+	 *
+	 * @param directoryPath caminho da pasta de plugins a monitorar
+	 */
 	public void startMonitoring(String directoryPath) {
 		if (scheduler != null) {
 			return;
@@ -70,6 +150,15 @@ public class PluginLoader implements PluginWatcherSync {
 		scheduler.scheduleAtFixedRate(task, 2, 2, TimeUnit.SECONDS);
 	}
 
+	/**
+	 * Atualiza o mapa interno após uma instalação feita externamente (por
+	 * exemplo, pelo serviço de atualização), evitando reinstalação na próxima
+	 * varredura.
+	 *
+	 * @param pluginId identificador do plugin instalado; se {@code null}, nada é
+	 *                 feito
+	 * @param jar      arquivo JAR instalado; se {@code null}, nada é feito
+	 */
 	@Override
 	public void onExternalInstall(String pluginId, Path jar) {
 		if (pluginId == null || jar == null) {
@@ -82,6 +171,15 @@ public class PluginLoader implements PluginWatcherSync {
 		}
 	}
 
+	/**
+	 * Remove do mapa interno a referência a um plugin removido externamente,
+	 * impedindo que a próxima varredura tente desinstalá-lo novamente.
+	 *
+	 * @param pluginId identificador do plugin removido; se {@code null}, nada é
+	 *                 feito
+	 * @param jar      arquivo JAR removido; se {@code null}, todas as entradas
+	 *                 com o mesmo {@code pluginId} são removidas
+	 */
 	@Override
 	public void onExternalRemove(String pluginId, Path jar) {
 		if (pluginId == null) {
@@ -98,6 +196,13 @@ public class PluginLoader implements PluginWatcherSync {
 		}
 	}
 
+	/**
+	 * Obtém o caminho canônico de um arquivo, com fallback para o caminho
+	 * absoluto normalizado se o canônico não puder ser resolvido.
+	 *
+	 * @param path caminho do arquivo
+	 * @return caminho canônico ou absoluto normalizado
+	 */
 	private static String canonicalPath(Path path) {
 		try {
 			return path.toFile().getCanonicalPath();
@@ -106,6 +211,10 @@ public class PluginLoader implements PluginWatcherSync {
 		}
 	}
 
+	/**
+	 * Encerra o monitoramento periódico, cancelando o agendador com
+	 * {@code shutdownNow}. É seguro chamar mais de uma vez.
+	 */
 	public void stop() {
 		if (scheduler != null) {
 			scheduler.shutdownNow();
@@ -113,6 +222,12 @@ public class PluginLoader implements PluginWatcherSync {
 		}
 	}
 
+	/**
+	 * Executa uma varredura da pasta sob um lease de leitura do
+	 * {@link PluginOperationLock}, serializada por {@code scanLock}.
+	 *
+	 * @param directoryPath caminho da pasta de plugins
+	 */
 	private void findJars(String directoryPath) {
 		try (PluginOperationLock.Lease ignored = operationLock.acquireRead()) {
 			synchronized (scanLock) {
@@ -121,6 +236,17 @@ public class PluginLoader implements PluginWatcherSync {
 		}
 	}
 
+	/**
+	 * Instala os JARs novos encontrados na pasta e chama a remoção dos que
+	 * desapareceram.
+	 * <p>
+	 * Também atualiza a propriedade de sistema {@code app.home.plugins} com o
+	 * caminho canônico da pasta. Erros individuais de leitura ou instalação são
+	 * registrados em log e não interrompem o processamento dos demais arquivos.
+	 *
+	 * @param directoryPath caminho da pasta de plugins; se a pasta não existir
+	 *                      ou não for diretório, nada é feito
+	 */
 	private void scanJars(String directoryPath) {
 		File pluginsDir = new File(directoryPath);
 
@@ -193,6 +319,13 @@ public class PluginLoader implements PluginWatcherSync {
 		removePlugins(findJar);
 	}
 
+	/**
+	 * Lê o atributo {@code plugin.id} do descritor embutido no JAR, usado para
+	 * decidir se o plugin está desativado.
+	 *
+	 * @param canonicalPath caminho canônico do JAR
+	 * @return o identificador do plugin ou {@code null} se não puder ser lido
+	 */
 	private String readPluginId(String canonicalPath) {
 		try {
 			return Pf4jOSGiAdapter.getPluginProperties(Path.of(canonicalPath)).getProperty("plugin.id");
@@ -201,6 +334,14 @@ public class PluginLoader implements PluginWatcherSync {
 		}
 	}
 
+	/**
+	 * Detecta os plugins presentes em {@code loadedPlugins} que não estão mais
+	 * entre os JARs encontrados, desinstalando aqueles que não estejam mais
+	 * carregados no runtime e notificando o {@link Listener}.
+	 *
+	 * @param findJar conjunto de caminhos canônicos dos JARs atualmente presentes
+	 *                na pasta
+	 */
 	private void removePlugins(Set<String> findJar) {
 		List<String> rm = new ArrayList<>();
 		synchronized (loadedPlugins) {

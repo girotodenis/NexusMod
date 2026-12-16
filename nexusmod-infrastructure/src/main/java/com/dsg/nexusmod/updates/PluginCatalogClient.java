@@ -24,30 +24,74 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Cliente HTTP do catálogo XML e dos metadados {@code plugin.xml} de cada
- * plugin, com cache {@code ETag}, timeouts e limite de corpo. Nenhuma operação
- * de rede acontece no construtor.
+ * plugin, com cache {@code ETag}, timeouts e limite de corpo.
+ *
+ * <p>O fluxo principal de {@link #fetchResult()} é: obter a URL efetiva em
+ * {@link PluginUpdateSettings}, enviar nova condicional quando há catálogo em
+ * cache, validar redirecionamentos (até {@link PluginDownloader#MAX_REDIRECTS}
+ * saltos, revalidando esquema/host a cada salto), baixar o corpo limitado a
+ * {@code maxBodyBytes} e analisá-lo por {@link PluginCatalogParser}. Depois, para
+ * cada entrada do schema v2, busca {@code plugin.xml} na URL da página do
+ * plugin via {@link PluginMetadataParser} em modo somente leitura, mantendo um
+ * cache de metadados por URL com seu próprio {@code ETag}; entradas legadas v1
+ * já trazem o release completo.</p>
+ *
+ * <p>Segurança: exceto quando {@code allowLocalHttp} é verdadeiro e a URL é de
+ * loopback (uso em testes), apenas HTTPS em hosts da allowlist
+ * ({@link PluginUpdateUrls#isAllowedHost(String)}) é aceito, inclusive após
+ * redirecionamentos; URLs com {@code userinfo} são rejeitadas. Timeouts são
+ * aplicados por requisição; {@code InterruptedException} restaura o flag de
+ * interrupção do thread e é convertida em
+ * {@link PluginUpdateException}.</p>
+ *
+ * <p>Concorrência: {@link #fetch()}, {@link #fetchResult()},
+ * {@link #invalidateCache()} e {@link #cachedCatalog()} são {@code synchronized}
+ * (monitor da instância), pois compartilham o cache de catálogo e metadados.
+ * Efeitos colaterais: persiste o {@code ETag} e o último horário de verificação
+ * em {@link PluginUpdateSettings}. Nenhuma operação de rede acontece nos
+ * construtores.</p>
  */
 public class PluginCatalogClient {
 
+    /** Timeout de conexão TCP usado pelo {@link HttpClient} padrão. */
     public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    /** Timeout padrão por requisição HTTP do catálogo e dos metadados. */
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    /** Limite padrão de bytes para o corpo de catálogo/metadados. */
     public static final int DEFAULT_MAX_BODY_BYTES = PluginUpdateSettings.MAX_CATALOG_XML_BYTES;
+    /** Nome do arquivo de metadados de versão buscado na URL de cada plugin. */
     static final String METADATA_FILE_NAME = "plugin.xml";
 
     private static final Logger log = LoggerFactory.getLogger(PluginCatalogClient.class);
     private static final String USER_AGENT = "NexusMod-Updater/1";
 
+    /** Configurações persistidas usadas para URL, ETag e última verificação. */
     private final PluginUpdateSettings settings;
+    /** Cliente HTTP (com redirecionamento normal) usado nas requisições. */
     private final HttpClient httpClient;
+    /** Timeout aplicado a cada requisição. */
     private final Duration requestTimeout;
+    /** Limite máximo de bytes aceito em cada corpo de resposta. */
     private final int maxBodyBytes;
+    /** Permite HTTP em loopback quando verdadeiro (uso restrito a testes). */
     private final boolean allowLocalHttp;
+    /** Cache em memória dos metadados {@code plugin.xml} indexado pela URL. */
     private final Map<String, CachedMetadata> metadataCache = new HashMap<>();
 
+    /** Último catálogo analisado, reutilizado em respostas 304. */
     private ParsedCatalog cachedEntries;
+    /** Último catálogo resolvido, retornado por {@link #cachedCatalog()}. */
     private PluginCatalog cachedCatalog;
+    /** URL efetiva da última consulta, usada para detectar troca de catálogo. */
     private String lastUrl;
 
+    /**
+     * Cria o cliente com {@link HttpClient} padrão, timeout de requisição de
+     * {@link #DEFAULT_REQUEST_TIMEOUT}, limite de
+     * {@link #DEFAULT_MAX_BODY_BYTES} bytes e política HTTPS estrita.
+     *
+     * @param settings configurações do serviço de atualização
+     */
     public PluginCatalogClient(PluginUpdateSettings settings) {
         this(settings,
                 HttpClient.newBuilder()
@@ -59,10 +103,29 @@ public class PluginCatalogClient {
                 false);
     }
 
+    /**
+     * Cria o cliente reutilizando um {@link HttpClient} fornecido, com timeout
+     * e limite padrão e política HTTPS estrita.
+     *
+     * @param settings configurações do serviço de atualização
+     * @param httpClient cliente HTTP a usar nas requisições
+     */
     public PluginCatalogClient(PluginUpdateSettings settings, HttpClient httpClient) {
         this(settings, httpClient, DEFAULT_REQUEST_TIMEOUT, DEFAULT_MAX_BODY_BYTES, false);
     }
 
+    /**
+     * Cria o cliente com um {@link HttpClient} interno configurado por
+     * {@code connectTimeout}, além de timeout de requisição e limite de corpo
+     * explícitos.
+     *
+     * @param settings configurações do serviço de atualização
+     * @param connectTimeout timeout de conexão; não pode ser nulo
+     * @param requestTimeout timeout por requisição
+     * @param maxBodyBytes limite máximo de bytes do corpo; deve ser positivo
+     * @throws NullPointerException se um timeout for nulo
+     * @throws IllegalArgumentException se {@code maxBodyBytes} não for positivo
+     */
     public PluginCatalogClient(
             PluginUpdateSettings settings,
             Duration connectTimeout,
@@ -78,6 +141,20 @@ public class PluginCatalogClient {
                 false);
     }
 
+    /**
+     * Construtor completo usado internamente e por subclasses de observabilidade
+     * como {@link LoggingPluginCatalogClient}.
+     *
+     * @param settings configurações do serviço de atualização
+     * @param httpClient cliente HTTP a usar
+     * @param requestTimeout timeout por requisição
+     * @param maxBodyBytes limite máximo de bytes do corpo; deve ser positivo
+     * @param allowLocalHttp {@code true} para permitir HTTP em loopback em
+     *        testes
+     * @throws NullPointerException se {@code settings}, {@code httpClient} ou
+     *         {@code requestTimeout} forem nulos
+     * @throws IllegalArgumentException se {@code maxBodyBytes} não for positivo
+     */
     PluginCatalogClient(
             PluginUpdateSettings settings,
             HttpClient httpClient,
@@ -94,10 +171,34 @@ public class PluginCatalogClient {
         this.allowLocalHttp = allowLocalHttp;
     }
 
+    /**
+     * Consulta o catálogo e devolve apenas o {@link PluginCatalog} resolvido.
+     *
+     * @return catálogo com releases prontos
+     * @throws PluginUpdateException se a consulta ou a validação falhar
+     * @see #fetchResult()
+     */
     public PluginCatalog fetch() {
         return fetchResult().catalog();
     }
 
+    /**
+     * Consulta o catálogo de forma sincronizada, reutilizando cache condicional
+     * e resolvendo os metadados individuais dos plugins.
+     *
+     * <p>Se a URL efetiva mudou desde a última consulta (por exemplo, após
+     * {@link PluginUpdateService#setCatalogUrl(String)} no serviço), o cache é invalidado. O
+     * catálogo resolvido é comparado com o anterior para evitar alocações
+     * quando schema, data e releases são iguais.</p>
+     *
+     * <p>Efeitos colaterais: atualiza os caches em memória e persiste
+     * {@code ETag}/última verificação em {@link PluginUpdateSettings}. Deve ser
+     * chamado fora da EDT.</p>
+     *
+     * @return catálogo resolvido e indicador de resposta não modificada
+     * @throws PluginUpdateException em falha de rede, timeout, HTTP inesperado,
+     *         redirecionamento inválido ou XML inválido
+     */
     public synchronized CatalogFetchResult fetchResult() {
         String rawUrl = settings.rawCatalogUrl();
         boolean local = allowLocalHttp && isLocalHttpUrl(rawUrl);
@@ -122,6 +223,13 @@ public class PluginCatalogClient {
         return new CatalogFetchResult(catalog, loaded.notModified());
     }
 
+    /**
+     * Descarta os caches em memória e o {@code ETag} persistido, forçando a
+     * próxima consulta a baixar tudo novamente.
+     *
+     * @throws PluginUpdateException se a falha ao limpar o ETag persistido for
+     *         propagada por {@link PluginUpdateSettings#saveEtag(String)}
+     */
     public synchronized void invalidateCache() {
         cachedEntries = null;
         cachedCatalog = null;
@@ -130,16 +238,50 @@ public class PluginCatalogClient {
         settings.saveEtag("");
     }
 
+    /**
+     * Retorna o último catálogo resolvido mantido em memória, sem realizar
+     * requisições de rede.
+     *
+     * @return catálogo em cache, ou vazio se nenhuma consulta bem-sucedida
+     *         ocorreu desde a última invalidação
+     */
     public synchronized Optional<PluginCatalog> cachedCatalog() {
         return Optional.ofNullable(cachedCatalog);
     }
 
+    /**
+     * Decide se a requisição do catálogo será condicional e delega a busca.
+     *
+     * @param url URL efetiva do catálogo
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @return catálogo carregado (do servidor ou do cache em caso de 304)
+     */
     private LoadedCatalog loadCatalog(String url, boolean local) {
         String cachedEtag = settings.etag();
         boolean sendConditional = cachedEntries != null && cachedEtag != null && !cachedEtag.isBlank();
         return doFetchCatalog(url, sendConditional ? cachedEtag : null, local, false);
     }
 
+    /**
+     * Executa uma requisição GET do catálogo tratando respostas 200, 304 e
+     * erros de rede/timeout/interrupção.
+     *
+     * <p>Se o servidor responder 304 sem cache local, repete uma vez sem o
+     * cabeçalho condicional para obter o corpo completo. Ao receber 200, valida
+     * o tamanho pelo {@code Content-Length} e durante a leitura, analisa o XML
+     * com {@link PluginCatalogParser} e persiste o {@code ETag} e o horário da
+     * verificação.</p>
+     *
+     * @param url URL absoluta do catálogo
+     * @param ifNoneMatch valor do ETag conhecido, ou {@code null}
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @param retriedWithoutConditional {@code true} quando já houve nova
+     *        tentativa sem {@code If-None-Match}
+     * @return dados analisados e indicador de não modificado
+     * @throws PluginUpdateException em qualquer falha convertida em código
+     *         {@link PluginUpdateErrorCode#CATALOG_UNAVAILABLE} ou
+     *         {@link PluginUpdateErrorCode#CATALOG_TOO_LARGE}
+     */
     private LoadedCatalog doFetchCatalog(
             String url,
             String ifNoneMatch,
@@ -204,6 +346,19 @@ public class PluginCatalogClient {
         }
     }
 
+    /**
+     * Resolve as entradas do catálogo em {@link PluginRelease}s, buscando os
+     * metadados {@code plugin.xml} das entradas v2 e reutilizando os releases
+     * embutidos das entradas legadas v1.
+     *
+     * <p>Falhas em um plugin específico são registradas em log e o plugin é
+     * omitido do resultado, sem abortar os demais. Entradas de metadados que
+     * não aparecem mais no catálogo são removidas de
+     * {@code metadataCache}.</p>
+     *
+     * @param entries entradas analisadas do catálogo
+     * @return releases resolvidos na ordem das entradas válidas
+     */
     private List<PluginRelease> resolveReleases(List<CatalogEntry> entries) {
         List<PluginRelease> releases = new ArrayList<>(entries.size());
         Set<String> metadataUrls = new HashSet<>();
@@ -226,12 +381,42 @@ public class PluginCatalogClient {
         return releases;
     }
 
+    /**
+     * Busca os metadados de uma entrada de plugin, usando o cache existente
+     * para enviar {@code If-None-Match}.
+     *
+     * @param entry entrada do catálogo
+     * @param metadataUrl URL absoluta do {@code plugin.xml}
+     * @return metadados analisados e validados
+     * @throws PluginUpdateException se a busca ou a validação falhar
+     */
     private PluginMetadata fetchMetadata(CatalogEntry entry, String metadataUrl) {
         boolean local = allowLocalHttp && isLocalHttpUrl(metadataUrl);
         CachedMetadata cached = metadataCache.get(metadataUrl);
         return doFetchMetadata(entry, metadataUrl, cached, local, false);
     }
 
+    /**
+     * Executa a requisição GET de {@code plugin.xml}, tratando 304 com ou sem
+     * cache e convertendo falhas de rede/timeout/interrupção em
+     * {@link PluginUpdateException}.
+     *
+     * <p>Se o servidor responder 304 sem entrada em cache, repete uma vez sem
+     * requisição condicional. Em 200, o corpo é limitado por
+     * {@link #readLimited(InputStream, HttpResponse, String)} e analisado por
+     * {@link PluginMetadataParser} contra o id e a URL da entrada, e o
+     * {@code ETag} é guardado no cache de metadados.</p>
+     *
+     * @param entry entrada do catálogo
+     * @param metadataUrl URL absoluta do {@code plugin.xml}
+     * @param cached metadados/ETag em cache, ou {@code null}
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @param retriedWithoutConditional {@code true} quando já houve nova
+     *        tentativa sem {@code If-None-Match}
+     * @return metadados do plugin
+     * @throws PluginUpdateException se a resposta for inválida, grande demais
+     *         ou houver falha de rede
+     */
     private PluginMetadata doFetchMetadata(
             CatalogEntry entry,
             String metadataUrl,
@@ -292,6 +477,29 @@ public class PluginCatalogClient {
         }
     }
 
+    /**
+     * Envia uma requisição GET seguindo manualmente redirecionamentos até
+     * {@link PluginDownloader#MAX_REDIRECTS} saltos.
+     *
+     * <p>Cada salto tem sua URL resolvida contra a anterior, convertida para
+     * HTTPS quando aplicável por
+     * {@link PluginDownloader#upgradeRedirectUri(URI)} e validada por
+     * {@link #validateFinalUri(URI, boolean)} antes de ser seguida; o corpo de
+     * respostas de redirecionamento é drenado/fechado. O cabeçalho
+     * {@code If-None-Match} é incluído em todos os saltos quando informado.</p>
+     *
+     * @param rawUrl URL inicial
+     * @param ifNoneMatch ETag para requisição condicional, ou {@code null}
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @param label rótulo para mensagens de erro
+     * @return resposta final não redirecionada, com corpo aberto para leitura
+     * @throws IOException em erro de transporte
+     * @throws InterruptedException se o thread for interrompido durante a
+     *         requisição
+     * @throws PluginUpdateException se a URL for inválida, houver
+     *         redirecionamento sem {@code Location}, excesso de saltos ou host
+     *         não permitido
+     */
     private HttpResponse<InputStream> sendFollowingRedirects(
             String rawUrl,
             String ifNoneMatch,
@@ -362,10 +570,26 @@ public class PluginCatalogClient {
                 label + ": excesso de redirecionamentos");
     }
 
+    /**
+     * Indica se o status HTTP corresponde a um redirecionamento seguido pelo
+     * cliente (301, 302, 303, 307 ou 308).
+     *
+     * @param status código de status HTTP
+     * @return {@code true} para códigos de redirecionamento
+     */
     private static boolean isRedirect(int status) {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
+    /**
+     * Confere se a URI final (ou de salto de redirecionamento) não contém
+     * credenciais, tem host e usa esquema/host permitidos.
+     *
+     * @param finalUri URI a validar
+     * @param local {@code true} para aceitar HTTP/HTTPS em loopback
+     * @throws PluginUpdateException se a URI for inválida ou o host/esquema não
+     *         for permitido
+     */
     private void validateFinalUri(URI finalUri, boolean local) {
         String scheme = finalUri.getScheme();
         String host = finalUri.getHost();
@@ -390,6 +614,19 @@ public class PluginCatalogClient {
         }
     }
 
+    /**
+     * Lê o corpo da resposta respeitando {@code maxBodyBytes}, tanto pelo
+     * cabeçalho {@code Content-Length} quanto pelo total efetivamente lido.
+     *
+     * @param body stream do corpo
+     * @param response resposta HTTP para consultar {@code Content-Length}
+     * @param label rótulo para mensagens de erro
+     * @return conteúdo completo em bytes
+     * @throws IOException em erro de leitura
+     * @throws PluginUpdateException com
+     *         {@link PluginUpdateErrorCode#CATALOG_TOO_LARGE} se o limite for
+     *         excedido
+     */
     private byte[] readLimited(InputStream body, HttpResponse<?> response, String label)
             throws IOException {
         long contentLength = response.headers()
@@ -416,6 +653,13 @@ public class PluginCatalogClient {
         return out.toByteArray();
     }
 
+    /**
+     * Verifica se a URL usa HTTP e aponta para um host de loopback sem
+     * credenciais, condição para acesso local de testes.
+     *
+     * @param url URL a verificar
+     * @return {@code true} se for HTTP em loopback
+     */
     private static boolean isLocalHttpUrl(String url) {
         try {
             URI uri = URI.create(url.trim());
@@ -427,6 +671,13 @@ public class PluginCatalogClient {
         }
     }
 
+    /**
+     * Extrai uma mensagem legível de uma exceção, usando o nome da classe
+     * quando não há mensagem.
+     *
+     * @param throwable exceção a descrever, possivelmente {@code null}
+     * @return mensagem ou {@code "erro desconhecido"}
+     */
     private static String describe(Throwable throwable) {
         if (throwable == null) {
             return "erro desconhecido";
@@ -437,6 +688,15 @@ public class PluginCatalogClient {
                 : message;
     }
 
+    /**
+     * Resultado interno do carregamento do catálogo XML: dados analisados e
+     * sinalização de resposta 304.
+     *
+     * @param schemaVersion versão do schema
+     * @param updatedAt data de atualização declarada
+     * @param entries entradas brutas do catálogo
+     * @param notModified {@code true} quando veio de cache condicional
+     */
     private record LoadedCatalog(
             int schemaVersion,
             Instant updatedAt,
@@ -444,6 +704,13 @@ public class PluginCatalogClient {
             boolean notModified) {
     }
 
+    /**
+     * Entrada do cache em memória de {@code plugin.xml}, associando o
+     * {@code ETag} aos metadados analisados.
+     *
+     * @param etag valor do cabeçalho {@code ETag} da última resposta
+     * @param metadata metadados analisados e validados
+     */
     private record CachedMetadata(String etag, PluginMetadata metadata) {
     }
 }

@@ -7,8 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+/**
+ * Valida as regras de allowlist, normalização e resolução de URLs usadas pelo
+ * mecanismo de atualização de plugins, incluindo rejeição de esquemas inseguros,
+ * credenciais embutidas e hosts não permitidos.
+ */
 class PluginUpdateUrlsTest {
 
+    /**
+     * Verifica que hosts explicitamente permitidos são aceitos pela allowlist,
+     * incluindo subdomínios de {@code github.io}, domínios do GitHub e o domínio do
+     * projeto, sem diferenciar maiúsculas de minúsculas.
+     */
     @Test
     void allowlistAceitaHostsPermitidos() {
         assertTrue(PluginUpdateUrls.isAllowedHost("girotodenis.github.io"));
@@ -21,6 +31,10 @@ class PluginUpdateUrlsTest {
         assertTrue(PluginUpdateUrls.isAllowedHost("GITHUB.COM"));
     }
 
+    /**
+     * Verifica que hosts fora da allowlist, entradas vazias e {@code null} são
+     * rejeitados pela validação de host.
+     */
     @Test
     void allowlistRejeitaHostsDesconhecidos() {
         assertFalse(PluginUpdateUrls.isAllowedHost("github.io"));
@@ -31,6 +45,10 @@ class PluginUpdateUrlsTest {
         assertFalse(PluginUpdateUrls.isAllowedHost(null));
     }
 
+    /**
+     * Verifica que a URL da página do plugin é normalizada removendo espaços nas
+     * extremidades e garantindo uma barra final.
+     */
     @Test
     void normalizaUrlDaPaginaComBarraFinal() {
         assertEquals(
@@ -38,6 +56,11 @@ class PluginUpdateUrlsTest {
                 PluginUpdateUrls.normalizePageUrl("  https://girotodenis.github.io/nexusmod-plugin-renda  "));
     }
 
+    /**
+     * Verifica que, na ausência de URL explícita de download, o endereço do JAR é
+     * derivado da página do plugin no padrão
+     * {@code releases/<plugin>-<versao>.jar}.
+     */
     @Test
     void resolveFallbackDeDownload() {
         String download = PluginUpdateUrls.resolveDownloadUrl(
@@ -50,6 +73,10 @@ class PluginUpdateUrlsTest {
                 download);
     }
 
+    /**
+     * Verifica que uma URL explícita de download, quando fornecida, é preservada
+     * sem ser substituída pelo fallback.
+     */
     @Test
     void usaDownloadUrlExplicitoQuandoPresente() {
         String explicit = "https://github.com/girotodenis/plugin-renda/releases/download/v1.0.0/renda.jar";
@@ -61,6 +88,11 @@ class PluginUpdateUrlsTest {
         assertEquals(explicit, download);
     }
 
+    /**
+     * Verifica que a normalização e a resolução de URLs lançam
+     * {@link IllegalArgumentException} para esquemas HTTP, credenciais embutidas,
+     * hosts desconhecidos e URLs malformadas.
+     */
     @Test
     void rejeitaHttpCredenciaisEHostsDesconhecidos() {
         assertThrows(IllegalArgumentException.class,
@@ -75,6 +107,12 @@ class PluginUpdateUrlsTest {
                 () -> PluginUpdateUrls.normalizePageUrl("not a url"));
     }
 
+    /**
+     * Verifica a validação da URL do catálogo: aceita URLs HTTPS permitidas e
+     * rejeita HTTP, credenciais embutidas e hosts malformados com
+     * {@link PluginUpdateException} contendo o código
+     * {@link PluginUpdateErrorCode#INVALID_CONFIGURATION}.
+     */
     @Test
     void validaUrlDoCatalogo() {
         assertEquals(

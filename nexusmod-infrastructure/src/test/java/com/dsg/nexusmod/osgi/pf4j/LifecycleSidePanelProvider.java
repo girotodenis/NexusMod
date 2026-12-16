@@ -10,12 +10,22 @@ import com.dsg.nexusmod.ui.SidePanelDefinition;
 import com.dsg.nexusmod.ui.SidePanelMode;
 import com.dsg.nexusmod.ui.SidePanelProvider;
 
+/**
+ * Contribuidor de fixture que expõe dois painéis laterais ({@code DOCKED} e {@code OVERLAY}), usados
+ * para validar o registro e a remoção de painéis no ciclo de vida do plugin.
+ */
 @Extension
 public class LifecycleSidePanelProvider implements SidePanelProvider {
 
 	@Inject
 	private PluginServices services;
 
+	/**
+	 * Retorna as definições dos painéis laterais ancorado e sobreposto, cada um com uma fábrica de
+	 * {@link LifecycleTestController}.
+	 *
+	 * @return lista com os painéis {@code lifecycle-dock} e {@code lifecycle-overlay}
+	 */
 	@Override
 	public List<SidePanelDefinition> sidePanels() {
 		return List.of(

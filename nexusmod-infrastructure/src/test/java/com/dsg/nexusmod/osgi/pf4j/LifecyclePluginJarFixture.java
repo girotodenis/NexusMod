@@ -19,14 +19,43 @@ final class LifecyclePluginJarFixture {
 	private LifecyclePluginJarFixture() {
 	}
 
+	/**
+	 * Cria o JAR completo do plugin de ciclo de vida, incluindo {@code plugin.properties},
+	 * {@code META-INF/extensions.idx} e as classes de fixture.
+	 *
+	 * @param jarPath caminho de destino do JAR
+	 * @param version versão do plugin registrada no descritor
+	 * @return o próprio caminho do JAR criado
+	 * @throws IOException se a escrita do arquivo ou a leitura de classes falhar
+	 */
 	static Path createPluginJar(Path jarPath, String version) throws IOException {
 		return createJar(jarPath, version, LifecycleFixturePlugin.class.getName(), true);
 	}
 
+	/**
+	 * Cria um JAR cujo {@code plugin.class} aponta para uma classe inexistente, forçando falha na
+	 * inicialização do plugin durante os testes.
+	 *
+	 * @param jarPath caminho de destino do JAR
+	 * @param version versão do plugin registrada no descritor
+	 * @return o próprio caminho do JAR criado
+	 * @throws IOException se a escrita do arquivo falhar
+	 */
 	static Path createFailingStartJar(Path jarPath, String version) throws IOException {
 		return createJar(jarPath, version, "com.dsg.nexusmod.osgi.pf4j.NaoExiste", false);
 	}
 
+	/**
+	 * Monta o JAR com o descritor do plugin e, quando {@code fullFixture} é verdadeiro, copia as
+	 * classes de fixture e o índice de extensões.
+	 *
+	 * @param jarPath caminho de destino
+	 * @param version versão do plugin
+	 * @param pluginClass nome completamente qualificado da classe do plugin
+	 * @param fullFixture indica se todas as classes de fixture devem ser incluídas
+	 * @return o próprio caminho do JAR criado
+	 * @throws IOException se a escrita falhar
+	 */
 	private static Path createJar(Path jarPath, String version, String pluginClass, boolean fullFixture)
 			throws IOException {
 		Files.createDirectories(jarPath.getParent());
@@ -68,6 +97,13 @@ final class LifecyclePluginJarFixture {
 		return jarPath;
 	}
 
+	/**
+	 * Copia o bytecode de uma classe do classpath de testes para dentro do JAR.
+	 *
+	 * @param jar fluxo do JAR de destino
+	 * @param type classe a copiar
+	 * @throws IOException se a escrita falhar ou a classe não for encontrada como recurso
+	 */
 	private static void copyClass(JarOutputStream jar, Class<?> type) throws IOException {
 		String path = type.getName().replace('.', '/') + ".class";
 		try (InputStream in = type.getResourceAsStream(type.getSimpleName() + ".class")) {
@@ -78,6 +114,14 @@ final class LifecyclePluginJarFixture {
 		}
 	}
 
+	/**
+	 * Escreve uma entrada textual ou binária no JAR.
+	 *
+	 * @param jar fluxo do JAR de destino
+	 * @param name nome da entrada
+	 * @param bytes conteúdo da entrada
+	 * @throws IOException se a escrita falhar
+	 */
 	private static void writeEntry(JarOutputStream jar, String name, byte[] bytes) throws IOException {
 		jar.putNextEntry(new JarEntry(name));
 		jar.write(bytes);

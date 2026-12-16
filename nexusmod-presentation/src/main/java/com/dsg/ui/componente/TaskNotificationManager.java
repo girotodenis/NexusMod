@@ -34,19 +34,63 @@ import com.dsg.ui.icons.AppIcon;
 import com.dsg.ui.icons.AppIcons;
 
 
-// Gerenciador de notificações
+/**
+ * Gerenciador de notificações flutuantes exibidas sobre a janela principal.
+ *
+ * <p>Cria cartões {@link TaskNotification} na camada {@code POPUP_LAYER} do
+ * {@code JLayeredPane} da janela, posicionados no canto superior direito e
+ * empilhados verticalmente. Cada cartão é removido automaticamente após um
+ * tempo de exibição ou quando o usuário clica no botão de fechar; ao remover,
+ * a fila é reposicionada. É utilizado pelo {@code AppController} ao consumir
+ * eventos {@code NotificacaoEvent}.</p>
+ *
+ * <p>Todos os métodos devem ser chamados na EDT, pois manipulam componentes
+ * Swing e o gerenciador não é sincronizado.</p>
+ *
+ * @see TaskNotification
+ * @see com.dsg.ui.componente.NotificacaoEvent
+ */
 public class TaskNotificationManager {
 
     private final Queue<TaskNotification> notificationQueue = new LinkedList<>();
     private final JLayeredPane layeredPane;
+    /**
+     * Largura fixa de cada cartão de notificação em pixels.
+     */
     static final int NOTIFICATION_WIDTH = 340;
+    /**
+     * Altura mínima de cada cartão de notificação em pixels.
+     */
     static final int NOTIFICATION_HEIGHT = 96;
+    /**
+     * Margem (em pixels) entre as bordas da janela e entre notificações
+     * empilhadas.
+     */
     static final int MARGIN = 10;
 
+    /**
+     * Cria o gerenciador associado ao painel em camadas onde os cartões serão
+     * desenhados.
+     *
+     * @param layeredPane painel em camadas da janela (normalmente o
+     *        {@code layeredPane} do {@code JFrame})
+     */
     public TaskNotificationManager(JLayeredPane layeredPane) {
         this.layeredPane = layeredPane;
     }
 
+    /**
+     * Cria e exibe uma notificação na camada {@code POPUP_LAYER} do painel em
+     * camadas, empilhando-a abaixo das já existentes e agendando sua remoção
+     * automática (fade-out) com reposicionamento das restantes.
+     *
+     * <p>Cria componentes Swing (o cartão {@link TaskNotification}) e portanto deve
+     * ser executado na EDT — normalmente é chamado indiretamente pelo
+     * {@code AppController} ao consumir um {@code NotificacaoEvent}.</p>
+     *
+     * @param message texto exibido na notificação
+     * @param type tipo visual (define cor, ícone e título)
+     */
     public void addNotification(String message, TaskNotificationType type) {
         TaskNotification notification = new TaskNotification(message, type);
         notification.setLocation(
@@ -68,6 +112,12 @@ public class TaskNotificationManager {
         });
     }
 
+    /**
+     * Calcula a coordenada vertical para posicionar uma nova notificação abaixo
+     * das atualmente enfileiradas.
+     *
+     * @return posição Y em pixels
+     */
     private int nextNotificationY() {
         int y = MARGIN;
         for (TaskNotification panel : notificationQueue) {
@@ -76,6 +126,10 @@ public class TaskNotificationManager {
         return y;
     }
 
+    /**
+     * Reposiciona todas as notificações da fila em coluna, da parte superior para
+     * baixo, após uma remoção.
+     */
     private void updateNotificationPositions() {
         int y = MARGIN;
         for (TaskNotification panel : notificationQueue) {
@@ -85,6 +139,17 @@ public class TaskNotificationManager {
     }
 }
 
+/**
+ * Cartão visual de notificação flutuante exibido temporariamente sobre a
+ * janela.
+ *
+ * <p>Desenha um cartão arredondado com barra de acento colorida conforme o
+ * {@link TaskNotificationType}, título com ícone, botão de fechar e mensagem
+ * com quebra de linha. Ao ser exibido, agenda um {@link Timer} para iniciar o
+ * fade-out após {@code DISPLAY_TIME_MS}; durante o fade-out, outro timer reduz
+ * gradativamente a opacidade até remover o cartão. Deve ser criado e manipulado
+ * na EDT.</p>
+ */
 class TaskNotification extends JPanel {
 
     private static final long serialVersionUID = 8029345727070346688L;
@@ -101,6 +166,13 @@ class TaskNotification extends JPanel {
     private boolean dismissed;
     private float opacity = 1.0f;
 
+    /**
+     * Monta o cartão de notificação com título, botão de fechar e mensagem,
+     * calculando a altura necessária para o texto quebrado em linhas.
+     *
+     * @param message texto da notificação
+     * @param type tipo visual que determina cores, ícone e título
+     */
     public TaskNotification(String message, TaskNotificationType type) {
         accentColor = getAccentColor(type);
         cardColor = getCardColor(type);
@@ -143,11 +215,23 @@ class TaskNotification extends JPanel {
         setSize(TaskNotificationManager.NOTIFICATION_WIDTH, notificationHeight);
     }
 
+    /**
+     * Obtém a fonte base do Look &amp; Feel atual para o conteúdo da notificação.
+     *
+     * @return fonte do rótulo do tema, ou uma fonte sem serifa padrão
+     */
     private static Font baseFont() {
         Font font = UIManager.getFont("Label.font");
         return font != null ? font : new Font(Font.SANS_SERIF, Font.PLAIN, 14);
     }
 
+    /**
+     * Torna a notificação visível e inicia o temporizador de exibição, que dispara
+     * o fade-out após o tempo configurado. Deve ser chamado na EDT.
+     *
+     * @param onDismiss callback executado ao final do descarte (após o fade ou
+     *        fechamento manual)
+     */
     public void showNotification(Runnable onDismiss) {
         this.onDismiss = onDismiss;
         setVisible(true);
@@ -156,6 +240,11 @@ class TaskNotification extends JPanel {
         dismissTimer.start();
     }
 
+    /**
+     * Inicia o temporizador de fade-out, que reduz a opacidade do cartão em passos
+     * até chamar {@link #finishDismiss()}. Ignora chamadas duplicadas ou já
+     * descartadas.
+     */
     private void fadeOut() {
         if (dismissed || fadeTimer != null) {
             return;
@@ -171,11 +260,19 @@ class TaskNotification extends JPanel {
         fadeTimer.start();
     }
 
+    /**
+     * Fecha a notificação imediatamente: interrompe os temporizadores e conclui o
+     * descarte.
+     */
     private void closeNow() {
         stopTimers();
         finishDismiss();
     }
 
+    /**
+     * Finaliza o descarte uma única vez: marca a notificação como descartada,
+     * interrompe os temporizadores e invoca o callback {@code onDismiss}.
+     */
     private void finishDismiss() {
         if (dismissed) {
             return;
@@ -187,6 +284,9 @@ class TaskNotification extends JPanel {
         }
     }
 
+    /**
+     * Interrompe os temporizadores de exibição e de fade-out, se existirem.
+     */
     private void stopTimers() {
         if (dismissTimer != null) {
             dismissTimer.stop();
@@ -196,6 +296,12 @@ class TaskNotification extends JPanel {
         }
     }
 
+    /**
+     * Retorna a cor de fundo do cartão conforme o tipo de notificação.
+     *
+     * @param type tipo da notificação (pode ser {@code null})
+     * @return cor do cartão
+     */
     private Color getCardColor(TaskNotificationType type) {
         if (type == null) {
             return new Color(48, 52, 60, 215);
@@ -216,6 +322,13 @@ class TaskNotification extends JPanel {
         }
     }
 
+    /**
+     * Retorna a cor de destaque (barra lateral, título e ícone) conforme o tipo de
+     * notificação.
+     *
+     * @param type tipo da notificação (pode ser {@code null})
+     * @return cor de acento
+     */
     private Color getAccentColor(TaskNotificationType type) {
         if (type == null) {
             return new Color(200, 205, 215);
@@ -236,6 +349,12 @@ class TaskNotification extends JPanel {
         }
     }
 
+    /**
+     * Retorna o título textual exibido no cartão conforme o tipo de notificação.
+     *
+     * @param type tipo da notificação (pode ser {@code null})
+     * @return título em português, ou string vazia quando o tipo é nulo/desconhecido
+     */
     private String getTitulo(TaskNotificationType type) {
         if (type == null) {
             return "";
@@ -256,15 +375,31 @@ class TaskNotification extends JPanel {
         }
     }
 
+    /**
+     * Retorna a opacidade atual do cartão (0.0 a 1.0).
+     *
+     * @return opacidade atual
+     */
     public float getOpacity() {
         return opacity;
     }
 
+    /**
+     * Define a opacidade do cartão e solicita repintura. Deve ser chamado na EDT.
+     *
+     * @param opacity novo valor de opacidade
+     */
     public void setOpacity(float opacity) {
         this.opacity = opacity;
         repaint();
     }
 
+    /**
+     * Desenha o fundo arredondado do cartão com sombra, barra de acento à
+     * esquerda e contorno, respeitando a opacidade atual.
+     *
+     * @param g contexto gráfico
+     */
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2d = (Graphics2D) g.create();
@@ -296,6 +431,12 @@ class TaskNotification extends JPanel {
         g2d.dispose();
     }
 
+    /**
+     * Pinta os filhos aplicando a mesma opacidade do cartão e antialiasing de
+     * texto, para que o fade-out afete também título, mensagem e botão.
+     *
+     * @param g contexto gráfico
+     */
     @Override
     protected void paintChildren(Graphics g) {
         Graphics2D g2d = (Graphics2D) g.create();
@@ -306,10 +447,19 @@ class TaskNotification extends JPanel {
         g2d.dispose();
     }
 
+    /**
+     * Botão "X" do cartão de notificação, com realce circular no hover e ação de
+     * fechar imediatamente o cartão.
+     */
     private static class CloseButton extends JButton {
 
         private static final long serialVersionUID = -6481278751940318376L;
 
+        /**
+         * Cria o botão de fechamento vinculado a uma notificação.
+         *
+         * @param notification cartão que será fechado ao clicar
+         */
         CloseButton(TaskNotification notification) {
             super();
             setIcon(AppIcons.get(AppIcon.CLOSE, 12, new Color(255, 255, 255, 175)));
@@ -325,11 +475,21 @@ class TaskNotification extends JPanel {
             setMargin(new Insets(0, 0, 0, 0));
             addActionListener(e -> notification.closeNow());
             addMouseListener(new MouseAdapter() {
+                /**
+                 * Destaca o ícone de fechar quando o mouse entra no botão.
+                 *
+                 * @param e evento de mouse
+                 */
                 @Override
                 public void mouseEntered(MouseEvent e) {
                     setIcon(AppIcons.get(AppIcon.CLOSE, 12, Color.WHITE));
                 }
 
+                /**
+                 * Restaura a cor padrão do ícone de fechar quando o mouse sai do botão.
+                 *
+                 * @param e evento de mouse
+                 */
                 @Override
                 public void mouseExited(MouseEvent e) {
                     setIcon(AppIcons.get(AppIcon.CLOSE, 12, new Color(255, 255, 255, 175)));
@@ -337,6 +497,12 @@ class TaskNotification extends JPanel {
             });
         }
 
+        /**
+         * Desenha o realce circular de hover quando o mouse está sobre o botão
+         * e delega a pintura ao botão.
+         *
+         * @param g contexto gráfico
+         */
         @Override
         protected void paintComponent(Graphics g) {
             if (getModel().isRollover()) {

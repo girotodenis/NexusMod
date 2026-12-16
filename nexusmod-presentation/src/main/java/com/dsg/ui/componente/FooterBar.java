@@ -52,6 +52,28 @@ import com.dsg.ui.icons.AppIcons;
 /**
  * Rodapé da aplicação: barra de progresso, mensagens, ações contribuídas por
  * plugins, logs e acesso às configurações globais.
+ *
+ * <p>Composição: na parte superior fica a {@link JProgressBar}, atualizada pelo
+ * evento {@code Progress} via {@code JPanelApp.updateProgress}. Na linha
+ * inferior ficam, da esquerda para a direita, a mensagem de status, o link de
+ * versão (abre o diálogo modal de informações), o ícone de logs (abre o
+ * {@link LogViewerDialog}), o contêiner de ações contribuídas por plugins
+ * ({@link FooterActionDefinition}) e o ícone de configurações globais, que
+ * publica {@link OpenSettingsRequested} no {@link EventBus}.</p>
+ *
+ * <p><strong>Registro/desregistro:</strong> ações são registradas com id e
+ * plugin de origem em {@link #addFooterAction(FooterActionDefinition, String)};
+ * removidas por id ou em massa por plugin no unload. Cada abertura de popup
+ * recria os itens a partir de {@code action().items()}, de modo que o menu
+ * reflete o estado atual; o realce de ações ativas depende de
+ * {@link #refreshFooterActions()}.</p>
+ *
+ * <p><strong>Threads:</strong> operações de UI são despachadas para a EDT com
+ * {@code runOnEdt} / {@code SwingUtilities.invokeLater}; não há estado
+ * compartilhado fora da EDT.</p>
+ *
+ * @see FooterActionDefinition
+ * @see com.dsg.ui.JPanelApp
  */
 public class FooterBar extends JPanel {
 
@@ -59,18 +81,43 @@ public class FooterBar extends JPanel {
 	private static final Logger log = LoggerFactory.getLogger(FooterBar.class);
 	private static final int FOOTER_ICON_SIZE = 16;
 
+	/** Barramento de eventos usado para observar alterações nas ações de rodapé. */
 	private final EventBus eventBus;
+	/** Fornece o {@link UiHost} raiz para resolver o host corrente. */
 	private final Supplier<UiHost> rootSupplier;
+	/** Barra de progresso exibida na região central do rodapé. */
 	private final JProgressBar progressBar;
+	/** Rótulo informativo exibido no rodapé. */
 	private final JLabel infoLabel;
+	/** Painel que contém os botões das ações contribuídas. */
 	private final JPanel footerActionsPanel;
+	/** Ações atualmente registradas no rodapé. */
 	private final List<FooterActionEntry> footerActions = new ArrayList<>();
+	/** Popup de ação atualmente aberto, ou {@code null} quando nenhum está aberto. */
 	private JPopupMenu openFooterPopup;
+	/** Identificador da ação associada ao popup aberto. */
 	private String openFooterPopupActionId;
 
+	/**
+	 * Associação interna entre uma ação de rodapé e o plugin que a contribuiu,
+	 * permitindo remover ações em massa no unload do plugin.
+	 */
 	private record FooterActionEntry(String id, String pluginId, FooterActionDefinition action) {
 	}
 
+	/**
+	 * Cria o rodapé, montando a barra de progresso, o rótulo de mensagem, o link
+	 * de versão, o ícone de logs, o contêiner de ações contribuídas e o ícone de
+	 * configurações globais, além de registrar os listeners de clique.
+	 *
+	 * <p>Deve ser construído na EDT. O {@code rootSupplier} é consultado sob
+	 * demanda no momento de executar uma ação ou montar um menu de popup.</p>
+	 *
+	 * @param eventBus barramento de eventos usado para publicar
+	 *        {@link OpenSettingsRequested}
+	 * @param rootSupplier fornecedor do {@link UiHost} raiz (se {@code null}, usa
+	 *        um fornecedor que retorna {@code null})
+	 */
 	public FooterBar(EventBus eventBus, Supplier<UiHost> rootSupplier) {
 		this.eventBus = eventBus;
 		this.rootSupplier = rootSupplier != null ? rootSupplier : () -> null;
@@ -132,6 +179,12 @@ public class FooterBar extends JPanel {
 		settingsLabel.setToolTipText("Configurações globais");
 		settingsLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
 		settingsLabel.addMouseListener(new MouseAdapter() {
+			/**
+			 * Publica um {@link OpenSettingsRequested} no barramento de eventos quando o
+			 * ícone de configurações globais é clicado.
+			 *
+			 * @param e evento de mouse
+			 */
 			@Override
 			public void mouseClicked(MouseEvent e) {
 				FooterBar.this.eventBus.publish(new OpenSettingsRequested());
@@ -146,12 +199,22 @@ public class FooterBar extends JPanel {
 		add(infoPanel, BorderLayout.CENTER);
 
 		versionLabel.addMouseListener(new MouseAdapter() {
+			/**
+			 * Abre o diálogo de informações da versão.
+			 *
+			 * @param e evento de mouse
+			 */
 			@Override
 			public void mouseClicked(MouseEvent e) {
 				showVersionModal();
 			}
 		});
 		logLabel.addMouseListener(new MouseAdapter() {
+			/**
+			 * Abre o visualizador de logs da aplicação.
+			 *
+			 * @param e evento de mouse
+			 */
 			@Override
 			public void mouseClicked(MouseEvent e) {
 				LogViewerDialog.showLogViewer(infoPanel);
@@ -161,6 +224,15 @@ public class FooterBar extends JPanel {
 		renderFooterActions();
 	}
 
+	/**
+	 * Atualiza a mensagem de status e a barra de progresso. Quando {@code value} é
+	 * maior que zero a barra é exibida com o percentual; quando é zero (ou
+	 * negativo) a barra é ocultada. Executado normalmente na EDT (evento
+	 * {@link com.dsg.nexusmod.model.Progress}).
+	 *
+	 * @param value percentual de progresso (0 a 100)
+	 * @param message mensagem exibida à esquerda
+	 */
 	public void updateProgress(int value, String message) {
 		infoLabel.setText(message);
 		if (value > 0) {
@@ -173,6 +245,13 @@ public class FooterBar extends JPanel {
 		repaint();
 	}
 
+	/**
+	 * Registra uma ação de rodapé, substituindo qualquer ação pré-existente com o
+	 * mesmo identificador.
+	 *
+	 * @param action definição da ação (ignorada se {@code null})
+	 * @param pluginId plugin de origem (pode ser {@code null})
+	 */
 	public void addFooterAction(FooterActionDefinition action, String pluginId) {
 		if (action == null) {
 			return;
@@ -185,6 +264,12 @@ public class FooterBar extends JPanel {
 		});
 	}
 
+	/**
+	 * Remove a ação de rodapé com o identificador informado e re-renderiza a barra
+	 * quando havia algo a remover. Executado na EDT.
+	 *
+	 * @param id identificador da ação
+	 */
 	public void removeFooterAction(String id) {
 		runOnEdt(() -> {
 			if (removeFooterActionInternal(id)) {
@@ -193,6 +278,12 @@ public class FooterBar extends JPanel {
 		});
 	}
 
+	/**
+	 * Remove todas as ações contribuídas pelo plugin informado, fechando o popup
+	 * aberto caso ele pertença a uma das ações removidas. Executado na EDT.
+	 *
+	 * @param pluginId identificador do plugin (ignorado se {@code null})
+	 */
 	public void removeFooterActionsByPlugin(String pluginId) {
 		if (pluginId == null) {
 			return;
@@ -218,14 +309,30 @@ public class FooterBar extends JPanel {
 		});
 	}
 
+	/**
+	 * Recalcula e repinta as ações do rodapé na EDT, refletindo eventuais mudanças
+	 * de estado (como {@code active()}).
+	 */
 	public void refreshFooterActions() {
 		runOnEdt(this::renderFooterActions);
 	}
 
+	/**
+	 * Retorna o popup de ação de rodapé atualmente aberto.
+	 *
+	 * @return o popup aberto, ou {@code null}
+	 */
 	public JPopupMenu getOpenFooterPopup() {
 		return openFooterPopup;
 	}
 
+	/**
+	 * Remove internamente as entradas com o id informado, fechando o popup quando
+	 * ele pertence a uma delas. Não re-renderiza.
+	 *
+	 * @param id identificador da ação (se {@code null}, remove entradas sem id)
+	 * @return {@code true} se ao menos uma entrada foi removida
+	 */
 	private boolean removeFooterActionInternal(String id) {
 		List<FooterActionEntry> toRemove = new ArrayList<>();
 		for (FooterActionEntry entry : footerActions) {
@@ -244,6 +351,12 @@ public class FooterBar extends JPanel {
 		return true;
 	}
 
+	/**
+	 * Reconstrói a fileira de ícones de ações do rodapé, ordenada por
+	 * {@code action().order()}. Garante execução na EDT (reagenda via
+	 * {@link SwingUtilities#invokeLater(Runnable)} se necessário) e fecha qualquer
+	 * popup aberto antes de recriar os componentes.
+	 */
 	private void renderFooterActions() {
 		if (!SwingUtilities.isEventDispatchThread()) {
 			SwingUtilities.invokeLater(this::renderFooterActions);
@@ -263,6 +376,13 @@ public class FooterBar extends JPanel {
 		footerActionsPanel.repaint();
 	}
 
+	/**
+	 * Cria o ícone clicável de uma ação de rodapé, com dica de ferramenta e
+	 * destaque visual quando {@code action().active()} é verdadeiro.
+	 *
+	 * @param entry associação da ação ao plugin
+	 * @return o rótulo clicável representando a ação
+	 */
 	private JLabel createFooterActionComponent(FooterActionEntry entry) {
 		JLabel label = new JLabel(normalizeFooterIcon(UiAdapters.icon(entry.action().iconDescription(), null)));
 		label.setToolTipText(entry.action().tooltip());
@@ -273,6 +393,12 @@ public class FooterBar extends JPanel {
 			label.setBackground(activeFooterBackground());
 		}
 		label.addMouseListener(new MouseAdapter() {
+			/**
+			 * Dispara a ação de rodapé associada a este ícone em cliques com o botão
+			 * esquerdo.
+			 *
+			 * @param e evento de mouse
+			 */
 			@Override
 			public void mouseClicked(MouseEvent e) {
 				if (SwingUtilities.isLeftMouseButton(e)) {
@@ -283,6 +409,14 @@ public class FooterBar extends JPanel {
 		return label;
 	}
 
+	/**
+	 * Executa o comportamento de uma ação de rodapé ao ser clicada: se a ação
+	 * define itens, abre o menu popup; caso contrário, invoca {@code onAction(host)}
+	 * com o host raiz. Executa na EDT e captura exceções para evitar quebrar a UI.
+	 *
+	 * @param entry associação da ação ao plugin
+	 * @param anchor componente usado como âncora do popup
+	 */
 	private void triggerFooterAction(FooterActionEntry entry, JLabel anchor) {
 		if (!SwingUtilities.isEventDispatchThread()) {
 			SwingUtilities.invokeLater(() -> triggerFooterAction(entry, anchor));
@@ -303,6 +437,15 @@ public class FooterBar extends JPanel {
 		}
 	}
 
+	/**
+	 * Constrói e exibe o menu popup com os itens da ação de rodapé (incluindo
+	 * separadores e itens desabilitados) ancorado acima do ícone, registrando
+	 * listeners para limpar o estado interno ao fechar.
+	 *
+	 * @param entry associação da ação ao plugin
+	 * @param anchor componente âncora do popup
+	 * @param items itens definidos pela ação
+	 */
 	private void showFooterPopup(FooterActionEntry entry, JLabel anchor, List<FooterActionDefinition.Item> items) {
 		closeFooterPopup();
 		JPopupMenu popup = new JPopupMenu();
@@ -323,15 +466,30 @@ public class FooterBar extends JPanel {
 			popup.add(menuItem);
 		}
 		popup.addPopupMenuListener(new PopupMenuListener() {
+			/**
+			 * Hook de ciclo de vida do popup; não requer ação.
+			 *
+			 * @param e evento do popup
+			 */
 			@Override
 			public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
 			}
 
+			/**
+			 * Limpa as referências internas do popup quando ele se torna invisível.
+			 *
+			 * @param e evento do popup
+			 */
 			@Override
 			public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
 				clearFooterPopup(popup);
 			}
 
+			/**
+			 * Limpa as referências internas do popup quando ele é cancelado.
+			 *
+			 * @param e evento do popup
+			 */
 			@Override
 			public void popupMenuCanceled(PopupMenuEvent e) {
 				clearFooterPopup(popup);
@@ -346,6 +504,12 @@ public class FooterBar extends JPanel {
 		}
 	}
 
+	/**
+	 * Limpa as referências internas do popup quando ele é fechado ou cancelado,
+	 * somente se corresponder ao popup atualmente registrado.
+	 *
+	 * @param popup popup que está sendo fechado
+	 */
 	private void clearFooterPopup(JPopupMenu popup) {
 		if (openFooterPopup == popup) {
 			openFooterPopup = null;
@@ -353,6 +517,10 @@ public class FooterBar extends JPanel {
 		}
 	}
 
+	/**
+	 * Fecha o popup de rodapé atualmente aberto, se houver, e limpa as referências
+	 * internas. Deve ser chamado na EDT.
+	 */
 	private void closeFooterPopup() {
 		if (openFooterPopup != null) {
 			JPopupMenu popup = openFooterPopup;
@@ -362,6 +530,12 @@ public class FooterBar extends JPanel {
 		}
 	}
 
+	/**
+	 * Calcula a cor de destaque do ícone de uma ação ativa, misturando o fundo do
+	 * painel com a cor de acento do Look &amp; Feel.
+	 *
+	 * @return cor de fundo para ações ativas
+	 */
 	private Color activeFooterBackground() {
 		Color base = footerActionsPanel != null ? footerActionsPanel.getBackground() : null;
 		if (base == null) {
@@ -380,6 +554,14 @@ public class FooterBar extends JPanel {
 		return blend(base, accent, 0.25f);
 	}
 
+	/**
+	 * Interpola linearmente duas cores com saturação em 255.
+	 *
+	 * @param base cor de fundo
+	 * @param accent cor de destaque
+	 * @param ratio proporção do destaque (0.0 a 1.0)
+	 * @return nova cor resultante
+	 */
 	private static Color blend(Color base, Color accent, float ratio) {
 		float inverse = 1f - ratio;
 		int red = Math.round(base.getRed() * inverse + accent.getRed() * ratio);
@@ -388,6 +570,14 @@ public class FooterBar extends JPanel {
 		return new Color(Math.min(255, red), Math.min(255, green), Math.min(255, blue));
 	}
 
+	/**
+	 * Normaliza um ícone para o tamanho padrão do rodapé ({@code FOOTER_ICON_SIZE}),
+	 * usando o ícone de plugins quando {@code icon} é nulo e envolvendo em um ícone
+	 * escalável quando as dimensões diferem.
+	 *
+	 * @param icon ícone original (pode ser {@code null})
+	 * @return ícone quadrado de tamanho padrão
+	 */
 	private static Icon normalizeFooterIcon(Icon icon) {
 		if (icon == null) {
 			return AppIcons.get(AppIcon.PLUGINS, FOOTER_ICON_SIZE);
@@ -401,6 +591,14 @@ public class FooterBar extends JPanel {
 			return icon;
 		}
 		return new Icon() {
+			/**
+			 * Desenha o ícone original escalado para o tamanho padrão do rodapé.
+			 *
+			 * @param c componente que está sendo pintado
+			 * @param g contexto gráfico
+			 * @param x coordenada horizontal
+			 * @param y coordenada vertical
+			 */
 			@Override
 			public void paintIcon(Component c, Graphics g, int x, int y) {
 				Graphics2D g2 = (Graphics2D) g.create();
@@ -413,11 +611,21 @@ public class FooterBar extends JPanel {
 				}
 			}
 
+			/**
+			 * Retorna a largura normalizada do ícone.
+			 *
+			 * @return {@code FOOTER_ICON_SIZE}
+			 */
 			@Override
 			public int getIconWidth() {
 				return FOOTER_ICON_SIZE;
 			}
 
+			/**
+			 * Retorna a altura normalizada do ícone.
+			 *
+			 * @return {@code FOOTER_ICON_SIZE}
+			 */
 			@Override
 			public int getIconHeight() {
 				return FOOTER_ICON_SIZE;
@@ -425,6 +633,10 @@ public class FooterBar extends JPanel {
 		};
 	}
 
+	/**
+	 * Abre um diálogo modal com informações de versão do aplicativo. Executado na
+	 * EDT a partir do clique no link de versão.
+	 */
 	private void showVersionModal() {
 		JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(this);
 		JDialog modal = new JDialog(parentFrame, "Informações da Versão", true);
@@ -460,6 +672,12 @@ public class FooterBar extends JPanel {
 		modal.setVisible(true);
 	}
 
+	/**
+	 * Executa a tarefa na EDT: diretamente se já estiver nela, ou via
+	 * {@link SwingUtilities#invokeLater(Runnable)} caso contrário.
+	 *
+	 * @param task tarefa a executar
+	 */
 	private static void runOnEdt(Runnable task) {
 		if (SwingUtilities.isEventDispatchThread()) {
 			task.run();

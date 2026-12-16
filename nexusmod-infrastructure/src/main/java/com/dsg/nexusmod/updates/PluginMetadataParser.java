@@ -7,12 +7,54 @@ import org.w3c.dom.Element;
 
 /**
  * Parser seguro do {@code plugin.xml} publicado no repositório de cada plugin.
+ *
+ * <p>O arquivo {@code plugin.xml} descreve o release atual do plugin
+ * ({@code version}, {@code downloadUrl}, {@code sha256}, {@code sizeBytes},
+ * {@code minAppVersion}, {@code notes} e {@code publishedAt}) e é servido
+ * pela URL do plugin cadastrada no catálogo central. Esta classe interpreta o
+ * documento usando {@link XmlSupport} (que desativa DOCTYPE e entidades
+ * externas, prevenindo ataques XXE) e valida os campos obrigatórios, a
+ * coerência entre o {@code id} declarado e o {@code expectedPluginId} do
+ * catálogo, o formato SemVer da versão e a URL de download via
+ * {@link PluginUpdateUrls}.</p>
+ *
+ * <p>Todas as falhas de validação ou de leitura são convertidas em
+ * {@link PluginUpdateException} com o código
+ * {@link PluginUpdateErrorCode#CATALOG_INVALID}.</p>
  */
 final class PluginMetadataParser {
 
+    /**
+     * Construtor privado: a classe é utilitária e expõe apenas métodos
+     * estáticos.
+     */
     private PluginMetadataParser() {
     }
 
+    /**
+     * Faz o parse e a validação do XML de metadados de um plugin.
+     *
+     * <p>Ordem das validações: elemento raiz {@code <plugin>}, atributo
+     * {@code id} igual ao {@code expectedPluginId}, presença de
+     * {@code <release>}, versão SemVer (atributo {@code version} do release ou
+     * elemento {@code <version>}), {@code minAppVersion} opcional, resolução da
+     * URL de download via {@link PluginUpdateUrls#resolveDownloadUrl}, SHA-256
+     * obrigatório no formato hexadecimal de 64 caracteres, tamanho em bytes
+     * obrigatório, notas opcionais e data de publicação ISO-8601 opcional.</p>
+     *
+     * @param xml              conteúdo bruto do arquivo {@code plugin.xml}
+     * @param expectedPluginId id do plugin esperado (vindo do catálogo);
+     *                         deve coincidir com o {@code id} do XML
+     * @param pageUrl          URL base da página do plugin, usada para derivar
+     *                         a URL de download padrão
+     * @param allowLocalHttp   quando {@code true}, permite HTTP apenas para
+     *                         hosts de loopback (uso em testes locais)
+     * @return os metadados validados do plugin
+     * @throws PluginUpdateException se o XML for inválido, malformado ou
+     *                               contiver campos ausentes/incompatíveis
+     * @see XmlSupport
+     * @see PluginUpdateUrls
+     */
     static PluginMetadata parse(
             byte[] xml,
             String expectedPluginId,

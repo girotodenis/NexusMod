@@ -14,8 +14,24 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.ui.TaskNotificationType;
 
+/**
+ * Testes de unidade da fábrica de ícones {@link AppIcons}.
+ * <p>
+ * Garante que todos os ícones da enumeração {@link AppIcon} são renderizados no
+ * tamanho solicitado com pixels visíveis, e que os tipos de notificação são
+ * mapeados corretamente para ícones.
+ */
 class AppIconsTest {
 
+
+    /**
+     * Verifica que todos os ícones são pintados no tamanho pedido.
+     * <p>
+     * Para cada constante de {@link AppIcon}, obtém o ícone renderizado com
+     * 24 pixels e cor branca, confere as dimensões e pinta o ícone em uma imagem
+     * com transparência. Resultado esperado: largura e altura iguais a 24 e ao
+     * menos um pixel com canal alfa não nulo para cada ícone.
+     */
     @Test
     void everyAppIconPaintsAtRequestedSize() {
         for (AppIcon icon : AppIcon.values()) {
@@ -32,6 +48,14 @@ class AppIconsTest {
         }
     }
 
+    /**
+     * Verifica o mapeamento de tipos de notificação para ícones.
+     * <p>
+     * Para cada valor de {@link TaskNotificationType}, obtém o {@link AppIcon}
+     * correspondente e renderiza o ícone de notificação com 20 pixels. Resultado
+     * esperado: o ícone não é nulo, as dimensões são 20x20 e {@code null} é
+     * mapeado para {@link AppIcon#INFO}.
+     */
     @Test
     void notificationTypesMapToIcons() {
         for (TaskNotificationType type : TaskNotificationType.values()) {
@@ -44,6 +68,11 @@ class AppIconsTest {
         assertEquals(AppIcon.INFO, AppIcons.forNotification(null));
     }
 
+    /**
+     * Verifica se a imagem possui ao menos um pixel visível.
+     * @param image imagem a inspecionar
+     * @return {@code true} se existir algum pixel com canal alfa diferente de zero
+     */
     private static boolean hasVisiblePixels(BufferedImage image) {
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {

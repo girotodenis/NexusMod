@@ -10,7 +10,7 @@ JARs instalados, atualizados e removidos em tempo de execução.
 | Documento | Conteúdo |
 | --- | --- |
 | [Arquitetura](docs/arquitetura.md) | Componentes, fluxos, diagramas Mermaid e decisões arquiteturais (ADRs). |
-| [Tutorial do desenvolvedor](docs/tutorial-desenvolvedor.md) | Como preparar o ambiente, compilar, executar, criar plugins, testar e publicar atualizações. |
+| [Tutorial do desenvolvedor](docs/tutorial-desenvolvedor.md) | Como preparar o ambiente, compilar, executar, criar plugins, testar, gerar o Javadoc e publicar atualizações. |
 | [Exemplos de publicação](exemplos/github-plugins/README.md) | Templates de repositório de plugin e de catálogo XML para GitHub Pages. |
 
 ## Índice

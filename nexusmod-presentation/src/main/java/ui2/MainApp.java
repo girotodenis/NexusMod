@@ -13,9 +13,26 @@ import javax.swing.UIManager;
 import com.dsg.ui.AppUtilities;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
+/**
+ * Aplicação de demonstração/exercício da camada de apresentação.
+ *
+ * <p>Cria uma instância da janela principal via {@link AppUtilities#builder()},
+ * configurando título, tamanho e o Look &amp; Feel {@link FlatDarculaLaf}.
+ * Os exemplos de itens de menu e de conteúdos aninhados permanecem no código
+ * como comentários para estudo de uso da API de UI (navegação, badges,
+ * diálogos e troca de temas).</p>
+ *
+ * @see AppUtilities
+ * @see com.dsg.ui.AppController
+ */
 public class MainApp {
 	
 	
+    /**
+     * Ponto de entrada da demonstração: monta e exibe a janela principal.
+     *
+     * @param args argumentos de linha de comando (não utilizados)
+     */
     public static void main(String[] args) {
     	
 //           mainPanel.addMenuItem("Menu Modal ", UIManager.getIcon("FileView.directoryIcon"), (itemMenu) -> {
@@ -49,7 +66,17 @@ public class MainApp {
     
     
     
- // Método para criar um painel para subitens
+    /**
+     * Cria um painel de exemplo exibindo um título e uma grade com todos os
+     * ícones disponíveis nos padrões do {@link UIManager}.
+     *
+     * <p>Percorre as chaves dos defaults do {@link UIManager}, seleciona os
+     * ícones e os exibe em um {@link GridLayout}. Utilizado apenas como
+     * conteúdo de demonstração nos itens de menu comentados.</p>
+     *
+     * @param content texto exibido como título do painel
+     * @return painel Swing montado
+     */
     private static JPanel createSubItemPanel(String content) {
     	JPanel panel = new JPanel();
         panel.setLayout(new BorderLayout()); // Usar BorderLayout para adicionar título e tabela

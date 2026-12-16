@@ -14,15 +14,37 @@ import org.slf4j.LoggerFactory;
 /**
  * Manutenção executada na inicialização: limpeza de temporários no cache,
  * remoção de backups corrompidos e aplicação da retenção configurada.
+ *
+ * <p>É executada uma vez no boot (após a recuperação de transações pendentes e
+ * antes do monitoramento contínuo da pasta {@code plugins/}). As operações são
+ * tolerantes a falhas: erros de I/O ou de validação são registrados em log e
+ * não interrompem a inicialização. Backups corrompidos são detectados
+ * revalidando o JAR contra o {@link BackupInfo} e o
+ * {@link PluginArtifactValidator}, e a retenção é aplicada por plugin via
+ * {@link PluginBackupStore#prune(String, int)}.</p>
+ *
+ * @see PluginUpdatePaths
+ * @see PluginBackupStore
  */
 public class PluginUpdateMaintenance {
 
+    /** Logger de manutenção e limpeza. */
     private static final Logger log = LoggerFactory.getLogger(PluginUpdateMaintenance.class);
 
+    /** Layout de diretórios (cache e backups). */
     private final PluginUpdatePaths paths;
+    /** Armazenamento de backups consultado e podado. */
     private final PluginBackupStore backupStore;
+    /** Validador usado para revalidar backups existentes. */
     private final PluginArtifactValidator validator;
 
+    /**
+     * Cria a rotina de manutenção.
+     *
+     * @param paths       layout de diretórios de atualização
+     * @param backupStore armazenamento de backups
+     * @param validator   validador de integridade de JARs/backups
+     */
     public PluginUpdateMaintenance(
             PluginUpdatePaths paths,
             PluginBackupStore backupStore,
@@ -32,6 +54,12 @@ public class PluginUpdateMaintenance {
         this.validator = validator;
     }
 
+    /**
+     * Executa a manutenção completa: limpa temporários do cache e depois
+     * revalida/poda os backups conforme {@code backupKeep}.
+     *
+     * @param backupKeep número máximo de versões de backup a manter por plugin
+     */
     public void run(int backupKeep) {
         cleanupCache();
         cleanupBackups(backupKeep);
@@ -40,6 +68,8 @@ public class PluginUpdateMaintenance {
     /**
      * Remove arquivos temporários ({@code *.part}, {@code *.tmp},
      * {@code .tmp-*}, {@code .download-*}) do cache de downloads.
+     *
+     * @return quantidade de arquivos removidos
      */
     public int cleanupCache() {
         if (paths == null) {
@@ -72,6 +102,9 @@ public class PluginUpdateMaintenance {
     /**
      * Revalida os backups existentes, remove entradas corrompidas e aplica a
      * retenção de {@code backupKeep} versões por plugin.
+     *
+     * @param backupKeep número máximo de versões de backup a manter por plugin
+     * @return quantidade de backups corrompidos removidos
      */
     public int cleanupBackups(int backupKeep) {
         if (paths == null || backupStore == null || validator == null) {
@@ -112,6 +145,16 @@ public class PluginUpdateMaintenance {
         return removed;
     }
 
+    /**
+     * Remove backups corrompidos de um plugin: para cada diretório de versão
+     * SemVer válido, consulta o {@link BackupInfo} e valida o JAR; se ausente,
+     * inválido ou divergente, apaga o backup pelo
+     * {@link PluginBackupStore#delete(String, String)}.
+     *
+     * @param pluginId id do plugin
+     * @param pluginDir diretório de backups do plugin
+     * @return quantidade de backups removidos
+     */
     private int removeCorruptedBackups(String pluginId, Path pluginDir) {
         int removed = 0;
         List<Path> versionDirs;
@@ -155,6 +198,13 @@ public class PluginUpdateMaintenance {
         return removed;
     }
 
+    /**
+     * Remove arquivos temporários criados durante a gravação de backups
+     * (sufixo {@code .tmp} ou prefixos {@code .backup-}, {@code .metadata-},
+     * {@code .pending-} e {@code .restore-}) dentro do diretório do plugin.
+     *
+     * @param pluginDir diretório de backups do plugin
+     */
     private void cleanupBackupTemps(Path pluginDir) {
         try (Stream<Path> walk = Files.walk(pluginDir)) {
             for (Path entry : walk.toList()) {
@@ -172,6 +222,14 @@ public class PluginUpdateMaintenance {
         }
     }
 
+    /**
+     * Indica se o arquivo no cache de downloads é temporário e pode ser
+     * removido com segurança ({@code *.part}, {@code *.tmp}, {@code .tmp-*} e
+     * {@code .download-*}).
+     *
+     * @param file arquivo candidato
+     * @return {@code true} se o nome corresponder a um padrão temporário
+     */
     private static boolean isCacheTemporary(Path file) {
         String name = file.getFileName().toString();
         return name.endsWith(".part")
@@ -180,6 +238,14 @@ public class PluginUpdateMaintenance {
                 || name.startsWith(".download-");
     }
 
+    /**
+     * Indica se o arquivo dentro de {@code plugin-backups/} é um temporário de
+     * backup/metadata/restauração.
+     *
+     * @param file arquivo candidato
+     * @return {@code true} se o nome corresponder a um padrão temporário de
+     *         backup
+     */
     private static boolean isBackupTemporary(Path file) {
         String name = file.getFileName().toString();
         return name.endsWith(".tmp")

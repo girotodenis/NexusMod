@@ -14,11 +14,28 @@ import com.dsg.nexusmod.osgi.PluginInstallResult;
 
 import static com.dsg.nexusmod.osgi.pf4j.LifecycleFixturePlugin.PLUGIN_ID;
 
+/**
+ * Valida a idempotência das operações de parada e descarte do ciclo de vida dos
+ * plugins, garantindo que chamadas repetidas não disparem novamente callbacks de
+ * {@code stop}/{@code dispose} nem publiquem eventos duplicados de
+ * {@code PluginUnloaded}.
+ */
 class PluginLifecycleIdempotencyTest {
 
 	@TempDir
 	Path tempDir;
 
+	/**
+	 * Verifica que chamadas repetidas a {@code stopBundle} para o mesmo plugin são
+	 * idempotentes.
+	 *
+	 * O cenário instala o plugin de demonstração e assina o evento
+	 * {@code PluginUnloaded}. A ação chama {@code stopBundle} três vezes seguidas e,
+	 * depois, desinstala o plugin. O resultado esperado é que {@code start},
+	 * {@code stop} e {@code dispose} tenham sido executados exatamente uma vez, que
+	 * o evento {@code PluginUnloaded} tenha sido publicado uma única vez e que a
+	 * desinstalação não incremente novamente os contadores.
+	 */
 	@Test
 	void stopBundleEDisposeSaoIdempotentes() throws Exception {
 		PluginLifecycleProbe.resetAll();
@@ -55,6 +72,14 @@ class PluginLifecycleIdempotencyTest {
 		assertEquals(1, unloadedEvents.get());
 	}
 
+	/**
+	 * Verifica que parar o framework completo mais de uma vez não repete o ciclo de
+	 * encerramento dos plugins carregados.
+	 *
+	 * O cenário instala o plugin de demonstração e chama {@code adapter.stop()} duas
+	 * vezes. O resultado esperado é uma única execução de {@code stop} e
+	 * {@code dispose} no plugin e uma única publicação de {@code PluginUnloaded}.
+	 */
 	@Test
 	void stopDoFrameworkEIdempotente() throws Exception {
 		PluginLifecycleProbe.resetAll();

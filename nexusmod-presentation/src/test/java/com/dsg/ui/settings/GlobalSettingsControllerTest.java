@@ -38,10 +38,33 @@ import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
 import com.dsg.ui.theme.ThemeManager;
 
+/**
+ * Testes de integração do {@link GlobalSettingsController}.
+ * <p>
+ * Valida o registro e a remoção de listeners de atualização, a notificação
+ * única de novas versões por plugin, a exibição de controles de rollback
+ * conforme backups, a listagem de plugins do catálogo com botão de instalação e
+ * a seção de aparência com seus campos e combos persistindo nas configurações.
+ * Os testes usam serviços falsos ({@link InMemorySettings}, {@link FakeOsgi} e
+ * {@link FakeUpdateService}) e executam a manipulação de Swing na EDT.
+ */
 class GlobalSettingsControllerTest {
 
+	/** URL de catálogo fictícia usada pelo serviço falso de atualizações. */
 	private static final String CATALOG_URL = "https://example.github.io/catalog.xml";
 
+	/**
+	 * Verifica registro único do listener e sua remoção no ciclo de vida.
+	 * <p>
+	 * Cenário: controller com serviço de atualizações falso. Ação: chama
+	 * {@code onInit}, {@code onChage}, entrega um status ao listener capturado,
+	 * chama {@code onHide}, entrega {@code null} ao listener capturado, chama
+	 * {@code onChage} e por fim {@code onDispose}. Resultado esperado: o listener
+	 * é registrado uma única vez; notificações não lançam exceção; ao esconder, o
+	 * listener é removido e a flag {@code isUpdateListenerRegistered()} fica falsa;
+	 * reabrir registra novamente e descartar remove.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void listenerEhRegistradoUmaUnicaVezERemovidoAoSair() throws Exception {
 		SettingsService settings = new InMemorySettings();
@@ -76,6 +99,14 @@ class GlobalSettingsControllerTest {
 		assertTrue(service.listeners.isEmpty());
 	}
 
+	/**
+	 * Verifica compatibilidade do construtor sem serviço de atualizações.
+	 * <p>
+	 * Cenário: controller criado com o construtor antigo (sem
+	 * {@code PluginUpdateService}). Ação: chama {@code getPanel}, {@code onInit},
+	 * {@code onChage}, {@code onHide} e {@code onDispose}. Resultado esperado:
+	 * nenhuma exceção é lançada e nenhum listener de atualização é registrado.
+	 */
 	@Test
 	void construtorAntigoComServicoNuloContinuaFuncionando() {
 		SettingsService settings = new InMemorySettings();
@@ -92,6 +123,17 @@ class GlobalSettingsControllerTest {
 		assertFalse(controller.isUpdateListenerRegistered());
 	}
 
+	/**
+	 * Verifica a notificação única por plugin e versão.
+	 * <p>
+	 * Cenário: controller inicializado com serviço de atualizações falso. Ação:
+	 * entrega um status de atualização 2.0.0 duas vezes e depois um status 2.1.0
+	 * ao listener registrado. Resultado esperado: a chave
+	 * {@code plugins.update.lastNotified.plugin-demo} é gravada com {@code "2.0.0"}
+	 * na primeira entrega (uma escrita), não é regravada na repetição e é
+	 * atualizada para {@code "2.1.0"} na versão mais nova (duas escritas no total).
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void listenerRegistraNotificacaoUnicaPorPluginVersao() throws Exception {
 		InMemorySettings settings = new InMemorySettings();
@@ -124,6 +166,19 @@ class GlobalSettingsControllerTest {
 		controller.onDispose();
 	}
 
+	/**
+	 * Verifica os controles de rollback exibidos na linha do plugin conforme os
+	 * backups.
+	 * <p>
+	 * Cenário: três montagens do painel de plugins: sem backups, com um único
+	 * candidato e com múltiplos candidatos. Ação: inspeciona botões e combos em
+	 * cada linha e altera a seleção do combo para 1.0.0. Resultado esperado: sem
+	 * backups não há botão nem combo; com um candidato há botão
+	 * {@code "Voltar para 1.0.0"} habilitado e nenhum combo; com múltiplos há um
+	 * combo com 2.0.0 antes de 1.0.0, botão {@code "Voltar para 2.0.0"}
+	 * habilitado e o texto do botão acompanha a seleção.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void linhaExibeControlesDeRollbackConformeBackups() throws Exception {
 		Plugin plugin = new Plugin("plugin-demo", "2.0.0", "STARTED", "Demo");
@@ -160,6 +215,15 @@ class GlobalSettingsControllerTest {
 		assertEquals("Voltar para 1.0.0", multiButton.getText());
 	}
 
+	/**
+	 * Verifica a listagem de plugin disponível apenas no catálogo.
+	 * <p>
+	 * Cenário: serviço de atualizações retorna um status de plugin ainda não
+	 * instalado, com release do catálogo. Ação: inicializa o controller e abre o
+	 * painel. Resultado esperado: a linha do plugin contém os botões
+	 * {@code "Instalar"} (habilitado) e {@code "Origem"}.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void painelListaPluginsDisponiveisNoCatalogoComBotaoInstalar() throws Exception {
 		PluginRelease release = new PluginRelease("plugin-catalogo", "1.2.0", "0.0.1",
@@ -186,6 +250,19 @@ class GlobalSettingsControllerTest {
 		assertNotNull(findButton(catalogRow, "Origem"));
 	}
 
+	/**
+	 * Verifica os campos e a persistência da seção de aparência.
+	 * <p>
+	 * Cenário: painel de configurações globais inicializado. Ação: localiza campo
+	 * de cabeçalho, combos de modo do menu, da janela e da largura, além de um
+	 * spinner; verifica textos dos itens do combo; depois altera os valores e
+	 * clica em salvar. Resultado esperado: os combos exibem os rótulos esperados,
+	 * o spinner começa desabilitado no modo automático e fica habilitado no modo
+	 * fixo, e as configurações armazenam cabeçalho, {@code "closed"},
+	 * {@code "maximized"}, {@code "fixed"} e {@code "320"} nos respectivos nomes de
+	 * chave.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void painelAparenciaPermiteAlterarCabecalhoEModoInicialDoMenu() throws Exception {
 		InMemorySettings settings = new InMemorySettings();
@@ -253,6 +330,13 @@ class GlobalSettingsControllerTest {
 		controller.onDispose();
 	}
 
+	/**
+	 * Monta o painel de plugins com um plugin instalado e um status controlado.
+	 * @param plugin plugin que será exibido pelo {@link FakeOsgi}
+	 * @param status status de atualização retornado pelo {@link FakeUpdateService}
+	 * @return painel de configurações gerado pelo controller
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	private JPanel buildPluginsPanel(Plugin plugin, PluginUpdateStatus status) throws Exception {
 		SettingsService settings = new InMemorySettings();
 		FakeOsgi osgi = new FakeOsgi();
@@ -265,6 +349,12 @@ class GlobalSettingsControllerTest {
 		return controller.getPanel();
 	}
 
+	/**
+	 * Procura um botão pelo texto exato em uma árvore de componentes.
+	 * @param root componente raiz da busca
+	 * @param text texto do botão procurado
+	 * @return o primeiro botão encontrado, ou {@code null} se não houver
+	 */
 	private static JButton findButton(Container root, String text) {
 		for (JButton button : findComponents(root, JButton.class)) {
 			if (text.equals(button.getText())) {
@@ -274,6 +364,12 @@ class GlobalSettingsControllerTest {
 		return null;
 	}
 
+	/**
+	 * Localiza a linha (painel com borda titulada) correspondente a um plugin.
+	 * @param root componente raiz da busca
+	 * @param pluginId identificador exibido no título da borda
+	 * @return o painel da linha do plugin, ou {@code null} se não encontrado
+	 */
 	private static JPanel findPluginRow(Container root, String pluginId) {
 		for (JPanel panel : findComponents(root, JPanel.class)) {
 			if (panel.getBorder() instanceof TitledBorder border && pluginId.equals(border.getTitle())) {
@@ -283,6 +379,13 @@ class GlobalSettingsControllerTest {
 		return null;
 	}
 
+	/**
+	 * Busca recursivamente todos os componentes de um determinado tipo.
+	 * @param <T> tipo dos componentes procurados
+	 * @param root componente raiz da busca
+	 * @param type classe do tipo procurado
+	 * @return lista com todos os componentes encontrados
+	 */
 	private static <T extends Component> List<T> findComponents(Container root, Class<T> type) {
 		List<T> found = new ArrayList<>();
 		for (Component child : root.getComponents()) {
@@ -296,11 +399,24 @@ class GlobalSettingsControllerTest {
 		return found;
 	}
 
+	/**
+	 * Implementação em memória de {@link SettingsService} que também contabiliza
+	 * chamadas de gravação, permitindo verificar gravações repetidas.
+	 */
 	private static final class InMemorySettings implements SettingsService {
 
+		/** Mapa de valores por namespace de plugin e chave. */
 		private final Map<String, Map<String, String>> values = new java.util.LinkedHashMap<>();
+		/** Contador de chamadas ao método {@link #set(String, String, String)}. */
 		private int setCalls;
 
+		/**
+		 * Obtém um valor armazenado ou o padrão informado.
+		 * @param pluginId namespace do plugin
+		 * @param key chave da configuração
+		 * @param defaultValue valor retornado quando ausente
+		 * @return valor armazenado ou {@code defaultValue}
+		 */
 		@Override
 		public String get(String pluginId, String key, String defaultValue) {
 			Map<String, String> map = values.get(pluginId);
@@ -310,99 +426,194 @@ class GlobalSettingsControllerTest {
 			return map.getOrDefault(key, defaultValue);
 		}
 
+		/**
+		 * Armazena um valor no namespace do plugin e incrementa o contador de
+		 * gravações.
+		 * @param pluginId namespace do plugin
+		 * @param key chave da configuração
+		 * @param value valor a armazenar
+		 */
 		@Override
 		public void set(String pluginId, String key, String value) {
 			setCalls++;
 			values.computeIfAbsent(pluginId, k -> new java.util.LinkedHashMap<>()).put(key, value);
 		}
 
+		/**
+		 * Retorna um mapa vazio, pois os testes não consultam o conjunto completo.
+		 * @param pluginId namespace do plugin
+		 * @return mapa vazio
+		 */
 		@Override
 		public Map<String, String> getAll(String pluginId) {
 			return Map.of();
 		}
 
+		/**
+		 * Ignora o registro de contribuidores de configurações.
+		 * @param contributor contribuidor de configurações
+		 */
 		@Override
 		public void register(SettingsContributor contributor) {
 		}
 
+		/**
+		 * Retorna uma lista vazia de contribuidores.
+		 * @return lista vazia
+		 */
 		@Override
 		public List<SettingsContributor> getContributors() {
 			return List.of();
 		}
 	}
 
+	/**
+	 * Implementação falsa de {@link PluginManagementUseCase} que devolve uma lista
+	 * configurável de plugins e ignora operações de instalação e estado.
+	 */
 	private static final class FakeOsgi implements PluginManagementUseCase {
 
+		/** Lista de plugins retornada por {@link #bundles()} e {@link #availablePlugins()}. */
 		private List<Plugin> plugins = List.of();
 
+		/**
+		 * Retorna os bundles (plugins) configurados.
+		 * @return lista de plugins configurada
+		 */
 		@Override
 		public List<Plugin> bundles() {
 			return plugins;
 		}
 
+		/**
+		 * Retorna os plugins disponíveis (mesma lista configurada).
+		 * @return lista de plugins configurada
+		 */
 		@Override
 		public List<Plugin> availablePlugins() {
 			return plugins;
 		}
 
+		/**
+		 * Ignora a cópia de bundle de instalação.
+		 * @param canonicalPath caminho canônico do arquivo do plugin
+		 */
 		@Override
 		public void copyInstallBundle(String canonicalPath) {
 		}
 
+		/**
+		 * Ignora a desativação de plugin.
+		 * @param pluginId identificador do plugin
+		 */
 		@Override
 		public void disablePlugin(String pluginId) {
 		}
 
+		/**
+		 * Ignora a ativação de plugin.
+		 * @param pluginId identificador do plugin
+		 */
 		@Override
 		public void enablePlugin(String pluginId) {
 		}
 
+		/**
+		 * Informa que nenhum plugin está desativado.
+		 * @param pluginId identificador do plugin
+		 * @return sempre {@code false}
+		 */
 		@Override
 		public boolean isPluginDisabled(String pluginId) {
 			return false;
 		}
 
+		/**
+		 * Ignora a exclusão de bundle.
+		 * @param pluginId identificador do plugin
+		 */
 		@Override
 		public void deleteBundle(String pluginId) {
 		}
 
+		/**
+		 * Retorna {@code null}, pois os testes não usam o serviço de instalação.
+		 * @return sempre {@code null}
+		 */
 		@Override
 		public com.dsg.nexusmod.osgi.PluginInstallService installService() {
 			return null;
 		}
 	}
 
+	/**
+	 * Implementação falsa de {@link PluginUpdateService} para os testes do
+	 * controller de configurações.
+	 * <p>
+	 * Mantém a lista de listeners registrados, permite configurar status
+	 * individuais ou um mapa de status e retorna futuros concluídos para operações
+	 * assíncronas.
+	 */
 	private static final class FakeUpdateService implements PluginUpdateService {
 
+		/** Listeners de status registrados pelo controller. */
 		private final List<Consumer<PluginUpdateStatus>> listeners = new CopyOnWriteArrayList<>();
+		/** URL de catálogo atualmente configurada. */
 		private String catalogUrl = CATALOG_URL;
+		/** Status único retornado por {@link #statusOf(String)}. */
 		private PluginUpdateStatus status;
+		/** Mapa de status por plugin retornado por {@link #statuses()}. */
 		private Map<String, PluginUpdateStatus> statuses = Map.of();
 
+		/**
+		 * Retorna a URL padrão do catálogo.
+		 * @return URL fixa {@link #CATALOG_URL}
+		 */
 		@Override
 		public String defaultCatalogUrl() {
 			return CATALOG_URL;
 		}
 
+		/**
+		 * Retorna a URL de catálogo configurada.
+		 * @return URL de catálogo atual
+		 */
 		@Override
 		public String getCatalogUrl() {
 			return catalogUrl;
 		}
 
+		/**
+		 * Define a URL de catálogo.
+		 * @param url nova URL de catálogo
+		 */
 		@Override
 		public void setCatalogUrl(String url) {
 			catalogUrl = url;
 		}
 
+		/**
+		 * Ignora a inicialização do serviço.
+		 */
 		@Override
 		public void start() {
 		}
 
+		/**
+		 * Retorna um futuro concluído simulando a verificação de atualizações.
+		 * @param manual indica verificação manual
+		 * @return futuro concluído com {@code null}
+		 */
 		@Override
 		public CompletableFuture<Void> checkForUpdates(boolean manual) {
 			return CompletableFuture.completedFuture(null);
 		}
 
+		/**
+		 * Retorna o status configurado para o plugin, se o id corresponder.
+		 * @param pluginId identificador do plugin
+		 * @return status do plugin ou {@code null}
+		 */
 		@Override
 		public PluginUpdateStatus statusOf(String pluginId) {
 			if (status != null && pluginId != null && pluginId.equals(status.pluginId())) {
@@ -411,6 +622,10 @@ class GlobalSettingsControllerTest {
 			return null;
 		}
 
+		/**
+		 * Retorna o mapa de status configurado, ou um mapa derivado do status único.
+		 * @return mapa de status por plugin
+		 */
 		@Override
 		public Map<String, PluginUpdateStatus> statuses() {
 			if (!statuses.isEmpty()) {
@@ -422,36 +637,70 @@ class GlobalSettingsControllerTest {
 			return Map.of();
 		}
 
+		/**
+		 * Registra um listener de status.
+		 * @param listener listener a adicionar
+		 */
 		@Override
 		public void addListener(Consumer<PluginUpdateStatus> listener) {
 			listeners.add(listener);
 		}
 
+		/**
+		 * Remove um listener de status.
+		 * @param listener listener a remover
+		 */
 		@Override
 		public void removeListener(Consumer<PluginUpdateStatus> listener) {
 			listeners.remove(listener);
 		}
 
+		/**
+		 * Retorna um futuro concluído simulando a atualização do plugin.
+		 * @param pluginId identificador do plugin
+		 * @param progress callback de progresso do download
+		 * @return futuro concluído com {@code null}
+		 */
 		@Override
 		public CompletableFuture<Void> update(String pluginId, Consumer<DownloadProgress> progress) {
 			return CompletableFuture.completedFuture(null);
 		}
 
+		/**
+		 * Retorna um futuro concluído simulando a instalação do plugin.
+		 * @param pluginId identificador do plugin
+		 * @param progress callback de progresso do download
+		 * @return futuro concluído com {@code null}
+		 */
 		@Override
 		public CompletableFuture<Void> install(String pluginId, Consumer<DownloadProgress> progress) {
 			return CompletableFuture.completedFuture(null);
 		}
 
+		/**
+		 * Retorna um futuro concluído simulando o rollback do plugin.
+		 * @param pluginId identificador do plugin
+		 * @param targetVersion versão de destino
+		 * @return futuro concluído com {@code null}
+		 */
 		@Override
 		public CompletableFuture<Void> rollback(String pluginId, String targetVersion) {
 			return CompletableFuture.completedFuture(null);
 		}
 
+		/**
+		 * Retorna uma lista vazia de versões elegíveis para rollback.
+		 * @param pluginId identificador do plugin
+		 * @return lista vazia
+		 */
 		@Override
 		public List<String> rollbackVersions(String pluginId) {
 			return List.of();
 		}
 
+		/**
+		 * Ignora o fechamento do serviço.
+		 */
 		@Override
 		public void close() {
 		}

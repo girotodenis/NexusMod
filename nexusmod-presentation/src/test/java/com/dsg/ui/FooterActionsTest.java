@@ -29,8 +29,26 @@ import com.dsg.nexusmod.controller.UiHost;
 import com.dsg.nexusmod.ui.FooterActionDefinition;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
+/**
+ * Testes de interface das ações de rodapé do {@link JPanelApp}.
+ * <p>
+ * Valida a exibição de ícones de ações de plugins no rodapé, a ordenação das
+ * ações, o clique em ações diretas e em ações com menu popup (incluindo
+ * separadores e itens desabilitados), o realce de ações ativas, a remoção de
+ * ações por plugin e a substituição de ações com o mesmo id. Todos os cenários
+ * são executados na EDT.
+ */
 class FooterActionsTest {
 
+
+	/**
+	 * Verifica que os ícones de plugins e os ícones fixos aparecem no rodapé.
+	 * <p>
+	 * Cenário: aplicativo recém-criado recebe uma ação de rodapé de plugin. Ação:
+	 * procura-se por tooltips no rodapé. Resultado esperado: existem labels com os
+	 * tooltips {@code "Plugin"}, {@code "Logs"} e {@code "Configurações globais"}.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void iconesDePluginsAparecemNoRodape() throws Exception {
 		onEdt(() -> {
@@ -42,6 +60,15 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Verifica a ordenação das ações de rodapé pelo campo {@code order}.
+	 * <p>
+	 * Cenário: são adicionadas ações com ordens 30, 10, 20 e 20 (as de ordem 20
+	 * devem manter a ordem de inserção). Ação: consulta-se a lista de tooltips do
+	 * container de ações. Resultado esperado: ordem {@code "Primeiro"},
+	 * {@code "Segundo"}, {@code "Quarto"}, {@code "Terceiro"}.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void iconesSeguemOrdenacao() throws Exception {
 		onEdt(() -> {
@@ -55,6 +82,14 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Verifica que clicar em uma ação sem itens executa o callback diretamente.
+	 * <p>
+	 * Cenário: ação de rodapé sem menu, cujo {@code onAction} captura o host
+	 * recebido. Ação: simula clique no label da ação. Resultado esperado: o
+	 * callback é chamado com o mesmo host configurado no controller root.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void cliqueSemMenuExecutaAcaoDiretaComHost() throws Exception {
 		onEdt(() -> {
@@ -71,6 +106,17 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Verifica a abertura e o comportamento do popup de uma ação com menu.
+	 * <p>
+	 * Cenário: ação com três itens (habilitado, separador e desabilitado). Ação:
+	 * clica-se no label, inspeciona-se o {@link JPopupMenu} aberto e clicam-se os
+	 * itens habilitado e desabilitado. Resultado esperado: o popup tem três
+	 * componentes ({@link JMenuItem}, {@link JSeparator}, {@link JMenuItem}), o
+	 * item habilitado executa uma vez recebendo o host, e o desabilitado não
+	 * executa.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void cliqueComMenuAbrePopupComSeparadorEDesabilitado() throws Exception {
 		onEdt(() -> {
@@ -108,6 +154,15 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Verifica que o refresh atualiza o realce visual de ações ativas.
+	 * <p>
+	 * Cenário: ação cujo estado {@code active} é controlado por uma flag. Ação:
+	 * verifica-se a opacidade do label, ativa a flag e chama
+	 * {@code refreshFooterActions()}. Resultado esperado: o label não é opaco
+	 * quando inativo e passa a ser opaco quando ativo.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void refreshAtualizaRealceDoIcone() throws Exception {
 		onEdt(() -> {
@@ -124,6 +179,16 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Verifica a remoção de ações por plugin e o fechamento do popup.
+	 * <p>
+	 * Cenário: duas ações, uma com menu vinculada ao plugin {@code "plugin-a"} e
+	 * outra vinculada a {@code "plugin-b"}; o popup da primeira é aberto. Ação:
+	 * remove-se {@code "plugin-a"} e depois a ação restante pelo id. Resultado
+	 * esperado: resta apenas a ação {@code "Outro"}, o popup aberto é fechado e,
+	 * após remover a última ação, o rodapé fica vazio.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void removerPorPluginRemoveIconesEFechaPopup() throws Exception {
 		onEdt(() -> {
@@ -145,6 +210,14 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Verifica que adicionar uma ação com o mesmo id substitui a anterior.
+	 * <p>
+	 * Cenário: duas ações com id {@code "same"}, tooltips {@code "Antigo"} e
+	 * {@code "Novo"}. Ação: adiciona-se a segunda. Resultado esperado: o rodapé
+	 * contém apenas {@code "Novo"}, sem duplicar a ação.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void atualizarMesmoIdSubstituiSemDuplicar() throws Exception {
 		onEdt(() -> {
@@ -155,6 +228,11 @@ class FooterActionsTest {
 		});
 	}
 
+	/**
+	 * Executa um trecho de código na EDT e propaga falhas ocorridas lá.
+	 * @param runnable trecho de código a executar na EDT
+	 * @throws Exception se a chamada à EDT for interrompida
+	 */
 	private static void onEdt(ThrowingRunnable runnable) throws Exception {
 		AtomicReference<Throwable> failure = new AtomicReference<>();
 		SwingUtilities.invokeAndWait(() -> {
@@ -172,15 +250,35 @@ class FooterActionsTest {
 		}
 	}
 
+	/**
+	 * Abstração funcional para trechos de código que podem lançar exceções
+	 * verificadas, usada por {@link #onEdt(ThrowingRunnable)}.
+	 */
 	private interface ThrowingRunnable {
+		/**
+		 * Executa o trecho de código.
+		 * @throws Exception se ocorrer erro durante a execução
+		 */
 		void run() throws Exception;
 	}
 
+	/**
+	 * Cria um proxy dummy de {@link UiHost} para usar como controller root nos
+	 * testes, retornando {@code null} em qualquer chamada de método.
+	 * @return implementação dinâmica de {@link UiHost}
+	 */
 	private static UiHost root() {
 		return (UiHost) Proxy.newProxyInstance(FooterActionsTest.class.getClassLoader(),
 				new Class<?>[] { UiHost.class }, (proxy, method, args) -> null);
 	}
 
+	/**
+	 * Cria uma ação de rodapé simples com id, ordem e tooltip informados.
+	 * @param id identificador da ação
+	 * @param order ordem de exibição no rodapé
+	 * @param tooltip texto de tooltip (também usado para localizar o label)
+	 * @return definição de ação pronta para registro
+	 */
 	private static FooterActionDefinition action(String id, int order, String tooltip) {
 		return FooterActionDefinition.builder()
 				.id(id).tooltip(tooltip).order(order)
@@ -188,12 +286,21 @@ class FooterActionsTest {
 				.build();
 	}
 
+	/**
+	 * Simula um clique com o botão esquerdo em um label.
+	 * @param label label que receberá o evento de clique
+	 */
 	private static void click(JLabel label) {
 		assertNotNull(label);
 		label.dispatchEvent(new MouseEvent(label, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 4, 4, 1,
 				false, MouseEvent.BUTTON1));
 	}
 
+	/**
+	 * Coleta os labels existentes no container de ações de plugins do rodapé.
+	 * @param app aplicativo de onde os labels serão extraídos
+	 * @return lista de labels na ordem em que aparecem no container
+	 */
 	private static List<JLabel> footerLabels(JPanelApp app) {
 		Container container = footerContainer(app);
 		List<JLabel> result = new ArrayList<>();
@@ -205,10 +312,26 @@ class FooterActionsTest {
 		return result;
 	}
 
+	/**
+	 * Extrai os tooltips dos labels do rodapé, representando os ícones exibidos.
+	 * @param app aplicativo de onde os tooltips serão extraídos
+	 * @return lista de tooltips na ordem de exibição
+	 */
 	private static List<String> footerTooltips(JPanelApp app) {
 		return footerLabels(app).stream().map(JLabel::getToolTipText).toList();
 	}
 
+	/**
+	 * Localiza o container onde as ações de plugins são adicionadas no rodapé.
+	 * <p>
+	 * Usa o label com tooltip {@code "Logs"} como referência, obtém o layout em
+	 * grade do pai e procura o componente posicionado na coluna 3 com layout
+	 * {@link java.awt.FlowLayout}.
+	 * @param app aplicativo cujo container será localizado
+	 * @return container das ações de rodapé
+	 * @throws AssertionError se o label {@code "Logs"} ou o container não forem
+	 *         encontrados
+	 */
 	private static Container footerContainer(JPanelApp app) {
 		JLabel logLabel = findLabelByTooltip(app, "Logs");
 		assertNotNull(logLabel);
@@ -223,6 +346,12 @@ class FooterActionsTest {
 		throw new AssertionError("Container de ações de plugins não encontrado");
 	}
 
+	/**
+	 * Procura um label com o tooltip especificado dentro da árvore de componentes.
+	 * @param root componente raiz da busca
+	 * @param tooltip texto do tooltip procurado
+	 * @return o primeiro label encontrado, ou {@code null} se não houver
+	 */
 	private static JLabel findLabelByTooltip(Container root, String tooltip) {
 		for (JLabel label : findAll(root, JLabel.class)) {
 			if (tooltip.equals(label.getToolTipText())) {
@@ -232,6 +361,13 @@ class FooterActionsTest {
 		return null;
 	}
 
+	/**
+	 * Busca recursivamente todos os componentes de um determinado tipo.
+	 * @param <T> tipo dos componentes procurados
+	 * @param root componente raiz da busca
+	 * @param type classe do tipo procurado
+	 * @return lista com todos os componentes encontrados
+	 */
 	private static <T extends Component> List<T> findAll(Container root, Class<T> type) {
 		List<T> found = new ArrayList<>();
 		for (Component component : root.getComponents()) {

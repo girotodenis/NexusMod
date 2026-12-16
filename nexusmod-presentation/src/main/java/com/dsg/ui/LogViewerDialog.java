@@ -18,14 +18,47 @@ import java.util.Map;
 import java.util.stream.Stream;
 import javax.swing.text.StyleConstants;
 
+/**
+ * Diálogo não modal de visualização de logs da aplicação.
+ *
+ * <p>Combina duas fontes de dados, selecionáveis no combo "Origem":</p>
+ * <ul>
+ *   <li><strong>Buffer (ao vivo)</strong>: entradas recentes do
+ *       {@link SwingLogAppender} vigente e novos eventos recebidos em tempo
+ *       real como {@link SwingLogAppender.LogListener};</li>
+ *   <li><strong>Arquivos diários</strong>: arquivos
+ *       {@code sistema_AAAA_MM_DD.log} encontrados em
+ *       {@code <app.home>/logs}, exibindo as últimas 500 linhas.</li>
+ * </ul>
+ *
+ * <p>Recursos adicionais: filtro por nível mínimo (ALL, TRACE, DEBUG, INFO,
+ * WARN, ERROR), coloração por nível via estilos de {@link StyledDocument},
+ * rolagem automática, botão limpar, fechamento por Escape/botão e remoção
+ * automática do listener ao fechar ({@link #dispose()}).</p>
+ *
+ * <p>O diálogo é criado e manipulado na EDT. Como o appender pode notificar em
+ * outras threads, {@link #onNewLogEntry(SwingLogAppender.LogEntry)} agenda a
+ * atualização do documento com
+ * {@link SwingUtilities#invokeLater(Runnable)}.</p>
+ *
+ * @see SwingLogAppender
+ * @see SwingLogAppender.LogListener
+ */
 public class LogViewerDialog extends JDialog implements SwingLogAppender.LogListener {
     private static final long serialVersionUID = -7111889344264519445L;
+	/** Área de texto não editável onde os logs são exibidos. */
 	private JTextPane logTextPane;
+    /** Documento estilizado do painel de texto, usado para inserir linhas coloridas. */
     private StyledDocument doc;
+    /** Estilos de texto indexados pelo nível de log. */
     private Map<String, Style> levelStyles = new HashMap<>();
+    /** Combo que seleciona o filtro de nível mínimo. */
     private JComboBox<String> logLevelFilter;
+    /** Combo que seleciona a origem: buffer ao vivo ou arquivo de log. */
     private JComboBox<String> sourceCombo;
+    /** Indica se a barra de rolagem deve acompanhar as novas linhas. */
     private boolean autoScroll = true;
+    /** Nome do arquivo histórico em exibição ou {@code null} para buffer ao vivo. */
     private String currentFile = null;
 
     /**
@@ -42,6 +75,16 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         dialog.setVisible(true);
     }
 
+    /**
+     * Constrói o diálogo, monta os componentes, aplica estilos, carrega logs
+     * recentes e se inscreve no {@link SwingLogAppender} vigente.
+     *
+     * <p>Também registra um {@link WindowAdapter} que remove este diálogo da
+     * lista de listeners do appender ao fechar a janela. Deve ser invocado na
+     * EDT.</p>
+     *
+     * @param parent janela pai (pode ser {@code null})
+     */
     private LogViewerDialog(Frame parent) {
         super(parent, "Visualizador de Logs", false); // não-modal
         setSize(900, 600);
@@ -60,6 +103,11 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         
         // Remove o listener quando a janela for fechada
         addWindowListener(new WindowAdapter() {
+            /**
+             * Remove este diálogo como listener do appender ao fechar a janela.
+             *
+             * @param e evento de fechamento
+             */
             @Override
             public void windowClosing(WindowEvent e) {
                 SwingLogAppender appender = SwingLogAppender.find();
@@ -77,6 +125,14 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
 //        }
     }
 
+    /**
+     * Monta a hierarquia de componentes Swing do diálogo: cabeçalho, painel de
+     * controles (origem, filtro de nível, limpar, rolagem automática), área de
+     * texto com barra de rolagem e rodapé com o botão Fechar.
+     *
+     * <p>Registra também a tecla Escape como atalho para {@link #dispose()} e
+     * define o botão Fechar como botão padrão do root pane.</p>
+     */
     private void initComponents() {
         // Header
         JPanel headerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
@@ -146,6 +202,10 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         getRootPane().setDefaultButton(closeButton);
     }
 
+    /**
+     * Registra os estilos de exibição por nível de log (INFO preto, DEBUG azul,
+     * WARN laranja, ERROR vermelho em negrito e TRACE cinza).
+     */
     private void setupStyles() {
         Style defaultStyle = StyleContext.getDefaultStyleContext().getStyle(StyleContext.DEFAULT_STYLE);
         
@@ -172,6 +232,12 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         levelStyles.put("TRACE", traceStyle);
     }
 
+    /**
+     * Carrega no documento as entradas recentes do buffer ao vivo do appender,
+     * respeitando o filtro de nível selecionado.
+     *
+     * <p>Se não houver appender configurado, nada é exibido.</p>
+     */
     private void loadRecentLogs() {
         SwingLogAppender appender = SwingLogAppender.find();
         for (SwingLogAppender.LogEntry entry : appender == null ? java.util.List.<SwingLogAppender.LogEntry>of() : appender.getRecentLogs()) {
@@ -181,6 +247,14 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Recarrega a visualização conforme a origem selecionada no combo:
+     * limpa o documento e exibe o buffer ao vivo ou as linhas do arquivo
+     * histórico escolhido.
+     *
+     * <p>Também atualiza {@link #currentFile}, que passa a suprimir a exibição
+     * de novos logs ao vivo enquanto um arquivo estiver aberto.</p>
+     */
     private void reloadLogs() {
         clearLogs();
         Object selected = sourceCombo.getSelectedItem();
@@ -193,6 +267,16 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Monta as opções do combo de origem: "Buffer (ao vivo)" seguido dos nomes
+     * dos arquivos {@code sistema_AAAA_MM_DD.log} em
+     * {@code <app.home>/logs}, ordenados do mais recente para o mais antigo.
+     *
+     * <p>Depende da propriedade de sistema {@code app.home}; se ausente,
+     * apenas a opção de buffer ao vivo é retornada.</p>
+     *
+     * @return vetor de opções para o combo de origem
+     */
     private String[] buildSourceOptions() {
         List<String> options = new ArrayList<>();
         options.add("Buffer (ao vivo)");
@@ -211,6 +295,15 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         return options.toArray(new String[0]);
     }
 
+    /**
+     * Carrega as últimas 500 linhas de um arquivo de log diário no documento.
+     *
+     * <p>Usa a propriedade {@code app.home} para localizar o diretório
+     * {@code logs}. Silenciosamente retorna se a propriedade não existir ou o
+     * arquivo não for encontrado; erros de E/S são impressos no stderr.</p>
+     *
+     * @param fileName nome do arquivo de log dentro do diretório {@code logs}
+     */
     private void loadFile(String fileName) {
         String appHome = System.getProperty("app.home");
         if (appHome == null) {
@@ -231,6 +324,12 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Insere uma linha crua de arquivo no documento, aplicando o estilo
+     * correspondente ao nível inferido da linha.
+     *
+     * @param line linha de log lida do arquivo
+     */
     private void appendRaw(String line) {
         String level = extractLevel(line);
         Style style = levelStyles.getOrDefault(level,
@@ -245,6 +344,13 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Infere o nível de log de uma linha textual procurando tokens como
+     * {@code " INFO "}, {@code " ERROR "} etc.
+     *
+     * @param line linha de log
+     * @return nível identificado ou {@code "INFO"} como valor padrão
+     */
     private String extractLevel(String line) {
         for (String level : new String[]{"TRACE", "DEBUG", "INFO", "WARN", "ERROR"}) {
             if (line.contains(" " + level + " ")) {
@@ -254,6 +360,9 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         return "INFO";
     }
 
+    /**
+     * Remove todo o conteúdo do documento de texto.
+     */
     private void clearLogs() {
         try {
             doc.remove(0, doc.getLength());
@@ -262,6 +371,13 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Gera log de exemplo nos cinco níveis via SLF4J e insere uma linha de
+     * teste diretamente no documento.
+     *
+     * <p>Método auxiliar de diagnóstico; não é chamado pelo fluxo normal do
+     * diálogo.</p>
+     */
     private void generateTestLogs() {
         org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger("TestLogger");
         logger.trace("Log de teste TRACE");
@@ -278,6 +394,15 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Callback do {@link SwingLogAppender} executado quando surge novo log.
+     *
+     * <p>Ignora eventos enquanto um arquivo histórico estiver aberto
+     * ({@code currentFile != null}) e, se o nível passar no filtro, agenda a
+     * inserção na EDT com {@link SwingUtilities#invokeLater(Runnable)}.</p>
+     *
+     * @param entry novo registro de log
+     */
     @Override
     public void onNewLogEntry(SwingLogAppender.LogEntry entry) {
         if (currentFile != null) {
@@ -288,6 +413,14 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Verifica se a entrada deve ser exibida segundo o filtro de nível do
+     * combo. Cada nível funciona como piso mínimo (por exemplo, WARN exibe
+     * WARN e ERROR).
+     *
+     * @param entry entrada a ser testada
+     * @return {@code true} se a entrada deve ser exibida
+     */
     private boolean shouldDisplayLog(SwingLogAppender.LogEntry entry) {
         String selectedLevel = (String) logLevelFilter.getSelectedItem();
         if ("ALL".equals(selectedLevel)) {
@@ -305,6 +438,12 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Adiciona uma entrada formatada ao documento com o estilo do seu nível e,
+     * se a rolagem automática estiver ativa, move o cursor para o final.
+     *
+     * @param entry entrada de log a inserir
+     */
     private void appendLog(SwingLogAppender.LogEntry entry) {
         try {
             Style style = levelStyles.getOrDefault(entry.getLevel(), 
@@ -320,6 +459,13 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
         }
     }
 
+    /**
+     * Descarta o diálogo e garante a remoção deste listener do
+     * {@link SwingLogAppender} vigente antes de fechar a janela.
+     *
+     * <p>Sobrescreve {@link JDialog#dispose()} para evitar vazamento de
+     * referências ao diálogo no appender.</p>
+     */
     @Override
     public void dispose() {
         SwingLogAppender appender = SwingLogAppender.find();

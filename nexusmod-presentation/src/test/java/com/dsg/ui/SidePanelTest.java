@@ -28,8 +28,29 @@ import com.dsg.nexusmod.ui.SidePanelDefinition;
 import com.dsg.nexusmod.ui.SidePanelMode;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
+/**
+ * Testes de interface do suporte a painéis laterais do {@link JPanelApp}.
+ * <p>
+ * Valida os dois modos de exibição ({@link SidePanelMode#DOCKED} e
+ * {@link SidePanelMode#OVERLAY}), o colapso em faixa, os limites de largura, o
+ * acionamento dos hooks de ciclo de vida dos controllers, a persistência de
+ * painéis docked durante a navegação e o descarte correto de painéis no unload
+ * do plugin. Todos os cenários executam na EDT com layout manual dos
+ * componentes.
+ */
 class SidePanelTest {
 
+
+	/**
+	 * Verifica que um painel docked encolhe o conteúdo e o restaura ao fechar.
+	 * <p>
+	 * Cenário: aplicativo com layout 1000x700 e painel docked registrado. Ação:
+	 * abre e fecha o painel, reaplicando o layout. Resultado esperado: ao abrir, o
+	 * painel fica aberto e o conteúdo perde largura; ao fechar, o
+	 * {@code splitPane} é removido e os bounds do conteúdo voltam ao valor
+	 * original.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void dockedEncolheERestauraConteudo() throws Exception {
 		onEdt(() -> {
@@ -48,6 +69,15 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica que um painel overlay não altera os bounds do conteúdo.
+	 * <p>
+	 * Cenário: painel overlay registrado e aberto sobre o conteúdo. Ação: mede-se
+	 * os bounds do conteúdo e a visibilidade da camada de overlay antes e depois.
+	 * Resultado esperado: os bounds do conteúdo permanecem iguais, a camada de
+	 * overlay fica visível ao abrir e invisível ao fechar.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void overlayNaoAlteraBoundsDoConteudo() throws Exception {
 		onEdt(() -> {
@@ -65,6 +95,16 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica o colapso do painel docked em faixa e sua reexpansão por clique.
+	 * <p>
+	 * Cenário: painel docked aberto. Ação: chama {@code collapseSidePanel()},
+	 * verifica a faixa estreita e simula clique no label com tooltip do painel.
+	 * Resultado esperado: no colapso o painel fica marcado como colapsado e o
+	 * conteúdo ocupa a largura original menos 36 pixels; o clique reexpande o
+	 * painel.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void colapsoViraFaixaEExpandirVoltaAoDock() throws Exception {
 		onEdt(() -> {
@@ -86,6 +126,14 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica a aplicação da largura preferida dentro dos limites permitidos.
+	 * <p>
+	 * Cenário: painel docked com largura preferida 300, mínima 220 e máxima 420.
+	 * Ação: abre o painel e consulta o split pane e a largura ativa. Resultado
+	 * esperado: o split pane existe e a largura ativa é 300.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void larguraRespeitaMinimoMaximo() throws Exception {
 		onEdt(() -> {
@@ -103,6 +151,15 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica que o controller do painel recebe os hooks de ciclo de vida.
+	 * <p>
+	 * Cenário: painel lateral cujo factory retorna um controller rastreado. Ação:
+	 * abre e fecha o painel via {@link AppController}. Resultado esperado:
+	 * {@code OnInit} e {@code OnChange} executam uma vez na abertura e
+	 * {@code OnHide} executa uma vez no fechamento.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void controllerRecebeLifecycleAnnotations() throws Exception {
 		onEdt(() -> {
@@ -123,6 +180,17 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica que um painel docked persiste durante a navegação até o unload.
+	 * <p>
+	 * Cenário: painel docked aberto pelo controller root. Ação: troca-se o
+	 * conteúdo principal, fecha-se o painel, reabre-se e remove-se o menu do
+	 * plugin. Resultado esperado: a navegação não recria nem descarta o controller
+	 * (permanece o mesmo); fechar apenas chama {@code OnHide}; reabrir reutiliza o
+	 * mesmo controller; o unload chama {@code OnDispose} e remove o painel do
+	 * aplicativo.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void dockedSobreviveANavegacaoEPersisteAteUnload() throws Exception {
 		onEdt(() -> {
@@ -168,6 +236,15 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica que um painel overlay é descartado ao fechar e recriado ao reabrir.
+	 * <p>
+	 * Cenário: painel overlay aberto pelo controller root. Ação: fecha, reabre e
+	 * remove o menu do plugin. Resultado esperado: fechar chama {@code OnHide} e
+	 * {@code OnDispose}; reabrir cria um novo controller (contador 2 e instância
+	 * diferente); o unload descarta o segundo controller e remove o painel.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void overlayEDescartadoAoFecharEReabertoCriaNovoController() throws Exception {
 		onEdt(() -> {
@@ -205,6 +282,14 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Verifica que painéis docked e overlay são descartados no unload.
+	 * <p>
+	 * Cenário: painel docked e painel overlay do mesmo plugin são abertos. Ação:
+	 * remove-se o menu do plugin. Resultado esperado: ambos os controllers recebem
+	 * {@code OnDispose}, e os dois painéis deixam de existir no aplicativo.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void ambosOsPaineisSaoDescartadosNoUnload() throws Exception {
 		onEdt(() -> {
@@ -236,46 +321,91 @@ class SidePanelTest {
 		});
 	}
 
+	/**
+	 * Controller de teste que contabiliza a execução dos hooks de ciclo de vida.
+	 * <p>
+	 * Usado para verificar quando controllers de painéis laterais são inicializados,
+	 * ocultados, descartados e reaproveitados.
+	 */
 	public static class TrackedController {
+		/** Painel retornado por {@link #getPanel()}. */
 		private final JPanel panel;
+		/** Contador de chamadas a {@code OnInit}. */
 		int init;
+		/** Contador de chamadas a {@code OnChange}. */
 		int change;
+		/** Contador de chamadas a {@code OnHide}. */
 		int hide;
+		/** Contador de chamadas a {@code OnDispose}. */
 		int dispose;
 
+		/**
+		 * Cria o controller com o painel informado.
+		 * @param panel painel que será retornado ao host
+		 */
 		public TrackedController(JPanel panel) {
 			this.panel = panel;
 		}
 
+		/**
+		 * Retorna o painel associado ao controller.
+		 * @return painel informado no construtor
+		 */
 		public JPanel getPanel() {
 			return panel;
 		}
 
+		/**
+		 * Hook de inicialização do controller.
+		 * @param host host da interface associado ao controller
+		 */
 		@com.dsg.nexusmod.ui.lifecycle.OnInit
 		void init(UiHost host) {
 			init++;
 		}
 
+		/**
+		 * Hook de mudança/alteração do controller.
+		 * @param host host da interface associado ao controller
+		 */
 		@com.dsg.nexusmod.ui.lifecycle.OnChange
 		void change(UiHost host) {
 			change++;
 		}
 
+		/**
+		 * Hook chamado ao ocultar o controller.
+		 */
 		@com.dsg.nexusmod.ui.lifecycle.OnHide
 		void hide() {
 			hide++;
 		}
 
+		/**
+		 * Hook chamado ao descartar o controller.
+		 */
 		@com.dsg.nexusmod.ui.lifecycle.OnDispose
 		void dispose() {
 			dispose++;
 		}
 	}
 
+	/**
+	 * Cria uma definição de painel lateral simples com id, título e modo.
+	 * @param id identificador do painel
+	 * @param title título exibido no painel
+	 * @param mode modo de exibição (docked ou overlay)
+	 * @return definição do painel lateral
+	 */
 	private static SidePanelDefinition panel(String id, String title, SidePanelMode mode) {
 		return SidePanelDefinition.builder().id(id).title(title).mode(mode).build();
 	}
 
+	/**
+	 * Executa um trecho de código na EDT e propaga falhas ocorridas lá.
+	 * @param runnable trecho de código a executar na EDT
+	 * @throws Exception se a chamada à EDT for interrompida
+	 */
 	private static void onEdt(ThrowingRunnable runnable) throws Exception {
 		AtomicReference<Throwable> failure = new AtomicReference<>();
 		SwingUtilities.invokeAndWait(() -> {
@@ -293,15 +423,34 @@ class SidePanelTest {
 		}
 	}
 
+	/**
+	 * Abstração funcional para trechos de código que podem lançar exceções
+	 * verificadas, usada por {@link #onEdt(ThrowingRunnable)}.
+	 */
 	private interface ThrowingRunnable {
+		/**
+		 * Executa o trecho de código.
+		 * @throws Exception se ocorrer erro durante a execução
+		 */
 		void run() throws Exception;
 	}
 
+	/**
+	 * Define o tamanho informado para o aplicativo e força o layout da árvore de
+	 * componentes.
+	 * @param app aplicativo a redimensionar
+	 * @param w largura em pixels
+	 * @param h altura em pixels
+	 */
 	private static void layout(JPanelApp app, int w, int h) {
 		app.setSize(w, h);
 		layoutTree(app);
 	}
 
+	/**
+	 * Executa {@code doLayout()} recursivamente em containers e seus filhos.
+	 * @param component componente raiz do layout
+	 */
 	private static void layoutTree(Component component) {
 		if (component instanceof Container container) {
 			container.doLayout();
@@ -311,11 +460,21 @@ class SidePanelTest {
 		}
 	}
 
+	/**
+	 * Simula um clique com o botão esquerdo em um label.
+	 * @param label label que receberá o evento de clique
+	 */
 	private static void click(JLabel label) {
 		label.dispatchEvent(new MouseEvent(label, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 4, 4, 1,
 				false, MouseEvent.BUTTON1));
 	}
 
+	/**
+	 * Procura um label com o tooltip especificado dentro da árvore de componentes.
+	 * @param root componente raiz da busca
+	 * @param tooltip texto do tooltip procurado
+	 * @return o primeiro label encontrado, ou {@code null} se não houver
+	 */
 	private static JLabel findLabelByTooltip(Container root, String tooltip) {
 		for (JLabel label : findAll(root, JLabel.class)) {
 			if (tooltip.equals(label.getToolTipText())) {
@@ -325,6 +484,13 @@ class SidePanelTest {
 		return null;
 	}
 
+	/**
+	 * Busca recursivamente todos os componentes de um determinado tipo.
+	 * @param <T> tipo dos componentes procurados
+	 * @param root componente raiz da busca
+	 * @param type classe do tipo procurado
+	 * @return lista com todos os componentes encontrados
+	 */
 	private static <T extends Component> List<T> findAll(Container root, Class<T> type) {
 		List<T> found = new ArrayList<>();
 		for (Component component : root.getComponents()) {

@@ -29,11 +29,32 @@ import com.dsg.nexusmod.ui.ScreenProvider;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.ui.HostEventBus;
 
+/**
+ * Testes da divisão do ciclo de vida PF4J entre inicialização por anotações e contribuidores
+ * removidos no unload.
+ *
+ * <p>Verifica, com um JAR real contendo {@link LegacyOsgiPluginFixture} e
+ * {@link SettingsContributorFixture}, que callbacks {@code OnInit}/{@code OnDispose} são executados,
+ * que um {@link SettingsContributor} é registrado e removido, que {@code stopBundle} é idempotente e
+ * que {@code uninstall} elimina o bundle.</p>
+ */
 class Pf4jLifecycleSplitTest {
 
+	/** Diretório temporário fornecido pelo JUnit para os arquivos do teste. */
 	@TempDir
 	Path tempDir;
 
+	/**
+	 * Cenário: instalação de um plugin legado com anotações {@code OnInit}/{@code OnDispose}/{@code Inject}
+	 * e um contribuidor de configurações.<br>
+	 * Ação: instala o JAR, observa o registro do contribuidor e as propriedades de anotação; chama
+	 * {@code stopBundle} duas vezes; assina {@link PluginUnloaded}; e por fim executa {@code uninstall}.<br>
+	 * Resultado esperado: os callbacks de inicialização e injeção são executados, o contribuidor é
+	 * registrado e depois removido, o descarte ocorre apenas uma vez, o plugin é removido da lista de
+	 * bundles e o {@code uninstall} retorna sucesso, com o evento {@link PluginUnloaded} notificado.
+	 *
+	 * @throws Exception se a montagem do JAR falhar ou o plugin não iniciar
+	 */
 	@Test
 	void extensaoConfiguradaPorAnotacoesEContribuidoresRemovidosNoUnload() throws Exception {
 		System.clearProperty("nexusmod.annotated.init");
@@ -85,6 +106,14 @@ class Pf4jLifecycleSplitTest {
 		assertFalse(adapter.bundles().stream().anyMatch(plugin -> "legacy-demo".equals(plugin.getPluginId())));
 	}
 
+	/**
+	 * Cria o JAR do plugin legado com {@link FixturePlugin}, {@link LegacyOsgiPluginFixture} e
+	 * {@link SettingsContributorFixture} no índice de extensões.
+	 *
+	 * @param jarPath caminho de destino do JAR
+	 * @return o caminho do JAR criado
+	 * @throws IOException se a escrita falhar
+	 */
 	private Path createPluginJar(Path jarPath) throws IOException {
 		try (OutputStream out = Files.newOutputStream(jarPath);
 				JarOutputStream jar = new JarOutputStream(out)) {
@@ -101,6 +130,13 @@ class Pf4jLifecycleSplitTest {
 		return jarPath;
 	}
 
+	/**
+	 * Copia o bytecode de uma classe para dentro do JAR.
+	 *
+	 * @param jar fluxo do JAR de destino
+	 * @param type classe a copiar
+	 * @throws IOException se a escrita falhar
+	 */
 	private static void copyClass(JarOutputStream jar, Class<?> type) throws IOException {
 		String path = type.getName().replace('.', '/') + ".class";
 		try (InputStream in = type.getResourceAsStream(type.getSimpleName() + ".class")) {
@@ -108,6 +144,14 @@ class Pf4jLifecycleSplitTest {
 		}
 	}
 
+	/**
+	 * Escreve uma entrada no JAR.
+	 *
+	 * @param jar fluxo do JAR de destino
+	 * @param name nome da entrada
+	 * @param bytes conteúdo da entrada
+	 * @throws IOException se a escrita falhar
+	 */
 	private static void writeEntry(JarOutputStream jar, String name, byte[] bytes) throws IOException {
 		jar.putNextEntry(new JarEntry(name));
 		jar.write(bytes);

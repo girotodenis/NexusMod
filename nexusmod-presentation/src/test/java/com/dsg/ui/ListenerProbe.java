@@ -7,15 +7,31 @@ import java.util.Collection;
 import java.util.Map;
 
 /**
- * Probe de contagem de listeners usado nos testes de ciclo de vida: conta
- * assinaturas ativas no {@link HostEventBus} e listeners Swing de uma árvore
- * de componentes.
+ * Sonda (probe) de contagem de listeners usada nos testes de ciclo de vida.
+ * <p>
+ * Conta assinaturas ativas no {@link HostEventBus} e listeners Swing em uma
+ * árvore de componentes, permitindo verificar que controllers e menus não
+ * deixam registros pendentes após dispose, unload ou reconstrução da interface.
  */
 final class ListenerProbe {
 
+	/**
+	 * Construtor privado: a classe fornece apenas métodos utilitários estáticos.
+	 */
 	private ListenerProbe() {
 	}
 
+	/**
+	 * Conta o total de assinaturas ativas no barramento informado.
+	 * <p>
+	 * Acessa por reflexão o campo interno {@code subscriptions} do
+	 * {@link HostEventBus}, que mapeia classes de evento para coleções de
+	 * assinaturas, e soma o tamanho de todas as coleções.
+	 * @param bus barramento de eventos a inspecionar
+	 * @return número total de assinaturas registradas
+	 * @throws IllegalStateException se o campo interno não puder ser lido ou
+	 *         tiver formato inesperado
+	 */
 	static int eventBusSubscriptions(HostEventBus bus) {
 		try {
 			Field field = HostEventBus.class.getDeclaredField("subscriptions");
@@ -36,6 +52,15 @@ final class ListenerProbe {
 		}
 	}
 
+	/**
+	 * Conta listeners Swing registrados em uma árvore de componentes.
+	 * <p>
+	 * Soma listeners de ação (em botões abstratos), mouse, movimento de mouse,
+	 * teclado, componente e propriedades de cada componente, percorrendo
+	 * recursivamente os filhos de containers.
+	 * @param root componente raiz da árvore; pode ser {@code null}
+	 * @return total de listeners encontrados, ou {@code 0} se {@code root} for nulo
+	 */
 	static int swingListeners(Component root) {
 		if (root == null) {
 			return 0;

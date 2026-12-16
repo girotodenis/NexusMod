@@ -21,20 +21,53 @@ import com.formdev.flatlaf.themes.FlatMacDarkLaf;
 import com.formdev.flatlaf.themes.FlatMacLightLaf;
 
 /**
- * Gerencia os temas (Look & Feel) disponíveis na base e persiste a escolha do
- * usuário nas configurações globais.
+ * Gerencia os temas (Look &amp; Feel) disponíveis na base e persiste a escolha
+ * do usuário nas configurações globais.
+ *
+ * <p>Combina os temas nativos da biblioteca FlatLaf ({@link #THEMES}) com os
+ * temas contribuídos por plugins via {@link ThemeRegistry}. A aplicação de um
+ * tema instancia o {@link LookAndFeel} por reflexão (para suportar classes do
+ * classloader do plugin) e delega ao {@link AppController} a atualização do
+ * {@code UIManager} e a reconstrução da interface. O tema escolhido é salvo no
+ * namespace {@link #THEME_NS} sob a chave {@link #THEME_KEY}.</p>
+ *
+ * <p>O tema salvo costuma ser reaplicado após o carregamento dos plugins, para
+ * que temas contribuídos estejam registrados. Métodos de aplicação devem ser
+ * chamados na EDT.</p>
  */
 public class ThemeManager {
 
 	private static final Logger log = LoggerFactory.getLogger(ThemeManager.class);
 
+	/**
+	 * Namespace do {@link SettingsService} no qual a escolha de tema é persistida
+	 * (namespace {@code system}).
+	 */
 	public static final String THEME_NS = "system";
+	/**
+	 * Chave, dentro de {@link #THEME_NS}, que armazena o identificador do tema
+	 * selecionado.
+	 */
 	public static final String THEME_KEY = "theme";
+	/**
+	 * Identificador do tema usado quando nenhum tema foi salvo ou o
+	 * {@code SettingsService} não está disponível.
+	 */
 	public static final String DEFAULT_THEME = "flat-darcula";
 
+	/**
+	 * Descrição imutável de um tema disponível.
+	 *
+	 * @param id identificador estável usado na persistência e na lista de opções
+	 * @param name nome exibido ao usuário na tela de aparência
+	 * @param lookAndFeel classe de {@link LookAndFeel} que implementa o tema
+	 */
 	public record Theme(String id, String name, Class<? extends LookAndFeel> lookAndFeel) {
 	}
 
+	/**
+	 * Temas nativos fornecidos pela biblioteca FlatLaf.
+	 */
 	private static final List<Theme> THEMES = List.of(
 			new Theme("flat-light", "Flat Light", FlatLightLaf.class),
 			new Theme("flat-dark", "Flat Dark", FlatDarkLaf.class),
@@ -47,10 +80,28 @@ public class ThemeManager {
 	private final SettingsService settingsService;
 	private final ThemeRegistry themeRegistry;
 
+	/**
+	 * Cria o gerenciador sem registro de temas contribuídos por plugins.
+	 *
+	 * @param appController controller raiz usado para aplicar o Look &amp; Feel na
+	 *        interface
+	 * @param settingsService serviço de persistência do tema escolhido (pode ser
+	 *        {@code null})
+	 */
 	public ThemeManager(AppController appController, SettingsService settingsService) {
 		this(appController, settingsService, null);
 	}
 
+	/**
+	 * Cria o gerenciador com acesso ao registro de temas contribuídos por plugins.
+	 *
+	 * @param appController controller raiz usado para aplicar o Look &amp; Feel na
+	 *        interface
+	 * @param settingsService serviço de persistência do tema escolhido (pode ser
+	 *        {@code null})
+	 * @param themeRegistry registro de contribuições de tema dos plugins (pode ser
+	 *        {@code null})
+	 */
 	public ThemeManager(AppController appController, SettingsService settingsService, ThemeRegistry themeRegistry) {
 		this.appController = appController;
 		this.settingsService = settingsService;
@@ -58,7 +109,11 @@ public class ThemeManager {
 	}
 
 	/**
-	 * Retorna os temas nativos da base mais os temas contribuídos por plugins.
+	 * Retorna os temas nativos da base mais os temas contribuídos por plugins,
+	 * mantendo a ordem de definição e ignorando contribuições inválidas ou com id
+	 * repetido.
+	 *
+	 * @return lista de temas disponíveis (nunca nula)
 	 */
 	public List<Theme> getThemes() {
 		Map<String, Theme> themes = new LinkedHashMap<>();
@@ -75,6 +130,15 @@ public class ThemeManager {
 		return new ArrayList<>(themes.values());
 	}
 
+	/**
+	 * Carrega e valida a classe de {@link LookAndFeel} indicada por um
+	 * {@link com.dsg.nexusmod.ui.ThemeContributor}, usando o classloader do próprio
+	 * contribuidor para suportar classes carregadas pelo plugin.
+	 *
+	 * @param contributor contribuição de tema registrada por um plugin
+	 * @return a classe validada, ou {@code null} se não puder ser carregada ou não
+	 *         for um {@code LookAndFeel}
+	 */
 	@SuppressWarnings("unchecked")
 	private Class<? extends LookAndFeel> resolveLookAndFeel(com.dsg.nexusmod.ui.ThemeContributor contributor) {
 		try {
@@ -91,6 +155,12 @@ public class ThemeManager {
 		return null;
 	}
 
+	/**
+	 * Retorna o identificador do tema atualmente salvo nas configurações.
+	 *
+	 * @return o id do tema persistido, ou {@link #DEFAULT_THEME} quando não há
+	 *         serviço de configurações ou valor salvo
+	 */
 	public String getCurrentThemeId() {
 		if (settingsService == null) {
 			return DEFAULT_THEME;
@@ -98,6 +168,20 @@ public class ThemeManager {
 		return settingsService.get(THEME_NS, THEME_KEY, DEFAULT_THEME);
 	}
 
+	/**
+	 * Aplica o tema de identificador informado na interface Swing e persiste a
+	 * escolha.
+	 *
+	 * <p>O tema é procurado entre os temas nativos e os contribuídos por plugins
+	 * ({@link #getThemes()}). Em seguida, uma nova instância do {@link LookAndFeel}
+	 * é criada via reflexão e entregue a
+	 * {@link AppController#updateAll(LookAndFeel)}, que atualiza o
+	 * {@code UIManager} e reconstrói a casca da janela. A persistência só ocorre
+	 * se a aplicação do tema for bem-sucedida e houver {@code SettingsService}.
+	 * Deve ser chamado na EDT ou por um método que faça o despacho adequado.</p>
+	 *
+	 * @param themeId identificador do tema a aplicar
+	 */
 	public void apply(String themeId) {
 		Theme theme = getThemes().stream().filter(t -> t.id().equals(themeId)).findFirst().orElse(null);
 		if (theme == null) {

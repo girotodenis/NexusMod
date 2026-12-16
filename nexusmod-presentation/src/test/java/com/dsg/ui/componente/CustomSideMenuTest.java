@@ -12,8 +12,30 @@ import org.junit.jupiter.api.Test;
 import com.dsg.ui.icons.AppIcon;
 import com.dsg.ui.icons.AppIcons;
 
+/**
+ * Testes de unidade do componente {@link CustomSideMenu}.
+ * <p>
+ * Valida o comportamento do menu lateral: cálculo automático da largura com base
+ * nos itens cadastrados, respeito à largura fixa configurada e alternância do
+ * estado expandido/recolhido por meio do botão de toggle. Como o componente
+ * manipula componentes Swing, cada teste executa as operações na EDT
+ * ({@link SwingUtilities#invokeAndWait(Runnable)}).
+ */
 class CustomSideMenuTest {
 
+
+	/**
+	 * Verifica que a largura automática acompanha o conteúdo do menu.
+	 * <p>
+	 * Cenário: o menu é criado no modo de largura automática e recebe primeiro um
+	 * item com texto curto e depois um item com texto longo. Ação: consulta
+	 * {@code getExpandedWidth()} após cada adição. Resultado esperado: com o item
+	 * curto a largura fica no valor mínimo
+	 * ({@link CustomSideMenu#MIN_EXPANDED_WIDTH}); com o item longo a largura
+	 * aumenta, mas permanece dentro do limite máximo
+	 * ({@link CustomSideMenu#MAX_EXPANDED_WIDTH}).
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void larguraAutomaticaAcompanhaConteudoDoMenu() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
@@ -34,6 +56,17 @@ class CustomSideMenuTest {
 		});
 	}
 
+	/**
+	 * Verifica que o modo de largura fixa é respeitado e limitado ao máximo.
+	 * <p>
+	 * Cenário: o menu é configurado com largura fixa de 320 pixels e recebe um
+	 * item. Ação: consulta o modo, a largura expandida e o tamanho preferido e,
+	 * em seguida, configura uma largura acima do máximo. Resultado esperado: o
+	 * modo automático permanece desligado, a largura usada é 320 (também refletida
+	 * no tamanho preferido) e valores acima do limite são ajustados para
+	 * {@link CustomSideMenu#MAX_EXPANDED_WIDTH}.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void larguraFixaEhRespeitada() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
@@ -51,6 +84,15 @@ class CustomSideMenuTest {
 		});
 	}
 
+	/**
+	 * Verifica que o botão de toggle alterna o estado do menu.
+	 * <p>
+	 * Cenário: menu recém-criado, que inicia expandido. Ação: localiza o botão de
+	 * toggle e simula dois cliques consecutivos. Resultado esperado: após o
+	 * primeiro clique o menu fica recolhido ({@code isExpanded() == false}) e após
+	 * o segundo volta a ficar expandido ({@code isExpanded() == true}).
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
 	@Test
 	void botaoAlternaEstadoDoMenu() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
@@ -63,6 +105,16 @@ class CustomSideMenuTest {
 		});
 	}
 
+	/**
+	 * Localiza o botão de alternância (toggle) dentro da árvore de componentes do
+	 * menu.
+	 * <p>
+	 * Percorre os painéis filhos diretos do menu e procura o primeiro
+	 * {@link JButton} encontrado em seus componentes.
+	 * @param menu menu cujo botão de toggle será procurado
+	 * @return o botão de alternância encontrado
+	 * @throws IllegalStateException se nenhum botão de toggle for encontrado
+	 */
 	private static JButton findToggleButton(CustomSideMenu menu) {
 		for (java.awt.Component component : menu.getComponents()) {
 			if (component instanceof javax.swing.JPanel panel) {

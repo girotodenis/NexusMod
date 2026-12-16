@@ -41,19 +41,53 @@ import com.dsg.nexusmod.updates.PluginUpdateStatus;
 import com.dsg.ui.AppController;
 
 /**
- * Seção de plugins instalados: instalar local, ativar/desativar, remover,
- * atualizar e fazer rollback.
+ * Painel da seção <b>Plugins instalados</b> das configurações globais.
+ *
+ * <p>Lista os plugins conhecidos pelo {@link com.dsg.nexusmod.application.PluginManagementUseCase} (via
+ * {@link PluginUpdateSection}) e oferece ações por linha: instalar a partir de
+ * um arquivo {@code .jar} local, ativar/desativar
+ * ({@code PluginState.STARTED}), remover do disco, atualizar para a nova versão
+ * disponível e voltar (rollback) para versões anteriores. Também mostra a
+ * origem do plugin, uma badge de nova versão e mensagens de erro de atualização
+ * derivadas de {@link com.dsg.nexusmod.updates.PluginUpdateStatus}.</p>
+ *
+ * <p>A renderização e todos os handlers rodam na EDT do Swing. Operações de
+ * atualização e rollback são assíncronas: o serviço devolve
+ * {@link CompletableFuture}s, o progresso chega por callback e o término é
+ * agendado na EDT com {@link SwingUtilities#invokeLater}, atualizando diálogos
+ * modais de progresso, notificações e o callback {@code refreshAll}. Travas
+ * atômicas em {@link PluginUpdateSection} impedem operações concorrentes no
+ * mesmo instante.</p>
+ *
+ * <p>Alterações de ativação/remoção disparam {@link LoadMenuRequested} na shell
+ * e removem o menu do plugin via {@code root.removeMenuByPlugin(id)}, mantendo a
+ * navegação coerente com os plugins carregados.</p>
  */
 public class PluginsSettingsSection extends JPanel {
 
+	/** Identificador de versão para serialização Swing. */
 	private static final long serialVersionUID = 1L;
+	/** Logger para falhas não fatais de instalação e abertura de página. */
 	private static final Logger log = LoggerFactory.getLogger(PluginsSettingsSection.class);
 
+	/** Shell principal usada para remover menus e disparar recarga de menu. */
 	private final AppController root;
+	/** Contexto compartilhado de atualização, estado de operações e notificações. */
 	private final PluginUpdateSection updates;
+	/** Callback para recarregar toda a tela de configurações após ações. */
 	private final Runnable refreshAll;
+	/** Container vertical com uma linha {@link PluginRow} por plugin. */
 	private final JPanel listPanel;
 
+	/**
+	 * Cria a seção de plugins instalados na EDT.
+	 *
+	 * @param root shell principal; pode ser {@code null}, caso em que não há
+	 *        remoção de menu nem disparo de recarga
+	 * @param updates contexto compartilhado de atualização/instalação
+	 * @param refreshAll callback acionado após qualquer operação; {@code null}
+	 *        equivale a um callback vazio
+	 */
 	public PluginsSettingsSection(AppController root, PluginUpdateSection updates, Runnable refreshAll) {
 		this.root = root;
 		this.updates = updates;
@@ -76,6 +110,14 @@ public class PluginsSettingsSection extends JPanel {
 		add(new JScrollPane(listPanel), BorderLayout.CENTER);
 	}
 
+	/**
+	 * Pede ao usuário um arquivo {@code .jar} e copia-o para a pasta de plugins.
+	 *
+	 * <p>Usa {@link JFileChooser} filtrado por extensão JAR; em seguida chama
+	 * {@code PluginManagementUseCase.copyInstallBundle(String)} e notifica que a
+	 * instalação ocorrerá automaticamente pelo watcher. Exceções são registradas
+	 * e exibidas em um diálogo de erro na EDT.</p>
+	 */
 	private void installPlugin() {
 		JFileChooser chooser = new JFileChooser();
 		chooser.setDialogTitle("Selecione um plugin (.jar)");
@@ -93,6 +135,13 @@ public class PluginsSettingsSection extends JPanel {
 		}
 	}
 
+	/**
+	 * Reconstrói a lista de plugins instalados na EDT.
+	 *
+	 * <p>Remove todas as linhas e recria uma {@link PluginRow} para cada item de
+	 * {@code updates.osgiService().availablePlugins()}; ao final revalida e
+	 * repinta o painel.</p>
+	 */
 	public void refresh() {
 		listPanel.removeAll();
 		List<Plugin> plugins = updates.osgiService().availablePlugins();
@@ -105,26 +154,58 @@ public class PluginsSettingsSection extends JPanel {
 		listPanel.repaint();
 	}
 
+	/**
+	 * Publica na shell um pedido de recarga do menu lateral.
+	 *
+	 * <p>Faz nada se {@code root} for {@code null}.</p>
+	 */
 	private void reloadMenus() {
 		if (root != null) {
 			root.fireEvent(new LoadMenuRequested());
 		}
 	}
 
+	/**
+	 * Linha visual de um plugin instalado.
+	 *
+	 * <p>Deriva o estado dos botões a partir de {@link PluginUpdateUiModel}
+	 * (badge, erro, update, rollback) e do estado global de operações em
+	 * {@link PluginUpdateSection}. Os handlers executam na EDT e disparam
+	 * operações assíncronas com confirmação prévia do usuário.</p>
+	 */
 	private class PluginRow extends JPanel {
 
+		/** Identificador de versão para serialização Swing. */
 		private static final long serialVersionUID = 1L;
+		/** Entidade do plugin exibida na linha. */
 		private final Plugin plugin;
+		/** Status de atualização atual, possivelmente {@code null}. */
 		private final PluginUpdateStatus status;
+		/** Modelo puro de UI derivado do status e do estado de operações. */
 		private final PluginUpdateUiModel model;
+		/** URL da página de origem/homepage do plugin, ou {@code null}. */
 		private final String originUrl;
+		/** Botão de ativar/desativar o plugin. */
 		private final JToggleButton toggleButton;
+		/** Botão de remover o plugin do disco. */
 		private final JButton deleteButton;
+		/** Botão de atualizar o plugin; {@code null} sem serviço de updates. */
 		private final JButton updateButton;
+		/** Botão de abrir a origem; {@code null} se não há URL. */
 		private final JButton originButton;
+		/** Seletor de versões de rollback; {@code null} se não aplicável. */
 		private final JComboBox<String> rollbackCombo;
+		/** Botão de rollback; {@code null} se não aplicável. */
 		private final JButton rollbackButton;
 
+		/**
+		 * Cria a linha para um plugin instalado.
+		 *
+		 * <p>Lê o status de atualização, calcula o {@link PluginUpdateUiModel} com
+		 * as travas de operação atuais e monta os componentes Swing na EDT.</p>
+		 *
+		 * @param plugin plugin instalado a exibir
+		 */
 		PluginRow(Plugin plugin) {
 			this.plugin = plugin;
 			this.status = updates.readStatus(plugin.getPluginId());
@@ -240,6 +321,12 @@ public class PluginsSettingsSection extends JPanel {
 			}
 		}
 
+		/**
+		 * Resolve a URL de origem do plugin, priorizando o campo homepage.
+		 *
+		 * @return homepage do plugin, ou {@code release().pageUrl()} quando a
+		 *         homepage estiver ausente, ou {@code null} se nenhuma URL existir
+		 */
 		private String resolveOriginUrl() {
 			String homepage = plugin.getHomepage();
 			if (homepage != null && !homepage.isBlank()) {
@@ -254,6 +341,13 @@ public class PluginsSettingsSection extends JPanel {
 			return null;
 		}
 
+		/**
+		 * Abre no navegador padrão a página de origem do plugin.
+		 *
+		 * <p>Usa {@link Desktop#browse(URI)}. Se a área de trabalho não suportar
+		 * navegação ou a URI for inválida, registra aviso e exibe diálogo de erro
+		 * na EDT.</p>
+		 */
 		private void openOrigin() {
 			if (originUrl == null) {
 				return;
@@ -274,6 +368,15 @@ public class PluginsSettingsSection extends JPanel {
 			}
 		}
 
+		/**
+		 * Habilita ou desabilita os botões de ação da linha.
+		 *
+		 * <p>Update e rollback respeitam também o modelo
+		 * ({@link PluginUpdateUiModel}), permanecendo desabilitados quando não há
+		 * atualização/candidatos ou há operação em andamento.</p>
+		 *
+		 * @param enabled {@code true} para permitir ações na linha
+		 */
 		private void setRowActionsEnabled(boolean enabled) {
 			toggleButton.setEnabled(enabled);
 			deleteButton.setEnabled(enabled);
@@ -291,6 +394,19 @@ public class PluginsSettingsSection extends JPanel {
 			}
 		}
 
+		/**
+		 * Confirma e executa o rollback do plugin para a versão escolhida.
+		 *
+		 * <p>Determina a versão alvo pelo combo (quando presente) ou pela versão
+		 * única do modelo, pede confirmação, reserva
+		 * {@code updates.rollbackingPluginId}, desabilita a linha, abre um diálogo
+		 * modal indeterminado e chama {@code service().rollback(pluginId, alvo)}.
+		 * O término do {@link CompletableFuture} é agendado na EDT para
+		 * {@link #finishRollback}.</p>
+		 *
+		 * @param combo seletor de versão exibido na linha, ou {@code null} quando há
+		 *        apenas uma versão candidata
+		 */
 		private void rollbackPlugin(JComboBox<String> combo) {
 			if (!updates.hasService() || !model.canRollback()) {
 				return;
@@ -348,6 +464,14 @@ public class PluginsSettingsSection extends JPanel {
 			dialog.setVisible(true);
 		}
 
+		/**
+		 * Cria o diálogo modal de progresso do rollback.
+		 *
+		 * @param pluginId identificador do plugin
+		 * @param targetVersion versão alvo do rollback
+		 * @param progressBar barra de progresso exibida
+		 * @return diálogo modal sem fechamento pelo usuário
+		 */
 		private JDialog createRollbackProgressDialog(String pluginId, String targetVersion,
 				JProgressBar progressBar) {
 			JDialog dialog = new JDialog(updates.parentFrame(), "Voltando plugin", true);
@@ -363,6 +487,15 @@ public class PluginsSettingsSection extends JPanel {
 			return dialog;
 		}
 
+		/**
+		 * Finaliza o rollback na EDT: descarta o diálogo, libera a trava,
+		 * notifica sucesso/erro e recarrega a tela.
+		 *
+		 * @param pluginId identificador do plugin
+		 * @param dialog diálogo de progresso, possivelmente {@code null}
+		 * @param targetVersion versão alvo do rollback
+		 * @param error exceção da operação, ou {@code null} em caso de sucesso
+		 */
 		private void finishRollback(String pluginId, JDialog dialog, String targetVersion, Throwable error) {
 			if (dialog != null) {
 				dialog.dispose();
@@ -381,6 +514,15 @@ public class PluginsSettingsSection extends JPanel {
 			refreshAll.run();
 		}
 
+		/**
+		 * Confirma e inicia a atualização assíncrona do plugin.
+		 *
+		 * <p>Reserva {@code updates.updatingPluginId}, desabilita a linha, abre
+		 * diálogo modal indeterminado, chama {@code service().update(pluginId,
+		 * callbackDeProgresso)} (o callback agenda
+		 * {@link PluginUpdateSection#applyProgress} na EDT) e agenda
+		 * {@link #finishUpdate} quando a {@link CompletableFuture} terminar.</p>
+		 */
 		private void updatePlugin() {
 			if (!updates.hasService() || !model.isUpdateButtonEnabled()) {
 				return;
@@ -436,6 +578,13 @@ public class PluginsSettingsSection extends JPanel {
 			dialog.setVisible(true);
 		}
 
+		/**
+		 * Cria o diálogo modal de progresso da atualização do plugin.
+		 *
+		 * @param pluginId identificador exibido no texto do diálogo
+		 * @param progressBar barra de progresso atualizada na EDT
+		 * @return diálogo modal sem fechamento pelo usuário
+		 */
 		private JDialog createProgressDialog(String pluginId, JProgressBar progressBar) {
 			JDialog dialog = new JDialog(updates.parentFrame(), "Atualizando plugin", true);
 			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -449,6 +598,15 @@ public class PluginsSettingsSection extends JPanel {
 			return dialog;
 		}
 
+		/**
+		 * Finaliza a atualização na EDT: descarta o diálogo, libera a trava,
+		 * notifica sucesso/erro e recarrega a tela.
+		 *
+		 * @param pluginId identificador do plugin atualizado
+		 * @param dialog diálogo de progresso, possivelmente {@code null}
+		 * @param targetVersion versão alvo usada como fallback na mensagem de sucesso
+		 * @param error exceção da operação, ou {@code null} em caso de sucesso
+		 */
 		private void finishUpdate(String pluginId, JDialog dialog, String targetVersion, Throwable error) {
 			if (dialog != null) {
 				dialog.dispose();
@@ -467,10 +625,22 @@ public class PluginsSettingsSection extends JPanel {
 			refreshAll.run();
 		}
 
+		/**
+		 * Indica se o plugin está iniciado no runtime.
+		 *
+		 * @return {@code true} quando {@code plugin.state() == PluginState.STARTED}
+		 */
 		private boolean isActive() {
 			return plugin.state() == PluginState.STARTED;
 		}
 
+		/**
+		 * Alterna o plugin entre ativo e desativado.
+		 *
+		 * <p>Se ativo, chama {@code disablePlugin(id)}, remove o menu do plugin da
+		 * shell e recarrega os menus; se inativo, chama {@code enablePlugin(id)}.
+		 * Em ambos os casos dispara {@code refreshAll}.</p>
+		 */
 		private void toggle() {
 			String id = plugin.getPluginId();
 			if (isActive()) {
@@ -485,6 +655,12 @@ public class PluginsSettingsSection extends JPanel {
 			refreshAll.run();
 		}
 
+		/**
+		 * Confirma e remove o JAR do plugin do disco.
+		 *
+		 * <p>Após confirmação, chama {@code deleteBundle(id)}, remove o menu do
+		 * plugin da shell, recarrega os menus e atualiza a tela.</p>
+		 */
 		private void delete() {
 			String id = plugin.getPluginId();
 			int confirm = JOptionPane.showConfirmDialog(updates.parentFrame(),

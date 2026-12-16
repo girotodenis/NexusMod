@@ -51,6 +51,17 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
+/**
+ * Testa de ponta a ponta {@link DefaultPluginUpdateService}, integrando
+ * catálogo, downloader, validador, instalador, backups e armazenamento de
+ * configurações contra um servidor HTTP local.
+ *
+ * Os cenários cobrem verificação de atualizações, instalação de plugins e de
+ * dependências, atualização de plugins ativos e desabilitados, rollbacks, falhas
+ * de download/validação, verificação automática vs. manual, troca de URL do
+ * catálogo, concorrência de operações, agendamento periódico e catálogo schema
+ * versão 2.
+ */
 class DefaultPluginUpdateServiceTest {
 
     private static final String PLUGIN_ID = PluginJarFixture.DEFAULT_PLUGIN_ID;
@@ -82,6 +93,14 @@ class DefaultPluginUpdateServiceTest {
     private String baseUrl;
     private AtomicReference<HttpHandler> handlerRef;
 
+    /**
+     * Prepara o ambiente completo do teste: servidor HTTP local programável,
+     * serviço de configurações em memória, adaptador PF4J/OSGi, caminhos, backup
+     * store, validador, cliente de catálogo, downloader especializado, instalador e
+     * mocks de hooks, watcher e scheduler.
+     *
+     * @throws IOException se não for possível criar diretórios ou iniciar o servidor
+     */
     @BeforeEach
     void setUp() throws IOException {
         clearSystemProperties();
@@ -140,6 +159,10 @@ class DefaultPluginUpdateServiceTest {
         installer = new PluginInstaller(adapter, backupStore, lock, paths, validator, hooks, watcherSync);
     }
 
+    /**
+     * Limpa propriedades do sistema, fecha o serviço sob teste e encerra o servidor
+     * HTTP e seu executor ao final de cada teste.
+     */
     @AfterEach
     void tearDown() {
         clearSystemProperties();
@@ -157,16 +180,35 @@ class DefaultPluginUpdateServiceTest {
         }
     }
 
+    /**
+     * Remove as propriedades do sistema de URL do catálogo, verificação automática
+     * e intervalo de verificação.
+     */
     private void clearSystemProperties() {
         System.clearProperty(PluginUpdateSettings.KEY_CATALOG_URL);
         System.clearProperty(PluginUpdateSettings.KEY_UPDATE_AUTO_CHECK);
         System.clearProperty(PluginUpdateSettings.KEY_UPDATE_INTERVAL_HOURS);
     }
 
+    /**
+     * Cria o serviço de atualização usando o cliente de catálogo, o downloader e o
+     * instalador padrão do teste.
+     *
+     * @return instância do serviço pronta para uso
+     */
     private DefaultPluginUpdateService newService() {
         return newService(catalogClient, downloader, installer);
     }
 
+    /**
+     * Cria o serviço de atualização com colaboradores customizados e inicializa o
+     * executor de trabalho e o scheduler de gravação.
+     *
+     * @param client cliente de catálogo a utilizar
+     * @param dl downloader a utilizar
+     * @param inst instalador a utilizar
+     * @return instância do serviço pronta para uso
+     */
     private DefaultPluginUpdateService newService(
             PluginCatalogClient client,
             PluginDownloader dl,
@@ -178,6 +220,14 @@ class DefaultPluginUpdateServiceTest {
         return service;
     }
 
+    /**
+     * Gera e instala diretamente pelo adaptador a versão informada do plugin de
+     * teste na pasta de plugins.
+     *
+     * @param version versão a instalar
+     * @return caminho do JAR instalado
+     * @throws IOException se ocorrer erro ao gerar o JAR
+     */
     private Path installInitial(String version) throws IOException {
         Path jar = PluginJarFixture.writeInstallableJar(paths.pluginsDir(),
                 PLUGIN_ID + "-" + version + ".jar", PLUGIN_ID, version, HOMEPAGE);
@@ -185,11 +235,26 @@ class DefaultPluginUpdateServiceTest {
         return jar;
     }
 
+    /**
+     * Gera um JAR instalável candidato do plugin de teste para a versão informada.
+     *
+     * @param version versão do candidato
+     * @return caminho do JAR candidato
+     * @throws IOException se ocorrer erro ao gerar o JAR
+     */
     private Path candidateJar(String version) throws IOException {
         return PluginJarFixture.writeInstallableJar(tempDir.resolve("candidates"),
                 PLUGIN_ID + "-" + version + ".jar", PLUGIN_ID, version, HOMEPAGE);
     }
 
+    /**
+     * Configura o servidor local para servir o XML de catálogo em
+     * {@code /plugins.xml} e os bytes do JAR em qualquer rota sob
+     * {@code /releases/}.
+     *
+     * @param catalogXml conteúdo XML do catálogo
+     * @param jarBytes bytes do JAR a servir
+     */
     private void serveCatalogAndJar(String catalogXml, byte[] jarBytes) {
         byte[] catalogBytes = catalogXml.getBytes(StandardCharsets.UTF_8);
         handlerRef.set(exchange -> {
@@ -204,6 +269,13 @@ class DefaultPluginUpdateServiceTest {
         });
     }
 
+    /**
+     * Configura o servidor local para servir o catálogo em {@code /plugins.xml} e
+     * diferentes JARs de acordo com o caminho da requisição.
+     *
+     * @param catalogXml conteúdo XML do catálogo
+     * @param jarsByPath mapa de rotas de download para os respectivos bytes do JAR
+     */
     private void serveCatalogAndJars(String catalogXml, Map<String, byte[]> jarsByPath) {
         byte[] catalogBytes = catalogXml.getBytes(StandardCharsets.UTF_8);
         Map<String, byte[]> jars = Map.copyOf(jarsByPath);
@@ -219,6 +291,16 @@ class DefaultPluginUpdateServiceTest {
         });
     }
 
+    /**
+     * Gera um JAR instalável candidato para um identificador, versão e expressão de
+     * dependências arbitrários.
+     *
+     * @param pluginId identificador do plugin
+     * @param version versão do plugin
+     * @param dependencies expressão de dependências do PF4J, opcional
+     * @return caminho do JAR candidato
+     * @throws IOException se ocorrer erro ao gerar o JAR
+     */
     private Path candidateJar(String pluginId, String version, String dependencies) throws IOException {
         return PluginJarFixture.writeInstallableJar(
                 tempDir.resolve("candidates"),
@@ -229,6 +311,14 @@ class DefaultPluginUpdateServiceTest {
                 dependencies);
     }
 
+    /**
+     * Monta um catálogo schema versão 1 a partir de um mapa de JARs por
+     * identificador, calculando hash e tamanho reais de cada arquivo.
+     *
+     * @param jarsById mapa de identificador do plugin para o caminho do JAR
+     * @return documento XML do catálogo com todos os plugins informados
+     * @throws IOException se ocorrer erro ao ler hash ou tamanho dos JARs
+     */
     private static String catalogXmlFor(Map<String, Path> jarsById) throws IOException {
         StringBuilder plugins = new StringBuilder();
         for (Map.Entry<String, Path> entry : jarsById.entrySet()) {
@@ -252,6 +342,16 @@ class DefaultPluginUpdateServiceTest {
                 """.formatted(plugins);
     }
 
+    /**
+     * Monta um catálogo schema versão 1 com um único plugin de teste usando os
+     * valores informados.
+     *
+     * @param version versão oferecida no catálogo
+     * @param minAppVersion versão mínima do aplicativo exigida
+     * @param sha256 hash SHA-256 esperado do JAR
+     * @param sizeBytes tamanho esperado do JAR em bytes
+     * @return documento XML do catálogo
+     */
     private static String catalogXml(String version, String minAppVersion, String sha256, long sizeBytes) {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -272,10 +372,30 @@ class DefaultPluginUpdateServiceTest {
                 """.formatted(version, sha256, sizeBytes, minAppVersion);
     }
 
+    /**
+     * Gera um catálogo com um único plugin cujo release corresponde ao JAR
+     * informado, usando hash e tamanho reais do arquivo.
+     *
+     * @param jar JAR do plugin
+     * @param version versão oferecida
+     * @return documento XML do catálogo
+     * @throws IOException se ocorrer erro ao ler hash ou tamanho do JAR
+     */
     private static String catalogFor(Path jar, String version) throws IOException {
         return catalogXml(version, "0.0.1", PluginArtifactValidator.sha256(jar), Files.size(jar));
     }
 
+    /**
+     * Responde a uma requisição HTTP com status, corpo, tipo de conteúdo e ETag
+     * opcionais.
+     *
+     * @param exchange troca HTTP a ser respondida
+     * @param status código de status HTTP
+     * @param body corpo da resposta
+     * @param contentType tipo de conteúdo, ou {@code null} para omitir
+     * @param etag valor do cabeçalho {@code ETag}, ou {@code null}
+     * @throws IOException se ocorrer erro ao escrever a resposta
+     */
     private static void respond(
             HttpExchange exchange,
             int status,
@@ -294,10 +414,24 @@ class DefaultPluginUpdateServiceTest {
         }
     }
 
+    /**
+     * Aguarda a conclusão de uma operação assíncrona dentro do timeout do teste.
+     *
+     * @param future operação a aguardar
+     * @throws Exception se a operação falhar, for interrompida ou exceder o timeout
+     */
     private static void awaitDone(CompletableFuture<Void> future) throws Exception {
         future.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
+    /**
+     * Aguarda a falha de uma operação assíncrona, verificando que a causa é uma
+     * {@link PluginUpdateException}.
+     *
+     * @param future operação que deve falhar
+     * @return exceção de atualização capturada
+     * @throws Exception se a operação concluir com sucesso ou ocorrer outro erro
+     */
     private static PluginUpdateException awaitFailure(CompletableFuture<Void> future) throws Exception {
         try {
             future.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
@@ -309,6 +443,13 @@ class DefaultPluginUpdateServiceTest {
         }
     }
 
+    /**
+     * Aguarda até que a condição booleana se torne verdadeira ou o timeout expire.
+     *
+     * @param condition condição a ser verificada periodicamente
+     * @param timeout tempo máximo de espera
+     * @throws Exception se a thread for interrompida durante a espera
+     */
     private static void awaitCondition(BooleanSupplier condition, Duration timeout) throws Exception {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (System.nanoTime() < deadline) {
@@ -320,6 +461,12 @@ class DefaultPluginUpdateServiceTest {
         assertTrue(condition.getAsBoolean(), "Condição não satisfeita dentro do timeout");
     }
 
+    /**
+     * Procura o plugin disponível no adaptador, carregado ou desabilitado.
+     *
+     * @param pluginId identificador do plugin
+     * @return plugin disponível ou {@code null} se ausente
+     */
     private Plugin available(String pluginId) {
         return adapter.availablePlugins().stream()
                 .filter(plugin -> pluginId.equals(plugin.getPluginId()))
@@ -327,6 +474,12 @@ class DefaultPluginUpdateServiceTest {
                 .orElse(null);
     }
 
+    /**
+     * Procura o bundle carregado no adaptador.
+     *
+     * @param pluginId identificador do plugin
+     * @return plugin carregado ou {@code null} se ausente
+     */
     private Plugin loaded(String pluginId) {
         return adapter.bundles().stream()
                 .filter(plugin -> pluginId.equals(plugin.getPluginId()))
@@ -334,6 +487,16 @@ class DefaultPluginUpdateServiceTest {
                 .orElse(null);
     }
 
+    /**
+     * Verifica que a verificação de catálogo detecta uma versão nova, publica o
+     * status atualizado e notifica os listeners mesmo quando um deles lança exceção.
+     *
+     * O cenário instala {@code 1.0.0}, publica no servidor um catálogo com
+     * {@code 2.0.0} e registra dois listeners (um que falha e outro que coleta). A
+     * ação executa {@code checkForUpdates(true)}. O resultado esperado é o status com
+     * versão instalada, versão mais recente, atualização disponível e release, além
+     * de notificação ao listener saudável e registro da última verificação.
+     */
     @Test
     void catalogWithNewVersionPublishesStatusAndNotifiesListeners() throws Exception {
         installInitial("1.0.0");
@@ -366,6 +529,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(status, notified.get(0));
     }
 
+    /**
+     * Verifica que um release que exige versão mínima do aplicativo maior que a
+     * atual não é oferecido como atualização e que tentar atualizar resulta em
+     * {@link PluginUpdateErrorCode#UPDATE_NOT_AVAILABLE}.
+     */
     @Test
     void minAppVersionAboveCurrentDoesNotOfferUpdate() throws Exception {
         installInitial("1.0.0");
@@ -386,6 +554,12 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(PluginUpdateErrorCode.UPDATE_NOT_AVAILABLE, error.getErrorCode());
     }
 
+    /**
+     * Verifica que {@code update} é rejeitado com
+     * {@link PluginUpdateErrorCode#UPDATE_NOT_AVAILABLE} antes de qualquer
+     * verificação de catálogo e também quando o catálogo indica que não há versão
+     * nova disponível.
+     */
     @Test
     void updateRejectedBeforeCatalogOrWithoutUpdate() throws Exception {
         installInitial("1.0.0");
@@ -405,6 +579,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(PluginUpdateErrorCode.UPDATE_NOT_AVAILABLE, noUpdate.getErrorCode());
     }
 
+    /**
+     * Verifica que um plugin ainda não instalado aparece no status a partir do
+     * catálogo e pode ser instalado por {@code install}, com notificação, progresso
+     * até 100% e atualização do status para instalado.
+     */
     @Test
     void catalogListsUninstalledPluginsAndInstallInstallsFromCatalog() throws Exception {
         Path candidate = candidateJar("1.0.0");
@@ -446,6 +625,12 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(100.0, progress.get(progress.size() - 1).percent());
     }
 
+    /**
+     * Verifica as rejeições de {@code install}: antes de consultar o catálogo, para
+     * versão incompatível com o aplicativo e para plugin já instalado. Em todos os
+     * casos o resultado esperado é
+     * {@link PluginUpdateErrorCode#INSTALL_NOT_AVAILABLE}.
+     */
     @Test
     void installRejectsBeforeCatalogIncompatibleAndAlreadyInstalled() throws Exception {
         newService();
@@ -471,6 +656,15 @@ class DefaultPluginUpdateServiceTest {
         assertEquals("1.0.0", loaded(PLUGIN_ID).getVersao());
     }
 
+    /**
+     * Verifica que a instalação de um plugin resolve e instala dependências
+     * ausentes recursivamente, respeitando a ordem das dependências.
+     *
+     * O cenário possui três plugins: {@code plugin-a} depende de {@code plugin-b}, que
+     * depende de {@code plugin-c}. A ação instala {@code plugin-a}. O resultado
+     * esperado é a instalação de C, depois B, depois A, com hooks de UI na ordem
+     * correspondente e status de cada um atualizado.
+     */
     @Test
     void installAutomaticallyInstallsMissingDependenciesRecursively() throws Exception {
         Path jarC = candidateJar("plugin-c", "1.0.0", null);
@@ -504,6 +698,11 @@ class DefaultPluginUpdateServiceTest {
                 "before:plugin-a", "after:plugin-a"), hooks.events);
     }
 
+    /**
+     * Verifica que a instalação falha com
+     * {@link PluginUpdateErrorCode#INSTALL_NOT_AVAILABLE} quando uma dependência
+     * obrigatória não está presente no catálogo, sem instalar o plugin solicitante.
+     */
     @Test
     void installFailsWhenRequiredDependencyIsNotInCatalog() throws Exception {
         Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-ausente");
@@ -522,6 +721,11 @@ class DefaultPluginUpdateServiceTest {
         assertNull(service.statusOf("plugin-a").installedVersion());
     }
 
+    /**
+     * Verifica que dependências circulares entre plugins fazem a instalação falhar
+     * com {@link PluginUpdateErrorCode#INSTALL_FAILED} e mensagem indicando o ciclo,
+     * sem instalar nenhum dos plugins envolvidos.
+     */
     @Test
     void installFailsOnCircularDependencies() throws Exception {
         Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-b");
@@ -546,6 +750,10 @@ class DefaultPluginUpdateServiceTest {
         assertNull(loaded("plugin-b"));
     }
 
+    /**
+     * Verifica que dependências marcadas como opcionais e ausentes no catálogo são
+     * ignoradas, permitindo a instalação normal do plugin solicitante.
+     */
     @Test
     void installSkipsOptionalMissingDependency() throws Exception {
         Path jarA = candidateJar("plugin-a", "1.0.0", "plugin-opcional?");
@@ -562,6 +770,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals("STARTED", loaded("plugin-a").getState());
     }
 
+    /**
+     * Verifica a atualização de um plugin ativo: instala a nova versão, troca o JAR
+     * na pasta de plugins, cria backup da versão anterior, atualiza o status com
+     * rollback disponível e aciona hooks, watcher e progresso até 100%.
+     */
     @Test
     void updateActivePluginInstallsNewVersionUpdatesStatusAndHooks() throws Exception {
         installInitial("1.0.0");
@@ -605,6 +818,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(List.of(PLUGIN_ID), watcherSync.installedPlugins());
     }
 
+    /**
+     * Verifica que a atualização de um plugin desabilitado instala a nova versão sem
+     * iniciá-lo, mantendo-o desabilitado e registrando a versão anterior como opção
+     * de rollback.
+     */
     @Test
     void updateDisabledPluginKeepsItDisabled() throws Exception {
         installInitial("1.0.0");
@@ -630,6 +848,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(List.of("1.0.0"), status.rollbackVersions());
     }
 
+    /**
+     * Verifica que uma atualização com hash SHA-256 divergente falha com
+     * {@link PluginUpdateErrorCode#CHECKSUM_MISMATCH} e mantém intacta a versão
+     * instalada anterior, sem backups ou resíduos no cache.
+     */
     @Test
     void updateFailsOnInvalidHashAndKeepsInstalledPlugin() throws Exception {
         Path candidate = candidateJar("2.0.0");
@@ -637,6 +860,11 @@ class DefaultPluginUpdateServiceTest {
                 Files.size(candidate), 200, Files.readAllBytes(candidate));
     }
 
+    /**
+     * Verifica que uma atualização cujo download retorna HTTP 404 falha com
+     * {@link PluginUpdateErrorCode#DOWNLOAD_FAILED} e preserva a versão instalada
+     * anterior.
+     */
     @Test
     void updateFailsOnHttp404AndKeepsInstalledPlugin() throws Exception {
         Path candidate = candidateJar("2.0.0");
@@ -645,6 +873,11 @@ class DefaultPluginUpdateServiceTest {
                 404, new byte[] { 1, 2, 3 });
     }
 
+    /**
+     * Verifica que uma atualização cujo conteúdo baixado não é um JAR válido falha
+     * com {@link PluginUpdateErrorCode#INVALID_ARTIFACT} e preserva a versão
+     * instalada anterior.
+     */
     @Test
     void updateFailsOnInvalidJarAndKeepsInstalledPlugin() throws Exception {
         byte[] invalidJar = "isto não é um jar".getBytes(StandardCharsets.UTF_8);
@@ -652,6 +885,19 @@ class DefaultPluginUpdateServiceTest {
                 PluginJarFixture.sha256Hex(invalidJar), invalidJar.length, 200, invalidJar);
     }
 
+    /**
+     * Executa um cenário de atualização que deve falhar na etapa de download ou
+     * validação, verificando o código de erro e se o plugin instalado permanece na
+     * versão {@code 1.0.0} sem resíduos de cache, backup ou alteração de status.
+     *
+     * @param expected código de erro esperado
+     * @param version versão oferecida pelo catálogo
+     * @param sha256 hash SHA-256 anunciado no catálogo
+     * @param sizeBytes tamanho anunciado no catálogo
+     * @param downloadStatus status HTTP da rota de download
+     * @param downloadBody corpo retornado pela rota de download
+     * @throws Exception se alguma operação assíncrona falhar inesperadamente
+     */
     private void assertUpdateFailure(
             PluginUpdateErrorCode expected,
             String version,
@@ -691,6 +937,12 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(before, service.statusOf(PLUGIN_ID));
     }
 
+    /**
+     * Verifica o rollback de um plugin atualizado: rejeita versão desconhecida com
+     * {@link PluginUpdateErrorCode#ROLLBACK_UNAVAILABLE}, restaura a versão anterior
+     * oferecendo novamente a atualização e permite refazer o rollback para a versão
+     * mais nova.
+     */
     @Test
     void rollbackRestoresPreviousVersionOffersUpdateAndIsReversible() throws Exception {
         installInitial("1.0.0");
@@ -728,6 +980,12 @@ class DefaultPluginUpdateServiceTest {
         assertTrue(redone.rollbackVersions().contains("1.0.0"));
     }
 
+    /**
+     * Verifica o comportamento diante de falha do catálogo: uma verificação
+     * automática ({@code checkForUpdates(false)}) preserva o status anterior sem
+     * propagar erro, enquanto a verificação manual propaga
+     * {@link PluginUpdateErrorCode#CATALOG_UNAVAILABLE} mantendo o status.
+     */
     @Test
     void offlineCatalogAutoCheckPreservesStatusAndManualCheckPropagatesError() throws Exception {
         installInitial("1.0.0");
@@ -749,6 +1007,17 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(initial, service.statusOf(PLUGIN_ID));
     }
 
+    /**
+     * Verifica que {@code setCatalogUrl} persiste a nova URL, limpa cache/ETag e
+     * status, e dispara a busca no novo endereço; também verifica que uma URL
+     * inválida é rejeitada sem alterar a configuração nem repetir a invalidação.
+     *
+     * O cenário usa um cliente de catálogo falso com controle de bloqueio para
+     * observar a ordem das operações. A ação troca a URL, tenta uma URL inválida e
+     * libera o fetch. O resultado esperado é persistência da URL válida, limpeza de
+     * ETag e status, invalidação uma única vez, fetch do novo endereço e rejeição da
+     * URL inválida com {@link IllegalArgumentException}.
+     */
     @Test
     void setCatalogUrlPersistsClearsCacheAndStatusAndFetchesNewUrl() throws Exception {
         installInitial("1.0.0");
@@ -789,6 +1058,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(newUrl, fakeClient.fetchedUrl.get());
     }
 
+    /**
+     * Verifica que duas verificações de catálogo concorrentes compartilham a mesma
+     * execução: a segunda chamada retorna a mesma instância de
+     * {@code CompletableFuture} e apenas uma requisição HTTP é feita.
+     */
     @Test
     void concurrentChecksShareSameExecution() throws Exception {
         installInitial("1.0.0");
@@ -824,6 +1098,11 @@ class DefaultPluginUpdateServiceTest {
         assertTrue(service.statusOf(PLUGIN_ID).updateAvailable());
     }
 
+    /**
+     * Verifica que uma segunda atualização concorrente para o mesmo plugin é
+     * rejeitada com {@link PluginUpdateErrorCode#OPERATION_IN_PROGRESS}, enquanto a
+     * primeira atualização conclui normalmente após a liberação do download.
+     */
     @Test
     void concurrentUpdateIsRejectedWithOperationInProgress() throws Exception {
         installInitial("1.0.0");
@@ -862,6 +1141,16 @@ class DefaultPluginUpdateServiceTest {
         assertEquals("2.0.0", loaded(PLUGIN_ID).getVersao());
     }
 
+    /**
+     * Verifica que {@code start} agenda a verificação periódica com o intervalo
+     * configurado apenas uma vez e que {@code close} encerra o scheduler e o executor
+     * de trabalho.
+     *
+     * O cenário chama {@code start} duas vezes, aguarda a verificação inicial e
+     * chama {@code close} duas vezes. O resultado esperado é um único agendamento com
+     * atraso inicial e intervalo corretos, status atualizado, encerramento dos
+     * executores e impossibilidade de reagendar após o fechamento.
+     */
     @Test
     void startSchedulesChecksAndCloseShutsDownExecutors() throws Exception {
         installInitial("1.0.0");
@@ -890,6 +1179,11 @@ class DefaultPluginUpdateServiceTest {
         assertEquals(1, scheduler.scheduleCalls.get());
     }
 
+    /**
+     * Verifica que {@code start} não agenda verificações quando a verificação
+     * automática está desabilitada nas configurações, mantendo o scheduler ativo até
+     * o {@code close}.
+     */
     @Test
     void startRespectsAutoCheckDisabled() {
         settingsService.set(PluginUpdateSettings.NAMESPACE,
@@ -904,6 +1198,11 @@ class DefaultPluginUpdateServiceTest {
         assertTrue(scheduler.isShutdown());
     }
 
+    /**
+     * Verifica o fluxo completo com catálogo schema versão 2: carrega metadados do
+     * {@code plugin.xml}, detecta a atualização {@code 2.0.0}, executa a atualização
+     * e reflete o novo status sem atualização pendente.
+     */
     @Test
     void catalogoMinimoV2CarregaMetadadosDoPluginXmlEPermiteAtualizar() throws Exception {
         installInitial("1.0.0");
@@ -966,10 +1265,26 @@ class DefaultPluginUpdateServiceTest {
         assertFalse(service.statusOf(PLUGIN_ID).updateAvailable());
     }
 
+    /**
+     * Downloader especializado que reescreve a URL de download do release para
+     * apontar para o servidor HTTP local do teste, mantendo hash, tamanho e demais
+     * campos originais.
+     */
     private static final class LocalDownloader extends PluginDownloader {
 
         private final String baseUrl;
 
+        /**
+         * Cria o downloader local com configuração do downloader base e a URL base do
+         * servidor de teste.
+         *
+         * @param paths caminhos de atualização usados pelo cache
+         * @param httpClient cliente HTTP utilizado nas requisições
+         * @param maxJarBytes tamanho máximo permitido do JAR
+         * @param requestTimeout tempo limite das requisições
+         * @param allowLocalHttp indica se HTTP local é permitido
+         * @param baseUrl URL base do servidor HTTP de teste
+         */
         private LocalDownloader(
                 PluginUpdatePaths paths,
                 HttpClient httpClient,
@@ -981,6 +1296,14 @@ class DefaultPluginUpdateServiceTest {
             this.baseUrl = baseUrl;
         }
 
+        /**
+         * Reescreve a URL de download do release para o servidor local antes de delegar
+         * o download ao downloader base.
+         *
+         * @param release release cujo download será realizado
+         * @param progress consumidor opcional de eventos de progresso
+         * @return artefato baixado e validado
+         */
         @Override
         public DownloadedArtifact download(PluginRelease release, Consumer<DownloadProgress> progress) {
             PluginRelease local = new PluginRelease(
@@ -997,6 +1320,11 @@ class DefaultPluginUpdateServiceTest {
         }
     }
 
+    /**
+     * Cliente de catálogo falso que retorna um catálogo fixo, registra a URL
+     * consultada e a quantidade de invalidações e permite bloquear o fetch para
+     * testes de concorrência e de troca de URL.
+     */
     private static final class RecordingCatalogClient extends PluginCatalogClient {
 
         private final PluginUpdateSettings settings;
@@ -1007,18 +1335,34 @@ class DefaultPluginUpdateServiceTest {
         private volatile CountDownLatch fetchStarted;
         private volatile CountDownLatch allowFetch;
 
+        /**
+         * Cria o cliente falso com as configurações informadas e o catálogo a ser
+         * retornado.
+         *
+         * @param settings configurações de atualização usadas pelo cliente base
+         * @param catalog catálogo fixo retornado pelos fetches
+         */
         private RecordingCatalogClient(PluginUpdateSettings settings, PluginCatalog catalog) {
             super(settings);
             this.settings = settings;
             this.catalog = catalog;
         }
 
+        /**
+         * Prepara os latchs e ativa o modo de bloqueio do próximo {@code fetch}.
+         */
         private void beginBlocking() {
             fetchStarted = new CountDownLatch(1);
             allowFetch = new CountDownLatch(1);
             block.set(true);
         }
 
+        /**
+         * Retorna o catálogo fixo, registrando a URL configurada e respeitando o
+         * bloqueio quando ativado.
+         *
+         * @return catálogo fixo configurado no cliente falso
+         */
         @Override
         public PluginCatalog fetch() {
             fetchedUrl.set(settings.rawCatalogUrl());
@@ -1039,6 +1383,9 @@ class DefaultPluginUpdateServiceTest {
             return catalog;
         }
 
+        /**
+         * Incrementa o contador de invalidações e limpa o cache no cliente base.
+         */
         @Override
         public synchronized void invalidateCache() {
             invalidations.incrementAndGet();
@@ -1046,6 +1393,10 @@ class DefaultPluginUpdateServiceTest {
         }
     }
 
+    /**
+     * Scheduler de teste que registra os argumentos do agendamento periódico para
+     * permitir inspeção do atraso inicial, intervalo e unidade.
+     */
     private static final class RecordingScheduler extends ScheduledThreadPoolExecutor {
 
         private final AtomicInteger scheduleCalls = new AtomicInteger();
@@ -1053,10 +1404,22 @@ class DefaultPluginUpdateServiceTest {
         private volatile long delay = -1;
         private volatile TimeUnit unit;
 
+        /**
+         * Cria o scheduler com um único thread de execução.
+         */
         private RecordingScheduler() {
             super(1);
         }
 
+        /**
+         * Registra os parâmetros do agendamento e delega ao scheduler base.
+         *
+         * @param command tarefa a ser executada periodicamente
+         * @param initialDelay atraso inicial em unidades informadas
+         * @param delay intervalo entre execuções em unidades informadas
+         * @param unit unidade de tempo dos atrasos
+         * @return {@link ScheduledFuture} que representa a tarefa agendada
+         */
         @Override
         public ScheduledFuture<?> scheduleWithFixedDelay(
                 Runnable command,
@@ -1071,28 +1434,57 @@ class DefaultPluginUpdateServiceTest {
         }
     }
 
+    /**
+     * Hooks de UI de teste que registram em memória os eventos de pré e
+     * pós-substituição de plugins.
+     */
     private static final class RecordingHooks implements PluginUiHooks {
         private final List<String> events = new CopyOnWriteArrayList<>();
 
+        /**
+         * Registra o evento anterior à substituição do plugin.
+         *
+         * @param pluginId identificador do plugin
+         */
         @Override
         public void beforeReplace(String pluginId) {
             events.add("before:" + pluginId);
         }
 
+        /**
+         * Registra o evento posterior à substituição do plugin.
+         *
+         * @param pluginId identificador do plugin
+         */
         @Override
         public void afterReplace(String pluginId) {
             events.add("after:" + pluginId);
         }
     }
 
+    /**
+     * Sincronização de teste com o watcher que registra os plugins instalados
+     * externamente em um mapa concorrente.
+     */
     private static final class RecordingWatcherSync implements PluginWatcherSync {
         private final Map<String, Path> installed = new ConcurrentHashMap<>();
 
+        /**
+         * Registra uma instalação externa de plugin notificada ao watcher.
+         *
+         * @param pluginId identificador do plugin instalado
+         * @param jar caminho do JAR instalado
+         */
         @Override
         public void onExternalInstall(String pluginId, Path jar) {
             installed.put(pluginId, jar);
         }
 
+        /**
+         * Retorna a lista de identificadores de plugins com instalação registrada.
+         *
+         * @return nova lista com os identificadores registrados
+         */
         private List<String> installedPlugins() {
             return new ArrayList<>(installed.keySet());
         }

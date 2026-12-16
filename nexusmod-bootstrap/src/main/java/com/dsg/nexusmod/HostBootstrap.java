@@ -45,16 +45,50 @@ import com.dsg.ui.AppUtilities;
 import com.dsg.ui.HostEventBus;
 
 /**
- * Composition root da aplicação. Monta o grafo com {@link ApplicationComposer}
- * e injeta os serviços em instâncias, sem service locator ou estado estático.
+ * Composition root da aplicação NexusMod.
+ *
+ * <p>Esta classe concentra a montagem de todo o grafo de dependências do host
+ * sem service locator nem estado estático. A partir de {@link #start(String[])}
+ * ela resolve o diretório {@code app.home}, inicializa banco SQLite e
+ * configurações, cria o runtime de plugins (adaptador PF4J + fachada
+ * {@link OsgiCore} + decoradores de instalação), monta a janela Swing,
+ * registra serviços no {@link ApplicationComposer}, conecta os pontos de
+ * extensão, executa recuperação/manutenção de atualizações, inicia o watcher
+ * da pasta de plugins e o serviço de atualização online, e por fim aplica o
+ * tema salvo.</p>
+ *
+ * <p><strong>Ciclo de vida:</strong> a instância é criada por {@link Main} e
+ * deve ser usada uma única vez. O método {@code start} constrói os componentes
+ * em ordem; ao final, registra um shutdown hook para fechar o serviço de
+ * atualização. Alguns initialized fields internos (sessão, configurações, app)
+ * permanecem em campos de instância para uso pelos hooks e callbacks.</p>
+ *
+ * <p><strong>Threads:</strong> a inicialização roda na thread principal
+ * (main) e cria a UI Swing; o watcher de plugins e o serviço de atualização
+ * operam em threads próprias/virtuais e são coordenados pelo
+ * {@link PluginOperationLock}. A publicação de {@link Progress} inicial ocorre
+ * na thread de bootstrap depois de um breve atraso para dar tempo ao primeiro
+ * scan do watcher.</p>
+ *
+ * <p><strong>Tratamento de erros:</strong> a inicialização do banco e o
+ * carregamento de plugins registram falhas em log sem propagar exceção,
+ * tentando manter a aplicação utilizável; o serviço de atualização pode ser
+ * {@code null} quando não puder ser criado.</p>
  */
 public class HostBootstrap {
 
 	private static final Logger log = LoggerFactory.getLogger(HostBootstrap.class);
 
+	/** Diretório base da aplicação, resolvido uma vez na construção. */
 	private final File appHome = resolveAppHome();
+
+	/** Lock compartilhado entre o watcher de plugins e operações transacionais. */
 	private final PluginOperationLock pluginOperationLock = new PluginOperationLock();
+
+	/** Barramento de eventos da UI/host usado por todo o bootstrap. */
 	private final HostEventBus eventBus = new HostEventBus();
+
+	/** Container de DI leve que registra e resolve os serviços do host. */
 	private final ApplicationComposer composer = new ApplicationComposer();
 
 	private SessionFactory sessionFactory;
@@ -65,6 +99,22 @@ public class HostBootstrap {
 	private PluginUpdateService updateService;
 	private AppController app;
 
+	/**
+	 * Inicializa e conecta todos os componentes da aplicação.
+	 *
+	 * <p>Sequência executada: define a propriedade {@code app.home} quando
+	 * ausente; inicializa banco/serviços; cria ambiente do host, registro de
+	 * pontos de extensão, fábrica de serviços de plugin, adaptador PF4J,
+	 * fachada OSGi e serviço de instalação decorado; constrói a janela; registra
+	 * instâncias e o use-case no {@link ApplicationComposer}; configura os
+	 * handlers dos pontos de extensão; executa {@link StartupRecovery}; cria o
+	 * {@link PluginLoader} e o serviço de atualização (com decoradores);
+	 * inicia o monitoramento da pasta de plugins; inicia o serviço de
+	 * atualização e registra o shutdown hook; e aplica o tema salvo.</p>
+	 *
+	 * @param args argumentos recebidos de {@link Main}; atualmente não são
+	 *             utilizados diretamente.
+	 */
 	public void start(String[] args) {
 		if (System.getProperty("app.home") == null) {
 			System.setProperty("app.home", appHome.getAbsolutePath());
@@ -127,6 +177,13 @@ public class HostBootstrap {
 		app.applySavedTheme();
 	}
 
+	/**
+	 * Fecha o serviço de atualização online de forma segura, limpando a
+	 * referência antes do fechamento para evitar dupla finalização.
+	 *
+	 * <p>Executado pelo shutdown hook da JVM; é idempotente e tolerante a
+	 * exceções, que são apenas registradas em log. Não lança exceções.</p>
+	 */
 	private void closeUpdateService() {
 		PluginUpdateService service = updateService;
 		updateService = null;
@@ -139,6 +196,17 @@ public class HostBootstrap {
 		}
 	}
 
+	/**
+	 * Inicializa a camada de persistência e os serviços básicos do host.
+	 *
+	 * <p>Cria o {@link SessionFactory} no diretório {@code db}, abre uma
+	 * {@link SqlSession}, instancia o {@link SqliteSettingsService} e o
+	 * {@link DefaultThemeRegistry}, e registra a sessão no
+	 * {@link ApplicationComposer}. Falhas são registradas em log sem
+	 * propagação, mas deixam os campos potencialmente nulos.</p>
+	 *
+	 * @param dbDir diretório onde o arquivo SQLite será criado/aberto.
+	 */
 	private void initServices(File dbDir) {
 		try {
 			sessionFactory = new SessionFactory(dbDir.toPath());
@@ -151,6 +219,22 @@ public class HostBootstrap {
 		}
 	}
 
+	/**
+	 * Garante a existência da pasta de plugins, inicia o monitoramento e emite
+	 * o evento inicial de progresso para a UI.
+	 *
+	 * <p>O {@link PluginLoader} faz um scan imediato e agenda novas varreduras
+	 * a cada 2 segundos em thread virtual. Antes de publicar
+	 * {@link Progress}, a thread de bootstrap dorme brevemente
+	 * ({@code 50 ms}) para dar chance à primeira varredura. Se a thread for
+	 * interrompida, a flag de interrupção é restaurada; outras falhas são
+	 * registradas em log.</p>
+	 *
+	 * @param osgiCore  fachada do runtime de plugins; mantido na assinatura por
+	 *                  contexto histórico, pois o carregamento é iniciado via
+	 *                  {@code pluginLoader}.
+	 * @param pluginDir diretório monitorado de plugins.
+	 */
 	private void loadPlugins(OsgiCore osgiCore, File pluginDir) {
 		try {
 			if (!pluginDir.exists()) {
@@ -168,6 +252,19 @@ public class HostBootstrap {
 		}
 	}
 
+	/**
+	 * Resolve o diretório base {@code app.home} conforme a precedência do
+	 * projeto.
+	 *
+	 * <p>Ordem: (1) propriedade de sistema {@code app.home}, se definida e não
+	 * em branco; (2) {@code dist/target/NexusMod-app} quando existe; (3)
+	 * {@code target/NexusMod-app} quando existe; (4) caso contrário, retorna o
+	 * caminho padrão {@code dist/target/NexusMod-app} sem verificar existência.
+	 * É um método puro sobre o ambiente (lê propriedade e sistema de
+	 * arquivos).</p>
+	 *
+	 * @return arquivo representando o diretório da aplicação.
+	 */
 	private static File resolveAppHome() {
 		String configured = System.getProperty("app.home");
 		if (configured != null && !configured.isBlank()) {
@@ -184,6 +281,35 @@ public class HostBootstrap {
 		return fromRoot;
 	}
 
+	/**
+	 * Registra os handlers de carga e descarga de todos os pontos de extensão
+	 * suportados pelo host.
+	 *
+	 * <p>Cada handler traduz extensões do plugin em ações concretas do host:
+	 * contribuições de tela ({@link ScreenProvider}) e painéis laterais
+	 * ({@link SidePanelProvider}) e ações de rodapé ({@link FooterActionProvider})
+	 * são adicionadas ao {@link AppController} associadas ao {@code pluginId};
+	 * {@link SettingsContributor} e {@link ThemeContributor} são registrados e
+	 * removidos dos respectivos registros; {@link LoadPlugin} publica
+	 * {@link PluginNotificationChanged} quando o plugin não está iniciado; e
+	 * {@link ObserverExtension} é registrado para que observers {@code @Observer}
+	 * sejam descobertos. Também assina {@link LoadMenuRequested} para recarregar
+	 * o menu lateral.</p>
+	 *
+	 * <p>Os handlers de descarga removem menus, painéis, ações, temas e seções
+	 * de configuração do plugin descarregado. São invocados pelo runtime de
+	 * plugins durante carga/descarga e usam as referências capturadas
+	 * ({@code app}, {@code settingsService}, {@code themeRegistry},
+	 * {@code eventBus}); handlers toleram extensão/plugin nulos.</p>
+	 *
+	 * @param registry      registro de pontos de extensão a configurar.
+	 * @param osgiCore      fachada do runtime; parâmetro mantido na assinatura
+	 *                      por contexto histórico e não utilizado diretamente.
+	 * @param settingsService serviço de configurações onde seções contribuídas
+	 *                      são registradas/removidas; pode ser {@code null}.
+	 * @param themeRegistry registro de temas onde contribuições de tema são
+	 *                      inseridas/removidas; pode ser {@code null}.
+	 */
 	private void configureExtensionPoints(ExtensionPointRegistry registry, OsgiCore osgiCore,
 			SettingsService settingsService, ThemeRegistry themeRegistry) {
 		eventBus.subscribe(LoadMenuRequested.class, event -> {
@@ -261,6 +387,13 @@ public class HostBootstrap {
 		});
 	}
 
+	/**
+	 * Extrai com segurança o identificador de um plugin.
+	 *
+	 * @param plugin plugin consultado; pode ser {@code null}.
+	 * @return o {@code pluginId} do plugin, ou {@code null} se {@code plugin}
+	 *         for {@code null}.
+	 */
 	private static String pluginId(Plugin plugin) {
 		return plugin == null ? null : plugin.getPluginId();
 	}

@@ -2,6 +2,21 @@ package com.dsg.nexusmod.osgi;
 
 /**
  * Operações de ciclo de vida do framework de plugins.
+ *
+ * <p>Abstrai o gerenciador de plugins (PF4J/OSGi adaptado) para que o
+ * bootstrap e os serviços do host possam iniciar, parar, reiniciar e
+ * recarregar o framework e plugins individuais sem depender diretamente da
+ * biblioteca PF4J. A nomenclatura de "bundle" remete ao modelo OSGi
+ * originalmente usado.</p>
+ *
+ * <p>As transições de estado do PF4J são efetivamente executadas pela
+ * implementação de infraestrutura ({@code Pf4jLifecycleAdapter} /
+ * {@code OsgiCore}). Erros de inicialização ou parada são normalmente
+ * propagados como exceções de runtime ou expostos nos resultados dos serviços
+ * de instalação.</p>
+ *
+ * @see PluginRepository
+ * @see PluginInstallService
  */
 public interface PluginLifecycle {
 

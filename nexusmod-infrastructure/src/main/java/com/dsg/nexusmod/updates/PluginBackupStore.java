@@ -26,16 +26,38 @@ import org.slf4j.LoggerFactory;
 /**
  * Armazenamento local de versões anteriores de plugins em
  * {@code plugin-backups/<pluginId>/<version>/}.
+ *
+ * <p>Cada diretório de versão contém o JAR copiado do diretório
+ * {@code plugins/} e um arquivo {@value #METADATA_FILE} com versão, nome do
+ * arquivo, SHA-256, tamanho e datas. A gravação ocorre com arquivos temporários
+ * e {@link PluginUpdatePaths#moveAtomically(Path, Path)}, e a integridade da
+ * cópia é conferida comparando hash e tamanho antes de publicar o backup.</p>
+ *
+ * <p>Colabora com {@link PluginInstaller}, que cria backups antes de trocar um
+ * JAR e restaura o backup em caso de compensação/rollback, com
+ * {@link PluginArtifactValidator} para calcular SHA-256 e com
+ * {@link PluginUpdatePaths} para resolver diretórios sanitizados. Todas as
+ * listagens ({@link #versions(String)}, {@link #find(String, String)}) revalidam
+ * o conteúdo em disco, ignorando backups ausentes, corrompidos ou adulterados.
+ * Deleções são restritas ao diretório raiz de backups para evitar path
+ * traversal.</p>
  */
 public class PluginBackupStore {
 
+    /** Nome do arquivo de metadata presente em cada diretório de versão. */
     public static final String METADATA_FILE = "metadata.properties";
 
+    /** Chave do metadata com a versão SemVer do backup. */
     public static final String KEY_VERSION = "version";
+    /** Chave do metadata com o nome do arquivo do JAR no diretório de backup. */
     public static final String KEY_FILE_NAME = "fileName";
+    /** Chave do metadata com o SHA-256 hexadecimal do JAR. */
     public static final String KEY_SHA256 = "sha256";
+    /** Chave do metadata com o tamanho do JAR em bytes. */
     public static final String KEY_SIZE_BYTES = "sizeBytes";
+    /** Chave do metadata com o instante ISO-8601 da criação do backup. */
     public static final String KEY_BACKED_UP_AT = "backedUpAt";
+    /** Chave do metadata com o nome original do JAR em {@code plugins/}. */
     public static final String KEY_ORIGINAL_FILE_NAME = "originalFileName";
 
     private static final Logger log = LoggerFactory.getLogger(PluginBackupStore.class);
@@ -43,6 +65,12 @@ public class PluginBackupStore {
 
     private final PluginUpdatePaths paths;
 
+    /**
+     * Cria o repositório de backups.
+     *
+     * @param paths resolvedor dos diretórios de plugins, cache e backups
+     * @throws NullPointerException se {@code paths} for nulo
+     */
     public PluginBackupStore(PluginUpdatePaths paths) {
         this.paths = Objects.requireNonNull(paths, "paths");
     }
@@ -50,6 +78,21 @@ public class PluginBackupStore {
     /**
      * Copia o JAR atual para o diretório de backup de forma atômica, grava o
      * metadata e confere a integridade da cópia.
+     *
+     * <p>Os passos são: sanitizar id/versão, copiar para um arquivo temporário
+     * no mesmo diretório de versão, calcular SHA-256/tamanho da origem e da
+     * cópia, gravar o metadata em outro temporário e só então mover ambos
+     * atomicamente para os nomes finais. Se o metadata não for movido após o
+     * JAR ter sido publicado, o JAR é removido no bloco {@code finally}. Efeito
+     * colateral: cria diretórios necessários e substitui backups anteriores da
+     * mesma versão.</p>
+     *
+     * @param currentJar JAR atualmente instalado a preservar
+     * @param pluginId identificador do plugin
+     * @param version versão do plugin
+     * @return informações do backup recém-criado, com hash em minúsculas
+     * @throws PluginUpdateException se o JAR de origem estiver ausente,
+     *         ilegível, a cópia divergir em integridade ou ocorrer erro de I/O
      */
     public BackupInfo backup(Path currentJar, String pluginId, String version) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
@@ -141,6 +184,12 @@ public class PluginBackupStore {
      * Versões de backup íntegras do plugin, ordenadas por SemVer decrescente.
      * Entradas com metadata/arquivo ausente ou hash/tamanho divergente são
      * ignoradas.
+     *
+     * @param pluginId identificador do plugin
+     * @return lista imutável de versões válidas, da mais nova para a mais
+     *         antiga (vazia se não houver backups)
+     * @throws PluginUpdateException se o diretório de backups não puder ser
+     *         listado
      */
     public List<String> versions(String pluginId) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
@@ -177,6 +226,10 @@ public class PluginBackupStore {
 
     /**
      * Localiza um backup revalidando existência do arquivo, tamanho e SHA-256.
+     *
+     * @param pluginId identificador do plugin
+     * @param version versão alvo do backup
+     * @return informações do backup validado, ou vazio se ausente ou inválido
      */
     public Optional<BackupInfo> find(String pluginId, String version) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
@@ -191,6 +244,17 @@ public class PluginBackupStore {
     /**
      * Mantém as {@code keep} versões mais novas e remove as antigas, incluindo
      * diretórios corrompidos/orfãos, sempre dentro de {@code backupsDir}.
+     *
+     * <p>Somente versões validadas por {@link #versions(String)} contam para a
+     * retenção; qualquer outro diretório ou arquivo de nível superior dentro do
+     * diretório do plugin é removido com {@link #deleteDirectorySafely(Path)}.
+     * Ao final, o diretório do plugin é excluído se ficar vazio.</p>
+     *
+     * @param pluginId identificador do plugin
+     * @param keep quantidade de versões a manter (valores negativos são
+     *        tratados como zero)
+     * @throws PluginUpdateException se houver falha de I/O ou caminho fora da
+     *         raiz de backups
      */
     public void prune(String pluginId, int keep) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
@@ -222,6 +286,14 @@ public class PluginBackupStore {
         deleteIfEmpty(pluginDir);
     }
 
+    /**
+     * Remove o backup completo de uma versão específica, se existir.
+     *
+     * @param pluginId identificador do plugin
+     * @param version versão a remover
+     * @throws PluginUpdateException se a remoção falhar ou o caminho escapar
+     *         da raiz de backups
+     */
     public void delete(String pluginId, String version) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
         String safeVersion = PluginUpdatePaths.sanitizeVersion(version);
@@ -233,6 +305,15 @@ public class PluginBackupStore {
         deleteIfEmpty(versionDir.getParent());
     }
 
+    /**
+     * Lê e valida um diretório de backup: metadata consistente, caminho seguro
+     * dentro do diretório da versão, arquivo existente com tamanho e SHA-256
+     * iguais aos registrados.
+     *
+     * @param pluginId identificador já sanitizado do plugin
+     * @param versionDirName nome do diretório da versão
+     * @return backup validado, ou vazio em qualquer divergência
+     */
     private Optional<BackupInfo> readValidated(String pluginId, String versionDirName) {
         Path versionDir = paths.backupsDir().resolve(pluginId).resolve(versionDirName);
         Path metadataPath = versionDir.resolve(METADATA_FILE);
@@ -308,6 +389,14 @@ public class PluginBackupStore {
         }
     }
 
+    /**
+     * Remove recursivamente um diretório apenas se ele estiver contido na raiz
+     * de backups.
+     *
+     * @param directory diretório a remover
+     * @throws PluginUpdateException se o caminho não estiver dentro de
+     *         {@code backupsDir} ou se ocorrer erro de I/O
+     */
     private void deleteDirectorySafely(Path directory) {
         Path normalized = directory.toAbsolutePath().normalize();
         Path backupsRoot = paths.backupsDir();
@@ -329,6 +418,11 @@ public class PluginBackupStore {
         }
     }
 
+    /**
+     * Remove o diretório informado somente se estiver vazio, ignorando falhas.
+     *
+     * @param directory diretório candidato, possivelmente {@code null}
+     */
     private static void deleteIfEmpty(Path directory) {
         if (directory == null || !Files.isDirectory(directory)) {
             return;
@@ -346,6 +440,15 @@ public class PluginBackupStore {
         }
     }
 
+    /**
+     * Escolhe o nome do arquivo de backup, usando o nome original apenas se
+     * for seguro ou um nome gerado {@code <pluginId>-<version>.jar}.
+     *
+     * @param candidate nome original do arquivo
+     * @param pluginId identificador sanitizado do plugin
+     * @param version versão sanitizada
+     * @return nome de arquivo seguro
+     */
     private static String safeFileName(String candidate, String pluginId, String version) {
         if (candidate != null && isSafeFileName(candidate)) {
             return candidate;
@@ -353,6 +456,13 @@ public class PluginBackupStore {
         return pluginId + "-" + version + ".jar";
     }
 
+    /**
+     * Confirma que o nome não é vazio, não é {@code .}/{@code ..} e não contém
+     * separadores de diretório.
+     *
+     * @param name nome a verificar
+     * @return {@code true} se o nome é seguro como componente de caminho
+     */
     private static boolean isSafeFileName(String name) {
         return name != null
                 && !name.isBlank()
@@ -362,6 +472,11 @@ public class PluginBackupStore {
                 && !name.contains("\\");
     }
 
+    /**
+     * Remove um arquivo temporário ignorando falhas de I/O.
+     *
+     * @param path arquivo a remover
+     */
     private static void deleteQuietly(Path path) {
         try {
             Files.deleteIfExists(path);
@@ -370,6 +485,12 @@ public class PluginBackupStore {
         }
     }
 
+    /**
+     * Apara espaços e converte texto vazio em {@code null}.
+     *
+     * @param value texto de entrada, possivelmente {@code null}
+     * @return texto aparado ou {@code null} se vazio
+     */
     private static String trim(String value) {
         if (value == null) {
             return null;

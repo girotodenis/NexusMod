@@ -23,25 +23,71 @@ import org.slf4j.LoggerFactory;
  * Recuperação pós-crash de transações de atualização/rollback de plugins.
  * Executada na inicialização antes do monitoramento da pasta {@code plugins/};
  * nunca lança exceção para não impedir o boot.
+ *
+ * <p>Antes de modificar a pasta {@code plugins/}, o {@link PluginInstaller}
+ * grava um marcador {@value #MARKER_FILE} em
+ * {@code plugin-backups/<pluginId>/}, descrito com as chaves
+ * {@value #KEY_PLUGIN_ID}, {@value #KEY_PREVIOUS_VERSION},
+ * {@value #KEY_TARGET_VERSION}, {@value #KEY_STAGED_JAR} e
+ * {@value #KEY_STEP}. Se o processo cair no meio da troca, esta classe lê o
+ * marcador no próximo boot e decide:</p>
+ * <ul>
+ *   <li><b>COMPLETED</b> — o JAR da versão alvo já está íntegro em
+ *       {@code plugins/}; limpa staging e marcador;</li>
+ *   <li><b>RESTORED</b> — o alvo não é válido; valida o backup, restaura a
+ *       versão anterior em {@code plugins/} e remove marcador/staging;</li>
+ *   <li><b>FAILED</b> — marcador ilegível/inválido, backup ausente ou falha ao
+ *       restaurar; registra log e remove os artefatos para não repetir o erro a
+ *       cada boot.</li>
+ * </ul>
+ *
+ * <p>Os caminhos do marcador são saneados (ver {@link PluginUpdatePaths}) e a
+ * restauração usa cópia para arquivo temporário seguida de
+ * {@link PluginUpdatePaths#moveAtomically(Path, Path)} para manter a escrita
+ * atômica. Falhas de I/O e validação são isoladas por plugin e nunca
+ * propagadas ao boot.</p>
  */
 public class PluginUpdateRecovery {
 
+    /** Nome do arquivo marcador de transação pendente dentro do backup do plugin. */
     public static final String MARKER_FILE = "pending-update.properties";
 
+    /** Chave do id do plugin no marcador. */
     public static final String KEY_PLUGIN_ID = "pluginId";
+    /** Chave da versão anterior (backup) no marcador. */
     public static final String KEY_PREVIOUS_VERSION = "previousVersion";
+    /** Chave da versão alvo (em instalação) no marcador. */
     public static final String KEY_TARGET_VERSION = "targetVersion";
+    /** Chave do caminho do JAR preparado no cache no marcador. */
     public static final String KEY_STAGED_JAR = "stagedJar";
+    /** Chave do passo corrente da transação no marcador. */
     public static final String KEY_STEP = "step";
 
+    /** Logger de recuperação. */
     private static final Logger log = LoggerFactory.getLogger(PluginUpdateRecovery.class);
 
+    /**
+     * Resultado da recuperação de um marcador pendente.
+     */
     public enum RecoveryAction {
+        /** A versão alvo já estava íntegra em {@code plugins/}. */
         COMPLETED,
+        /** A versão anterior foi restaurada a partir do backup. */
         RESTORED,
+        /** Não foi possível concluir nem restaurar; restos foram limpos. */
         FAILED
     }
 
+    /**
+     * Relatório de recuperação de um plugin.
+     *
+     * @param pluginId        id do plugin (ou nome do diretório quando o
+     *                        marcador era ilegível)
+     * @param previousVersion versão anterior declarada no marcador
+     * @param targetVersion   versão alvo declarada no marcador
+     * @param action          ação efetivamente executada
+     * @param detail          descrição textual da ação/falha
+     */
     public record RecoveryReport(
             String pluginId,
             String previousVersion,
@@ -50,12 +96,31 @@ public class PluginUpdateRecovery {
             String detail) {
     }
 
+    /**
+     * Construtor privado: a classe é utilitária e expõe apenas métodos
+     * estáticos.
+     */
     private PluginUpdateRecovery() {
     }
 
     /**
      * Grava o marcador pendente de forma atômica dentro de
      * {@code plugin-backups/<pluginId>/}.
+     *
+     * <p>O conteúdo é escrito primeiro em um arquivo temporário
+     * ({@code .pending-*.tmp}) e depois movido atomicamente para
+     * {@value #MARKER_FILE} via {@link PluginUpdatePaths#moveAtomically}, de
+     * modo que um crash no meio da gravação não deixe um marcador parcial. O
+     * id e as versões são saneados antes de compor o caminho.</p>
+     *
+     * @param paths           layout de diretórios
+     * @param pluginId        id do plugin (validado)
+     * @param previousVersion versão anterior que poderá ser restaurada
+     * @param targetVersion   versão alvo da atualização
+     * @param stagedJar       JAR preparado no cache (pode ser {@code null})
+     * @param step            identificador textual do passo corrente
+     * @throws PluginUpdateException se o id/versão forem inválidos ou se a
+     *                               gravação falhar
      */
     public static void writeMarker(
             PluginUpdatePaths paths,
@@ -96,6 +161,13 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Remove o marcador pendente de um plugin, ignorando falhas de remoção ou
+     * id inválido (registrando em log).
+     *
+     * @param paths    layout de diretórios
+     * @param pluginId id do plugin
+     */
     public static void clearMarker(PluginUpdatePaths paths, String pluginId) {
         try {
             String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
@@ -105,6 +177,15 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Calcula o caminho absoluto e normalizado do marcador do plugin em
+     * {@code plugin-backups/<pluginId>/pending-update.properties}.
+     *
+     * @param paths    layout de diretórios
+     * @param pluginId id do plugin (validado)
+     * @return caminho absoluto normalizado do marcador
+     * @throws PluginUpdateException se o id do plugin for inválido
+     */
     public static Path markerPath(PluginUpdatePaths paths, String pluginId) {
         String safeId = PluginUpdatePaths.sanitizePluginId(pluginId);
         return paths.backupsDir().resolve(safeId).resolve(MARKER_FILE).toAbsolutePath().normalize();
@@ -114,6 +195,17 @@ public class PluginUpdateRecovery {
      * Percorre os marcadores pendentes e conclui a transação (quando o JAR alvo
      * já está íntegro em {@code plugins/}) ou restaura o backup da versão
      * anterior. Retorna o relatório das ações executadas.
+     *
+     * <p>Percorre os subdiretórios de {@code plugin-backups/} em ordem
+     * determinística; qualquer falha (inclusive {@link Throwable}) é capturada
+     * e convertida em um {@link RecoveryReport} com ação
+     * {@link RecoveryAction#FAILED}, preservando a garantia de que o método
+     * nunca lança exceção e não impede o boot da aplicação.</p>
+     *
+     * @param paths       layout de diretórios
+     * @param backupStore armazenamento de backups para localizar/restaurar
+     * @param validator   validador para confirmar a integridade dos JARs
+     * @return lista imutável de relatórios das ações executadas
      */
     public static List<RecoveryReport> recover(
             PluginUpdatePaths paths,
@@ -160,6 +252,19 @@ public class PluginUpdateRecovery {
         return List.copyOf(reports);
     }
 
+    /**
+     * Recupera um marcador individual: valida seu conteúdo, saneia os campos,
+     * verifica se o pluginId coincide com o diretório, conclui a transação se
+     * o alvo estiver íntegro ou restaura o backup da versão anterior. Sempre
+     * remove o marcador e os temporários de staging ao final.
+     *
+     * @param paths       layout de diretórios
+     * @param backupStore armazenamento de backups
+     * @param validator   validador de JARs
+     * @param pluginDir   diretório de backup do plugin
+     * @param marker      arquivo marcador a processar
+     * @return relatório da ação, ou {@code null} se nada foi processado
+     */
     private static RecoveryReport recoverMarker(
             PluginUpdatePaths paths,
             PluginBackupStore backupStore,
@@ -261,6 +366,17 @@ public class PluginUpdateRecovery {
         return new RecoveryReport(safeId, safePrevious, safeTarget, RecoveryAction.FAILED, detail);
     }
 
+    /**
+     * Copia o JAR do backup para um temporário em {@code plugins/} e o move
+     * atomicamente para o nome final, preservando o nome original do arquivo
+     * quando seguro.
+     *
+     * @param paths    layout de diretórios
+     * @param backup   backup a restaurar
+     * @param pluginId id do plugin
+     * @param version  versão restaurada
+     * @throws PluginUpdateException se a cópia/movimentação falhar
+     */
     private static void restoreBackup(
             PluginUpdatePaths paths,
             BackupInfo backup,
@@ -290,6 +406,16 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Determina o nome de arquivo a usar ao restaurar um backup: reutiliza o
+     * nome original quando simples (sem separadores nem {@code .}/{@code ..});
+     * caso contrário, gera {@code <pluginId>-<version>.jar}.
+     *
+     * @param backup   backup cujo nome original será considerado
+     * @param pluginId id do plugin
+     * @param version  versão restaurada
+     * @return nome de arquivo seguro
+     */
     private static String restoreFileName(BackupInfo backup, String pluginId, String version) {
         String original = backup.originalFileName();
         if (original != null
@@ -303,6 +429,18 @@ public class PluginUpdateRecovery {
         return pluginId + "-" + version + ".jar";
     }
 
+    /**
+     * Procura em {@code plugins/} um JAR válido para o plugin/versão,
+     * começando pelo nome convencional {@code <id>-<version>.jar} e depois
+     * varrendo outros {@code .jar}. Cada candidato precisa estar dentro de
+     * {@code pluginsDir} e passar em {@link #isValidArtifact}.
+     *
+     * @param pluginsDir diretório de plugins
+     * @param pluginId   id do plugin
+     * @param version    versão esperada
+     * @param validator  validador de artefatos
+     * @return caminho do JAR válido, se encontrado
+     */
     private static Optional<Path> findValidPluginJar(
             Path pluginsDir,
             String pluginId,
@@ -335,6 +473,19 @@ public class PluginUpdateRecovery {
         return Optional.empty();
     }
 
+    /**
+     * Valida um JAR candidato durante a recuperação calculando tamanho e
+     * SHA-256 e delegando ao
+     * {@link PluginArtifactValidator#validateDownloadedJar(Path, PluginRelease)}
+     * com um {@link PluginRelease} sintético. Exceções de I/O ou validação
+     * resultam em {@code false}.
+     *
+     * @param jar       JAR candidato
+     * @param pluginId  id do plugin
+     * @param version   versão esperada
+     * @param validator validador de artefatos
+     * @return {@code true} se o JAR for legível e válido para o plugin/versão
+     */
     private static boolean isValidArtifact(
             Path jar,
             String pluginId,
@@ -363,6 +514,14 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Remove o JAR preparado no cache (quando dentro de {@code plugin-cache/})
+     * e arquivos temporários {@code <pluginId>-*.part}/{@code .tmp} do cache.
+     *
+     * @param paths     layout de diretórios
+     * @param pluginId  id do plugin
+     * @param stagedJar caminho do JAR preparado, se conhecido
+     */
     private static void cleanupStaging(PluginUpdatePaths paths, String pluginId, Path stagedJar) {
         Path cacheDir = paths.cacheDir();
         if (stagedJar != null) {
@@ -391,6 +550,13 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Converte uma string em {@link Path}, retornando {@code null} quando
+     * vazia, em branco ou inválida para o sistema de arquivos.
+     *
+     * @param raw string a converter
+     * @return caminho convertido ou {@code null}
+     */
     private static Path parsePath(String raw) {
         String trimmed = trimToNull(raw);
         if (trimmed == null) {
@@ -403,6 +569,12 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Apaga um arquivo ignorando falhas de I/O e caminhos nulos, registrando
+     * falhas apenas em nível debug.
+     *
+     * @param path arquivo a remover (pode ser {@code null})
+     */
     private static void deleteQuietly(Path path) {
         if (path == null) {
             return;
@@ -414,6 +586,12 @@ public class PluginUpdateRecovery {
         }
     }
 
+    /**
+     * Apara espaços em branco e converte strings vazias em {@code null}.
+     *
+     * @param value valor de entrada (pode ser {@code null})
+     * @return valor aparado ou {@code null}
+     */
     private static String trimToNull(String value) {
         if (value == null) {
             return null;
@@ -422,6 +600,13 @@ public class PluginUpdateRecovery {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    /**
+     * Produz uma descrição curta e legível de uma exceção, usando a mensagem
+     * quando presente e o nome simples da classe caso contrário.
+     *
+     * @param t exceção (pode ser {@code null})
+     * @return descrição textual do erro
+     */
     private static String describe(Throwable t) {
         if (t == null) {
             return "erro desconhecido";

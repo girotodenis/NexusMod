@@ -915,6 +915,28 @@ Para testar um plugin isoladamente, adicione `nexusmod-api` em escopo `compile`
 (e `nexusmod-presentation` em escopo `test` se precisar da UI base) e rode
 `mvn test` no repositório do plugin.
 
+### Documentação Javadoc
+
+Todo tipo e método dos módulos (`src/main/java` e `src/test/java`) é documentado
+em Javadoc, em português do Brasil, com objetivo, responsabilidades,
+colaborações (`{@link}`), ciclo de vida/threading, efeitos colaterais e tags
+`@param`, `@return`, `@throws` e `@see` quando aplicáveis.
+
+```bash
+# gerar a documentação HTML do código principal
+mvn -DskipTests javadoc:javadoc
+
+# gerar a documentação HTML também dos testes (inclui membros não públicos)
+mvn -DskipTests javadoc:test-javadoc -Dshow=private
+
+# validar Javadoc com doclint (falha em referências/tags inválidas)
+mvn -DskipTests javadoc:javadoc -Ddoclint=all -DfailOnWarnings=false
+```
+
+Os relatórios HTML são gerados em `target/reports/apidocs` de cada módulo. Ao
+adicionar ou alterar APIs, identifique contratos e comportamentos relevantes
+para quem for estudar o código depois.
+
 ---
 
 ## 10. Publicando plugins e atualização online

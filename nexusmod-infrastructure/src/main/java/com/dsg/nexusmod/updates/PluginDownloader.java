@@ -27,14 +27,38 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Download seguro de JARs de plugins com streaming para {@code .part},
- * validação de tamanho/SHA-256, redirects revalidados e progresso.
+ * validação de tamanho/SHA-256, redirecionamentos revalidados e progresso.
+ *
+ * <p>O método {@link #download(PluginRelease, Consumer)} baixa o artefato para
+ * {@code plugin-cache/<id>-<versão>.jar.part}, calcula o SHA-256 em streaming,
+ * compara tamanho e hash com os metadados do {@link PluginRelease} e só então
+ * promove o arquivo para o nome final via
+ * {@link PluginUpdatePaths#moveAtomically(Path, Path)}. Qualquer falha,
+ * cancelamento (interrupção) ou divergência remove o arquivo parcial.</p>
+ *
+ * <p>Segurança: antes de cada requisição valida esquema/host (HTTPS na
+ * allowlist, ou loopback HTTP quando permitido em testes), rejeita
+ * {@code userinfo}, segue no máximo {@value #MAX_REDIRECTS} redirecionamentos
+ * validando cada destino e promove redirecionamentos HTTP de hosts permitidos
+ * para HTTPS ({@link #upgradeRedirectUri(URI)}). O corpo é limitado por
+ * {@code maxJarBytes} e pelo {@code Content-Length}.</p>
+ *
+ * <p>O download é síncrono e bloqueante: deve ser executado em thread virtual
+ * de trabalho (fora da EDT). A notificação de progresso é limitada em
+ * frequência por {@link #PROGRESS_BYTES_INTERVAL} bytes ou
+ * {@link #PROGRESS_TIME_INTERVAL_NANOS} nanossegundos e exceções lançadas pelo
+ * consumidor são apenas registradas em log.</p>
  */
 public class PluginDownloader {
 
+    /** Timeout padrão por requisição HTTP de download. */
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    /** Número máximo de redirecionamentos seguidos, inclusive pelo catálogo. */
     public static final int MAX_REDIRECTS = 5;
 
+    /** Intervalo mínimo em bytes entre notificações de progresso. */
     public static final long PROGRESS_BYTES_INTERVAL = 64L * 1024;
+    /** Intervalo mínimo em nanossegundos entre notificações de progresso. */
     public static final long PROGRESS_TIME_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
 
     private static final Logger log = LoggerFactory.getLogger(PluginDownloader.class);
@@ -47,10 +71,32 @@ public class PluginDownloader {
     private final Duration requestTimeout;
     private final boolean allowLocalHttp;
 
+    /**
+     * Cria o downloader com timeout padrão e política HTTPS estrita.
+     *
+     * @param paths resolvedor dos diretórios de cache e plugins
+     * @param httpClient cliente HTTP a usar nas requisições
+     * @param maxJarBytes limite máximo de bytes do JAR; deve ser positivo
+     * @throws NullPointerException se {@code paths} ou {@code httpClient} forem
+     *         nulos
+     * @throws IllegalArgumentException se {@code maxJarBytes} não for positivo
+     */
     public PluginDownloader(PluginUpdatePaths paths, HttpClient httpClient, int maxJarBytes) {
         this(paths, httpClient, maxJarBytes, DEFAULT_REQUEST_TIMEOUT, false);
     }
 
+    /**
+     * Construtor completo usado internamente e em testes para configurar
+     * timeout e acesso HTTP local.
+     *
+     * @param paths resolvedor dos diretórios de cache e plugins
+     * @param httpClient cliente HTTP a usar
+     * @param maxJarBytes limite máximo de bytes do JAR; deve ser positivo
+     * @param requestTimeout timeout por requisição
+     * @param allowLocalHttp {@code true} para permitir HTTP em loopback
+     * @throws NullPointerException se algum parâmetro obrigatório for nulo
+     * @throws IllegalArgumentException se {@code maxJarBytes} não for positivo
+     */
     PluginDownloader(
             PluginUpdatePaths paths,
             HttpClient httpClient,
@@ -71,6 +117,23 @@ public class PluginDownloader {
      * Baixa o JAR do release de forma sincronizada; deve ser chamado fora da
      * EDT. Só promove {@code .part} para o arquivo final após validar tamanho e
      * SHA-256. Em qualquer falha/cancelamento o {@code .part} é removido.
+     *
+     * <p>Valida antes da rede: release presente, id/versão sanitizáveis,
+     * {@code sizeBytes} positivo e dentro de {@code maxJarBytes}, SHA-256 no
+     * formato correto e URL de download permitida. Efeitos colaterais: cria os
+     * diretórios de cache, grava o arquivo final em
+     * {@code plugin-cache/<id>-<versão>.jar}, apaga um {@code .part} residual e
+     * notifica progresso até 100%.</p>
+     *
+     * @param release release do catálogo com URL, tamanho e hash esperados
+     * @param progress consumidor opcional de progresso, chamado em thread de
+     *        trabalho
+     * @return artefato baixado com caminho final, tamanho e hash calculado
+     * @throws PluginUpdateException com
+     *         {@link PluginUpdateErrorCode#DOWNLOAD_TOO_LARGE},
+     *         {@link PluginUpdateErrorCode#SIZE_MISMATCH},
+     *         {@link PluginUpdateErrorCode#CHECKSUM_MISMATCH} ou
+     *         {@link PluginUpdateErrorCode#DOWNLOAD_FAILED} conforme a falha
      */
     public DownloadedArtifact download(PluginRelease release, Consumer<DownloadProgress> progress) {
         if (release == null) {
@@ -121,7 +184,11 @@ public class PluginDownloader {
     }
 
     /**
-     * Remove arquivos temporários ({@code *.part}, {@code *.tmp}) do cache.
+     * Remove arquivos temporários ({@code *.part}, {@code *.tmp}, prefixos
+     * {@code .tmp-}/{@code .download-}) do diretório de cache.
+     *
+     * <p>Falhas individuais de exclusão e de listagem são registradas em log e
+     * não propagadas.</p>
      */
     public void cleanupCache() {
         Path cacheDir = paths.cacheDir();
@@ -143,6 +210,21 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Efetua a requisição, lê o corpo em streaming para {@code .part}
+     * calculando SHA-256, valida limite/tamanho/hash e converte exceções de
+     * transporte em {@link PluginUpdateException}.
+     *
+     * @param initialUri URI inicial validada do download
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @param part caminho do arquivo parcial de destino
+     * @param release release com tamanho e hash esperados
+     * @param expectedHash hash SHA-256 esperado normalizado em minúsculas
+     * @param progress consumidor opcional de progresso
+     * @throws PluginUpdateException se o servidor responder algo diferente de
+     *         200, exceder os limites, divergir em tamanho/hash ou houver
+     *         timeout/erro de rede/interrupção
+     */
     private void downloadToPart(
             URI initialUri,
             boolean local,
@@ -236,6 +318,24 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Envia a requisição GET seguindo redirecionamentos manualmente e
+     * validando cada URL, até {@link #MAX_REDIRECTS} saltos.
+     *
+     * <p>O corpo de respostas de redirecionamento ou de erro é fechado antes de
+     * prosseguir. Redirecionamentos relativos são resolvidos contra a URI atual
+     * e promovidos a HTTPS quando o host é permitido; a URI final da resposta
+     * também é revalidada.</p>
+     *
+     * @param initialUri URI inicial validada
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @return resposta 200 com corpo aberto para leitura
+     * @throws IOException em erro de transporte
+     * @throws InterruptedException se o thread for interrompido
+     * @throws PluginUpdateException se houver URL/host inválido,
+     *         redirecionamento sem {@code Location}, saltos em excesso ou status
+     *         diferente de 200
+     */
     private HttpResponse<InputStream> sendFollowingRedirects(URI initialUri, boolean local)
             throws IOException, InterruptedException {
         URI current = initialUri;
@@ -296,6 +396,14 @@ public class PluginDownloader {
                 "Excesso de redirecionamentos no download");
     }
 
+    /**
+     * Promove uma URI {@code http} para {@code https} quando o host pertence à
+     * allowlist e a URI não contém credenciais; caso contrário devolve a URI
+     * original sem alterações.
+     *
+     * @param uri URI candidata a promoção
+     * @return URI promovida para HTTPS ou a própria URI
+     */
     static URI upgradeRedirectUri(URI uri) {
         if (uri == null || uri.getScheme() == null || !"http".equalsIgnoreCase(uri.getScheme())) {
             return uri;
@@ -313,6 +421,16 @@ public class PluginDownloader {
         return URI.create(upgraded.toString());
     }
 
+    /**
+     * Valida a URI de download: exige esquema e host, rejeita {@code userinfo}
+     * e aplica a allowlist HTTPS (ou loopback HTTP quando {@code local}).
+     *
+     * @param uri URI a validar
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @throws PluginUpdateException com código
+     *         {@link PluginUpdateErrorCode#DOWNLOAD_FAILED} se a URI não for
+     *         permitida
+     */
     private void validateUri(URI uri, boolean local) {
         if (uri == null) {
             throw new PluginUpdateException(PluginUpdateErrorCode.DOWNLOAD_FAILED, "URL de download inválida");
@@ -338,6 +456,15 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Normaliza e valida a URL inicial de download.
+     *
+     * @param downloadUrl URL declarada no release
+     * @param local {@code true} para permitir loopback HTTP em testes
+     * @return URI absoluta validada
+     * @throws PluginUpdateException se a URL estiver ausente, for inválida ou
+     *         apontar para host/esquema não permitido
+     */
     private URI resolveInitialUri(String downloadUrl, boolean local) {
         if (downloadUrl == null || downloadUrl.isBlank()) {
             throw new PluginUpdateException(
@@ -362,6 +489,15 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Valida o formato do SHA-256 esperado e o devolve normatizado em
+     * minúsculas.
+     *
+     * @param value hash dos metadados
+     * @return hash normalizado
+     * @throws PluginUpdateException com código
+     *         {@link PluginUpdateErrorCode#CHECKSUM_MISMATCH} se inválido
+     */
     private static String requireExpectedHash(String value) {
         if (value == null || !SHA256.matcher(value.trim()).matches()) {
             throw new PluginUpdateException(
@@ -371,6 +507,14 @@ public class PluginDownloader {
         return value.trim().toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * Notifica o consumidor de progresso, isolando exceções do listener.
+     *
+     * @param progress consumidor opcional
+     * @param bytesRead bytes lidos até o momento
+     * @param totalBytes total esperado de bytes
+     * @param percent percentual concluído entre 0 e 100
+     */
     private static void notifyProgress(
             Consumer<DownloadProgress> progress,
             long bytesRead,
@@ -386,6 +530,13 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Calcula o percentual concluído limitado ao intervalo [0, 100].
+     *
+     * @param bytesRead bytes lidos
+     * @param totalBytes total esperado
+     * @return percentual; 100 quando o total é inválido/não positivo
+     */
     private static double percent(long bytesRead, long totalBytes) {
         if (totalBytes <= 0) {
             return 100.0;
@@ -394,6 +545,13 @@ public class PluginDownloader {
         return Math.max(0.0, Math.min(100.0, value));
     }
 
+    /**
+     * Cria uma instância de {@code MessageDigest} para SHA-256.
+     *
+     * @return digest inicializado
+     * @throws IllegalStateException se o algoritmo SHA-256 não estiver
+     *         disponível na JVM
+     */
     private static MessageDigest newSha256() {
         try {
             return MessageDigest.getInstance("SHA-256");
@@ -402,10 +560,23 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Indica se o status HTTP é um redirecionamento (301, 302, 303, 307, 308).
+     *
+     * @param status código HTTP
+     * @return {@code true} para redirecionamentos
+     */
     private static boolean isRedirect(int status) {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
+    /**
+     * Verifica se a URL é HTTP apontando para loopback sem credenciais.
+     *
+     * @param rawUrl URL a examinar
+     * @return {@code true} se for HTTP em loopback; {@code false} caso
+     *         contrário ou se a URL for inválida
+     */
     private static boolean isLocalHttpUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return false;
@@ -420,6 +591,13 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Identifica arquivos temporários de download por sufixo ou prefixo.
+     *
+     * @param path caminho a examinar
+     * @return {@code true} para {@code .part}, {@code .tmp},
+     *         {@code .tmp-*} e {@code .download-*}
+     */
     private static boolean isTemporaryFile(Path path) {
         String name = path.getFileName().toString();
         return name.endsWith(".part")
@@ -428,6 +606,11 @@ public class PluginDownloader {
                 || name.startsWith(".download-");
     }
 
+    /**
+     * Remove um arquivo ignorando falhas de I/O.
+     *
+     * @param path arquivo a remover
+     */
     private static void deleteQuietly(Path path) {
         try {
             Files.deleteIfExists(path);
@@ -436,6 +619,11 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Fecha um stream ignorando falhas de I/O.
+     *
+     * @param stream stream a fechar, possivelmente {@code null}
+     */
     private static void closeQuietly(InputStream stream) {
         if (stream == null) {
             return;
@@ -447,6 +635,13 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * Resultado imutável de um download concluído e validado.
+     *
+     * @param path caminho final do JAR no diretório de cache
+     * @param sizeBytes tamanho baixado em bytes
+     * @param sha256 hash SHA-256 calculado em hexadecimal minúsculo
+     */
     public record DownloadedArtifact(Path path, long sizeBytes, String sha256) {
     }
 }

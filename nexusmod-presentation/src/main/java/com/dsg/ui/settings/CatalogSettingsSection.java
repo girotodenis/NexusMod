@@ -39,19 +39,53 @@ import com.dsg.nexusmod.updates.PluginRelease;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
 
 /**
- * Seção do catálogo: URL do catálogo, plugins disponíveis e instalação.
+ * Painel da seção <b>Catálogo</b> dentro das configurações de plugins.
+ *
+ * <p>Exibe a URL do catálogo de plugins (com ações para salvar e restaurar o
+ * padrão), o botão <b>Verificar atualizações</b> e a lista de plugins
+ * disponíveis no catálogo que ainda não estão instalados, cada um com botão
+ * <b>Instalar</b> (e, quando houver, <b>Origem</b>). A seção colabora com
+ * {@link PluginUpdateSection}, que encapsula o serviço de atualização
+ * ({@code PluginUpdateService}), o estado das operações e as notificações/diálogos
+ * da shell.</p>
+ *
+ * <p>Trabalho de rede e de disco nunca ocorre na EDT: gravação da URL usa
+ * {@link SwingWorker} e verificação/instalação retornam
+ * {@link CompletableFuture}s cujo término é encaminhado à EDT com
+ * {@link SwingUtilities#invokeLater}. O fluxo assíncrono atualiza botões,
+ * barras de progresso e chama o callback {@code refreshAll} para que
+ * {@link GlobalSettingsController} recarregue as seções.</p>
+ *
+ * <p>Quando não há serviço de atualização ({@code updates.hasService()} falso),
+ * os controles superiores não são criados e a lista permanece vazia, permitindo
+ * usar a tela mesmo sem o subsistema de updates.</p>
  */
 public class CatalogSettingsSection extends JPanel {
 
+	/** Identificador de versão para serialização Swing. */
 	private static final long serialVersionUID = 1L;
+	/** Logger para falhas não fatais ao ler/escrever configurações e status. */
 	private static final Logger log = LoggerFactory.getLogger(CatalogSettingsSection.class);
 
+	/** Fachada que fornece o serviço de updates, estado de operações e notificações. */
 	private final PluginUpdateSection updates;
+	/** Callback acionado após operações para recarregar toda a tela de configurações. */
 	private final Runnable refreshAll;
+	/** Container vertical que hospeda as linhas de plugins disponíveis. */
 	private final JPanel listPanel;
+	/** Campo de edição da URL do catálogo; {@code null} se não houver serviço. */
 	private JTextField catalogUrlField;
+	/** Botão de verificação de atualizações; {@code null} se não houver serviço. */
 	private JButton checkUpdatesButton;
 
+	/**
+	 * Cria a seção do catálogo.
+	 *
+	 * @param updates contexto compartilhado de atualização/instalação de plugins
+	 * @param refreshAll callback executado na EDT após salvar URL, verificar
+	 *        atualizações, instalar ou remover plugins; {@code null} equivale a
+	 *        um callback vazio
+	 */
 	public CatalogSettingsSection(PluginUpdateSection updates, Runnable refreshAll) {
 		this.updates = updates;
 		this.refreshAll = refreshAll != null ? refreshAll : () -> {
@@ -87,12 +121,24 @@ public class CatalogSettingsSection extends JPanel {
 		add(new JScrollPane(listPanel), BorderLayout.CENTER);
 	}
 
+	/**
+	 * Ressincroniza o campo de URL com o valor atual do serviço.
+	 *
+	 * <p>Deve ser chamado na EDT; é usado após salvar/rejeitar a URL para
+	 * descartar texto digitado que não foi persistido.</p>
+	 */
 	void syncCatalogUrlField() {
 		if (catalogUrlField != null && updates.hasService()) {
 			catalogUrlField.setText(currentCatalogUrl());
 		}
 	}
 
+	/**
+	 * Lê a URL do catálogo do serviço de atualização.
+	 *
+	 * @return URL configurada, string vazia quando não definida ou nula, ou
+	 *         string vazia quando a leitura lança {@link RuntimeException}
+	 */
 	private String currentCatalogUrl() {
 		if (!updates.hasService()) {
 			return "";
@@ -106,17 +152,39 @@ public class CatalogSettingsSection extends JPanel {
 		}
 	}
 
+	/**
+	 * Persiste a URL do catálogo fora da EDT e reporta o resultado.
+	 *
+	 * <p>A gravação é feita por um {@link SwingWorker} porque pode acionar
+	 * validação e verificação do catálogo. No término ({@code done}, executado na
+	 * EDT), restaura o campo, exibe diálogo de erro em caso de
+	 * {@link IllegalArgumentException} ou outras exceções e, em caso de sucesso,
+	 * notifica e invoca {@code refreshAll}.</p>
+	 *
+	 * @param url URL digitada pelo usuário
+	 */
 	private void saveCatalogUrl(String url) {
 		if (!updates.hasService()) {
 			return;
 		}
 		SwingWorker<Void, Void> worker = new SwingWorker<>() {
+			/**
+			 * Executa a persistência da URL na thread de trabalho do
+			 * {@link SwingWorker}.
+			 *
+			 * @return {@code null} sempre; exceções propagam pelo {@code get()}
+			 *         em {@code done()}
+			 */
 			@Override
 			protected Void doInBackground() {
 				updates.service().setCatalogUrl(url);
 				return null;
 			}
 
+			/**
+			 * Conclui o salvamento na EDT, tratando interrupção, validação inválida
+			 * e erros inesperados, ou notificando sucesso e atualizando a tela.
+			 */
 			@Override
 			protected void done() {
 				try {
@@ -147,6 +215,13 @@ public class CatalogSettingsSection extends JPanel {
 		worker.execute();
 	}
 
+	/**
+	 * Obtém a URL padrão do catálogo e delega o salvamento a
+	 * {@link #saveCatalogUrl(String)}.
+	 *
+	 * <p>Se a consulta ao padrão falhar, exibe um diálogo de erro na EDT e não
+	 * altera a configuração.</p>
+	 */
 	private void restoreDefaultCatalogUrl() {
 		if (!updates.hasService()) {
 			return;
@@ -162,6 +237,15 @@ public class CatalogSettingsSection extends JPanel {
 		saveCatalogUrl(defaultUrl);
 	}
 
+	/**
+	 * Dispara uma verificação manual (forçada) de atualizações do catálogo.
+	 *
+	 * <p>Usa {@code updates.checkingUpdates} como trava atômica para evitar
+	 * verificações simultâneas, desabilita o botão, delega ao serviço e agenda
+	 * {@link #finishCheck(Throwable)} na EDT quando o {@link CompletableFuture}
+	 * termina. Exceções síncronas e retorno nulo do serviço são tratados como
+	 * término imediato.</p>
+	 */
 	private void checkForUpdates() {
 		if (!updates.hasService() || !updates.checkingUpdates.compareAndSet(false, true)) {
 			return;
@@ -188,6 +272,16 @@ public class CatalogSettingsSection extends JPanel {
 		});
 	}
 
+	/**
+	 * Finaliza a verificação de atualizações na EDT.
+	 *
+	 * <p>Libera a trava, restaura o botão, apresenta diálogo/notificação de erro
+	 * ou informa quantas atualizações foram encontradas, e recarrega as seções
+	 * via {@code refreshAll}.</p>
+	 *
+	 * @param error exceção ocorrida durante a verificação, ou {@code null} se
+	 *        concluída com sucesso
+	 */
 	private void finishCheck(Throwable error) {
 		updates.checkingUpdates.set(false);
 		setCheckButtonState(false);
@@ -206,6 +300,11 @@ public class CatalogSettingsSection extends JPanel {
 		refreshAll.run();
 	}
 
+	/**
+	 * Ajusta texto e habilitação do botão de verificação na EDT.
+	 *
+	 * @param checking {@code true} durante uma verificação em andamento
+	 */
 	private void setCheckButtonState(boolean checking) {
 		if (checkUpdatesButton == null) {
 			return;
@@ -214,6 +313,13 @@ public class CatalogSettingsSection extends JPanel {
 		checkUpdatesButton.setText(checking ? "Verificando..." : "Verificar atualizações");
 	}
 
+	/**
+	 * Conta os plugins com atualização disponível segundo o serviço.
+	 *
+	 * @return quantidade de status com {@code updateAvailable()}, ou {@code 0}
+	 *         quando não há serviço, o mapa é nulo ou ocorre
+	 *         {@link RuntimeException}
+	 */
 	private int countAvailableUpdates() {
 		if (!updates.hasService()) {
 			return 0;
@@ -232,6 +338,15 @@ public class CatalogSettingsSection extends JPanel {
 		}
 	}
 
+	/**
+	 * Reconstrói a lista de plugins disponíveis no catálogo (ainda não instalados).
+	 *
+	 * <p>Deve executar na EDT. Obtém os plugins instalados via
+	 * {@code updates.osgiService().availablePlugins()}, filtra os status do
+	 * serviço que possuem {@link PluginRelease} e não estão instalados, ordena por
+	 * identificador e cria uma linha {@link CatalogRow} para cada um. Erros de
+	 * consulta são registrados sem interromper a interface.</p>
+	 */
 	public void refresh() {
 		listPanel.removeAll();
 		if (updates.hasService()) {
@@ -275,13 +390,34 @@ public class CatalogSettingsSection extends JPanel {
 		listPanel.repaint();
 	}
 
+	/**
+	 * Linha visual de um plugin disponível no catálogo.
+	 *
+	 * <p>Exibe identificador, nome/versão, descrição e botões <b>Origem</b> e
+	 * <b>Instalar</b>. Os botões são habilitados conforme haja ou não operação em
+	 * andamento ({@link PluginUpdateSection#anyOperationInProgress()}) e o clique de
+	 * instalação abre confirmação, diálogo modal de progresso e acompanha a
+	 * operação assíncrona na EDT.</p>
+	 */
 	private class CatalogRow extends JPanel {
 
+		/** Identificador de versão para serialização Swing. */
 		private static final long serialVersionUID = 1L;
+		/** Metadados da versão publicada do plugin no catálogo. */
 		private final PluginRelease release;
+		/** Botão que inicia a instalação do plugin na versão do release. */
 		private final JButton installButton;
+		/** Botão para abrir a página de origem; {@code null} se não houver URL. */
 		private final JButton originButton;
 
+		/**
+		 * Cria a linha de catálogo para um release específico.
+		 *
+		 * <p>Monta os rótulos e botões na EDT. O botão <b>Instalar</b> já nasce
+		 * desabilitado quando há qualquer operação em andamento.</p>
+		 *
+		 * @param release metadados da versão publicada no catálogo
+		 */
 		CatalogRow(PluginRelease release) {
 			this.release = release;
 			setLayout(new GridBagLayout());
@@ -339,6 +475,16 @@ public class CatalogSettingsSection extends JPanel {
 			add(new JLabel(descriptionText), gbc);
 		}
 
+		/**
+		 * Confirma com o usuário e inicia a instalação assíncrona deste plugin.
+		 *
+		 * <p>Reserva {@code updates.installingPluginId} com
+		 * {@code compareAndSet(null, pluginId)} para impedir operações
+		 * concorrentes, desabilita o botão, abre um diálogo modal indeterminado e
+		 * chama {@code service().install(...)} fornecendo um callback de progresso
+		 * que agenda {@link PluginUpdateSection#applyProgress} na EDT. O término da
+		 * {@link CompletableFuture} agenda {@link #finishInstall} na EDT.</p>
+		 */
 		private void install() {
 			if (!updates.hasService()) {
 				return;
@@ -391,6 +537,18 @@ public class CatalogSettingsSection extends JPanel {
 			dialog.setVisible(true);
 		}
 
+		/**
+		 * Cria o diálogo modal de progresso da instalação.
+		 *
+		 * <p>O fechamento pelo usuário é bloqueado
+		 * ({@link WindowConstants#DO_NOTHING_ON_CLOSE}); o diálogo é descartado por
+		 * {@link #finishInstall}.</p>
+		 *
+		 * @param pluginId identificador do plugin sendo instalado
+		 * @param version versão alvo da instalação
+		 * @param progressBar barra de progresso que receberá atualizações na EDT
+		 * @return diálogo modal posicionado sobre a janela principal
+		 */
 		private JDialog createInstallProgressDialog(String pluginId, String version, JProgressBar progressBar) {
 			JDialog dialog = new JDialog(updates.parentFrame(), "Instalando plugin", true);
 			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -405,6 +563,16 @@ public class CatalogSettingsSection extends JPanel {
 			return dialog;
 		}
 
+		/**
+		 * Finaliza a instalação na EDT: fecha o diálogo, libera a trava, notifica
+		 * sucesso/erro e recarrega a tela.
+		 *
+		 * @param pluginId identificador do plugin instalado
+		 * @param targetVersion versão alvo usada nas mensagens de sucesso
+		 * @param dialog diálogo de progresso a descartar; pode ser {@code null}
+		 * @param error exceção retornada pela operação, ou {@code null} em caso de
+		 *        sucesso
+		 */
 		private void finishInstall(String pluginId, String targetVersion, JDialog dialog, Throwable error) {
 			if (dialog != null) {
 				dialog.dispose();
@@ -421,6 +589,13 @@ public class CatalogSettingsSection extends JPanel {
 			refreshAll.run();
 		}
 
+		/**
+		 * Abre a página de origem do plugin no navegador padrão do sistema.
+		 *
+		 * <p>Usa {@link Desktop#browse(URI)}. Quando a área de trabalho não suporta
+		 * navegação ou a URI é inválida, registra aviso e exibe diálogo de erro na
+		 * EDT.</p>
+		 */
 		private void openOrigin() {
 			if (release.pageUrl() == null || release.pageUrl().isBlank()) {
 				return;

@@ -36,36 +36,112 @@ import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.ui.SettingsService;
 
 /**
- * Orquestra verificação do catálogo, atualização, rollback e agendamento.
- * Nenhuma chamada de rede acontece no construtor ou no thread chamador.
+ * Orquestra verificação do catálogo, atualização, instalação, rollback e
+ * agendamento das verificações automáticas de plugins.
+ *
+ * <p>Implementação real de {@link PluginUpdateService}, normalmente envolvida
+ * pelos decorators {@link LoggingPluginUpdateService} e
+ * {@link RetryingPluginUpdateService}. Colabora com:
+ * <ul>
+ *   <li>{@link PluginCatalogClient} e {@link PluginCatalogChecker} para
+ *       verificar o catálogo;</li>
+ *   <li>{@link PluginDownloader}, {@link PluginArtifactValidator} e
+ *       {@link PluginInstaller} para baixar, validar e trocar JARs de forma
+ *       transacional;</li>
+ *   <li>{@link PluginBackupStore} e {@link PluginRollbackCoordinator} para
+ *       rollback e listagem de versões;</li>
+ *   <li>{@link PluginUpdateSettings}, {@link PluginUpdateStatusFactory} e
+ *       {@link PluginUpdateNotifier} para configuração, cálculo de status e
+ *       notificação de ouvintes;</li>
+ *   <li>{@link PluginUpdateScheduler} para a verificação inicial atrasada e as
+ *       verificações periódicas.</li>
+ * </ul>
+ *
+ * <p>Concorrência e execução: nenhuma chamada de rede acontece no construtor ou
+ * no thread chamador. O trabalho roda em um {@link ExecutorService} de threads
+ * virtuais (por padrão,
+ * {@code Executors.newThreadPerTaskExecutor(Thread.ofVirtual()...)}) e o
+ * agendamento usa um {@link ScheduledExecutorService} de thread virtual única.
+ * Uma verificação em andamento é compartilhada via {@code inFlightCheck}
+ * ({@link AtomicReference} + {@link CompletableFuture}), evitando duplicidade; e
+ * operações por plugin são controladas pelo conjunto concorrente
+ * {@code activeOperations}, que rejeita operações simultâneas no mesmo plugin
+ * com {@link PluginUpdateErrorCode#OPERATION_IN_PROGRESS}.</p>
+ *
+ * <p>Instalações de plugins ausentes resolvem antes as dependências
+ * obrigatórias declaradas em {@code plugin.dependencies}, recursivamente,
+ * rejeitando ciclos; dependências opcionais são ignoradas. Atualizações e
+ * instalações só ocorrem se o status corrente indicar release disponível e
+ * compatibilidade de {@code minAppVersion} com {@link AppInfo#VERSION}.</p>
+ *
+ * <p>Efeitos colaterais: persistência de configurações (URL do catálogo, ETag,
+ * data de verificação), download para cache, escrita em {@code plugins/} e
+ * {@code plugin-backups/}, marcadores de recuperação, além de notificações
+ * assíncronas de status. Falhas são reportadas como
+ * {@link PluginUpdateException} dentro dos futures retornados.</p>
  */
 public class DefaultPluginUpdateService implements PluginUpdateService {
 
+    /** Atraso inicial, em segundos, da primeira verificação automática após {@link #start()}. */
     static final long INITIAL_CHECK_DELAY_SECONDS = 2L;
 
     private static final Logger log = LoggerFactory.getLogger(DefaultPluginUpdateService.class);
     private static final DefaultVersionManager VERSION_MANAGER = new DefaultVersionManager();
 
+    /** Runtime de plugins consultado para versões instaladas e updates de estado. */
     private final PluginRuntime osgiService;
+    /** Resolvedor dos diretórios de plugins, cache e backups. */
     private final PluginUpdatePaths paths;
+    /** Configurações persistidas do serviço. */
     private final PluginUpdateSettings settings;
+    /** Cliente HTTP do catálogo e metadados. */
     private final PluginCatalogClient catalogClient;
+    /** Downloader streaming de JARs. */
     private final PluginDownloader downloader;
+    /** Validador criptográfico/estrutural de JARs. */
     private final PluginArtifactValidator validator;
+    /** Instalador transacional com backup/rollback. */
     private final PluginInstaller installer;
+    /** Repositório de backups locais. */
     private final PluginBackupStore backupStore;
+    /** Executor de tarefas de verificação, download e instalação. */
     private final ExecutorService workExecutor;
+    /** Agendador da verificação inicial e periódica. */
     private final ScheduledExecutorService scheduler;
 
+    /** Publicador de status e ouvintes registrados. */
     private final PluginUpdateNotifier notifier = new PluginUpdateNotifier();
+    /** Future da verificação de catálogo em andamento, compartilhado entre chamadas. */
     private final AtomicReference<CompletableFuture<Void>> inFlightCheck = new AtomicReference<>();
+    /** Conjunto de pluginIds com operação (update/install/rollback) em andamento. */
     private final Set<String> activeOperations = ConcurrentHashMap.newKeySet();
+    /** Garante que {@link #close()} execute seus efeitos uma única vez. */
     private final AtomicBoolean closed = new AtomicBoolean();
+    /** Fábrica de status de atualização. */
     private final PluginUpdateStatusFactory statusFactory;
+    /** Controlador do agendamento automático. */
     private final PluginUpdateScheduler schedulerController;
+    /** Executor da verificação do catálogo. */
     private final PluginCatalogChecker catalogChecker;
+    /** Coordenador do fluxo de rollback. */
     private final PluginRollbackCoordinator rollbackCoordinator;
 
+    /**
+     * Cria o serviço com os executores padrão: um executor de threads virtuais
+     * por tarefa para trabalho e um agendador de thread virtual única.
+     *
+     * @param osgiService runtime de plugins
+     * @param settingsService serviço de configurações da aplicação (validado
+     *        como não nulo, usado na inicialização dos colaboradores)
+     * @param paths resolvedor de diretórios
+     * @param settings configurações do serviço de atualização
+     * @param catalogClient cliente do catálogo
+     * @param downloader downloader de JARs
+     * @param validator validador de artefatos
+     * @param installer instalador transacional
+     * @param backupStore repositório de backups
+     * @throws NullPointerException se qualquer parâmetro obrigatório for nulo
+     */
     public DefaultPluginUpdateService(
             PluginRuntime osgiService,
             SettingsService settingsService,
@@ -84,6 +160,27 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                         Thread.ofVirtual().name("plugin-update-scheduler-", 0).factory()));
     }
 
+    /**
+     * Construtor completo que permite injetar os executores de trabalho e de
+     * agendamento (útil em testes e no bootstrap).
+     *
+     * <p>Quando {@code workExecutor} ou {@code scheduler} são nulos, são
+     * criados executores padrão com threads virtuais.</p>
+     *
+     * @param osgiService runtime de plugins
+     * @param settingsService serviço de configurações da aplicação (validado
+     *        como não nulo)
+     * @param paths resolvedor de diretórios
+     * @param settings configurações do serviço de atualização
+     * @param catalogClient cliente do catálogo
+     * @param downloader downloader de JARs
+     * @param validator validador de artefatos
+     * @param installer instalador transacional
+     * @param backupStore repositório de backups
+     * @param workExecutor executor de tarefas assíncronas, ou {@code null}
+     * @param scheduler agendador de verificações, ou {@code null}
+     * @throws NullPointerException se qualquer parâmetro obrigatório for nulo
+     */
     public DefaultPluginUpdateService(
             PluginRuntime osgiService,
             SettingsService settingsService,
@@ -121,16 +218,39 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                 notifier, statusFactory);
     }
 
+    /**
+     * Retorna a URL padrão do catálogo definida nas configurações.
+     *
+     * @return URL padrão do catálogo
+     */
     @Override
     public String defaultCatalogUrl() {
         return settings.defaultCatalogUrl();
     }
 
+    /**
+     * Retorna a URL do catálogo efetivamente em uso.
+     *
+     * @return URL ativa do catálogo
+     */
     @Override
     public String getCatalogUrl() {
         return settings.catalogUrl();
     }
 
+    /**
+     * Valida, persiste e aplica uma nova URL de catálogo, limpa caches e dispara
+     * uma verificação automática.
+     *
+     * <p>Efeitos colaterais: grava a URL em {@link PluginUpdateSettings},
+     * invalida o cache do cliente, limpa o cache HTTP persistido, limpa os
+     * status publicados no notificador e chama
+     * {@link #checkForUpdates(boolean)} com {@code manual = false}.</p>
+     *
+     * @param url nova URL do catálogo
+     * @throws IllegalArgumentException se a URL for inválida ou não puder ser
+     *         persistida, envolvendo o {@link PluginUpdateException} original
+     */
     @Override
     public void setCatalogUrl(String url) {
         String normalized;
@@ -150,11 +270,30 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         checkForUpdates(false);
     }
 
+    /**
+     * Inicia o agendamento das verificações automáticas (primeira verificação
+     * após {@link #INITIAL_CHECK_DELAY_SECONDS} segundos e depois periodicamente
+     * conforme {@link PluginUpdateSettings}).
+     */
     @Override
     public void start() {
         schedulerController.start();
     }
 
+    /**
+     * Solicita uma verificação do catálogo de forma assíncrona, compartilhando
+     * o future se já houver uma verificação em andamento.
+     *
+     * <p>O trabalho é delegado ao executor de threads virtuais, que chama
+     * {@link PluginCatalogChecker#performCheck(boolean)}. No modo manual, uma
+     * falha completa o future excepcionalmente com
+     * {@link PluginUpdateException}; no modo automático, a falha é registrada em
+     * log e o future completa normalmente para não incomodar o usuário.</p>
+     *
+     * @param manual {@code true} quando disparada pelo usuário
+     * @return future concluído quando a verificação termina; compartilhado
+     *         entre chamadas concorrentes
+     */
     @Override
     public CompletableFuture<Void> checkForUpdates(boolean manual) {
         while (true) {
@@ -178,26 +317,64 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Consulta o último status conhecido de um plugin publicado pelo
+     * notificador.
+     *
+     * @param pluginId identificador do plugin
+     * @return status atual ou {@code null} se desconhecido
+     */
     @Override
     public PluginUpdateStatus statusOf(String pluginId) {
         return notifier.statusOf(pluginId);
     }
 
+    /**
+     * Retorna uma cópia dos status conhecidos indexados por id de plugin.
+     *
+     * @return mapa de status
+     */
     @Override
     public Map<String, PluginUpdateStatus> statuses() {
         return notifier.statuses();
     }
 
+    /**
+     * Registra um ouvinte de mudanças de status; as notificações devem ser
+     * despachadas pelo notificador com {@code SwingUtilities.invokeLater}.
+     *
+     * @param listener consumidor de status
+     */
     @Override
     public void addListener(Consumer<PluginUpdateStatus> listener) {
         notifier.addListener(listener);
     }
 
+    /**
+     * Remove um ouvinte previamente registrado.
+     *
+     * @param listener consumidor a remover
+     */
     @Override
     public void removeListener(Consumer<PluginUpdateStatus> listener) {
         notifier.removeListener(listener);
     }
 
+    /**
+     * Agenda a atualização assíncrona de um plugin para a versão indicada no
+     * status corrente.
+     *
+     * <p>Valida o id, recusa operação concorrente no mesmo plugin
+     * ({@link PluginUpdateErrorCode#OPERATION_IN_PROGRESS}), exige status com
+     * {@code updateAvailable} e release presente, e então executa
+     * download &#x2192; validação &#x2192; {@link PluginInstaller#installUpdate}
+     * em thread virtual. Em falha, limpa arquivos de cache do plugin.</p>
+     *
+     * @param pluginId identificador do plugin
+     * @param progress consumidor opcional de progresso de download
+     * @return future concluído ao término; falha com
+     *         {@link PluginUpdateException} se indisponível ou em erro
+     */
     @Override
     public CompletableFuture<Void> update(String pluginId, Consumer<DownloadProgress> progress) {
         String safeId;
@@ -232,6 +409,21 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         return future;
     }
 
+    /**
+     * Agenda a instalação assíncrona de um plugin ainda não instalado,
+     * incluindo dependências obrigatórias ausentes.
+     *
+     * <p>Recusa se o plugin já estiver instalado
+     * ({@link PluginUpdateErrorCode#INSTALL_NOT_AVAILABLE}), se não houver
+     * release no catálogo, se a versão mínima do app não for atendida ou se
+     * houver operação em andamento. A execução ocorre em thread virtual por
+     * {@link #installWithDependencies}.</p>
+     *
+     * @param pluginId identificador do plugin
+     * @param progress consumidor opcional de progresso de download
+     * @return future concluído ao término; falha com
+     *         {@link PluginUpdateException} em caso de indisponibilidade ou erro
+     */
     @Override
     public CompletableFuture<Void> install(String pluginId, Consumer<DownloadProgress> progress) {
         String safeId;
@@ -278,6 +470,19 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         return future;
     }
 
+    /**
+     * Agenda o rollback assíncrono de um plugin para uma versão presente em
+     * backup local.
+     *
+     * <p>Valida id e versão, recusa operação concorrente, exige que a versão
+     * alvo conste entre os backups íntegros e difira da instalada, e então
+     * delega ao {@link PluginRollbackCoordinator} em thread virtual.</p>
+     *
+     * @param pluginId identificador do plugin
+     * @param targetVersion versão de backup a restaurar
+     * @return future concluído ao término; falha com
+     *         {@link PluginUpdateException} em caso de indisponibilidade ou erro
+     */
     @Override
     public CompletableFuture<Void> rollback(String pluginId, String targetVersion) {
         String safeId;
@@ -321,11 +526,21 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         return future;
     }
 
+    /**
+     * Lista as versões de backup disponíveis para rollback.
+     *
+     * @param pluginId identificador do plugin
+     * @return versões válidas em ordem decrescente de SemVer
+     */
     @Override
     public List<String> rollbackVersions(String pluginId) {
         return backupStore.versions(pluginId);
     }
 
+    /**
+     * Encerra o serviço de forma idempotente: fecha o agendador, interrompe o
+     * executor de trabalho e o agendador de verificações.
+     */
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {
@@ -336,6 +551,10 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         scheduler.shutdownNow();
     }
 
+    /**
+     * Dispara uma verificação automática a partir do agendador, engolindo
+     * exceções.
+     */
     private void runScheduledCheck() {
         try {
             checkForUpdates(false);
@@ -344,6 +563,16 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Executa a verificação do catálogo no executor de trabalho e completa o
+     * future associado, limpando {@code inFlightCheck} no {@code finally}.
+     *
+     * <p>Em falha manual o future é completado excepcionalmente; em falha
+     * automática o erro é logado e o future completa normalmente.</p>
+     *
+     * @param manual {@code true} para verificação manual
+     * @param future future compartilhado a completar
+     */
     private void executeCheck(boolean manual, CompletableFuture<Void> future) {
         try {
             catalogChecker.performCheck(manual);
@@ -365,6 +594,20 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Fluxo de trabalho da atualização: baixa o JAR, valida, instala a troca
+     * transacional, remove o arquivo de cache e publica o novo status.
+     *
+     * <p>Em qualquer falha, registra aviso, limpa os artefatos de cache do
+     * plugin e completa o future excepcionalmente. Sempre libera o id em
+     * {@code activeOperations} no {@code finally}.</p>
+     *
+     * @param pluginId identificador sanitizado do plugin
+     * @param release release alvo
+     * @param lastCheckedAt instante da última verificação para compor o status
+     * @param progress consumidor opcional de progresso
+     * @param future future a completar
+     */
     private void runUpdate(
             String pluginId,
             PluginRelease release,
@@ -401,6 +644,17 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Fluxo de trabalho da instalação: executa
+     * {@link #installWithDependencies} e completa o future, garantindo a
+     * liberação de todas as operações reivindicadas no {@code finally}.
+     *
+     * @param pluginId identificador sanitizado do plugin
+     * @param release release a instalar
+     * @param lastCheckedAt instante da última verificação para compor o status
+     * @param progress consumidor opcional de progresso
+     * @param future future a completar
+     */
     private void runInstall(
             String pluginId,
             PluginRelease release,
@@ -423,6 +677,27 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Instala um plugin após baixar e validar seu JAR e instalar
+     * recursivamente as dependências obrigatórias ausentes.
+     *
+     * <p>Detecta ciclos usando {@code chain}; para cada dependência
+     * obrigatória: se já instalada, confere a restrição de versão; se ausente,
+     * exige release no catálogo, confere restrição de versão e compatibilidade
+     * de {@code minAppVersion}, reivindica o id em {@code activeOperations} e
+     * recursa. Só então chama {@link PluginInstaller#installNew(String, String, Path)}
+     * e publica o status. Falhas limpam o cache e são relançadas.</p>
+     *
+     * @param pluginId identificador sanitizado do plugin
+     * @param release release do plugin no catálogo
+     * @param lastCheckedAt instante da última verificação
+     * @param progress consumidor opcional de progresso
+     * @param chain pilha de ids em instalação para detecção de ciclo
+     * @param claimedOperations ids de dependência reivindicados para liberar
+     *        ao final
+     * @throws PluginUpdateException se uma dependência faltar, for
+     *         incompatível, houver ciclo ou a instalação falhar
+     */
     private void installWithDependencies(
             String pluginId,
             PluginRelease release,
@@ -496,6 +771,20 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Valida que a versão disponível de uma dependência atende à restrição
+     * PF4J declarada em {@code plugin.dependencies}.
+     *
+     * <p>Restrições vazias ou {@code *} aceitam qualquer versão. Usa o
+     * {@code DefaultVersionManager} do PF4J para avaliar a restrição.</p>
+     *
+     * @param ownerPluginId plugin que declarou a dependência, para mensagens
+     * @param dependency dependência declarada
+     * @param availableVersion versão instalada ou candidata
+     * @throws PluginUpdateException com
+     *         {@link PluginUpdateErrorCode#INSTALL_NOT_AVAILABLE} se a versão
+     *         não atender à restrição ou a restrição for inválida
+     */
     private static void checkDependencyVersion(
             String ownerPluginId,
             PluginArtifactMetadata.Dependency dependency,
@@ -523,6 +812,13 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Localiza o release de um plugin no notificador ou, na falta dele, no
+     * catálogo em cache do cliente.
+     *
+     * @param pluginId identificador do plugin
+     * @return release encontrado, ou {@code null} se indisponível
+     */
     private PluginRelease findCatalogRelease(String pluginId) {
         PluginUpdateStatus status = notifier.statusOf(pluginId);
         if (status != null && status.release() != null) {
@@ -539,6 +835,13 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Monta uma exceção de dependência circular mostrando o caminho do ciclo.
+     *
+     * @param chain cadeia atual de ids em instalação
+     * @param repeatedId id que seria inserido novamente
+     * @return exceção com {@link PluginUpdateErrorCode#INSTALL_FAILED}
+     */
     private static PluginUpdateException circularDependency(Deque<String> chain, String repeatedId) {
         List<String> cycle = new ArrayList<>(chain);
         cycle.add(repeatedId);
@@ -547,6 +850,14 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                 "Dependência circular detectada: " + String.join(" -> ", cycle));
     }
 
+    /**
+     * Executa o rollback delegando ao {@link PluginRollbackCoordinator} e
+     * liberando o id do plugin no conjunto de operações ativas.
+     *
+     * @param pluginId identificador sanitizado do plugin
+     * @param targetVersion versão de destino sanitizada
+     * @param future future a ser completado pelo coordenador
+     */
     private void runRollback(String pluginId, String targetVersion, CompletableFuture<Void> future) {
         try {
             rollbackCoordinator.runRollback(pluginId, targetVersion, future);
@@ -555,6 +866,14 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Remove o JAR baixado, temporários do cache e o arquivo final em cache do
+     * plugin após uma falha de atualização/instalação, ignorando erros.
+     *
+     * @param pluginId identificador do plugin
+     * @param release release envolvido na falha
+     * @param downloaded caminho do artefato baixado, ou {@code null}
+     */
     private void cleanupAfterUpdateFailure(String pluginId, PluginRelease release, Path downloaded) {
         if (downloaded != null) {
             deleteQuietly(downloaded);
@@ -574,16 +893,39 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
+    /**
+     * Consulta a versão instalada do plugin no runtime.
+     *
+     * @param pluginId identificador do plugin
+     * @return versão instalada, ou {@code null} se não instalado
+     */
     private String currentInstalledVersion(String pluginId) {
         return PluginUpdateStatusFactory.currentInstalledVersion(osgiService, pluginId);
     }
 
+    /**
+     * Cria um future já falho indicando que já existe operação em andamento
+     * para o plugin.
+     *
+     * @param pluginId identificador do plugin
+     * @return future falho com
+     *         {@link PluginUpdateErrorCode#OPERATION_IN_PROGRESS}
+     */
     private CompletableFuture<Void> operationInProgress(String pluginId) {
         return CompletableFuture.failedFuture(new PluginUpdateException(
                 PluginUpdateErrorCode.OPERATION_IN_PROGRESS,
                 "Já existe uma operação em andamento para o plugin '" + pluginId + "'"));
     }
 
+    /**
+     * Normaliza uma exceção em {@link PluginUpdateException}, preservando a
+     * instância quando já for do tipo esperado.
+     *
+     * @param ex exceção original
+     * @param fallbackCode código usado quando a exceção não é tipada
+     * @param context prefixo de contexto para a mensagem
+     * @return exceção tipada pronta para completar o future
+     */
     private static PluginUpdateException asUpdateException(
             RuntimeException ex,
             PluginUpdateErrorCode fallbackCode,
@@ -594,6 +936,13 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         return new PluginUpdateException(fallbackCode, context + ": " + describe(ex), ex);
     }
 
+    /**
+     * Extrai uma mensagem legível de uma exceção, usando o nome da classe se
+     * não houver mensagem.
+     *
+     * @param throwable exceção, possivelmente {@code null}
+     * @return descrição do erro
+     */
     private static String describe(Throwable throwable) {
         if (throwable == null) {
             return "erro desconhecido";
@@ -605,6 +954,11 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         return message;
     }
 
+    /**
+     * Remove um arquivo ignorando falhas de I/O.
+     *
+     * @param path arquivo a remover, possivelmente {@code null}
+     */
     private static void deleteQuietly(Path path) {
         if (path == null) {
             return;

@@ -18,21 +18,64 @@ import com.dsg.nexusmod.ui.SettingsService;
  * Implementação de {@link SettingsService} persistida em SQLite. Cada plugin
  * possui um namespace próprio (coluna {@code plugin_id}) e os valores são
  * armazenados como texto.
+ * <p>
+ * Responsabilidades:
+ * <ul>
+ * <li>criar a tabela {@code app_settings} no construtor, com chave primária
+ * composta {@code (plugin_id, key)};</li>
+ * <li>ler e gravar valores simples (chave/valor) por namespace, usando
+ * {@code SELECT} parametrizado e upsert ({@code INSERT ... ON CONFLICT DO
+ * UPDATE});</li>
+ * <li>manter a lista de {@link SettingsContributor} registradas por plugins para
+ * exibir seções na tela de configurações.</li>
+ * </ul>
+ * <p>
+ * Tratamento de erros: diferentemente do repositório de plugins, esta classe é
+ * usada pela UI e pelos serviços do host e <b>não propaga</b> falhas de SQL nas
+ * operações de leitura/gravação — registra em log e retorna o valor padrão
+ * ({@code defaultValue} ou mapa vazio). A criação da tabela, porém, lança
+ * {@link RuntimeException} se falhar, pois a aplicação não pode operar sem
+ * persistência.
+ * <p>
+ * Concorrência: a lista de contribuintes usa
+ * {@link CopyOnWriteArrayList}, permitindo registro/remoção concorrentes com
+ * iteração segura. As operações de banco não são sincronizadas e compartilham
+ * a {@link SqlSession} do host; cada operação é executada em autocommit.
+ *
+ * @see SettingsService
+ * @see SettingsContributor
+ * @see SqlitePluginSettingsRepository
  */
 public class SqliteSettingsService implements SettingsService {
 
 	private static final Logger log = LoggerFactory.getLogger(SqliteSettingsService.class);
 
+	/** Nome da tabela SQLite que armazena as configurações. */
 	private static final String TABLE = "app_settings";
 
+	/** Sessão JDBC compartilhada usada para todas as operações. */
 	private final SqlSession session;
+	/** Contribuintes de seções de configuração, seguros para iteração concorrente. */
 	private final List<SettingsContributor> contributors = new CopyOnWriteArrayList<>();
 
+	/**
+	 * Cria o serviço sobre a sessão informada e garante a existência da tabela
+	 * {@code app_settings}.
+	 *
+	 * @param session sessão JDBC do host
+	 * @throws RuntimeException se a tabela não puder ser criada
+	 */
 	public SqliteSettingsService(SqlSession session) {
 		this.session = session;
 		createTable();
 	}
 
+	/**
+	 * Cria a tabela {@code app_settings} caso ainda não exista, convertendo
+	 * falhas de JDBC em {@link RuntimeException}.
+	 *
+	 * @throws RuntimeException se o comando DDL falhar
+	 */
 	private void createTable() {
 		try {
 			session.executeUpdate("CREATE TABLE IF NOT EXISTS " + TABLE
@@ -43,6 +86,17 @@ public class SqliteSettingsService implements SettingsService {
 		}
 	}
 
+	/**
+	 * Lê uma configuração do namespace informado. Em caso de falha de banco,
+	 * registra em log erro e devolve o valor padrão.
+	 *
+	 * @param pluginId     namespace (identificador do plugin, ou {@code system}
+	 *                     para chaves globais)
+	 * @param key          chave da configuração
+	 * @param defaultValue valor retornado quando a chave não existe ou ocorre
+	 *                     falha
+	 * @return valor persistido ou {@code defaultValue}
+	 */
 	@Override
 	public String get(String pluginId, String key, String defaultValue) {
 		try {
@@ -54,6 +108,15 @@ public class SqliteSettingsService implements SettingsService {
 		}
 	}
 
+	/**
+	 * Grava uma configuração no namespace informado usando upsert. Em caso de
+	 * falha de banco, registra em log erro sem propagar exceção.
+	 *
+	 * @param pluginId namespace (identificador do plugin, ou {@code system} para
+	 *                 chaves globais)
+	 * @param key      chave da configuração
+	 * @param value    valor a gravar
+	 */
 	@Override
 	public void set(String pluginId, String key, String value) {
 		try {
@@ -66,6 +129,14 @@ public class SqliteSettingsService implements SettingsService {
 		}
 	}
 
+	/**
+	 * Lê todas as configurações do namespace informado. Em caso de falha de
+	 * banco, registra em log erro e devolve um mapa vazio.
+	 *
+	 * @param pluginId namespace (identificador do plugin, ou {@code system} para
+	 *                 chaves globais)
+	 * @return mapa de chave para valor, preservando a ordem da consulta
+	 */
 	@Override
 	public Map<String, String> getAll(String pluginId) {
 		try {
@@ -83,6 +154,12 @@ public class SqliteSettingsService implements SettingsService {
 		}
 	}
 
+	/**
+	 * Registra um contribuinte de seção de configurações; valores {@code null}
+	 * são ignorados.
+	 *
+	 * @param contributor contribuinte a adicionar
+	 */
 	@Override
 	public void register(SettingsContributor contributor) {
 		if (contributor != null) {
@@ -90,6 +167,13 @@ public class SqliteSettingsService implements SettingsService {
 		}
 	}
 
+	/**
+	 * Remove um contribuinte de seção de configurações, comparando por
+	 * identidade ou por identificador ({@link SettingsContributor#id()}).
+	 * Valores {@code null} são ignorados.
+	 *
+	 * @param contributor contribuinte a remover
+	 */
 	@Override
 	public void unregister(SettingsContributor contributor) {
 		if (contributor != null) {
@@ -97,6 +181,12 @@ public class SqliteSettingsService implements SettingsService {
 		}
 	}
 
+	/**
+	 * Retorna uma cópia da lista de contribuintes registrados, permitindo
+	 * iteração segura pelo chamador.
+	 *
+	 * @return nova lista com os contribuintes ativos
+	 */
 	@Override
 	public List<SettingsContributor> getContributors() {
 		return new ArrayList<>(contributors);

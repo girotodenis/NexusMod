@@ -19,6 +19,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * Testa {@link PluginBackupStore}, validando gravação e leitura de JARs e
+ * metadados de backup, ordenação semântica de versões, aplicação de limites de
+ * retenção, tolerância a entradas corrompidas, exclusão segura e rejeição de
+ * identificadores e versões inválidos.
+ */
 class PluginBackupStoreTest {
 
     @TempDir
@@ -27,12 +33,26 @@ class PluginBackupStoreTest {
     private PluginUpdatePaths paths;
     private PluginBackupStore store;
 
+    /**
+     * Cria os caminhos de atualização em diretório temporário e o armazenamento de
+     * backups sob teste.
+     */
     @BeforeEach
     void setUp() {
         paths = new PluginUpdatePaths(tempDir.resolve("home"));
         store = new PluginBackupStore(paths);
     }
 
+    /**
+     * Verifica que o backup grava o JAR e um arquivo de metadados completo em
+     * diretório próprio e que o backup resultante passa pela validação do artefato.
+     *
+     * O cenário realiza o backup de um JAR padrão e inspeciona {@link BackupInfo}, o
+     * arquivo de propriedades persistido e a busca posterior. O resultado esperado
+     * inclui caminho dentro do diretório de backups, hash e tamanho corretos,
+     * metadados persistidos, busca bem-sucedida e validação do JAR pelo
+     * {@link PluginArtifactValidator}.
+     */
     @Test
     void backupStoresJarAndMetadataAndSurvivesValidation() throws IOException {
         Path jar = PluginJarFixture.writeJar(paths.pluginsDir(), "plugin-teste-1.0.0.jar");
@@ -74,6 +94,11 @@ class PluginBackupStoreTest {
         assertEquals("1.0.0", artifact.version());
     }
 
+    /**
+     * Verifica que as versões de backup de um plugin são listadas em ordem
+     * decrescente segundo comparação semântica, incluindo versões com múltiplos
+     * dígitos, e que plugin sem backups retorna lista vazia.
+     */
     @Test
     void versionsAreSortedByDescendingSemVer() throws IOException {
         String[] versions = { "1.0.0", "1.2.0", "1.10.0", "2.0.0" };
@@ -94,6 +119,14 @@ class PluginBackupStoreTest {
         assertTrue(store.versions("plugin-inexistente").isEmpty());
     }
 
+    /**
+     * Verifica que {@code prune} mantém apenas as versões mais recentes e apaga os
+     * diretórios das versões excedentes.
+     *
+     * O cenário cria quatro backups e aplica limite de duas versões. O resultado
+     * esperado é a manutenção de {@code 2.0.0} e {@code 1.2.0}, com as versões
+     * {@code 1.0.0} e {@code 1.1.0} ausentes tanto da busca quanto do disco.
+     */
     @Test
     void pruneKeepsNewestVersionsAndDeletesOldOnes() throws IOException {
         for (String version : List.of("1.0.0", "1.1.0", "1.2.0", "2.0.0")) {
@@ -117,6 +150,14 @@ class PluginBackupStoreTest {
         assertTrue(store.find(PluginJarFixture.DEFAULT_PLUGIN_ID, "2.0.0").isPresent());
     }
 
+    /**
+     * Verifica que backups corrompidos são ignorados pela listagem e pela busca.
+     *
+     * O cenário cria três backups, substitui o JAR de {@code 1.1.0} por bytes zerados
+     * e remove os metadados de {@code 1.2.0}. O resultado esperado é que apenas
+     * {@code 1.0.0} apareça em {@code versions} e que as buscas por {@code 1.1.0} e
+     * {@code 1.2.0} retornem vazias.
+     */
     @Test
     void versionsAndFindIgnoreCorruptedEntries() throws IOException {
         for (String version : List.of("1.0.0", "1.1.0", "1.2.0")) {
@@ -145,6 +186,14 @@ class PluginBackupStoreTest {
         assertTrue(store.find(PluginJarFixture.DEFAULT_PLUGIN_ID, "1.0.0").isPresent());
     }
 
+    /**
+     * Verifica que metadados cujo hash diverge do JAR armazenado são rejeitados na
+     * busca e na listagem de versões.
+     *
+     * O cenário altera o hash no arquivo de propriedades do backup. O resultado
+     * esperado é que {@code find} retorne vazio e {@code versions} também fique
+     * vazia.
+     */
     @Test
     void findRejectsMetadataWithDivergentHash() throws IOException {
         Path jar = PluginJarFixture.writeJar(tempDir.resolve("src"), "plugin-teste-1.0.0.jar");
@@ -165,6 +214,10 @@ class PluginBackupStoreTest {
         assertTrue(store.versions(PluginJarFixture.DEFAULT_PLUGIN_ID).isEmpty());
     }
 
+    /**
+     * Verifica que {@code delete} remove o backup e que uma segunda exclusão do
+     * mesmo item não lança exceção (idempotência).
+     */
     @Test
     void deleteRemovesBackupSafely() throws IOException {
         Path jar = PluginJarFixture.writeJar(tempDir.resolve("src"), "plugin-teste-1.0.0.jar");
@@ -177,6 +230,15 @@ class PluginBackupStoreTest {
         store.delete(PluginJarFixture.DEFAULT_PLUGIN_ID, "1.0.0");
     }
 
+    /**
+     * Verifica que identificadores e versões inválidos são rejeitados nas operações
+     * do armazenamento, evitando travessia de diretórios e nomes malformados.
+     *
+     * O cenário testa {@code backup}, {@code versions}, {@code find}, {@code delete}
+     * e {@code prune} com valores inválidos. O resultado esperado são exceções
+     * {@link PluginUpdateException} e, para os identificadores inválidos de backup,
+     * o código {@link PluginUpdateErrorCode#INVALID_ARTIFACT}.
+     */
     @Test
     void backupRejectsInvalidPluginIdAndVersion() throws IOException {
         Path jar = PluginJarFixture.writeJar(tempDir.resolve("src"), "plugin-teste-1.0.0.jar");
@@ -198,6 +260,14 @@ class PluginBackupStoreTest {
         assertThrows(PluginUpdateException.class, () -> store.prune("../escape", 1));
     }
 
+    /**
+     * Verifica que os diretórios de cache e de backups ficam fora da pasta de
+     * plugins e que {@code ensureDirectories} cria apenas esses diretórios.
+     *
+     * O cenário inspeciona {@link PluginUpdatePaths}, cria os diretórios, realiza um
+     * backup e confirma que nem o cache nem o backup ficam sob a pasta de plugins,
+     * que não é criada pela inicialização dos caminhos.
+     */
     @Test
     void cacheAndBackupsStayOutsidePluginsDirectory() throws IOException {
         Path appHome = tempDir.resolve("app-home");

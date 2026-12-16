@@ -4,6 +4,14 @@ import java.util.function.BiConsumer;
 
 /**
  * Registro de handlers para pontos de extensão contribuídos por plugins.
+ *
+ * <p>Contrato mais simples que {@link ExtensionPointRegistry}, usado quando o host
+ * precisa apenas associar um handler de carga a um tipo de extensão. A
+ * implementação concreta deve encaminhar para o registro interno de handlers e
+ * permitir o registro antes do carregamento dos plugins.</p>
+ *
+ * @see ExtensionPointRegistry
+ * @see Plugin
  */
 public interface PluginExtensionRegistry {
 

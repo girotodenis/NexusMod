@@ -14,11 +14,48 @@ import org.xml.sax.ErrorHandler;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
+/**
+ * Utilitário de parsing XML seguro e acesso direto a elementos/atributos,
+ * usado pelos parsers de catálogo e de {@code plugin.xml}.
+ *
+ * <p>Protege contra ataques XXE (XML External Entity) e expansão de entidades
+ * desativando DOCTYPE, entidades externas (gerais e de parâmetro), DTDs
+ * externos, XInclude e expansão de referências de entidade, além de ativar
+ * {@code FEATURE_SECURE_PROCESSING} e bloquear acesso a DTD/schema externos
+ * via {@code ACCESS_EXTERNAL_DTD} e {@code ACCESS_EXTERNAL_SCHEMA}. Um
+ * {@code EntityResolver} que rejeita qualquer resolução externa é instalado
+ * como camada adicional de defesa. Documentos malformados ou com DOCTYPE são
+ * rejeitados com {@link PluginUpdateException} código
+ * {@link PluginUpdateErrorCode#CATALOG_INVALID}.</p>
+ *
+ * <p>Os métodos de acesso trabalham apenas com filhos diretos do elemento
+ * (não descem na árvore), o que torna o parsing previsível e evita
+ * ambiguidades em XMLs aninhados.</p>
+ */
 final class XmlSupport {
 
+    /**
+     * Construtor privado: a classe é utilitária e expõe apenas métodos
+     * estáticos.
+     */
     private XmlSupport() {
     }
 
+    /**
+     * Faz o parse de um documento XML com configurações seguras contra XXE.
+     *
+     * <p>Erros de sintaxe (incluindo DOCTYPE bloqueado) são reportados como
+     * {@link PluginUpdateErrorCode#CATALOG_INVALID} com a mensagem do
+     * {@link SAXParseException}; demais falhas de configuração/parsing geram
+     * o mesmo código com mensagem genérica.</p>
+     *
+     * @param xml           conteúdo bruto do documento
+     * @param documentLabel rótulo usado nas mensagens de erro (ex.: nome do
+     *                      documento e plugin)
+     * @return o {@link Document} DOM parseado
+     * @throws PluginUpdateException se o documento estiver vazio, malformado
+     *                               ou violar as restrições de segurança
+     */
     static Document parseDocument(byte[] xml, String documentLabel) {
         if (xml == null || xml.length == 0) {
             throw invalid(documentLabel, "documento XML vazio");
@@ -47,17 +84,43 @@ final class XmlSupport {
         }
     }
 
+    /**
+     * Cria a exceção padronizada de conteúdo inválido, usando o código
+     * {@link PluginUpdateErrorCode#CATALOG_INVALID}.
+     *
+     * @param documentLabel rótulo do documento
+     * @param message       detalhe do problema
+     * @return exceção de validação pronta para lançar
+     */
     static PluginUpdateException invalid(String documentLabel, String message) {
         return new PluginUpdateException(
                 PluginUpdateErrorCode.CATALOG_INVALID,
                 documentLabel + " inválido: " + message);
     }
 
+    /**
+     * Obtém o texto (aparado) de um filho direto obrigatório.
+     *
+     * @param parent  elemento pai
+     * @param tagName nome do filho direto
+     * @param label   rótulo do documento para mensagens de erro
+     * @return texto aparado do filho (string vazia se o elemento for vazio)
+     * @throws PluginUpdateException se o filho obrigatório não existir
+     */
     static String requiredText(Element parent, String tagName, String label) {
         Element child = requiredElement(parent, tagName, label);
         return child.getTextContent() == null ? "" : child.getTextContent().trim();
     }
 
+    /**
+     * Obtém um filho direto obrigatório.
+     *
+     * @param parent  elemento pai
+     * @param tagName nome do filho direto
+     * @param label   rótulo do documento para mensagens de erro
+     * @return o elemento filho encontrado
+     * @throws PluginUpdateException se o filho obrigatório não existir
+     */
     static Element requiredElement(Element parent, String tagName, String label) {
         Element child = directChild(parent, tagName);
         if (child == null) {
@@ -66,6 +129,14 @@ final class XmlSupport {
         return child;
     }
 
+    /**
+     * Obtém o texto (aparado) de um filho direto opcional, retornando string
+     * vazia quando ausente ou vazio.
+     *
+     * @param parent  elemento pai
+     * @param tagName nome do filho direto
+     * @return texto aparado ou string vazia
+     */
     static String textOf(Element parent, String tagName) {
         Element child = directChild(parent, tagName);
         if (child == null) {
@@ -74,6 +145,15 @@ final class XmlSupport {
         return child.getTextContent() == null ? "" : child.getTextContent().trim();
     }
 
+    /**
+     * Obtém o texto (aparado) de um filho direto opcional, distinguindo
+     * ausência ({@code null}) de elemento vazio (string vazia).
+     *
+     * @param parent  elemento pai
+     * @param tagName nome do filho direto
+     * @return texto aparado, string vazia se o elemento existir sem texto, ou
+     *         {@code null} se o filho não existir
+     */
     static String optionalChildText(Element parent, String tagName) {
         Element child = directChild(parent, tagName);
         if (child == null) {
@@ -82,6 +162,15 @@ final class XmlSupport {
         return child.getTextContent() == null ? "" : child.getTextContent().trim();
     }
 
+    /**
+     * Procura o primeiro filho direto de {@code parent} cujo nome coincida com
+     * {@code tagName}. Apenas nós de elemento são considerados (texto,
+     * comentários e CDATA são ignorados).
+     *
+     * @param parent  elemento pai
+     * @param tagName nome do elemento procurado
+     * @return o filho direto encontrado ou {@code null}
+     */
     static Element directChild(Element parent, String tagName) {
         NodeList children = parent.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
@@ -93,6 +182,16 @@ final class XmlSupport {
         return null;
     }
 
+    /**
+     * Cria e configura uma {@link DocumentBuilderFactory} endurecida contra
+     * XXE e expansão de entidades: sem DOCTYPE, sem entidades externas, sem
+     * carregamento de DTD externo, sem XInclude, sem expansão de referências e
+     * sem acesso a DTD/schema externos.
+     *
+     * @return fábrica configurada
+     * @throws Exception se algum recurso de segurança não for suportado pelo
+     *                   parser XML da JVM
+     */
     private static DocumentBuilderFactory secureFactory() throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(false);
@@ -109,18 +208,41 @@ final class XmlSupport {
         return factory;
     }
 
+    /**
+     * {@link ErrorHandler} que ignora avisos mas propaga erros e erros fatais
+     * do parser como {@link SAXException}, garantindo que documentos
+     * malformados não sejam aceitos silenciosamente.
+     */
     private static final class SilentErrorHandler implements ErrorHandler {
 
+        /**
+         * Ignora avisos não fatais emitidos pelo parser.
+         *
+         * @param exception aviso do parser
+         */
         @Override
         public void warning(SAXParseException exception) {
             // Ignora avisos do parser.
         }
 
+        /**
+         * Propaga erros de parsing como exceção, interrompendo a leitura.
+         *
+         * @param exception erro detectado pelo parser
+         * @throws SAXException sempre lançada com a exceção recebida
+         */
         @Override
         public void error(SAXParseException exception) throws SAXException {
             throw exception;
         }
 
+        /**
+         * Propaga erros fatais de parsing como exceção, interrompendo a
+         * leitura.
+         *
+         * @param exception erro fatal detectado pelo parser
+         * @throws SAXException sempre lançada com a exceção recebida
+         */
         @Override
         public void fatalError(SAXParseException exception) throws SAXException {
             throw exception;

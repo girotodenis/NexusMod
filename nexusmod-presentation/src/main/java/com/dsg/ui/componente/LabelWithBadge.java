@@ -12,16 +12,41 @@ import javax.swing.Icon;
 import javax.swing.JLabel;
 import javax.swing.SwingConstants;
 
+/**
+ * Rótulo de ícone que desenha um contador (badge) vermelho arredondado no canto
+ * superior direito, utilizado nos itens do {@link CustomSideMenu} para indicar
+ * notificações não lidas.
+ *
+ * <p>O ícone é forçado a um tamanho fixo via {@link ResizableIcon}; o badge é
+ * pintado sobre o componente somente quando {@code badgeNumber &gt; 0}, com
+ * valores acima de 99 truncados visualmente para {@code "99+"}. Os contadores
+ * são atualizados por eventos {@code MenuItemBadgeChanged} na EDT. O componente
+ * não é opaco, permitindo que o fundo de destaque do item de menu apareça por
+ * trás.</p>
+ */
 public class LabelWithBadge extends JLabel {
 
     private static final long serialVersionUID = 466826492835743808L;
     private static final int BADGE_SIZE = 13;
     private static final int BADGE_OVERFLOW = 6;
 
+    /** Largura em pixels reservada para o ícone. */
     private final int iconWidth;
+    /** Altura em pixels reservada para o ícone. */
     private final int iconHeight;
+    /** Número exibido na badge; zero oculta o indicador. */
     private int badgeNumber;
 
+    /**
+     * Cria um rótulo com ícone redimensionado e contador inicial.
+     *
+     * @param icon ícone exibido à esquerda (pode ser {@code null}; o
+     *        {@link ResizableIcon} aplica o ícone padrão de arquivo)
+     * @param badgeNumber valor inicial do badge; valores menores ou iguais a zero
+     *        ocultam o badge
+     * @param width largura do ícone em pixels (mínimo 1)
+     * @param height altura do ícone em pixels (mínimo 1)
+     */
     public LabelWithBadge(Icon icon, int badgeNumber, int width, int height) {
         super(new ResizableIcon(icon, width, height));
         this.iconWidth = Math.max(1, width);
@@ -33,26 +58,56 @@ public class LabelWithBadge extends JLabel {
         setOpaque(false);
     }
 
+    /**
+     * Atualiza o número exibido no badge e repinta o componente. Deve ser chamado
+     * na EDT.
+     *
+     * @param badgeNumber novo valor do badge; valores {@code <= 0} ocultam o badge
+     */
     public void setBadgeNumber(int badgeNumber) {
         this.badgeNumber = badgeNumber;
         repaint();
     }
 
+    /**
+     * Retorna o tamanho preferido do rótulo, reservando espaço adicional à direita
+     * para o badge não ser cortado e garantindo ao menos a altura do badge.
+     *
+     * @return dimensão preferida calculada a partir do ícone e do badge
+     */
     @Override
     public Dimension getPreferredSize() {
         return new Dimension(iconWidth + BADGE_OVERFLOW, Math.max(iconHeight, BADGE_SIZE));
     }
 
+    /**
+     * Retorna o tamanho mínimo, igual ao tamanho preferido.
+     *
+     * @return dimensão mínima do rótulo
+     */
     @Override
     public Dimension getMinimumSize() {
         return getPreferredSize();
     }
 
+    /**
+     * Retorna o tamanho máximo, igual ao tamanho preferido, impedindo que o
+     * {@link javax.swing.BoxLayout} estique horizontalmente o ícone no menu lateral.
+     *
+     * @return dimensão máxima do rótulo
+     */
     @Override
     public Dimension getMaximumSize() {
         return getPreferredSize();
     }
 
+    /**
+     * Pinta o ícone (via superclasse) e, quando houver badge ativo, desenha o
+     * badge arredondado com o número centralizado no canto superior direito do
+     * ícone.
+     *
+     * @param g contexto gráfico fornecido pelo Swing
+     */
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
@@ -83,6 +138,13 @@ public class LabelWithBadge extends JLabel {
         g2d.dispose();
     }
 
+    /**
+     * Calcula a coordenada horizontal em que o ícone é desenhado, considerando o
+     * alinhamento horizontal configurado ({@code LEFT}, {@code CENTER} ou
+     * {@code RIGHT}) e as margens do rótulo.
+     *
+     * @return posição X do ícone em pixels
+     */
     private int iconX() {
         int available = getWidth() - getInsets().left - getInsets().right;
         int alignment = getHorizontalAlignment();

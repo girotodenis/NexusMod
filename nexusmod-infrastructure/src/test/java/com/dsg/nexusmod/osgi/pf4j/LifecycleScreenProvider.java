@@ -9,12 +9,25 @@ import com.dsg.nexusmod.osgi.PluginServices;
 import com.dsg.nexusmod.ui.ScreenDefinition;
 import com.dsg.nexusmod.ui.ScreenProvider;
 
+/**
+ * Contribuidor de fixture que expõe uma tela ({@code lifecycle-screen}) cujo controlador é criado
+ * sob demanda por {@link LifecycleTestController}.
+ *
+ * <p>Serve para verificar a abertura e o descarte de telas no ciclo de vida do plugin, incluindo o
+ * acesso injetado a {@link PluginServices}.</p>
+ */
 @Extension
 public class LifecycleScreenProvider implements ScreenProvider {
 
 	@Inject
 	private PluginServices services;
 
+	/**
+	 * Retorna a lista com a tela de fixture, cuja fábrica cria um
+	 * {@link LifecycleTestController} associado ao barramento de eventos do host quando disponível.
+	 *
+	 * @return lista contendo a definição da tela {@code lifecycle-screen}
+	 */
 	@Override
 	public List<ScreenDefinition> screens() {
 		return List.of(ScreenDefinition.builder()

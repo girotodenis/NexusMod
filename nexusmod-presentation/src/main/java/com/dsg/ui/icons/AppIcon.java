@@ -12,50 +12,119 @@ import java.awt.geom.RoundRectangle2D;
 
 /**
  * Ícones vetoriais da base, desenhados em qualquer tamanho sem perder nitidez.
+ *
+ * <p>Cada constante é um {@link Enum} que associa um {@code Renderer}
+ * (referência de método privado) responsável por desenhar o ícone sobre um
+ * {@link Graphics2D}. Todas as coordenadas são proporcionais ao parâmetro
+ * {@code size}, de modo que a mesma definição serve para ícones de 16 px,
+ * 24 px ou qualquer outra dimensão. Os traços usam traçado arredondado e
+ * antialias para aparência suave em qualquer escala.</p>
+ *
+ * <p>Para obter um {@link javax.swing.Icon} pronto para Swing, use a fábrica
+ * {@link AppIcons}. A pintura deve ocorrer na EDT (via {@code paintIcon}).</p>
+ *
+ * @see AppIcons
  */
 public enum AppIcon {
+    /** Ícone de sucesso: círculo com marca de verificação. */
     SUCCESS(AppIcon::drawSuccess),
+    /** Ícone de informação: círculo com letra "i". */
     INFO(AppIcon::drawInfo),
+    /** Ícone de dúvida/pergunta: círculo com ponto de interrogação. */
     QUESTION(AppIcon::drawQuestion),
+    /** Ícone de alerta: triângulo com exclamação. */
     WARNING(AppIcon::drawWarning),
+    /** Ícone de erro: círculo com "X". */
     ERROR(AppIcon::drawError),
+    /** Ícone de fechar/limpar: "X" simples. */
     CLOSE(AppIcon::drawClose),
+    /** Ícone de configurações: engrenagem. */
     SETTINGS(AppIcon::drawSettings),
+    /** Ícone de plugins: peça de encaixe. */
     PLUGINS(AppIcon::drawPlugins),
+    /** Ícone de atualização: seta circular. */
     UPDATE(AppIcon::drawUpdate),
+    /** Ícone de download: seta para baixo sobre uma linha. */
     DOWNLOAD(AppIcon::drawDownload),
+    /** Ícone de logs: documento com linhas de texto. */
     LOGS(AppIcon::drawLogs),
+    /** Ícone de adicionar: sinal de "+". */
     ADD(AppIcon::drawAdd),
+    /** Ícone de editar: lápis. */
     EDIT(AppIcon::drawEdit),
+    /** Ícone de excluir: lixeira. */
     DELETE(AppIcon::drawDelete),
+    /** Ícone de busca: lupa. */
     SEARCH(AppIcon::drawSearch),
+    /** Ícone de pasta. */
     FOLDER(AppIcon::drawFolder),
+    /** Ícone de arquivo. */
     FILE(AppIcon::drawFile),
+    /** Ícone de menu: três linhas horizontais. */
     MENU(AppIcon::drawMenu),
+    /** Ícone de recolher barra lateral. */
     SIDEBAR_COLLAPSE(AppIcon::drawSidebarCollapse),
+    /** Ícone de expandir barra lateral. */
     SIDEBAR_EXPAND(AppIcon::drawSidebarExpand),
+    /** Seta/chevron apontando para baixo. */
     CHEVRON_DOWN(AppIcon::drawChevronDown),
+    /** Seta/chevron apontando para cima. */
     CHEVRON_UP(AppIcon::drawChevronUp),
+    /** Seta/chevron apontando para a esquerda. */
     CHEVRON_LEFT(AppIcon::drawChevronLeft),
+    /** Seta/chevron apontando para a direita. */
     CHEVRON_RIGHT(AppIcon::drawChevronRight),
+    /** Ícone de início (casa). */
     HOME(AppIcon::drawHome),
+    /** Ícone de notificações (sino). */
     BELL(AppIcon::drawBell);
 
+    /**
+     * Contrato interno de renderização de um ícone vetorial.
+     */
     @FunctionalInterface
     private interface Renderer {
+        /**
+         * Desenha o ícone no contexto gráfico informado.
+         *
+         * @param g contexto gráfico 2D
+         * @param size lado do ícone em pixels
+         * @param color cor do traço/preenchimento
+         */
         void paint(Graphics2D g, float size, Color color);
     }
 
+    /** Estratégia de desenho associada a cada constante. */
     private final Renderer renderer;
 
+    /**
+     * Construtor do enum que associa a estratégia de desenho.
+     *
+     * @param renderer referência de método responsável pelo desenho
+     */
     AppIcon(Renderer renderer) {
         this.renderer = renderer;
     }
 
+    /**
+     * Pinta o ícone no contexto gráfico.
+     *
+     * @param g contexto gráfico 2D onde o ícone será desenhado
+     * @param size lado do ícone em pixels
+     * @param color cor a ser aplicada ao traço/preenchimento
+     */
     public void paint(Graphics2D g, float size, Color color) {
         renderer.paint(g, size, color);
     }
 
+    /**
+     * Configura antialias, controle de traço, cor e espessura proporcional ao
+     * tamanho antes de desenhar o ícone.
+     *
+     * @param g contexto gráfico 2D
+     * @param size lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void setup(Graphics2D g, float size, Color color) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
@@ -66,15 +135,41 @@ public enum AppIcon {
                 BasicStroke.JOIN_ROUND));
     }
 
+    /**
+     * Desenha um círculo inscrito com margem proporcional ao tamanho.
+     *
+     * @param g contexto gráfico 2D
+     * @param size lado do ícone em pixels
+     */
     private static void ring(Graphics2D g, float size) {
         float inset = size * 0.10f;
         g.draw(new Ellipse2D.Float(inset, inset, size - inset * 2, size - inset * 2));
     }
 
+    /**
+     * Desenha uma linha com coordenadas normalizadas (0 a 1) escaladas por
+     * {@code size}.
+     *
+     * @param g contexto gráfico 2D
+     * @param size lado do ícone em pixels
+     * @param x1 coordenada x inicial normalizada
+     * @param y1 coordenada y inicial normalizada
+     * @param x2 coordenada x final normalizada
+     * @param y2 coordenada y final normalizada
+     */
     private static void line(Graphics2D g, float size, float x1, float y1, float x2, float y2) {
         g.draw(new Line2D.Float(x1 * size, y1 * size, x2 * size, y2 * size));
     }
 
+    /**
+     * Desenha um ponto preenchido com centro e raio normalizados pelo tamanho.
+     *
+     * @param g contexto gráfico 2D
+     * @param size lado do ícone em pixels
+     * @param cx coordenada x do centro (normalizada)
+     * @param cy coordenada y do centro (normalizada)
+     * @param radius raio (normalizado)
+     */
     private static void dot(Graphics2D g, float size, float cx, float cy, float radius) {
         g.fill(new Ellipse2D.Float(
                 (cx - radius) * size,
@@ -83,6 +178,18 @@ public enum AppIcon {
                 radius * 2 * size));
     }
 
+    /**
+     * Desenha a ponta de uma seta (duas linhas convergentes) na direção
+     * informada.
+     *
+     * @param g contexto gráfico 2D
+     * @param size lado do ícone em pixels
+     * @param tipX coordenada x da ponta (normalizada)
+     * @param tipY coordenada y da ponta (normalizada)
+     * @param dirX componente x da direção (normalizada)
+     * @param dirY componente y da direção (normalizada)
+     * @param length comprimento de cada haste (normalizado)
+     */
     private static void arrowHead(Graphics2D g, float size, float tipX, float tipY, float dirX, float dirY, float length) {
         float baseX = tipX - dirX * length;
         float baseY = tipY - dirY * length;
@@ -92,6 +199,13 @@ public enum AppIcon {
         line(g, size, tipX, tipY, baseX - perpX, baseY - perpY);
     }
 
+    /**
+     * Desenha o ícone de sucesso: círculo e marca de verificação.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawSuccess(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         ring(g, s);
@@ -102,6 +216,13 @@ public enum AppIcon {
         g.draw(check);
     }
 
+    /**
+     * Desenha o ícone de informação: círculo e letra "i".
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawInfo(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         ring(g, s);
@@ -109,6 +230,13 @@ public enum AppIcon {
         line(g, s, 0.5f, 0.45f, 0.5f, 0.72f);
     }
 
+    /**
+     * Desenha o ícone de dúvida: círculo e ponto de interrogação.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawQuestion(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         ring(g, s);
@@ -120,6 +248,13 @@ public enum AppIcon {
         dot(g, s, 0.5f, 0.73f, 0.05f);
     }
 
+    /**
+     * Desenha o ícone de alerta: triângulo com ponto de exclamação.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawWarning(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         Path2D.Float triangle = new Path2D.Float();
@@ -132,6 +267,13 @@ public enum AppIcon {
         dot(g, s, 0.5f, 0.72f, 0.048f);
     }
 
+    /**
+     * Desenha o ícone de erro: círculo com "X".
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawError(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         ring(g, s);
@@ -139,12 +281,26 @@ public enum AppIcon {
         line(g, s, 0.66f, 0.34f, 0.34f, 0.66f);
     }
 
+    /**
+     * Desenha o ícone de fechar: "X" simples.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawClose(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.24f, 0.24f, 0.76f, 0.76f);
         line(g, s, 0.76f, 0.24f, 0.24f, 0.76f);
     }
 
+    /**
+     * Desenha o ícone de configurações: engrenagem com dentes radiais.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawSettings(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         float cx = s / 2f;
@@ -161,6 +317,13 @@ public enum AppIcon {
         g.draw(new Ellipse2D.Float(cx - s * 0.10f, cy - s * 0.10f, s * 0.20f, s * 0.20f));
     }
 
+    /**
+     * Desenha o ícone de plugins: corpo retangular com dois pinos e haste.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawPlugins(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.36f, 0.08f, 0.36f, 0.30f);
@@ -169,6 +332,13 @@ public enum AppIcon {
         line(g, s, 0.5f, 0.60f, 0.5f, 0.86f);
     }
 
+    /**
+     * Desenha o ícone de atualização: arco circular com ponta de seta.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawUpdate(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         float cx = 0.5f * s;
@@ -183,6 +353,13 @@ public enum AppIcon {
         arrowHead(g, s, tipX, tipY, dirX, dirY, 0.20f * s);
     }
 
+    /**
+     * Desenha o ícone de download: seta para baixo sobre uma linha base.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawDownload(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.5f, 0.12f, 0.5f, 0.66f);
@@ -191,6 +368,13 @@ public enum AppIcon {
         line(g, s, 0.18f, 0.86f, 0.82f, 0.86f);
     }
 
+    /**
+     * Desenha o ícone de logs: documento com linhas de texto.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawLogs(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         g.draw(new RoundRectangle2D.Float(0.24f * s, 0.10f * s, 0.52f * s, 0.80f * s, 0.08f * s, 0.08f * s));
@@ -199,12 +383,26 @@ public enum AppIcon {
         line(g, s, 0.36f, 0.66f, 0.56f, 0.66f);
     }
 
+    /**
+     * Desenha o ícone de adicionar: sinal de "+".
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawAdd(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.5f, 0.18f, 0.5f, 0.82f);
         line(g, s, 0.18f, 0.5f, 0.82f, 0.5f);
     }
 
+    /**
+     * Desenha o ícone de editar: lápis inclinado.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawEdit(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         Path2D.Float pencil = new Path2D.Float();
@@ -218,6 +416,13 @@ public enum AppIcon {
         line(g, s, 0.58f, 0.27f, 0.73f, 0.42f);
     }
 
+    /**
+     * Desenha o ícone de excluir: lixeira com tampa e hastes.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawDelete(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.20f, 0.26f, 0.80f, 0.26f);
@@ -237,12 +442,26 @@ public enum AppIcon {
         line(g, s, 0.57f, 0.40f, 0.55f, 0.74f);
     }
 
+    /**
+     * Desenha o ícone de busca: lupa.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawSearch(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         g.draw(new Ellipse2D.Float(0.14f * s, 0.14f * s, 0.50f * s, 0.50f * s));
         line(g, s, 0.58f, 0.58f, 0.86f, 0.86f);
     }
 
+    /**
+     * Desenha o ícone de pasta.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawFolder(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         Path2D.Float folder = new Path2D.Float();
@@ -256,6 +475,13 @@ public enum AppIcon {
         g.draw(folder);
     }
 
+    /**
+     * Desenha o ícone de arquivo com canto dobrado.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawFile(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         Path2D.Float file = new Path2D.Float();
@@ -270,6 +496,13 @@ public enum AppIcon {
         line(g, s, 0.58f, 0.28f, 0.76f, 0.28f);
     }
 
+    /**
+     * Desenha o ícone de menu: três linhas horizontais.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawMenu(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.18f, 0.28f, 0.82f, 0.28f);
@@ -277,48 +510,104 @@ public enum AppIcon {
         line(g, s, 0.18f, 0.72f, 0.82f, 0.72f);
     }
 
+    /**
+     * Desenha a moldura comum dos ícones de barra lateral: retângulo arredondado com divisória vertical.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawSidebarFrame(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         g.draw(new RoundRectangle2D.Float(0.10f * s, 0.14f * s, 0.80f * s, 0.72f * s, 0.16f * s, 0.16f * s));
         line(g, s, 0.38f, 0.14f, 0.38f, 0.86f);
     }
 
+    /**
+     * Desenha o ícone de recolher barra lateral: moldura e seta apontando para a esquerda.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawSidebarCollapse(Graphics2D g, float s, Color color) {
         drawSidebarFrame(g, s, color);
         line(g, s, 0.78f, 0.36f, 0.58f, 0.50f);
         line(g, s, 0.58f, 0.50f, 0.78f, 0.64f);
     }
 
+    /**
+     * Desenha o ícone de expandir barra lateral: moldura e seta apontando para a direita.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawSidebarExpand(Graphics2D g, float s, Color color) {
         drawSidebarFrame(g, s, color);
         line(g, s, 0.54f, 0.36f, 0.74f, 0.50f);
         line(g, s, 0.74f, 0.50f, 0.54f, 0.64f);
     }
 
+    /**
+     * Desenha um chevron apontando para baixo.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawChevronDown(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.26f, 0.38f, 0.5f, 0.64f);
         line(g, s, 0.5f, 0.64f, 0.74f, 0.38f);
     }
 
+    /**
+     * Desenha um chevron apontando para cima.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawChevronUp(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.26f, 0.62f, 0.5f, 0.36f);
         line(g, s, 0.5f, 0.36f, 0.74f, 0.62f);
     }
 
+    /**
+     * Desenha um chevron apontando para a esquerda.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawChevronLeft(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.62f, 0.26f, 0.36f, 0.5f);
         line(g, s, 0.36f, 0.5f, 0.62f, 0.74f);
     }
 
+    /**
+     * Desenha um chevron apontando para a direita.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawChevronRight(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.38f, 0.26f, 0.64f, 0.5f);
         line(g, s, 0.64f, 0.5f, 0.38f, 0.74f);
     }
 
+    /**
+     * Desenha o ícone de início (casa).
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawHome(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         line(g, s, 0.12f, 0.48f, 0.5f, 0.14f);
@@ -337,6 +626,13 @@ public enum AppIcon {
         g.draw(door);
     }
 
+    /**
+     * Desenha o ícone de notificações (sino).
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
     private static void drawBell(Graphics2D g, float s, Color color) {
         setup(g, s, color);
         Path2D.Float bell = new Path2D.Float();
