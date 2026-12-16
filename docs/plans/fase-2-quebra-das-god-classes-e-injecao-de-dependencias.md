@@ -1,7 +1,7 @@
 # Fase 2 — Quebra das classes "deus" e injeção de dependências
 
 > Risco: **médio**. SPI antigo é mantido como `default`/`@Deprecated`.
-> Pré-requisito: Fase 1 concluída e validada. Escopo: branch `main`;
+> Pré-requisito: Fase 1 concluída e validada. Escopo: branch `polirarq`;
 > `plugin-chat` e `chat-ia` estão fora de escopo.
 
 ## Objetivo
@@ -13,6 +13,9 @@
 - **Segregar interfaces** (`OSGiFramework`, `ControllerRoot`, `Session`).
 - **Consolidar Decorators** para preocupações transversais.
 - **Remover a herança** remanescente (`ModelAbstract`, `AbstractController`).
+- **Preparar o caminho do ciclo de vida**: sessão por plugin (`PluginScope`),
+  `unregister` simétrico, dispose explícito de painéis/contributors e hooks
+  idempotentes (ver Fase 4 para a verificação de vazamentos).
 
 ## 1. Mudanças na base (NexusMod)
 
@@ -27,6 +30,7 @@
    HostEnvironment environment();
    EventBus events();
    PluginUpdateService updates();
+   PluginScope scope(); // sessão viva enquanto o plugin for útil
    Session session(); // será substituído por repositórios (1.4)
    ```
 
@@ -119,6 +123,27 @@
     Regra: nenhuma classe de serviço implementa log/retry no próprio corpo —
     isso vira decorator.
 
+### 1.6 Ciclo de vida e memória
+
+13. **`PluginScope`/`PluginSession`**: contrato em `pf4j-common` representando
+    a sessão do plugin (estado compartilhado entre telas), criado no `load` e
+    fechado no `dispose`. O host injeta via `PluginServices.scope()`; plugins
+    **não** usam `static` para guardar estado/serviços.
+14. **`unregister` simétrico**: adicionar
+    `SettingsService.unregister(SettingsContributor)` e
+    `ThemeRegistry.unregister(ThemeContributor)` (e equivalentes para
+    listeners); o host chama no unload/update do plugin.
+15. **Side panels**: criação lazy (postergar `createController()` até a
+    primeira abertura) e dispose no `removeMenuByPlugin`; `OVERLAY` pode ser
+    efêmero (descartado ao fechar) — `DOCKED` continua persistente.
+16. **Uninstall via API limpa a UI**: o unload publica um evento tipado
+    (`PluginUnloaded`) que o `AppController` escuta para remover menus,
+    painéis, footer, controllers e contributors — sem depender da tela de
+    configurações.
+17. **Hooks idempotentes**: `LifecycleDispatcher` garante que
+    `OnHide`/`OnDispose` (e `OsgiPlugin.stop`/`dispose`) podem ser chamados
+    mais de uma vez sem efeito colateral.
+
 ## 2. Atualizações nos plugins
 
 ### plugin-renda — `/home/dsgiroto/Projetos/aiterminal/projetos/plugin-renda`
@@ -126,6 +151,7 @@
 - Migrar `OsgiPluginImpl` para `configure(PluginServices services)`.
 - Remover o campo estático `RendaActivator.resourses`; injetar o que for
   necessário (ex.: `SettingsService`) nos controllers pelo construtor.
+- Usar `PluginScope` para estado compartilhado entre telas (não `static`).
 - Trocar `ControllerRoot` por `MenuHost` (o plugin só usa `addMenuItem`).
 - Se o plugin persistir dados, trocar `Session` por `PluginSettingsRepository`
   ou `UnitOfWork` + repositório próprio.
@@ -142,6 +168,7 @@
   - `ControllerRoot` → `MenuHost`/`SidePanelHost`/`NotificationService`;
   - `fireEvent(String, ...)` → `EventBus.publish` + listeners `@Observer`;
   - `configure(PluginServices)` no lugar de `load(CoreResourses)`.
+- Remover o estático `TesteActivator.resourses`; usar `PluginScope`.
 - Manter `ThemeContributor`, `SettingsContributor`, `FooterAction`,
   `SidePanelContributor` (contratos estáveis).
 - Atualizar os testes de integração de UI para exercitar os novos contratos.
@@ -170,6 +197,10 @@ Não será alterado nem validado nesta refatoração (não usar `chat-ia`).
 - [ ] Plugin antigo (JAR compilado contra `pf4j-common` 0.0.1) ainda carrega
       na base (teste de compatibilidade no `osgi`).
 - [ ] Fluxo instalar/atualizar/rollback continua funcionando no app montado.
+- [ ] Após unload, `SettingsService`/`ThemeRegistry` não contêm contributors
+      do plugin removido.
+- [ ] Hooks idempotentes: chamar `OnHide`/`OnDispose`/`stop`/`dispose` duas
+      vezes não lança exceção.
 - [ ] Commit local e comentado, somente com os testes verdes.
 
 ## 5. Riscos
@@ -181,3 +212,5 @@ Não será alterado nem validado nesta refatoração (não usar `chat-ia`).
   tudo antes de `loadPlugins()`; validar a ordem de inicialização.
 - Migração do `ui-core` pode introduzir regressão visual; validar com o smoke
   test e os testes de UI existentes.
+- Uninstall via API pode não limpar a UI se o evento `PluginUnloaded` não for
+  tratado — cobrir com teste de integração.

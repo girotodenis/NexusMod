@@ -1,7 +1,7 @@
 # Fase 1 — Estabilização e desacoplamento leve
 
 > Risco: **baixo** (aditiva). Nenhum plugin publicado deixa de funcionar.
-> Pré-requisito: trabalhar na branch `main` (ver [README](./README.md));
+> Pré-requisito: trabalhar na branch `polirarq` (ver [README](./README.md));
 > `plugin-chat` e `chat-ia` estão fora de escopo.
 
 ## Objetivo

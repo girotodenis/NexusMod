@@ -17,6 +17,7 @@ O plano é dividido em três fases, da mais segura (aditiva) à mais estrutural
 | 1 | [fase-1-estabilizacao-e-desacoplamento-leve.md](./fase-1-estabilizacao-e-desacoplamento-leve.md) | Higiene, contratos estáveis, remoção de estáticos globais, anotações de ciclo de vida e composição no lugar de `ModelAbstract`/`AbstractController` | Baixo (aditiva) |
 | 2 | [fase-2-quebra-das-god-classes-e-injecao-de-dependencias.md](./fase-2-quebra-das-god-classes-e-injecao-de-dependencias.md) | Eliminar service locator (`CoreResourses`), quebrar classes "deus", segregar interfaces, decorators para cross-cutting | Médio |
 | 3 | [fase-3-arquitetura-em-camadas.md](./fase-3-arquitetura-em-camadas.md) | Camadas limpas (domain/application/infrastructure/presentation), API sem Swing/JDBC, wiring por annotations | Alto (breaking) |
+| 4 | [fase-4-ciclo-de-vida-e-memoria.md](./fase-4-ciclo-de-vida-e-memoria.md) | Hardening: vazamento de classloader, hot reload, EDT, idempotência | Médio |
 
 ## Princípios transversais
 
@@ -101,6 +102,24 @@ decorator na apresentação (`EdtEventBus implements EventBus`) que repassa via
 `SwingUtilities.invokeLater` — mantém a API sem Swing e reforça o objetivo
 "Decorator".
 
+## Ciclo de vida e memória — distribuição pelas fases
+
+Preocupação: plugins/componentes ficarem carregados segurando componentes em
+memória até o fim do app. Objetivo: **stateless por padrão** (UI criada sob
+demanda e descartada ao esconder) + **sessão opcional por plugin** (estado que
+vive enquanto o plugin for útil).
+
+| Cuidado | Onde é tratado |
+| --- | --- |
+| Sessão por plugin (`PluginScope`/`PluginSession`) entregue via `PluginServices`, fechada no `dispose` | Fase 2 (contrato) e Fase 3 (API pura) |
+| `unregister` simétrico em `SettingsService`/`ThemeRegistry`/listeners | Fase 2 |
+| Side panels com criação lazy e dispose explícito no unload; `OVERLAY` opcionalmente efêmero | Fase 2 |
+| Remover estáticos nos plugins (`resourses`) em favor de `PluginScope` injetado | Fase 2 |
+| Hooks idempotentes (`OnHide`/`OnDispose`/`stop`/`dispose` toleram reentrada) | Fase 2 (dispatcher) e Fase 4 (testes) |
+| Uninstall via API também limpa UI/contributors (evento de remoção) | Fase 2 |
+| Contratos descritivos de UI com ciclo de vida explícito (`create`/`dispose`) | Fase 3 |
+| Testes de vazamento de classloader e ciclos de hot reload | Fase 4 |
+
 ## Escopo e branch (importante)
 
 - **Branch de trabalho: `main`**. **Nunca usar a branch `chat-ia`.**
@@ -183,9 +202,12 @@ cd dist && ./executar.sh
   instalar/atualizar um plugin sem reiniciar (fluxo existente preservado).
 - Nenhum log de erro de `SQLException` vazando para código de plugin ao final
   da Fase 2.
+- Após desinstalar um plugin e `System.gc()`, o classloader do plugin é
+  coletado (teste da Fase 4).
 
 ## Ordem de execução
 
 1. Fase 1 → validar → `mvn clean install` verde + plugins verdes.
 2. Fase 2 → validar → mesmos critérios.
 3. Fase 3 → validar → migração completa dos 3 plugins em escopo.
+4. Fase 4 → validar → testes de vazamento/ciclo de vida verdes.

@@ -2,7 +2,7 @@
 
 > Risco: **alto** (breaking). Requer bump de versão da API e migração completa
 > dos 3 plugins em escopo. Pré-requisito: Fases 1 e 2 concluídas. Escopo:
-> branch `main`; `plugin-chat` e `chat-ia` estão fora de escopo.
+> branch `polirarq`; `plugin-chat` e `chat-ia` estão fora de escopo.
 
 ## Objetivo
 
@@ -13,6 +13,8 @@
   **decorators** para cross-cutting.
 - Remover definitivamente `CoreResourses`, `Session`, `OSGiFramework` gordo,
   eventos por string e o service locator.
+- Formalizar o **ciclo de vida** na API: stateless por padrão + `PluginScope`
+  (sessão do plugin), com `create`/`dispose` explícitos nas extensões de UI.
 ## 1. Mudanças na base (NexusMod)
 
 ### 1.1 Reorganização dos módulos Maven
@@ -24,7 +26,7 @@
    | --- | --- | --- |
    | `pf4j-common` | `nexusmod-api` | SPI puro: `PluginServices`, extensões de UI **descritivas**, DTOs, eventos, ports. Sem Swing/JDBC. |
    | *(parte de `pf4j-common`)* | `nexusmod-domain` | Entidades/regras: `PluginState`, `PluginVersion`, catálogo, `PluginRelease`. |
-   | *(novo)* | `nexusmod-application` | Use-cases e ports: instalar, atualizar, checar catálogo, gerenciar plugins. |
+   | *(novo)* | `nexusmod-application` | Use-cases e ports: instalar, atualizar, checar catálogo, gerenciar plugins, ciclo de vida de plugins. |
    | `osgi` | `nexusmod-infrastructure` | SQLite, PF4J, HTTP, filesystem, backup. Implementações dos ports. |
    | `ui-core` | `nexusmod-presentation` | Swing + FlatLaf, composição da janela. |
    | `Main`/`HostBootstrap` | `nexusmod-bootstrap` | Composition root + DI (`ApplicationComposer`). |
@@ -52,8 +54,12 @@
    host é descritivo e independente de toolkit.
 
 4. `PluginServices` mantém os getters tipados (sem `Session`): repositórios
-   (`PluginSettingsRepository`, `AppSettingsRepository`), `UnitOfWork`, e os
-   serviços de domínio/aplicação. Nada é `null`.
+   (`PluginSettingsRepository`, `AppSettingsRepository`), `UnitOfWork`,
+   `EventBus`, `PluginScope` (sessão do plugin) e os serviços de
+   domínio/aplicação. Nada é `null`.
+   - Extensões de UI descritivas ganham `create()`/`dispose()` explícitos:
+     default **stateless** (criar/descartar por navegação); estado que
+     sobrevive à navegação fica no `PluginScope`, fechado no unload.
 
 ### 1.3 Injeção de dependência por annotations
 
@@ -143,6 +149,8 @@ Não será alterado nem validado nesta refatoração (não usar `chat-ia`).
 - [ ] Decorators aplicados e testados isoladamente (log/retry).
 - [ ] App montada carrega os 3 plugins em escopo e executa o fluxo de
       instalar/atualizar/remover sem reiniciar.
+- [ ] Após unload + `System.gc()`, o classloader do plugin é coletado
+      (vazamento zero) — prepara o terreno para os testes da Fase 4.
 - [ ] Commit local e comentado, somente com os testes verdes.
 
 ## 5. Riscos
