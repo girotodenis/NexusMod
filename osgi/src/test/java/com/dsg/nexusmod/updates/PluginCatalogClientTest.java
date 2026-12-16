@@ -320,7 +320,7 @@ class PluginCatalogClientTest {
     @Test
     void schemaVersionDesconhecidoOuAusenteRetornaCatalogInvalid() throws IOException {
         startServer(exchange -> respond(exchange, 200,
-                "<plugins schemaVersion=\"2\"><updatedAt>2026-12-15T12:00:00Z</updatedAt></plugins>", null));
+                "<plugins schemaVersion=\"3\"><updatedAt>2026-12-15T12:00:00Z</updatedAt></plugins>", null));
         PluginUpdateException unknown = assertThrows(PluginUpdateException.class, () -> newClient().fetch());
         assertEquals(PluginUpdateErrorCode.CATALOG_INVALID, unknown.getErrorCode());
 
@@ -539,4 +539,163 @@ class PluginCatalogClientTest {
         assertEquals(0, catalog.releases().size());
         assertEquals(1, catalog.schemaVersion());
     }
+
+    @Test
+    void catalogoMinimoV2LeMetadadosDoPluginXml() throws IOException {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        String minimal = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugins schemaVersion="2">
+                  <updatedAt>2026-12-15T12:00:00Z</updatedAt>
+                  <plugin id="renda-plugin">
+                    <name>Renda</name>
+                    <description>Módulo de controle de investimentos</description>
+                    <url>%s/plugin-renda/</url>
+                  </plugin>
+                </plugins>
+                """;
+        String metadata = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugin id="renda-plugin">
+                  <name>Renda</name>
+                  <version>1.2.0</version>
+                  <description>Módulo de controle de investimentos</description>
+                  <release version="1.2.0" publishedAt="2026-12-15T12:00:00Z">
+                    <downloadUrl>https://github.com/girotodenis/plugin-renda/releases/download/v1.2.0/renda.jar</downloadUrl>
+                    <sha256>%s</sha256>
+                    <sizeBytes>48213</sizeBytes>
+                    <minAppVersion>0.0.1</minAppVersion>
+                    <notes>Correções e novo painel de ativos.</notes>
+                  </release>
+                </plugin>
+                """.formatted(VALID_SHA);
+        startServer(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
+            if ("/plugins.xml".equals(path)) {
+                respond(exchange, 200, minimal.formatted(baseUrl), "\"cat-1\"");
+            } else if ("/plugin-renda/plugin.xml".equals(path)) {
+                respond(exchange, 200, metadata, "\"meta-1\"");
+            } else {
+                respond(exchange, 404, "{}", null);
+            }
+        });
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(2, catalog.schemaVersion());
+        assertEquals(1, catalog.releases().size());
+        PluginRelease release = catalog.releases().get(0);
+        assertEquals("renda-plugin", release.pluginId());
+        assertEquals("Renda", release.name());
+        assertEquals("Módulo de controle de investimentos", release.description());
+        assertEquals("1.2.0", release.version());
+        assertEquals("0.0.1", release.minAppVersion());
+        assertEquals("https://github.com/girotodenis/plugin-renda/releases/download/v1.2.0/renda.jar",
+                release.downloadUrl());
+        assertEquals(VALID_SHA, release.sha256());
+        assertEquals(48213L, release.sizeBytes());
+        assertEquals("Correções e novo painel de ativos.", release.notes());
+        assertEquals(Instant.parse("2026-12-15T12:00:00Z"), release.publishedAt());
+        assertEquals(List.of("/plugins.xml", "/plugin-renda/plugin.xml"), paths);
+    }
+
+    @Test
+    void catalogoV2RevalidaPluginXmlMesmoCom304DoCatalogo() throws IOException {
+        List<String> metadataIfNoneMatch = new CopyOnWriteArrayList<>();
+        AtomicInteger metadataCalls = new AtomicInteger();
+        String minimal = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugins schemaVersion="2">
+                  <plugin id="renda-plugin">
+                    <name>Renda</name>
+                    <description>Descrição</description>
+                    <url>%s/plugin-renda/</url>
+                  </plugin>
+                </plugins>
+                """;
+        startServer(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if ("/plugins.xml".equals(path)) {
+                String header = exchange.getRequestHeaders().getFirst("If-None-Match");
+                if ("\"cat-1\"".equals(header)) {
+                    exchange.sendResponseHeaders(304, -1);
+                } else {
+                    respond(exchange, 200, minimal.formatted(baseUrl), "\"cat-1\"");
+                }
+                return;
+            }
+            if ("/plugin-renda/plugin.xml".equals(path)) {
+                metadataIfNoneMatch.add(exchange.getRequestHeaders().getFirst("If-None-Match"));
+                String version = metadataCalls.getAndIncrement() == 0 ? "1.2.0" : "1.3.0";
+                String metadata = """
+                        <plugin id="renda-plugin">
+                          <version>%s</version>
+                          <release version="%s">
+                            <sha256>%s</sha256>
+                            <sizeBytes>1024</sizeBytes>
+                          </release>
+                        </plugin>
+                        """.formatted(version, version, VALID_SHA);
+                respond(exchange, 200, metadata, "\"meta-" + metadataCalls.get() + "\"");
+                return;
+            }
+            respond(exchange, 404, "{}", null);
+        });
+
+        PluginCatalogClient client = newClient();
+        assertEquals("1.2.0", client.fetch().releases().get(0).version());
+        CatalogFetchResult second = client.fetchResult();
+
+        assertTrue(second.notModified());
+        assertEquals("1.3.0", second.catalog().releases().get(0).version());
+        assertEquals("1.3.0", client.cachedCatalog().orElseThrow().releases().get(0).version());
+        assertEquals(2, metadataIfNoneMatch.size());
+        assertNull(metadataIfNoneMatch.get(0));
+        assertEquals("\"meta-1\"", metadataIfNoneMatch.get(1));
+    }
+
+    @Test
+    void falhaDeMetadadosDeUmPluginNaoImpedeOsDemais() throws IOException {
+        String minimal = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plugins schemaVersion="2">
+                  <plugin id="plugin-a">
+                    <name>A</name>
+                    <description>A</description>
+                    <url>%s/plugin-a/</url>
+                  </plugin>
+                  <plugin id="plugin-b">
+                    <name>B</name>
+                    <description>B</description>
+                    <url>%s/plugin-b/</url>
+                  </plugin>
+                </plugins>
+                """;
+        String metadata = """
+                <plugin id="plugin-b">
+                  <version>1.0.0</version>
+                  <release version="1.0.0">
+                    <sha256>%s</sha256>
+                    <sizeBytes>1024</sizeBytes>
+                  </release>
+                </plugin>
+                """.formatted(VALID_SHA);
+        startServer(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if ("/plugins.xml".equals(path)) {
+                respond(exchange, 200, minimal.formatted(baseUrl, baseUrl), null);
+            } else if ("/plugin-b/plugin.xml".equals(path)) {
+                respond(exchange, 200, metadata, null);
+            } else {
+                exchange.sendResponseHeaders(404, -1);
+            }
+        });
+
+        PluginCatalog catalog = newClient().fetch();
+
+        assertEquals(1, catalog.releases().size());
+        assertEquals("plugin-b", catalog.releases().get(0).pluginId());
+    }
 }
+

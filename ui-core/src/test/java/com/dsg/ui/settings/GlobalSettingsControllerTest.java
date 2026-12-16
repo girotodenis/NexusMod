@@ -203,12 +203,23 @@ class GlobalSettingsControllerTest {
 		assertNotNull(saveButton);
 
 		JComboBox<?> menuCombo = findComponents(panel, JComboBox.class).stream()
-				.filter(combo -> combo.getItemCount() == 3)
+				.filter(combo -> combo.getItemCount() == 3
+						&& combo.getItemAt(0) instanceof AppearanceSettings.MenuStartupMode)
 				.findFirst().orElse(null);
 		assertNotNull(menuCombo);
 		assertEquals("Aberto", menuCombo.getItemAt(0).toString());
 		assertEquals("Fechado", menuCombo.getItemAt(1).toString());
 		assertEquals("Lembrar a última ação", menuCombo.getItemAt(2).toString());
+
+		JComboBox<?> windowCombo = findComponents(panel, JComboBox.class).stream()
+				.filter(combo -> combo.getItemCount() == 3
+						&& combo.getItemAt(0) instanceof AppearanceSettings.WindowStartupMode)
+				.findFirst().orElse(null);
+		assertNotNull(windowCombo);
+		assertEquals("Normal", windowCombo.getItemAt(0).toString());
+		assertEquals("Maximizado", windowCombo.getItemAt(1).toString());
+		assertEquals("Lembrar a última vez", windowCombo.getItemAt(2).toString());
+		assertEquals(AppearanceSettings.WindowStartupMode.REMEMBER, windowCombo.getSelectedItem());
 
 		JComboBox<?> widthModeCombo = findComponents(panel, JComboBox.class).stream()
 				.filter(combo -> combo.getItemCount() == 2
@@ -223,6 +234,7 @@ class GlobalSettingsControllerTest {
 			headerField.setText("Meu Cabeçalho");
 			saveButton.doClick();
 			menuCombo.setSelectedItem(AppearanceSettings.MenuStartupMode.CLOSED);
+			windowCombo.setSelectedItem(AppearanceSettings.WindowStartupMode.MAXIMIZED);
 			widthModeCombo.setSelectedItem(AppearanceSettings.MenuWidthMode.FIXED);
 			widthSpinner.setValue(320);
 		});
@@ -231,6 +243,8 @@ class GlobalSettingsControllerTest {
 				AppearanceSettings.KEY_HEADER_TEXT, ""));
 		assertEquals("closed", settings.get(AppearanceSettings.NAMESPACE,
 				AppearanceSettings.KEY_MENU_STARTUP_MODE, ""));
+		assertEquals("maximized", settings.get(AppearanceSettings.NAMESPACE,
+				AppearanceSettings.KEY_WINDOW_STARTUP_MODE, ""));
 		assertEquals("fixed", settings.get(AppearanceSettings.NAMESPACE,
 				AppearanceSettings.KEY_MENU_WIDTH_MODE, ""));
 		assertEquals("320", settings.get(AppearanceSettings.NAMESPACE,

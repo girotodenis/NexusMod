@@ -904,6 +904,68 @@ class DefaultPluginUpdateServiceTest {
         assertTrue(scheduler.isShutdown());
     }
 
+    @Test
+    void catalogoMinimoV2CarregaMetadadosDoPluginXmlEPermiteAtualizar() throws Exception {
+        installInitial("1.0.0");
+        Path candidate = candidateJar("2.0.0");
+        String sha256 = PluginArtifactValidator.sha256(candidate);
+        long size = Files.size(candidate);
+        byte[] jarBytes = Files.readAllBytes(candidate);
+        handlerRef.set(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if ("/plugins.xml".equals(path)) {
+                String xml = """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <plugins schemaVersion="2">
+                          <updatedAt>2026-12-15T12:00:00Z</updatedAt>
+                          <plugin id="plugin-teste">
+                            <name>Plugin Teste</name>
+                            <description>Plugin instalável de teste</description>
+                            <url>%s/plugin-teste/</url>
+                          </plugin>
+                        </plugins>
+                        """.formatted(baseUrl);
+                respond(exchange, 200, xml.getBytes(StandardCharsets.UTF_8),
+                        "application/xml; charset=UTF-8", "\"etag-1\"");
+            } else if ("/plugin-teste/plugin.xml".equals(path)) {
+                String metadata = """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <plugin id="plugin-teste">
+                          <name>Plugin Teste</name>
+                          <version>2.0.0</version>
+                          <description>Plugin instalável de teste</description>
+                          <release version="2.0.0" publishedAt="2026-12-15T12:00:00Z">
+                            <sha256>%s</sha256>
+                            <sizeBytes>%d</sizeBytes>
+                            <minAppVersion>0.0.1</minAppVersion>
+                            <notes>Notas</notes>
+                          </release>
+                        </plugin>
+                        """.formatted(sha256, size);
+                respond(exchange, 200, metadata.getBytes(StandardCharsets.UTF_8),
+                        "application/xml; charset=UTF-8", "\"meta-1\"");
+            } else if (path.startsWith("/releases/")) {
+                respond(exchange, 200, jarBytes, "application/java-archive", null);
+            } else {
+                respond(exchange, 404, new byte[] { 1 }, "text/plain", null);
+            }
+        });
+        newService();
+
+        awaitDone(service.checkForUpdates(true));
+        PluginUpdateStatus status = service.statusOf(PLUGIN_ID);
+        assertNotNull(status);
+        assertEquals("2.0.0", status.latestVersion());
+        assertTrue(status.updateAvailable());
+        assertEquals("Plugin Teste", status.release().name());
+        assertEquals("Plugin instalável de teste", status.release().description());
+        assertEquals("Notas", status.release().notes());
+
+        awaitDone(service.update(PLUGIN_ID, null));
+        assertEquals("2.0.0", loaded(PLUGIN_ID).getVersao());
+        assertFalse(service.statusOf(PLUGIN_ID).updateAvailable());
+    }
+
     private static final class LocalDownloader extends PluginDownloader {
 
         private final String baseUrl;

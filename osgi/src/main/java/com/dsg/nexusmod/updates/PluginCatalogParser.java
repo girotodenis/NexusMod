@@ -1,6 +1,5 @@
 package com.dsg.nexusmod.updates;
 
-import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -9,67 +8,43 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.ErrorHandler;
-import org.xml.sax.SAXException;
-import org.xml.sax.SAXParseException;
 
 /**
- * Parser seguro do catálogo XML v1 ({@code <plugins schemaVersion="1">}).
+ * Parser seguro do catálogo XML ({@code <plugins schemaVersion="2">}) com
+ * suporte legado ao schema v1 com metadados completos inline.
  */
 final class PluginCatalogParser {
 
-    static final int SUPPORTED_SCHEMA_VERSION = 1;
+    static final int LEGACY_SCHEMA_VERSION = 1;
+    static final int MINIMAL_SCHEMA_VERSION = 2;
+    static final int SUPPORTED_SCHEMA_VERSION = MINIMAL_SCHEMA_VERSION;
 
+    private static final String DOCUMENT_LABEL = "Catálogo XML";
     private static final Pattern PLUGIN_ID = Pattern.compile("^[a-z0-9._-]+$");
     private static final Pattern SHA256 = Pattern.compile("^[0-9a-f]{64}$");
 
     private PluginCatalogParser() {
     }
 
-    static PluginCatalog parse(byte[] xml) {
-        if (xml == null || xml.length == 0) {
-            throw invalid("documento XML vazio");
-        }
-        Document document;
-        try {
-            DocumentBuilderFactory factory = secureFactory();
-            DocumentBuilder builder = factory.newDocumentBuilder();
-            builder.setEntityResolver((publicId, systemId) -> {
-                throw new SAXException("Entidades externas não são permitidas");
-            });
-            builder.setErrorHandler(new SilentErrorHandler());
-            document = builder.parse(new ByteArrayInputStream(xml));
-        } catch (SAXParseException ex) {
-            throw new PluginUpdateException(
-                    PluginUpdateErrorCode.CATALOG_INVALID,
-                    "Catálogo XML inválido: XML malformado ou com DOCTYPE não permitido ("
-                            + ex.getMessage() + ")",
-                    ex);
-        } catch (PluginUpdateException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new PluginUpdateException(
-                    PluginUpdateErrorCode.CATALOG_INVALID,
-                    "Catálogo XML inválido: não foi possível interpretar o XML",
-                    ex);
-        }
+    static ParsedCatalog parse(byte[] xml) {
+        return parse(xml, false);
+    }
 
+    static ParsedCatalog parse(byte[] xml, boolean allowLocalHttp) {
+        Document document = XmlSupport.parseDocument(xml, DOCUMENT_LABEL);
         Element root = document.getDocumentElement();
         if (root == null || !"plugins".equals(root.getTagName())) {
             throw invalid("elemento raiz deve ser <plugins>");
         }
         int schemaVersion = parseSchemaVersion(root);
-        Instant updatedAt = parseInstant(optionalChildText(root, "updatedAt"), "updatedAt", null);
+        Instant updatedAt = parseInstant(
+                XmlSupport.optionalChildText(root, "updatedAt"), "updatedAt", null);
 
-        List<PluginRelease> releases = new ArrayList<>();
+        List<CatalogEntry> entries = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
         NodeList children = root.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
@@ -81,26 +56,12 @@ final class PluginCatalogParser {
             if (!"plugin".equals(element.getTagName())) {
                 continue;
             }
-            PluginRelease release = parsePlugin(element, seenIds);
-            releases.add(release);
+            CatalogEntry entry = schemaVersion == LEGACY_SCHEMA_VERSION
+                    ? parseLegacyPlugin(element, seenIds, allowLocalHttp)
+                    : parseMinimalPlugin(element, seenIds, allowLocalHttp);
+            entries.add(entry);
         }
-        return new PluginCatalog(schemaVersion, updatedAt, releases);
-    }
-
-    private static DocumentBuilderFactory secureFactory() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(false);
-        factory.setValidating(false);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-        return factory;
+        return new ParsedCatalog(schemaVersion, updatedAt, entries);
     }
 
     private static int parseSchemaVersion(Element root) {
@@ -114,95 +75,98 @@ final class PluginCatalogParser {
         } catch (NumberFormatException ex) {
             throw invalid("schemaVersion inválido: " + raw);
         }
-        if (version != SUPPORTED_SCHEMA_VERSION) {
+        if (version != LEGACY_SCHEMA_VERSION && version != MINIMAL_SCHEMA_VERSION) {
             throw invalid("schemaVersion não suportado: " + version);
         }
         return version;
     }
 
-    private static PluginRelease parsePlugin(Element plugin, Set<String> seenIds) {
-        String id = plugin.getAttribute("id");
-        if (id == null || id.isBlank()) {
-            throw invalid("plugin sem atributo id");
-        }
-        id = id.trim();
-        if (!PLUGIN_ID.matcher(id).matches()) {
-            throw invalid("plugin '" + id + "': id inválido");
-        }
-        if (!seenIds.add(id)) {
-            throw invalid("plugin '" + id + "': id duplicado");
-        }
+    private static CatalogEntry parseMinimalPlugin(
+            Element plugin,
+            Set<String> seenIds,
+            boolean allowLocalHttp) {
+        String id = parsePluginId(plugin, seenIds);
         String pluginLabel = "plugin '" + id + "'";
 
-        String name = requiredText(plugin, "name", pluginLabel);
+        String name = XmlSupport.requiredText(plugin, "name", pluginLabel);
         if (name.isBlank()) {
             throw invalid(pluginLabel + ": campo 'name' não pode ser vazio");
         }
-        String version = requiredText(plugin, "version", pluginLabel).trim();
-        if (PluginVersion.tryParse(version).isEmpty()) {
-            throw invalid(pluginLabel + ": campo 'version' inválido (SemVer): " + version);
-        }
-        requiredElement(plugin, "description", pluginLabel);
-        String description = textOf(plugin, "description");
+        XmlSupport.requiredElement(plugin, "description", pluginLabel);
+        String description = XmlSupport.textOf(plugin, "description");
 
-        String rawUrl = requiredText(plugin, "url", pluginLabel).trim();
+        String rawUrl = XmlSupport.requiredText(plugin, "url", pluginLabel).trim();
         if (rawUrl.isBlank()) {
             throw invalid(pluginLabel + ": campo 'url' não pode ser vazio");
         }
         String pageUrl;
         try {
-            pageUrl = PluginUpdateUrls.normalizePageUrl(rawUrl);
+            pageUrl = PluginUpdateUrls.normalizePageUrl(rawUrl, allowLocalHttp);
         } catch (IllegalArgumentException ex) {
             throw invalid(pluginLabel + ": campo 'url' inválido: " + ex.getMessage());
         }
 
-        String explicitDownloadUrl = optionalChildText(plugin, "downloadUrl");
+        return new CatalogEntry(id, name, description, pageUrl, null);
+    }
+
+    private static CatalogEntry parseLegacyPlugin(
+            Element plugin,
+            Set<String> seenIds,
+            boolean allowLocalHttp) {
+        String id = parsePluginId(plugin, seenIds);
+        String pluginLabel = "plugin '" + id + "'";
+
+        String name = XmlSupport.requiredText(plugin, "name", pluginLabel);
+        if (name.isBlank()) {
+            throw invalid(pluginLabel + ": campo 'name' não pode ser vazio");
+        }
+        String version = XmlSupport.requiredText(plugin, "version", pluginLabel).trim();
+        if (PluginVersion.tryParse(version).isEmpty()) {
+            throw invalid(pluginLabel + ": campo 'version' inválido (SemVer): " + version);
+        }
+        XmlSupport.requiredElement(plugin, "description", pluginLabel);
+        String description = XmlSupport.textOf(plugin, "description");
+
+        String rawUrl = XmlSupport.requiredText(plugin, "url", pluginLabel).trim();
+        if (rawUrl.isBlank()) {
+            throw invalid(pluginLabel + ": campo 'url' não pode ser vazio");
+        }
+        String pageUrl;
+        try {
+            pageUrl = PluginUpdateUrls.normalizePageUrl(rawUrl, allowLocalHttp);
+        } catch (IllegalArgumentException ex) {
+            throw invalid(pluginLabel + ": campo 'url' inválido: " + ex.getMessage());
+        }
+
+        String explicitDownloadUrl = XmlSupport.optionalChildText(plugin, "downloadUrl");
         String downloadUrl;
         try {
-            downloadUrl = PluginUpdateUrls.resolveDownloadUrl(pageUrl, id, version, explicitDownloadUrl);
+            downloadUrl = PluginUpdateUrls.resolveDownloadUrl(
+                    pageUrl, id, version, explicitDownloadUrl, allowLocalHttp);
         } catch (IllegalArgumentException ex) {
             String field = explicitDownloadUrl != null && !explicitDownloadUrl.isBlank()
                     ? "downloadUrl" : "url";
             throw invalid(pluginLabel + ": campo '" + field + "' inválido: " + ex.getMessage());
         }
 
-        String sha256 = requiredText(plugin, "sha256", pluginLabel).trim();
+        String sha256 = XmlSupport.requiredText(plugin, "sha256", pluginLabel).trim();
         if (!SHA256.matcher(sha256).matches()) {
             throw invalid(pluginLabel + ": campo 'sha256' deve ter 64 caracteres hexadecimais minúsculos");
         }
 
-        String rawSize = requiredText(plugin, "sizeBytes", pluginLabel).trim();
-        long sizeBytes;
-        try {
-            sizeBytes = Long.parseLong(rawSize);
-        } catch (NumberFormatException ex) {
-            throw invalid(pluginLabel + ": campo 'sizeBytes' inválido: " + rawSize);
-        }
-        if (sizeBytes <= 0L) {
-            throw invalid(pluginLabel + ": campo 'sizeBytes' deve ser maior que zero");
-        }
-        if (sizeBytes > PluginUpdateSettings.MAX_JAR_BYTES) {
-            throw invalid(pluginLabel + ": campo 'sizeBytes' excede o limite de "
-                    + PluginUpdateSettings.MAX_JAR_BYTES + " bytes");
-        }
+        String rawSize = XmlSupport.requiredText(plugin, "sizeBytes", pluginLabel).trim();
+        long sizeBytes = parseSize(pluginLabel, rawSize);
 
-        String minAppVersion = optionalChildText(plugin, "minAppVersion");
-        if (minAppVersion == null || minAppVersion.isBlank()) {
-            minAppVersion = "0.0.0";
-        } else {
-            minAppVersion = minAppVersion.trim();
-            if (PluginVersion.tryParse(minAppVersion).isEmpty()) {
-                throw invalid(pluginLabel + ": campo 'minAppVersion' inválido (SemVer): " + minAppVersion);
-            }
-        }
+        String minAppVersion = parseMinAppVersion(
+                XmlSupport.optionalChildText(plugin, "minAppVersion"), pluginLabel);
 
-        String notes = optionalChildText(plugin, "releaseNotes");
+        String notes = XmlSupport.optionalChildText(plugin, "releaseNotes");
         notes = notes == null ? "" : notes.trim();
 
         Instant publishedAt = parseInstant(
-                optionalChildText(plugin, "publishedAt"), "publishedAt", pluginLabel);
+                XmlSupport.optionalChildText(plugin, "publishedAt"), "publishedAt", pluginLabel);
 
-        return new PluginRelease(
+        PluginRelease release = new PluginRelease(
                 id,
                 version,
                 minAppVersion,
@@ -214,49 +178,59 @@ final class PluginCatalogParser {
                 publishedAt,
                 name,
                 description);
+        return CatalogEntry.fromLegacyRelease(release);
     }
 
-    private static String requiredText(Element parent, String tagName, String pluginLabel) {
-        Element child = requiredElement(parent, tagName, pluginLabel);
-        return child.getTextContent() == null ? "" : child.getTextContent().trim();
-    }
-
-    private static Element requiredElement(Element parent, String tagName, String pluginLabel) {
-        Element child = directChild(parent, tagName);
-        if (child == null) {
-            throw invalid(pluginLabel + ": campo obrigatório ausente '" + tagName + "'");
+    private static String parsePluginId(Element plugin, Set<String> seenIds) {
+        String id = plugin.getAttribute("id");
+        if (id == null || id.isBlank()) {
+            throw invalid("plugin sem atributo id");
         }
-        return child;
-    }
-
-    private static String textOf(Element parent, String tagName) {
-        Element child = directChild(parent, tagName);
-        if (child == null) {
-            return "";
+        id = id.trim();
+        if (!PLUGIN_ID.matcher(id).matches()) {
+            throw invalid("plugin '" + id + "': id inválido");
         }
-        return child.getTextContent() == null ? "" : child.getTextContent().trim();
-    }
-
-    private static String optionalChildText(Element parent, String tagName) {
-        Element child = directChild(parent, tagName);
-        if (child == null) {
-            return null;
+        if (!seenIds.add(id)) {
+            throw invalid("plugin '" + id + "': id duplicado");
         }
-        return child.getTextContent() == null ? "" : child.getTextContent().trim();
+        return id;
     }
 
-    private static Element directChild(Element parent, String tagName) {
-        NodeList children = parent.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            Node node = children.item(i);
-            if (node.getNodeType() == Node.ELEMENT_NODE && tagName.equals(node.getNodeName())) {
-                return (Element) node;
-            }
+    static String parseMinAppVersion(String raw, String label) {
+        if (raw == null || raw.isBlank()) {
+            return "0.0.0";
         }
-        return null;
+        String value = raw.trim();
+        if (PluginVersion.tryParse(value).isEmpty()) {
+            throw invalid(label + ": campo 'minAppVersion' inválido (SemVer): " + value);
+        }
+        return value;
     }
 
-    private static Instant parseInstant(String raw, String field, String pluginLabel) {
+    static long parseSize(String label, String rawSize) {
+        long sizeBytes;
+        try {
+            sizeBytes = Long.parseLong(rawSize);
+        } catch (NumberFormatException ex) {
+            throw invalid(label + ": campo 'sizeBytes' inválido: " + rawSize);
+        }
+        if (sizeBytes <= 0L) {
+            throw invalid(label + ": campo 'sizeBytes' deve ser maior que zero");
+        }
+        if (sizeBytes > PluginUpdateSettings.MAX_JAR_BYTES) {
+            throw invalid(label + ": campo 'sizeBytes' excede o limite de "
+                    + PluginUpdateSettings.MAX_JAR_BYTES + " bytes");
+        }
+        return sizeBytes;
+    }
+
+    static void validateSha256(String sha256, String label) {
+        if (sha256 == null || !SHA256.matcher(sha256).matches()) {
+            throw invalid(label + ": campo 'sha256' deve ter 64 caracteres hexadecimais minúsculos");
+        }
+    }
+
+    static Instant parseInstant(String raw, String field, String pluginLabel) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -269,26 +243,6 @@ final class PluginCatalogParser {
     }
 
     private static PluginUpdateException invalid(String message) {
-        return new PluginUpdateException(
-                PluginUpdateErrorCode.CATALOG_INVALID,
-                "Catálogo XML inválido: " + message);
-    }
-
-    private static final class SilentErrorHandler implements ErrorHandler {
-
-        @Override
-        public void warning(SAXParseException exception) {
-            // Ignora avisos do parser.
-        }
-
-        @Override
-        public void error(SAXParseException exception) throws SAXException {
-            throw exception;
-        }
-
-        @Override
-        public void fatalError(SAXParseException exception) throws SAXException {
-            throw exception;
-        }
+        return XmlSupport.invalid(DOCUMENT_LABEL, message);
     }
 }

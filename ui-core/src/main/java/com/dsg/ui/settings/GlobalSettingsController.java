@@ -1347,11 +1347,33 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 
 			gbc.gridx = 0;
 			gbc.gridy = 4;
+			gbc.weightx = 0;
+			gbc.fill = GridBagConstraints.NONE;
+			add(new JLabel("Janela na inicialização:"), gbc);
+
+			JComboBox<AppearanceSettings.WindowStartupMode> windowCombo = new JComboBox<>();
+			for (AppearanceSettings.WindowStartupMode mode : AppearanceSettings.WindowStartupMode.values()) {
+				windowCombo.addItem(mode);
+			}
+			windowCombo.setSelectedItem(appearance.windowStartupMode());
+			windowCombo.addActionListener(e -> {
+				Object selected = windowCombo.getSelectedItem();
+				if (selected instanceof AppearanceSettings.WindowStartupMode mode) {
+					appearance.saveWindowStartupMode(mode);
+				}
+			});
+
+			gbc.gridx = 1;
+			gbc.gridy = 4;
+			add(windowCombo, gbc);
+
+			gbc.gridx = 0;
+			gbc.gridy = 5;
 			gbc.gridwidth = 2;
 			gbc.weightx = 1.0;
 			gbc.fill = GridBagConstraints.HORIZONTAL;
 			JLabel hint = new JLabel(
-					"Tema, texto do cabeçalho e largura do menu são aplicados imediatamente; a opção de abertura é usada na próxima execução.");
+					"Tema, texto do cabeçalho e largura do menu são aplicados imediatamente; as opções de abertura do menu e da janela são usadas na próxima execução.");
 			hint.setFont(new Font("Arial", Font.ITALIC, 12));
 			add(hint, gbc);
 		}

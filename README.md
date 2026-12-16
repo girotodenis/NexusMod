@@ -117,7 +117,12 @@ A base expõe `PluginInstallService` (disponível também em
 ## Atualização online de plugins
 
 Plugins podem ser atualizados a partir de um catálogo XML publicado no GitHub
-Pages (ou outro host HTTPS configurado), sem reiniciar o aplicativo:
+Pages (ou outro host HTTPS configurado), sem reiniciar o aplicativo. O
+catálogo central guarda apenas `id`, nome, descrição e URL de cada plugin; os
+metadados da versão publicada (`version`, `downloadUrl`, `sha256`,
+`sizeBytes`, `minAppVersion`, `notes` e `publishedAt`) ficam no `plugin.xml`
+gerado no repositório do próprio plugin, então um novo deploy do plugin já
+publica a atualização sem alterar o catálogo:
 
 - **URL do catálogo:** configurável em **Configurações → Plugins** (campo
   **URL do catálogo**, botões **Salvar URL** e **Restaurar padrão**), com

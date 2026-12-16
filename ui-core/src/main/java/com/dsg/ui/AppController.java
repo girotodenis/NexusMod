@@ -1,11 +1,15 @@
 package com.dsg.ui;
 
+import java.awt.Frame;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +50,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	private final java.util.Map<ControllerContent<?>, String> contentPluginIds =
 			Collections.synchronizedMap(new WeakHashMap<>());
 	private TaskNotificationManager notificationManager;
+	private boolean windowStateInitialized;
 	
 	private OSGiFramework osgiService;
 	private SettingsService settingsService;
@@ -119,6 +124,38 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		panel.configureSideMenuWidth(appearance.menuWidthAuto(), appearance.menuWidth());
 		panel.setSideMenuExpanded(appearance.initialMenuExpanded());
 		panel.setSideMenuToggleListener(appearance::rememberMenuState);
+		applySavedWindowState(appearance);
+	}
+
+	private void applySavedWindowState(AppearanceSettings appearance) {
+		if (frame == null || windowStateInitialized) {
+			return;
+		}
+		windowStateInitialized = true;
+		SwingUtilities.invokeLater(() -> {
+			if (frame == null) {
+				return;
+			}
+			frame.addWindowStateListener(e -> {
+				boolean wasMaximized = (e.getOldState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
+				boolean nowMaximized = (e.getNewState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
+				if (wasMaximized != nowMaximized) {
+					appearance.rememberWindowState(nowMaximized);
+				}
+			});
+			frame.addWindowListener(new WindowAdapter() {
+				@Override
+				public void windowClosing(WindowEvent e) {
+					boolean maximized = (frame.getExtendedState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
+					appearance.rememberWindowState(maximized);
+				}
+			});
+			if (appearance.initialWindowMaximized()) {
+				frame.setExtendedState(frame.getExtendedState() | Frame.MAXIMIZED_BOTH);
+			} else if (appearance.windowStartupMode() == AppearanceSettings.WindowStartupMode.NORMAL) {
+				frame.setExtendedState(Frame.NORMAL);
+			}
+		});
 	}
 
 	public void openGlobalSettings() {

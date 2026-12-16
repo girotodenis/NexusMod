@@ -45,6 +45,8 @@ def main() -> None:
     parser.add_argument("--properties", default="src/main/resources/plugin.properties")
     parser.add_argument("--output", default="site", help="Diretório de saída do site")
     parser.add_argument("--version", default=None, help="Versão esperada (opcional)")
+    parser.add_argument("--min-app-version", default=None,
+                        help="Versão mínima do NexusMod (padrão: plugin.minAppVersion ou 0.0.0)")
     parser.add_argument("--notes", default="", help="Notas da versão (opcional)")
     args = parser.parse_args()
 
@@ -63,12 +65,15 @@ def main() -> None:
     provider = props.get("plugin.provider", "")
     plugin_class = props.get("plugin.class", "")
     homepage = props.get("plugin.homepage", "")
+    min_app_version = args.min_app_version or props.get("plugin.minAppVersion", "0.0.0") or "0.0.0"
     name = props.get("plugin.name", plugin_id)
 
     if not ID_RE.match(plugin_id):
         raise SystemExit(f"plugin.id inválido: {plugin_id!r}")
     if not SEMVER_RE.match(version):
         raise SystemExit(f"plugin.version inválida (SemVer): {version!r}")
+    if not SEMVER_RE.match(min_app_version):
+        raise SystemExit(f"minAppVersion inválida (SemVer): {min_app_version!r}")
     if args.version and args.version != version:
         raise SystemExit(f"Versão esperada {args.version} difere de plugin.version {version}")
     if not plugin_class or not CLASS_RE.match(plugin_class):
@@ -101,6 +106,7 @@ def main() -> None:
     <downloadUrl>{html.escape(download_url)}</downloadUrl>
     <sha256>{checksum}</sha256>
     <sizeBytes>{size}</sizeBytes>
+    <minAppVersion>{html.escape(min_app_version)}</minAppVersion>
     <notes>{html.escape(args.notes)}</notes>
   </release>
 </plugin>
@@ -136,6 +142,7 @@ def main() -> None:
     print(f"  plugin.id={plugin_id} plugin.version={version}")
     print(f"  releases/{asset_name} size={size} sha256={checksum}")
     print(f"  downloadUrl={download_url}")
+    print(f"  minAppVersion={min_app_version}")
 
 
 if __name__ == "__main__":

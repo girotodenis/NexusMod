@@ -30,10 +30,14 @@ plugin.provider=Tela Renda Provider
 plugin.description=Modulo de controle de investimentos
 plugin.class=com.dsg.nexusmod.renda.RendaActivator
 plugin.homepage=https://girotodenis.github.io/plugin-renda/
+plugin.minAppVersion=0.0.1
 ```
 
 - `plugin.homepage` é opcional para o PF4J e informa a URL da GitHub Pages do
   plugin.
+- `plugin.minAppVersion` (opcional, padrão `0.0.0`) informa a versão mínima do
+  NexusMod exigida pela versão publicada. Também pode ser sobrescrito com
+  `--min-app-version` no script de geração.
 - `plugin.version` deve ser igual à versão da tag usada para publicar.
 - `plugin.dependencies` (opcional) lista dependências no formato PF4J, por
   exemplo `plugin.dependencies=base-plugin@>=1.0.0,opcional?`. Ao instalar
@@ -53,6 +57,12 @@ Ele executa:
 3. localização do JAR em `target/`;
 4. `python3 scripts/gerar-site.py --jar <jar> --output site`;
 5. upload/deploy do diretório `site/` no GitHub Pages.
+
+O `plugin.xml` gerado no site é o arquivo de metadados da versão publicada:
+contém `version`, `downloadUrl`, `sha256`, `sizeBytes`, `minAppVersion`,
+`notes` e `publishedAt`. O app consulta esse arquivo a partir da URL do plugin
+no catálogo, então um novo deploy do plugin já basta para publicar uma
+atualização.
 
 ## Publicar
 
@@ -83,6 +93,8 @@ Abra `site/index.html` ou confira `site/plugin.xml` e `site/SHA256SUMS.txt`.
 
 ## Depois de publicar
 
-Atualize o repositório central do catálogo (`plugins.xml`) com a nova versão,
-o SHA-256, o tamanho e a URL do JAR. Veja
+Nenhuma alteração no catálogo central é necessária para atualizações de
+plugins já cadastrados: o app relê o `plugin.xml` do plugin a cada verificação.
+O catálogo central (`plugins.xml`) só precisa ser atualizado quando um plugin
+novo for adicionado, e contém apenas `id`, `name`, `description` e `url`. Veja
 [`../indice-repo/README.md`](../indice-repo/README.md).

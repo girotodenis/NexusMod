@@ -36,7 +36,7 @@ public final class PluginUpdateUrls {
      */
     public static String validateCatalogUrl(String url) {
         try {
-            URI uri = parseHttpsUrl(url, false);
+            URI uri = parseUrl(url, false, false);
             return rebuild(uri, false, false);
         } catch (IllegalArgumentException ex) {
             throw new PluginUpdateException(
@@ -49,7 +49,11 @@ public final class PluginUpdateUrls {
      * Normaliza a URL HTTPS da página de um plugin, com barra final.
      */
     public static String normalizePageUrl(String url) {
-        URI uri = parseHttpsUrl(url, true);
+        return normalizePageUrl(url, false);
+    }
+
+    static String normalizePageUrl(String url, boolean allowLocalHttp) {
+        URI uri = parseUrl(url, true, allowLocalHttp);
         return rebuild(uri, true, false);
     }
 
@@ -57,7 +61,11 @@ public final class PluginUpdateUrls {
      * Valida uma URL HTTPS explícita de download.
      */
     public static String normalizeDownloadUrl(String url) {
-        URI uri = parseHttpsUrl(url, true);
+        return normalizeDownloadUrl(url, false);
+    }
+
+    static String normalizeDownloadUrl(String url, boolean allowLocalHttp) {
+        URI uri = parseUrl(url, true, allowLocalHttp);
         return rebuild(uri, false, false);
     }
 
@@ -70,12 +78,21 @@ public final class PluginUpdateUrls {
             String pluginId,
             String version,
             String explicitDownloadUrl) {
-        String normalizedPage = normalizePageUrl(pageUrl);
+        return resolveDownloadUrl(pageUrl, pluginId, version, explicitDownloadUrl, false);
+    }
+
+    static String resolveDownloadUrl(
+            String pageUrl,
+            String pluginId,
+            String version,
+            String explicitDownloadUrl,
+            boolean allowLocalHttp) {
+        String normalizedPage = normalizePageUrl(pageUrl, allowLocalHttp);
         if (explicitDownloadUrl != null && !explicitDownloadUrl.isBlank()) {
-            return normalizeDownloadUrl(explicitDownloadUrl);
+            return normalizeDownloadUrl(explicitDownloadUrl, allowLocalHttp);
         }
         String fallback = normalizedPage + "releases/" + pluginId + "-" + version + ".jar";
-        return normalizeDownloadUrl(fallback);
+        return normalizeDownloadUrl(fallback, allowLocalHttp);
     }
 
     static boolean isLoopbackHost(String host) {
@@ -89,7 +106,7 @@ public final class PluginUpdateUrls {
                 || normalized.equals("[::1]");
     }
 
-    private static URI parseHttpsUrl(String rawUrl, boolean requireAllowedHost) {
+    private static URI parseUrl(String rawUrl, boolean requireAllowedHost, boolean allowLocalHttp) {
         if (rawUrl == null || rawUrl.isBlank()) {
             throw new IllegalArgumentException("URL vazia");
         }
@@ -100,17 +117,21 @@ public final class PluginUpdateUrls {
         } catch (URISyntaxException ex) {
             throw new IllegalArgumentException("URL malformada: " + trimmed);
         }
-        if (uri.getScheme() == null || !"https".equalsIgnoreCase(uri.getScheme())) {
+        String host = uri.getHost();
+        boolean loopback = allowLocalHttp && isLoopbackHost(host);
+        String scheme = uri.getScheme();
+        boolean https = "https".equalsIgnoreCase(scheme);
+        boolean localHttp = loopback && "http".equalsIgnoreCase(scheme);
+        if (scheme == null || (!https && !localHttp)) {
             throw new IllegalArgumentException("a URL deve usar HTTPS: " + trimmed);
         }
         if (uri.getRawUserInfo() != null || uri.getUserInfo() != null) {
             throw new IllegalArgumentException("a URL não pode conter credenciais: " + trimmed);
         }
-        String host = uri.getHost();
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("a URL não possui host válido: " + trimmed);
         }
-        if (requireAllowedHost && !isAllowedHost(host)) {
+        if (requireAllowedHost && !isAllowedHost(host) && !loopback) {
             throw new IllegalArgumentException("host não permitido: " + host);
         }
         return uri;
@@ -126,7 +147,8 @@ public final class PluginUpdateUrls {
         if (ensureTrailingSlash && !path.endsWith("/")) {
             path = path + "/";
         }
-        StringBuilder sb = new StringBuilder("https://").append(host);
+        StringBuilder sb = new StringBuilder(uri.getScheme().toLowerCase(Locale.ROOT))
+                .append("://").append(host);
         if (port != -1) {
             sb.append(':').append(port);
         }

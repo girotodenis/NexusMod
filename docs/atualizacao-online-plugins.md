@@ -239,59 +239,69 @@ Exemplo: `girotodenis/nexusmod-plugins-index`, publicado via GitHub Pages em:
 https://girotodenis.github.io/nexusmod-plugins-index/plugins.xml
 ```
 
-O arquivo `plugins.xml` é um XML pequeno com um `<plugin>` para cada plugin
-publicado. Campos mínimos pedidos pelo app:
+O catálogo guarda apenas os dados de descoberta de cada plugin:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<plugins schemaVersion="1">
+<plugins schemaVersion="2">
   <updatedAt>2026-12-15T12:00:00Z</updatedAt>
 
   <plugin id="renda-plugin">
     <name>Renda</name>
-    <version>1.0.0</version>
     <description>Módulo de controle de investimentos</description>
     <url>https://girotodenis.github.io/plugin-renda/</url>
-    <downloadUrl>https://girotodenis.github.io/plugin-renda/releases/renda-plugin-1.0.0.jar</downloadUrl>
-    <sha256>3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3</sha256>
-    <sizeBytes>48213</sizeBytes>
-    <minAppVersion>0.0.1</minAppVersion>
-    <releaseNotes>Correções e novo painel de ativos.</releaseNotes>
-    <publishedAt>2026-12-15T12:00:00Z</publishedAt>
   </plugin>
 
   <plugin id="teste-plugin">
     <name>Teste</name>
-    <version>1.0.1</version>
     <description>Tela teste com ícones padrões do sistema</description>
     <url>https://girotodenis.github.io/nexusmod-plugin-teste/</url>
-    <downloadUrl>https://girotodenis.github.io/nexusmod-plugin-teste/releases/teste-plugin-1.0.1.jar</downloadUrl>
-    <sha256>11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff</sha256>
-    <sizeBytes>30544</sizeBytes>
-    <minAppVersion>0.0.1</minAppVersion>
   </plugin>
 </plugins>
 ```
 
 Regras do catálogo:
 
-- `schemaVersion` inteiro; o cliente rejeita versões desconhecidas.
+- `schemaVersion` inteiro; o cliente aceita `1` (legado, metadados inline) e
+  `2` (apenas descoberta) e rejeita versões desconhecidas.
 - `<plugin id="...">` deve ser igual a `plugin.id` do descritor interno do JAR.
-- `<name>`, `<version>` e `<description>` são os campos básicos exibidos na
-  lista de plugins e na verificação de novidades.
-- `<url>` é a URL da GitHub Pages do plugin; obrigatória.
+- `<name>` e `<description>` são exibidos na lista de plugins.
+- `<url>` é a URL da GitHub Pages do plugin; obrigatória. O app consulta
+  `<url>plugin.xml` para obter os metadados da versão publicada.
+
+Os campos de release (`version`, `downloadUrl`, `sha256`, `sizeBytes`,
+`minAppVersion`, `notes`, `publishedAt`) ficam no `plugin.xml` gerado pelo
+repositório do próprio plugin. Assim, publicar uma atualização exige apenas um
+deploy do plugin, sem alterar o catálogo central.
+
+Exemplo de `<url>plugin.xml`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="renda-plugin" homepage="https://girotodenis.github.io/plugin-renda/">
+  <name>Renda</name>
+  <version>1.0.0</version>
+  <description>Módulo de controle de investimentos</description>
+  <release version="1.0.0" publishedAt="2026-12-15T12:00:00Z">
+    <downloadUrl>https://girotodenis.github.io/plugin-renda/releases/renda-plugin-1.0.0.jar</downloadUrl>
+    <sha256>3f2a8c1d4e5b6a7980c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3</sha256>
+    <sizeBytes>48213</sizeBytes>
+    <minAppVersion>0.0.1</minAppVersion>
+    <notes>Correções e novo painel de ativos.</notes>
+  </release>
+</plugin>
+```
+
+- `version` é obrigatória (SemVer) e define a versão mais recente do plugin.
 - `<downloadUrl>` é opcional: quando ausente, o app monta
   `<url>releases/<id>-<version>.jar`. Quando presente, deve ser HTTPS e
   apontar para um host permitido (`*.github.io`, `github.com`,
   `objects.githubusercontent.com`, `raw.githubusercontent.com`).
-- `<sha256>` (64 hex minúsculos) e `<sizeBytes>` são obrigatórios para habilitar
-  a atualização; sem eles o app mostra a versão, mas bloqueia o botão
-  Atualizar com mensagem de catálogo inválido.
+- `<sha256>` (64 hex minúsculos) e `<sizeBytes>` são obrigatórios.
 - `<minAppVersion>` é opcional (padrão `0.0.0`); versões acima da versão do app
   não são oferecidas.
-- `<releaseNotes>` e `<publishedAt>` são opcionais e informativos.
-- Um plugin deve aparecer apenas uma vez, com a versão mais recente; releases
-  anteriores ficam no backup local para rollback.
+- `<notes>` e `publishedAt` são opcionais e informativos.
+- O `id` do `plugin.xml` precisa corresponder ao plugin do catálogo.
 
 Dependências entre plugins são declaradas no descritor interno do JAR
 (`plugin.dependencies`), no formato do PF4J (`id`, `id@>=1.0.0` e `id?` para
@@ -335,12 +345,12 @@ pode levar alguns minutos para propagar uma alteração).
    `com.dsg.nexusmod.osgi.AppInfo.VERSION`. Hoje o valor está apenas nos POMs.
 4. **Validação do JAR baixado**, antes de tocar no plugin instalado:
    - tamanho igual a `sizeBytes` e dentro do limite global (ex.: 50 MB);
-   - SHA-256 igual ao `<sha256>` do XML;
+   - SHA-256 igual ao `<sha256>` do catálogo/metadados do plugin;
    - JAR é um ZIP válido e contém `plugin.properties`;
    - `plugin.id` e `plugin.version` internos iguais aos do XML;
    - a classe `plugin.class` existe no JAR;
    - se `plugin.homepage` existir no descritor, ele é registrado na UI (não é
-     usado para derivar URL de download — a fonte é o catálogo);
+     usado para derivar URL de download — a fonte é o `plugin.xml` do plugin);
    - nome do arquivo local é gerado pelo app (`<id>-<version>.jar`),
      nunca pelo nome vindo do servidor; `id` validado por `[a-z0-9._-]+`.
 5. **Rollback** aceita apenas versões presentes em `plugin-backups/<id>/` e
@@ -403,15 +413,20 @@ Passos:
 2. Resolver URL efetiva do catálogo (propriedade do sistema → configuração →
    padrão) e fazer `GET` com `If-None-Match` do último `ETag` salvo em
    `system/plugins.catalog.etag`.
-   - `304 Not Modified` → mantém status atual e atualiza `lastCheckedAt`.
-   - Timeout: 10 s conexão / 30 s leitura; tamanho máximo do XML 256 KB.
+   - `304 Not Modified` → reaproveita o catálogo em cache, mas ainda relê os
+     `plugin.xml` dos plugins para detectar atualizações.
+   - Timeout: 10 s conexão / 30 s leitura; tamanho máximo de cada XML 256 KB.
 3. Fazer parse do XML com `DocumentBuilderFactory` configurado de forma segura:
    `disallow-doctype-decl`, desabilitar entidades externas/`XInclude` e
    `FEATURE_SECURE_PROCESSING` (evita XXE e ataques de expansão). Validar
    `schemaVersion`, campos obrigatórios, SemVer e limites.
-4. Para cada plugin instalado (`osgiService.availablePlugins()`), localiza o
-   `id` no catálogo, compara versões e monta `PluginUpdateStatus` (incluindo
-   `rollbackVersions` do `PluginBackupStore`).
+4. Para cada plugin do catálogo, baixar `<url>plugin.xml` (com `ETag` próprio em
+   cache) e montar o `PluginRelease` com versão, download, checksum, tamanho,
+   `minAppVersion`, notas e data de publicação. Falha em um plugin não impede
+   os demais. Depois, para cada plugin instalado
+   (`osgiService.availablePlugins()`), localiza o `id` no catálogo, compara
+   versões e monta `PluginUpdateStatus` (incluindo `rollbackVersions` do
+   `PluginBackupStore`).
 5. Atualiza o mapa interno e notifica os listeners com
    `SwingUtilities.invokeLater`; a lista de plugins é repintada.
 6. Persistir `lastCheckedAt`/`etag` em `system/plugins.catalog.lastCheckedAt`
@@ -610,7 +625,7 @@ Pontos de compensação por etapa:
   `github.com`, `objects.githubusercontent.com`,
   `raw.githubusercontent.com`).
 - Parser XML endurecido: sem DOCTYPE/entidades externas, `schemaVersion`
-  suportado, limite de 256 KB no XML.
+  suportado, limite de 256 KB por XML (catálogo e `plugin.xml`).
 - Checksum SHA-256 obrigatório e validação estrutural do JAR antes de qualquer
   alteração.
 - Limites: XML ≤ 256 KB, JAR ≤ 50 MB, timeouts de conexão/leitura e limite

@@ -114,6 +114,50 @@ class AppearanceSettingsTest {
 	}
 
 	@Test
+	void janelaPadraoLembraUltimoEstadoESemRegistroIniciaNormal() {
+		AppearanceSettings settings = new AppearanceSettings(new InMemorySettings());
+
+		assertEquals(AppearanceSettings.WindowStartupMode.REMEMBER, settings.windowStartupMode());
+		assertFalse(settings.initialWindowMaximized());
+	}
+
+	@Test
+	void modosExplicitosDaJanelaSobrescrevemUltimoEstado() {
+		InMemorySettings stored = new InMemorySettings();
+		AppearanceSettings settings = new AppearanceSettings(stored);
+
+		settings.rememberWindowState(true);
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.NORMAL);
+		assertFalse(settings.initialWindowMaximized());
+
+		settings.rememberWindowState(false);
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.MAXIMIZED);
+		assertTrue(settings.initialWindowMaximized());
+	}
+
+	@Test
+	void modoLembrarDaJanelaRestauraUltimoEstado() {
+		InMemorySettings stored = new InMemorySettings();
+		AppearanceSettings settings = new AppearanceSettings(stored);
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.REMEMBER);
+
+		settings.rememberWindowState(true);
+		assertTrue(new AppearanceSettings(stored).initialWindowMaximized());
+		settings.rememberWindowState(false);
+		assertFalse(new AppearanceSettings(stored).initialWindowMaximized());
+	}
+
+	@Test
+	void valorInvalidoDeModoDaJanelaUsaPadrao() {
+		InMemorySettings stored = new InMemorySettings();
+		stored.set(AppearanceSettings.NAMESPACE, AppearanceSettings.KEY_WINDOW_STARTUP_MODE, "desconhecido");
+
+		AppearanceSettings settings = new AppearanceSettings(stored);
+
+		assertEquals(AppearanceSettings.WindowStartupMode.REMEMBER, settings.windowStartupMode());
+	}
+
+	@Test
 	void aceitaServicoNulo() {
 		AppearanceSettings settings = new AppearanceSettings(null);
 
@@ -122,11 +166,15 @@ class AppearanceSettingsTest {
 		settings.rememberMenuState(false);
 		settings.saveMenuWidthMode(AppearanceSettings.MenuWidthMode.FIXED);
 		settings.saveMenuWidth(300);
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.MAXIMIZED);
+		settings.rememberWindowState(true);
 
 		assertEquals(AppearanceSettings.DEFAULT_HEADER_TEXT, settings.headerText());
 		assertTrue(settings.initialMenuExpanded());
 		assertEquals(AppearanceSettings.MenuWidthMode.AUTO, settings.menuWidthMode());
 		assertEquals(AppearanceSettings.DEFAULT_MENU_WIDTH, settings.menuWidth());
+		assertEquals(AppearanceSettings.WindowStartupMode.REMEMBER, settings.windowStartupMode());
+		assertFalse(settings.initialWindowMaximized());
 	}
 
 	private static final class InMemorySettings implements SettingsService {

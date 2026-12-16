@@ -22,9 +22,12 @@ public final class AppearanceSettings {
 	public static final String KEY_MENU_LAST_STATE = "appearance.menu.lastState";
 	public static final String KEY_MENU_WIDTH_MODE = "appearance.menu.widthMode";
 	public static final String KEY_MENU_WIDTH = "appearance.menu.width";
+	public static final String KEY_WINDOW_STARTUP_MODE = "appearance.window.startupMode";
+	public static final String KEY_WINDOW_LAST_STATE = "appearance.window.lastState";
 	public static final String DEFAULT_HEADER_TEXT = "Cabeçalho do Aplicativo";
 	public static final MenuStartupMode DEFAULT_MENU_STARTUP_MODE = MenuStartupMode.OPEN;
 	public static final MenuWidthMode DEFAULT_MENU_WIDTH_MODE = MenuWidthMode.AUTO;
+	public static final WindowStartupMode DEFAULT_WINDOW_STARTUP_MODE = WindowStartupMode.REMEMBER;
 	public static final int DEFAULT_MENU_WIDTH = CustomSideMenu.DEFAULT_EXPANDED_WIDTH;
 	public static final int MIN_MENU_WIDTH = CustomSideMenu.MIN_EXPANDED_WIDTH;
 	public static final int MAX_MENU_WIDTH = CustomSideMenu.MAX_EXPANDED_WIDTH;
@@ -97,6 +100,41 @@ public final class AppearanceSettings {
 		}
 	}
 
+	public enum WindowStartupMode {
+		NORMAL("Normal", "normal"),
+		MAXIMIZED("Maximizado", "maximized"),
+		REMEMBER("Lembrar a última vez", "remember");
+
+		private final String displayName;
+		private final String value;
+
+		WindowStartupMode(String displayName, String value) {
+			this.displayName = displayName;
+			this.value = value;
+		}
+
+		public String value() {
+			return value;
+		}
+
+		@Override
+		public String toString() {
+			return displayName;
+		}
+
+		static WindowStartupMode fromValue(String raw) {
+			if (raw == null || raw.isBlank()) {
+				return DEFAULT_WINDOW_STARTUP_MODE;
+			}
+			return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+				case "normal" -> NORMAL;
+				case "maximized" -> MAXIMIZED;
+				case "remember" -> REMEMBER;
+				default -> DEFAULT_WINDOW_STARTUP_MODE;
+			};
+		}
+	}
+
 	private final SettingsService settingsService;
 
 	public AppearanceSettings(SettingsService settingsService) {
@@ -133,6 +171,30 @@ public final class AppearanceSettings {
 
 	public void rememberMenuState(boolean expanded) {
 		write(KEY_MENU_LAST_STATE, expanded ? "open" : "closed");
+	}
+
+	public WindowStartupMode windowStartupMode() {
+		return WindowStartupMode.fromValue(read(KEY_WINDOW_STARTUP_MODE));
+	}
+
+	public void saveWindowStartupMode(WindowStartupMode mode) {
+		write(KEY_WINDOW_STARTUP_MODE, (mode == null ? DEFAULT_WINDOW_STARTUP_MODE : mode).value());
+	}
+
+	public boolean initialWindowMaximized() {
+		return switch (windowStartupMode()) {
+			case NORMAL -> false;
+			case MAXIMIZED -> true;
+			case REMEMBER -> rememberedWindowMaximized();
+		};
+	}
+
+	public boolean rememberedWindowMaximized() {
+		return "maximized".equalsIgnoreCase(read(KEY_WINDOW_LAST_STATE).trim());
+	}
+
+	public void rememberWindowState(boolean maximized) {
+		write(KEY_WINDOW_LAST_STATE, maximized ? "maximized" : "normal");
 	}
 
 	public MenuWidthMode menuWidthMode() {

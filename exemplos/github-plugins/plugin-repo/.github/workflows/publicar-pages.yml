@@ -55,7 +55,8 @@ jobs:
           set -euo pipefail
           JAR=$(find target -maxdepth 1 -type f -name '*.jar' ! -name 'original-*.jar' | head -n 1)
           test -n "$JAR" || { echo "JAR não encontrado em target/"; exit 1; }
-          python3 scripts/gerar-site.py --jar "$JAR" --output site
+          NOTES=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME" || true)
+          python3 scripts/gerar-site.py --jar "$JAR" --output site --notes "$NOTES"
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5
