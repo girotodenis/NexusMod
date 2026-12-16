@@ -24,6 +24,8 @@ public final class AppearanceSettings {
 	public static final String KEY_MENU_WIDTH = "appearance.menu.width";
 	public static final String KEY_WINDOW_STARTUP_MODE = "appearance.window.startupMode";
 	public static final String KEY_WINDOW_LAST_STATE = "appearance.window.lastState";
+	public static final String KEY_SIDE_PANEL_PREFIX = "sidePanel.";
+	public static final String KEY_SIDE_PANEL_ACTIVE = "sidePanel.active";
 	public static final String DEFAULT_HEADER_TEXT = "Cabeçalho do Aplicativo";
 	public static final MenuStartupMode DEFAULT_MENU_STARTUP_MODE = MenuStartupMode.OPEN;
 	public static final MenuWidthMode DEFAULT_MENU_WIDTH_MODE = MenuWidthMode.AUTO;
@@ -230,6 +232,57 @@ public final class AppearanceSettings {
 			return DEFAULT_MENU_WIDTH;
 		}
 		return Math.max(MIN_MENU_WIDTH, Math.min(MAX_MENU_WIDTH, width));
+	}
+
+	public boolean sidePanelOpen(String id) {
+		return "true".equalsIgnoreCase(read(sidePanelKey(id, "open")).trim());
+	}
+
+	public void saveSidePanelOpen(String id, boolean open) {
+		write(sidePanelKey(id, "open"), open ? "true" : "false");
+	}
+
+	public int sidePanelWidth(String id, int defaultValue) {
+		String raw = read(sidePanelKey(id, "width"));
+		if (raw == null || raw.isBlank()) {
+			return defaultValue;
+		}
+		try {
+			int width = Integer.parseInt(raw.trim());
+			return width > 0 ? width : defaultValue;
+		} catch (NumberFormatException ex) {
+			return defaultValue;
+		}
+	}
+
+	public void saveSidePanelWidth(String id, int width) {
+		if (width > 0) {
+			write(sidePanelKey(id, "width"), String.valueOf(width));
+		}
+	}
+
+	public boolean sidePanelCollapsed(String id, boolean defaultValue) {
+		String raw = read(sidePanelKey(id, "collapsed"));
+		if (raw == null || raw.isBlank()) {
+			return defaultValue;
+		}
+		return "true".equalsIgnoreCase(raw.trim());
+	}
+
+	public void saveSidePanelCollapsed(String id, boolean collapsed) {
+		write(sidePanelKey(id, "collapsed"), collapsed ? "true" : "false");
+	}
+
+	public String activeSidePanel() {
+		return read(KEY_SIDE_PANEL_ACTIVE).trim();
+	}
+
+	public void saveActiveSidePanel(String id) {
+		write(KEY_SIDE_PANEL_ACTIVE, id == null ? "" : id);
+	}
+
+	private static String sidePanelKey(String id, String field) {
+		return KEY_SIDE_PANEL_PREFIX + (id == null ? "" : id) + "." + field;
 	}
 
 	public static String normalizeHeaderText(String text) {

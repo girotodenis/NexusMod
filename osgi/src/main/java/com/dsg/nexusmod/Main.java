@@ -43,6 +43,7 @@ import com.dsg.nexusmod.ui.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.ItemMenu;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.nexusmod.ui.SidePanelContributor;
 import com.dsg.nexusmod.ui.ThemeContributor;
 import com.dsg.nexusmod.ui.ThemeRegistry;
 import com.dsg.ui.AppController;
@@ -297,6 +298,17 @@ public class Main {
 				PluginContext.set((Plugin) plugin);
 				try {
 					app.addFooterAction((FooterAction) extensionPoint);
+				} finally {
+					PluginContext.clear();
+				}
+			}
+		});
+
+		osgiCore.registerPlugin(SidePanelContributor.class, (extensionPoint, plugin) -> {
+			if (extensionPoint != null) {
+				PluginContext.set((Plugin) plugin);
+				try {
+					app.addSidePanel((SidePanelContributor) extensionPoint);
 				} finally {
 					PluginContext.clear();
 				}

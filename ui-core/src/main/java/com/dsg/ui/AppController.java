@@ -3,7 +3,10 @@ package com.dsg.ui;
 import java.awt.Frame;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -28,6 +31,7 @@ import com.dsg.nexusmod.ui.OnDispose;
 import com.dsg.nexusmod.ui.OnHide;
 import com.dsg.nexusmod.ui.OnInit;
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.nexusmod.ui.SidePanelContributor;
 import com.dsg.nexusmod.ui.TaskNotificationType;
 import com.dsg.nexusmod.ui.ThemeRegistry;
 import com.dsg.nexusmod.updates.PluginUpdateService;
@@ -58,7 +62,24 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	private ThemeRegistry themeRegistry;
 	private PluginUpdateService pluginUpdateService;
 	private final java.util.Map<String, java.util.Set<Controller>> controllersByPlugin = new java.util.HashMap<>();
-	
+
+	private static final class SidePanelRegistration {
+		final String pluginId;
+		final SidePanelContributor contributor;
+		final ControllerContent<? extends JPanel> controller;
+
+		SidePanelRegistration(String pluginId, SidePanelContributor contributor,
+				ControllerContent<? extends JPanel> controller) {
+			this.pluginId = pluginId;
+			this.contributor = contributor;
+			this.controller = controller;
+		}
+	}
+
+	private final java.util.Map<String, SidePanelRegistration> sidePanels = new java.util.LinkedHashMap<>();
+	private final java.util.Set<String> visibleSidePanels = new java.util.HashSet<>();
+	private String lastOpenSidePanelId;
+
 	private final AbstractEventListener<Object> eventOpenSettings = (data) -> openGlobalSettings();
 	
 	private final AbstractEventListener<Progress> eventProgressBar = (event) -> {
@@ -66,14 +87,50 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	};
 	
 	private final AbstractEventListener<NotificacaoEvent> eventTask = (data)->{
-		notificationManager.addNotification(data.getMensagem(), data.getTipo());
+		if (notificationManager != null) {
+			notificationManager.addNotification(data.getMensagem(), data.getTipo());
+		}
 	};
 	
 	public AppController(JPanelApp panel,JFrame frame) {
 		this.panel = panel;
 		this.frame = frame;
 		this.panel.setControllerRoot(this);
-		this.notificationManager = new TaskNotificationManager(frame.getLayeredPane());
+		this.panel.setSidePanelListener(new JPanelApp.SidePanelListener() {
+			@Override
+			public void onSidePanelShown(String id) {
+				handleSidePanelShown(id);
+			}
+
+			@Override
+			public void onSidePanelHidden(String id) {
+				handleSidePanelHidden(id);
+			}
+
+			@Override
+			public void onSidePanelOpenChanged(String activeId) {
+				handleSidePanelOpenChanged(activeId);
+			}
+
+			@Override
+			public void onSidePanelCollapsedChanged(boolean collapsed) {
+				handleSidePanelCollapsedChanged(collapsed);
+			}
+
+			@Override
+			public void onSidePanelWidthChanged(String id, int width) {
+				handleSidePanelWidthChanged(id, width);
+			}
+		});
+		this.notificationManager = frame == null ? null : new TaskNotificationManager(frame.getLayeredPane());
+		if (frame != null) {
+			frame.addWindowListener(new WindowAdapter() {
+				@Override
+				public void windowClosing(WindowEvent e) {
+					disposeSidePanelControllers();
+				}
+			});
+		}
 		
 		registerEvent(Progress.class, eventProgressBar);
 		registerEvent(NotificacaoEvent.class, eventTask);
@@ -299,6 +356,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		if (pluginId == null) {
 			return;
 		}
+		removeSidePanelsByPlugin(pluginId);
 		getPanel().removeFooterActionsByPlugin(pluginId);
 		getPanel().removeMenuByPlugin(pluginId);
 
@@ -325,6 +383,229 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		}
 	}
 	
+	public void addSidePanel(SidePanelContributor contributor) {
+		addSidePanel(contributor, null);
+	}
+
+	public void addSidePanel(SidePanelContributor contributor, String pluginId) {
+		if (contributor == null || contributor.id() == null || contributor.id().isBlank()) {
+			return;
+		}
+		String resolvedPluginId = pluginId;
+		com.dsg.nexusmod.osgi.Plugin current = PluginContext.current();
+		if (current != null) {
+			resolvedPluginId = current.getPluginId();
+		}
+		String id = contributor.id();
+		if (sidePanels.containsKey(id)) {
+			removeSidePanel(id);
+		}
+		ControllerContent<? extends JPanel> controller = null;
+		try {
+			controller = contributor.createController();
+		} catch (RuntimeException e) {
+			log.error("Erro ao criar controller do painel lateral {}", id, e);
+		}
+		JPanel content = controller == null ? null : controller.getPanel();
+		if (content == null) {
+			content = new JPanel();
+		}
+		sidePanels.put(id, new SidePanelRegistration(resolvedPluginId, contributor, controller));
+		panel.addSidePanel(contributor, resolvedPluginId, content);
+
+		AppearanceSettings settings = appearanceSettings();
+		if (settings != null) {
+			int savedWidth = settings.sidePanelWidth(id, -1);
+			boolean collapsed = settings.sidePanelCollapsed(id, contributor.startCollapsed());
+			panel.applySidePanelState(id, savedWidth > 0 ? savedWidth : null, collapsed);
+			if (settings.sidePanelOpen(id) && shouldRestoreSidePanel(id, settings)) {
+				panel.openSidePanel(id);
+			}
+		}
+	}
+
+	private boolean shouldRestoreSidePanel(String id, AppearanceSettings settings) {
+		String active = settings.activeSidePanel();
+		return active == null || active.isBlank() || active.equals(id) || !sidePanels.containsKey(active);
+	}
+
+	public void removeSidePanel(String id) {
+		if (id == null) {
+			return;
+		}
+		SidePanelRegistration registration = sidePanels.get(id);
+		if (registration == null) {
+			return;
+		}
+		panel.removeSidePanel(id);
+		sidePanels.remove(id);
+		visibleSidePanels.remove(id);
+		if (id.equals(lastOpenSidePanelId)) {
+			lastOpenSidePanelId = null;
+		}
+		ControllerContent<? extends JPanel> controller = registration.controller;
+		if (controller instanceof OnDispose) {
+			try {
+				((OnDispose) controller).onDispose();
+			} catch (RuntimeException e) {
+				log.error("Erro ao executar onDispose do painel lateral {}", id, e);
+			}
+		}
+		if (controller != null) {
+			initialized.remove(controller);
+		}
+	}
+
+	public void removeSidePanelsByPlugin(String pluginId) {
+		if (pluginId == null) {
+			return;
+		}
+		List<String> ids = new ArrayList<>();
+		for (java.util.Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
+			if (pluginId.equals(entry.getValue().pluginId)) {
+				ids.add(entry.getKey());
+			}
+		}
+		for (String id : ids) {
+			removeSidePanel(id);
+		}
+	}
+
+	@Override
+	public void openSidePanel(String id) {
+		if (id == null || !sidePanels.containsKey(id)) {
+			log.warn("Painel lateral não encontrado: {}", id);
+			return;
+		}
+		panel.openSidePanel(id);
+	}
+
+	@Override
+	public void closeSidePanel() {
+		panel.closeSidePanel();
+	}
+
+	@Override
+	public void toggleSidePanel(String id) {
+		if (id == null || !sidePanels.containsKey(id)) {
+			return;
+		}
+		panel.toggleSidePanel(id);
+	}
+
+	@Override
+	public void collapseSidePanel() {
+		panel.collapseSidePanel();
+	}
+
+	@Override
+	public void expandSidePanel() {
+		panel.expandSidePanel();
+	}
+
+	@Override
+	public boolean isSidePanelOpen() {
+		return panel.isSidePanelOpen();
+	}
+
+	@Override
+	public boolean isSidePanelCollapsed() {
+		return panel.isSidePanelCollapsed();
+	}
+
+	private AppearanceSettings appearanceSettings() {
+		return settingsService == null ? null : new AppearanceSettings(settingsService);
+	}
+
+	private void handleSidePanelShown(String id) {
+		SidePanelRegistration registration = sidePanels.get(id);
+		if (registration == null || registration.controller == null) {
+			visibleSidePanels.add(id);
+			return;
+		}
+		ControllerContent<? extends JPanel> controller = registration.controller;
+		try {
+			initializeIfNeeded(controller);
+			if (controller instanceof OnChange) {
+				((OnChange) controller).onChage(this);
+			}
+		} catch (RuntimeException e) {
+			log.error("Erro ao executar lifecycle do painel lateral {}", id, e);
+		}
+		visibleSidePanels.add(id);
+	}
+
+	private void handleSidePanelHidden(String id) {
+		if (!visibleSidePanels.remove(id)) {
+			return;
+		}
+		SidePanelRegistration registration = sidePanels.get(id);
+		if (registration == null || !(registration.controller instanceof OnHide)) {
+			return;
+		}
+		try {
+			((OnHide) registration.controller).onHide();
+		} catch (RuntimeException e) {
+			log.error("Erro ao executar onHide do painel lateral {}", id, e);
+		}
+	}
+
+	private void handleSidePanelOpenChanged(String activeId) {
+		AppearanceSettings settings = appearanceSettings();
+		String previous = lastOpenSidePanelId;
+		if (settings != null) {
+			if (previous != null && !previous.equals(activeId)) {
+				settings.saveSidePanelOpen(previous, false);
+			}
+			if (activeId != null) {
+				settings.saveSidePanelOpen(activeId, true);
+				settings.saveActiveSidePanel(activeId);
+			} else {
+				settings.saveActiveSidePanel("");
+			}
+		}
+		lastOpenSidePanelId = activeId;
+	}
+
+	private void handleSidePanelCollapsedChanged(boolean collapsed) {
+		String activeId = panel.getActiveSidePanelId();
+		AppearanceSettings settings = appearanceSettings();
+		if (activeId != null && settings != null) {
+			settings.saveSidePanelCollapsed(activeId, collapsed);
+		}
+	}
+
+	private void handleSidePanelWidthChanged(String id, int width) {
+		AppearanceSettings settings = appearanceSettings();
+		if (settings != null) {
+			settings.saveSidePanelWidth(id, width);
+		}
+	}
+
+	private void disposeSidePanelControllers() {
+		for (String id : new HashSet<>(visibleSidePanels)) {
+			SidePanelRegistration registration = sidePanels.get(id);
+			if (registration != null && registration.controller instanceof OnHide) {
+				try {
+					((OnHide) registration.controller).onHide();
+				} catch (RuntimeException e) {
+					log.error("Erro ao executar onHide do painel lateral {}", id, e);
+				}
+			}
+		}
+		visibleSidePanels.clear();
+		for (java.util.Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
+			ControllerContent<? extends JPanel> controller = entry.getValue().controller;
+			if (controller instanceof OnDispose) {
+				try {
+					((OnDispose) controller).onDispose();
+				} catch (RuntimeException e) {
+					log.error("Erro ao executar onDispose do painel lateral {}", entry.getKey(), e);
+				}
+			}
+		}
+	}
+
 	public void addFooterAction(FooterAction action) {
 		addFooterAction(action, null);
 	}
