@@ -37,8 +37,9 @@ Objetivos arquiteturais:
 
 - **Extensibilidade em runtime**: instalar, ativar, desativar, remover e
   atualizar plugins sem recompilar a base e sem reiniciar o aplicativo.
-- **Isolamento de contrato**: plugins dependem apenas da API (`pf4j-common`),
-  não das classes internas da aplicação.
+- **Isolamento de contrato**: plugins dependem apenas da API (`nexusmod-api`),
+  não das classes internas da aplicação. A API é pura (sem Swing nem
+  `java.sql.*`); a apresentação e a infraestrutura implementam os detalhes.
 - **Confiabilidade**: atualizações transacionais com backup, rollback e
   recuperação pós-crash.
 - **Baixo custo operacional**: catálogo e artefatos publicados em hospedagem
@@ -62,43 +63,59 @@ flowchart LR
 
 ## 2. Módulos e dependências
 
-O build Maven é multi-módulo. A dependência segue uma direção única: a API não
-depende da UI nem do host; a UI depende apenas da API; o host (`osgi`) coordena
-tudo; o `dist` empacota o executável final.
+O build Maven é multi-módulo e segue uma arquitetura em camadas: domínio e API
+são puros; a aplicação orquestra use-cases e ports; a infraestrutura implementa
+PF4J, SQLite e atualizações; a apresentação concentra Swing + FlatLaf; o
+bootstrap monta o grafo de dependências (composition root).
 
 ```mermaid
 flowchart TB
     Dist["dist<br/>empacota NexusMod-app"]
-    Osgi["osgi<br/>bootstrap, PluginManager, DB, updates"]
-    Ui["ui-core<br/>shell Swing, navegação, configurações"]
-    Api["pf4j-common<br/>API de plugins, contratos e DTOs"]
+    Bootstrap["nexusmod-bootstrap<br/>Main, HostBootstrap, factories"]
+    Presentation["nexusmod-presentation<br/>shell Swing, configurações, logs"]
+    Infrastructure["nexusmod-infrastructure<br/>PF4J, SQLite, settings, updates"]
+    Application["nexusmod-application<br/>use-cases, ports, ApplicationComposer"]
+    Api["nexusmod-api<br/>SPI puro de plugins, UI, eventos, DI e updates"]
+    Domain["nexusmod-domain<br/>entidades e regras puras"]
     PF4J["org.pf4j:pf4j 3.13"]
     FlatLaf["FlatLaf 3.6"]
     SQLite["sqlite-jdbc"]
     Logback["slf4j + logback"]
     Plugins["Plugins externos<br/>(JARs)"]
 
-    Dist --> Osgi
-    Dist --> Ui
-    Dist --> Api
-    Osgi --> Ui
-    Osgi --> Api
-    Osgi --> SQLite
-    Osgi --> Logback
-    Ui --> Api
-    Ui --> FlatLaf
-    Ui --> Logback
+    Dist --> Bootstrap
+    Bootstrap --> Presentation
+    Bootstrap --> Infrastructure
+    Bootstrap --> Application
+    Bootstrap --> Api
+    Bootstrap --> Domain
+    Infrastructure --> Application
+    Infrastructure --> Api
+    Infrastructure --> Domain
+    Infrastructure --> Presentation
+    Infrastructure --> SQLite
+    Infrastructure --> Logback
+    Presentation --> Application
+    Presentation --> Api
+    Presentation --> Domain
+    Presentation --> FlatLaf
+    Presentation --> Logback
+    Application --> Api
+    Application --> Domain
+    Api --> Domain
     Api --> PF4J
     Plugins -.->|"dependem somente de"| Api
 ```
 
 | Módulo | Responsabilidade | Principais pacotes/classes |
 | --- | --- | --- |
-| `pf4j-common` | Contratos públicos da plataforma: SPI de plugins, interfaces de UI, ciclo de vida de controllers, sessão de banco, configurações e DTOs de atualização. É a única dependência permitida aos plugins. | `com.dsg.nexusmod.osgi` (`OsgiPlugin`, `CoreResourses`, `OSGiFramework`, `PluginInstallService`, `HostEnvironment`), `controller` (`ControllerRoot`, `ControllerContent`, `MenuItem`), `ui` (`ItemMenu`, `SidePanelContributor`, `FooterAction`, `SettingsContributor`, `ThemeContributor`, hooks), `updates` (`PluginUpdateService`, `PluginVersion`) |
-| `ui-core` | Casca da interface: janela, cabeçalho, menu lateral, rodapé, área central, painéis laterais, barramento de eventos, configurações globais, temas, logs e notificações. | `com.dsg.ui` (`AppController`, `AppUtilities`, `ContextApp`, `JPanelApp`), `componente` (`CustomSideMenu`, `SidePanelWorkspace`, `TaskNotificationManager`), `settings` (`GlobalSettingsController`, `AppearanceSettings`, `PluginUpdateUiModel`), `theme`, `icons` |
-| `osgi` | Ponto de entrada (`Main`), banco SQLite, `SettingsService`, adaptador PF4J, watcher de plugins e todo o subsistema de atualização online. | `com.dsg.nexusmod` (`Main`), `osgi` (`OsgiCore`, `PluginLoader`, `Pf4jOSGiAdapter`), `database`, `settings`, `updates` |
+| `nexusmod-domain` | Entidades e regras puras, sem dependências de framework/UI/banco. | `com.dsg.nexusmod.osgi` (`PluginState`), `com.dsg.nexusmod.updates` (`PluginVersion`, `PluginRelease`) |
+| `nexusmod-api` | Contratos públicos e puros da plataforma: SPI de plugins/UI, ciclo de vida, eventos, DI, banco abstrato, atualizações e DTOs. É a única dependência permitida aos plugins. | `osgi` (`PluginServices`, `PluginScope`, `UnitOfWork`, `PluginInstallService`, `HostEnvironment`, `PluginSettingsRepository`), `ui` (`ScreenProvider`/`ScreenDefinition`, `SidePanelProvider`/`SidePanelDefinition`, `FooterActionProvider`/`FooterActionDefinition`, `SettingsContributor`, `ThemeContributor`, `ui.lifecycle.*`), `controller` (`UiHost`, `MenuHost`, `SidePanelHost`, `NotificationService`, `ControllerContent`), `di` (`@Service`, `@Inject`, `@Provides`), `events`, `model`, `updates` |
+| `nexusmod-application` | Use-cases e ports da aplicação; container de DI leve. | `application` (`PluginManagementUseCase`, `DefaultPluginManagementUseCase`), `di` (`ApplicationComposer`) |
+| `nexusmod-infrastructure` | Implementações de infraestrutura: PF4J, banco SQLite, configurações, temas e todo o subsistema de atualização online. | `osgi` (`OsgiCore`, `PluginLoader`, `PluginRuntime`, `DecoratorChain`, `SqlSession`), `osgi.pf4j` (`Pf4jOSGiAdapter`, `Pf4jLifecycleAdapter`, `PluginInstallCoordinator`, `ObserverRegistrar`), `bootstrap` (`HostPluginServicesFactory`), `database`, `settings`, `theme`, `updates` |
+| `nexusmod-presentation` | Casca da interface: janela, cabeçalho, menu lateral, rodapé, área central, painéis laterais, barramento de eventos, configurações globais, temas, logs e notificações. | `com.dsg.ui` (`AppController`, `AppUtilities`, `JPanelApp`, `HostEventBus`), `lifecycle` (`LifecycleDispatcher`), `contract` (`UiAdapters`), `componente`, `settings`, `theme`, `icons` |
+| `nexusmod-bootstrap` | Composition root e entrypoint: `Main`, `HostBootstrap`, factories de plugin loader/update/UI hooks e recuperação de inicialização. | `com.dsg.nexusmod` (`Main`, `HostBootstrap`), `bootstrap` (`PluginLoaderFactory`, `UpdateServiceFactory`, `UiHooksFactory`, `StartupRecovery`) |
 | `dist` | Módulo de empacotamento (Maven Assembly): monta a pasta executável `NexusMod-app`. | `dist/src/main/assembly/assembly.xml`, `dist/executar.sh` |
-| `plugin-configurar` | Experimento legado de tela de configuração de plugins; está **fora do reactor** (comentado no `pom.xml` raiz). | `com.dsg.nexusmod.configuracao` |
 | `exemplos/github-plugins` | Templates de repositório de plugin e de catálogo para publicação no GitHub Pages. | `plugin-repo/`, `indice-repo/` |
 
 > O plugin de referência `plugin-teste` (showcase de todos os pontos de
@@ -111,31 +128,37 @@ flowchart TB
 
 ### 3.1 Sequência de inicialização
 
-O `Main` resolve o diretório da aplicação (`app.home`), prepara banco e UI,
-executa recuperação/manutenção de atualizações, inicia o monitoramento da pasta
-de plugins e só então liga o serviço de atualização e aplica o tema salvo.
+O `Main` apenas delega para `HostBootstrap` (composition root). O bootstrap
+resolve o diretório da aplicação (`app.home`), abre o banco e cria os serviços,
+monta a janela Swing e o `ApplicationComposer`, registra os handlers de pontos
+de extensão, executa recuperação/manutenção de atualizações, inicia o
+monitoramento da pasta de plugins, liga o serviço de atualização e só então
+aplica o tema salvo.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Main as Main
+    participant Main as Main / HostBootstrap
     participant FS as Diretório app.home
-    participant DB as SQLite / SettingsService
-    participant UI as AppController / JFrame
+    participant DB as SessionFactory / SettingsService
+    participant UI as AppUtilities / AppController
+    participant Composer as ApplicationComposer
     participant Osgi as OsgiCore / Pf4jOSGiAdapter
     participant Loader as PluginLoader
     participant Upd as DefaultPluginUpdateService
 
     Main->>FS: resolve app.home (system property > dist/target > target)
-    Main->>DB: abre db/app.db e cria SqliteSettingsService
-    Main->>UI: monta janela Swing (AppUtilities.builder)
-    Main->>Osgi: cria adapter PF4J + HostEnvironment
-    Main->>Main: registra extension points e handlers (Main.registerPluginOrder)
-    Main->>FS: PluginUpdateRecovery.recover() + PluginUpdateMaintenance.run()
-    Main->>Loader: startMonitoring(plugins/) a cada 2s
-    Loader->>Osgi: instala JARs encontrados
-    Osgi-->>UI: extension points registram menus/rodapé/painéis
-    Main->>Upd: cria serviço com catálogo, download, validador, installer, backup
+    Main->>DB: SessionFactory.openSession() + SqliteSettingsService + DefaultThemeRegistry
+    Main->>Composer: cria composer, HostEventBus, HostEnvironment e ExtensionPointRegistry
+    Main->>Osgi: Pf4jOSGiAdapter + OsgiCore + DecoratorChain (Retrying > Logging > real)
+    Main->>Composer: registra sessão, settings, themes, env, install, adapter, use-case e app
+    Main->>UI: AppUtilities.builder().eventBus(...).size(1124, 768).title("NexusMod").build()
+    Main->>Composer: configureExtensionPoints (ScreenProvider, SidePanelProvider, FooterActionProvider, SettingsContributor, ThemeContributor, LoadPlugin, ObserverExtension)
+    Main->>FS: StartupRecovery.run() (PluginUpdateRecovery + PluginUpdateMaintenance)
+    Main->>Loader: PluginLoaderFactory.create(lock) + startMonitoring(plugins/)
+    Loader->>Osgi: scan inicial instala JARs (e repete a cada 2s)
+    Osgi-->>UI: handlers de extensão registram telas/painéis/rodapé/temas/settings
+    Main->>Upd: UpdateServiceFactory.create() + DecoratorChain + setPluginUpdateService
     Main->>Upd: start() (verificação inicial em ~2s e periódica)
     Main->>UI: applySavedTheme() após plugins carregarem
 ```
@@ -149,13 +172,16 @@ precedência:
 2. `dist/target/NexusMod-app` (execução a partir da raiz do repositório);
 3. `target/NexusMod-app` (execução a partir de `dist/`).
 
+`HostEnvironment.forAppHome(...)` ainda aceita `-Dapp.home.plugins=<caminho>`
+para sobrescrever a pasta de plugins.
+
 ### 3.3 Layout gerado pelo build
 
 ```mermaid
 flowchart TB
     AppHome["dist/target/NexusMod-app/"]
-    Bin["bin/osgi-0.0.1.jar<br/>classe Main e manifesto Class-Path ../lib/"]
-    Lib["lib/*.jar<br/>pf4j, pf4j-common, ui-core, FlatLaf, sqlite-jdbc, logback"]
+    Bin["bin/nexusmod-bootstrap-0.0.1.jar<br/>classe Main e manifesto Class-Path ../lib/"]
+    Lib["lib/*.jar<br/>nexusmod-*, pf4j, FlatLaf, sqlite-jdbc, logback"]
     Plg["plugins/*.jar<br/>plugins instalados (hot deploy)"]
     Db["db/app.db<br/>SQLite"]
     Logs["logs/sistema_AAAAMMDD.log"]
@@ -178,7 +204,10 @@ flowchart TB
 Os diretórios `plugin-cache/`, `plugin-backups/` e `staging/` ficam fora de
 `plugins/` de propósito: o watcher de 2 segundos só deve enxergar JARs
 instalados. O módulo `dist` usa `maven-assembly-plugin` para copiar o JAR do
-`osgi` para `bin/` e as dependências para `lib/`.
+`nexusmod-bootstrap` para `bin/` e os módulos/dependências para `lib/`.
+Atualmente `nexusmod-api`, `nexusmod-application` e `nexusmod-domain` usam
+versão `1.0.0`, enquanto `nexusmod-presentation`, `nexusmod-infrastructure` e
+`nexusmod-bootstrap` herdam `0.0.1` do POM raiz.
 
 ---
 
@@ -186,20 +215,30 @@ instalados. O módulo `dist` usa `maven-assembly-plugin` para copiar o JAR do
 
 ### 4.1 Abstração do framework
 
-O restante da aplicação não depende diretamente do PF4J: ele conversa com
-`OSGiFramework` (`pf4j-common`), implementado por `Pf4jOSGiAdapter` e exposto
-pelo `OsgiCore`. Isso mantém o vocabulário do domínio (plugins, extensões,
+O restante da aplicação não depende diretamente do PF4J. A infraestrutura
+expõe o port composto `PluginRuntime` (`PluginLifecycle` + `PluginRepository` +
+`PluginStateStore` + `PluginExtensionRegistry`) e a fachada `OsgiCore`, que
+implementa `PluginRuntime` e `PluginInstallService` delegando ao
+`Pf4jOSGiAdapter`. Isso mantém o vocabulário do domínio (plugins, extensões,
 instalação, estados) desacoplado do framework.
+
+`Pf4jOSGiAdapter` está marcado `@Deprecated` e delega às classes especializadas:
+`Pf4jLifecycleAdapter` (ciclo de vida/extensões/observers),
+`PluginInstallCoordinator` (instalação transacional), `PluginDependencyResolver`,
+`PluginDescriptorReader`, `Pf4jPluginStateStore` e `ObserverRegistrar`. O
+serviço de instalação real é envolvido por `DecoratorChain`
+(`RetryingPluginInstallService -> LoggingPluginInstallService -> real`).
 
 ```mermaid
 classDiagram
-    class OSGiFramework {
+    class PluginRuntime {
         <<interface>>
         +start()
         +stop()
         +installBundle(path, started)
-        +registerPlugin(extensionClass, callback)
+        +registerPlugin(extensionClass, handler)
         +stopBundle(pluginId)
+        +restartBundle(pluginId)
         +disablePlugin(pluginId)
         +enablePlugin(pluginId)
         +isPluginDisabled(pluginId)
@@ -214,93 +253,130 @@ classDiagram
         +uninstall(pluginId)
     }
     class OsgiCore {
-        +registra extension points
-        +delega ao OSGiFramework
-        +expõe PluginInstallService
+        +fachada de PluginRuntime
+        +expoe PluginInstallService
     }
     class Pf4jOSGiAdapter {
-        -PluginManager pluginManager
-        -SettingsService settingsService
-        -HostEnvironment hostEnvironment
-        -Map extensionsByPlugin
-        -Object installLock
+        <<deprecated>>
+        +delega para componentes especializados
     }
-    class CoreResourses {
-        +getSession()
-        +getOsgiService()
-        +getPlugin()
-        +getSettingsService()
-        +getPluginInstallService()
-        +getHostEnvironment()
+    class Pf4jLifecycleAdapter {
+        +ciclo de vida, extensoes e observers
+    }
+    class PluginInstallCoordinator {
+        +inspect/install/uninstall transacional
+    }
+    class HostPluginServicesFactory {
+        +servicesFor(plugin)
+        +configureExtension(extension, services)
+        +disposeExtension(extension)
+        +release(pluginId)
+    }
+    class ExtensionPointRegistry {
+        +register(type, handler)
+        +registerUnload(type, handler)
+        +types()
+        +load(type, extension, plugin)
+        +unload(type, extension, plugin)
     }
 
-    OSGiFramework <|.. Pf4jOSGiAdapter
+    PluginRuntime <|.. Pf4jOSGiAdapter
     PluginInstallService <|.. Pf4jOSGiAdapter
-    OSGiFramework <|.. OsgiCore
+    PluginRuntime <|.. OsgiCore
     PluginInstallService <|.. OsgiCore
-    OsgiCore o-- OSGiFramework
-    Pf4jOSGiAdapter ..> CoreResourses
+    OsgiCore o-- PluginRuntime : delega
+    Pf4jOSGiAdapter o-- Pf4jLifecycleAdapter
+    Pf4jOSGiAdapter o-- PluginInstallCoordinator
+    Pf4jLifecycleAdapter --> ExtensionPointRegistry
+    Pf4jLifecycleAdapter --> HostPluginServicesFactory
+    PluginInstallCoordinator --> Pf4jLifecycleAdapter
 ```
 
 ### 4.2 Pontos de extensão (SPI)
 
-Todos os pontos de extensão são interfaces `ExtensionPoint` do PF4J em
-`pf4j-common`. O plugin os implementa em classes anotadas com `@Extension`.
+Todos os pontos de extensão são interfaces `ExtensionPoint` do PF4J definidas
+em `nexusmod-api` (sem Swing/JDBC). O plugin as implementa em classes anotadas
+com `@Extension`; o host resolve ícones, componentes e persistência.
 
-| Ponto de extensão | Papel | Principal método |
+| Ponto de extensão | Papel | Principal contrato |
 | --- | --- | --- |
-| `OsgiPlugin` | Ciclo de vida do plugin e acesso aos recursos do host. | `load(CoreResourses)`, `start()`, `stop()`, `dispose()` |
-| `ItemMenu` | Contribui itens/subitens no menu lateral; cada item aponta para um controller. | `addItemMenu(ControllerRoot, Plugin)` |
-| `ControllerPlugin` | Registra controller/serviço sem item de menu. | `newController(ControllerRoot, Plugin)` |
-| `SettingsContributor` | Adiciona uma seção nas Configurações globais. | `id()`, `title()`, `createPanel()` |
-| `ThemeContributor` | Adiciona um Look & Feel em Aparência. | `id()`, `name()`, `lookAndFeel()` |
-| `FooterAction` | Adiciona ícone no rodapé (ação direta ou menu). | `id()`, `tooltip()`, `icon()`, `onAction()`, `menuItems()`, `active()` |
-| `SidePanelContributor` | Adiciona painel lateral `DOCKED` ou `OVERLAY`. | `id()`, `title()`, `mode()`, larguras, `createController()` |
+| `org.pf4j.Plugin` | Ciclo de vida nativo do plugin (`load`/`start`/`stop`/`dispose`). | Classe apontada por `plugin.class` no `plugin.properties`. |
+| `ScreenProvider` | Contribui telas centrais no menu lateral. | `screens()` -> `List<ScreenDefinition>` (`id`, `title`, `group`, `order`, `iconDescription`, `factory`, `disposer`). |
+| `SidePanelProvider` | Contribui painéis laterais `DOCKED` ou `OVERLAY`. | `sidePanels()` -> `List<SidePanelDefinition>` (modo, larguras, colapsável, `factory`). |
+| `FooterActionProvider` | Contribui ações/ícones no rodapé. | `footerActions()` -> `List<FooterActionDefinition>` com `Item` (ação direta ou menu). |
+| `SettingsContributor` | Adiciona uma seção nas Configurações globais. | `id()`, `title()`, `iconDescription()`, `fields()` -> `List<SettingsField>` (`text`/`bool`). |
+| `ThemeContributor` | Adiciona um Look & Feel em Aparência. | `id()`, `name()`, `lookAndFeelClassName()`. |
+| `@Observer` / `ObserverExtension` | Recebe eventos do `EventBus` em métodos de extensão. | Método não estático com 1 parâmetro (o evento); `ObserverExtension` é marcador opcional de índice. |
 
-Interfaces de ciclo de vida de controllers: `OnInit`, `OnChange`, `OnHide` e
-`OnDispose`.
+As extensões recebem `@Inject PluginServices` e hooks `@OnInit`/`@OnDispose`
+(executados pelo `ApplicationComposer`). Controllers e painéis usam as anotações
+`@OnInit`, `@OnChange`, `@OnHide` e `@OnDispose` (`com.dsg.nexusmod.ui.lifecycle`),
+despachadas pelo `LifecycleDispatcher` na EDT; um parâmetro compatível recebe
+`UiHost` (controllers/painéis) ou `PluginServices` (extensões). `ControllerContent<T>`
+é o contrato mínimo opcional para objetos de tela (`getPanel()`).
+
+> Os contratos legados (`OsgiPlugin`, `CoreResourses`, `ItemMenu`,
+> `SidePanelContributor`, `FooterAction`, `ControllerRoot`, `Session` etc.) foram
+> removidos na Fase 3.
 
 ### 4.3 Carregamento de extensões
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Main as Main
+    participant Boot as HostBootstrap
     participant Loader as PluginLoader
     participant Adapter as Pf4jOSGiAdapter
+    participant Coord as PluginInstallCoordinator
     participant PF4J as DefaultPluginManager
+    participant Life as Pf4jLifecycleAdapter
+    participant Composer as ApplicationComposer
     participant Ext as Extensões do plugin
-    participant UI as AppController
+    participant UI as AppController / handlers
 
-    Main->>Adapter: registerPlugin(ItemMenu, callbackMenu)
-    Main->>Adapter: registerPlugin(SidePanelContributor, callbackPainel)
-    Main->>Adapter: registerPlugin(FooterAction, callbackRodape)
-    Main->>Adapter: registerPlugin(OsgiPlugin, callbackLoad)
-    Loader->>Adapter: install(jar)
-    Adapter->>PF4J: loadPlugin / startPlugin
-    Adapter->>Adapter: loadgetExtensions(pluginId)
-    loop para cada extension point registrado
-        Adapter->>Ext: getExtensions(classe, pluginId)
-        Adapter->>Ext: callback(extension, Plugin)
+    Boot->>Boot: ExtensionPointRegistry.register(ScreenProvider, SidePanelProvider, FooterActionProvider, SettingsContributor, ThemeContributor, ObserverExtension, LoadPlugin)
+    Loader->>Adapter: install(jar) (via PluginInstallService)
+    Adapter->>Coord: install(path, options)
+    Coord->>PF4J: loadPlugin / startPlugin
+    Coord->>Life: loadPluginExtensions(pluginId, wrapper, started)
+    Life->>Life: services = HostPluginServicesFactory.servicesFor(dto)
+    loop para cada tipo registrado no ExtensionPointRegistry
+        Life->>PF4J: getExtensions(tipo, pluginId)
+        loop para cada extensão
+            Life->>Composer: configureExtension(extension, services) (@Inject + @OnInit)
+            Life->>UI: handler de registro (registry.load)
+        end
     end
-    Ext->>UI: addMenuItem / addSidePanel / addFooterAction
-    Adapter->>Ext: OsgiPlugin.load(CoreResourses)
-    Adapter->>Ext: OsgiPlugin.start() se ativo e não desativado
+    alt plugin iniciado e não desativado
+        Life->>Composer: configureExtension(pluginInstance, services)
+        Life->>Life: ObserverRegistrar.register(pluginId, extensões)
+    end
+    UI->>UI: addMenuItem / addSidePanel / addFooterAction / registrar tema ou settings
 ```
 
 Detalhes importantes:
 
-- O `PluginLoader` monitora `plugins/` a cada 2 segundos em threads virtuais e
-  instala JARs novos; JARs removidos da pasta são desinstalados e a UI é
-  limpa via `removeMenuByPlugin`.
+- O `PluginLoader` monitora `plugins/` a cada 2 segundos em uma thread virtual,
+  instala JARs novos via `PluginInstallService` e desinstala JARs removidos,
+  notificando o listener (`PluginLoaderFactory`) para recarregar/limpar menus.
 - Cada varredura do watcher adquire `PluginOperationLock` em **modo leitura**;
   instalação, atualização e rollback adquirem **modo escrita**, evitando que o
   watcher veja uma troca de arquivo pela metade.
 - O estado desativado é persistido em `system/plugins.disabled` (lista separada
-  por vírgula); plugins desativados não são iniciados no boot.
+  por vírgula, via `Pf4jPluginStateStore`); plugins desativados não são
+  iniciados no boot.
 - `PluginInstallService` oferece `inspect`, `install` e `uninstall` com
   resultados tipados (`PluginInspection`, `PluginInstallResult`,
-  `PluginUninstallResult`) e rollback interno da versão anterior em falhas.
+  `PluginUninstallResult`) e `PluginInstallOptions` (`start`, `timeout`,
+  `replaceExisting`, `rollbackOnFailure`); o `PluginInstallCoordinator` faz
+  rollback interno da versão anterior em falhas.
+- `HostPluginServicesFactory` entrega `PluginServices` nunca nulo (configurações
+  e serviços em memória como fallback em testes) e mantém um `PluginScope` por
+  plugin até o unload.
+- No unload, o host chama `ApplicationComposer.disposeExtension` (`@OnDispose`
+  e `@OnHide` de controllers na UI), `ExtensionPointRegistry.unload`, o
+  `ObserverRegistrar` desassina os `@Observer`, `servicesProvider.release`
+  fecha o `PluginScope` e publica `PluginUnloaded` no `EventBus`.
 
 ### 4.4 Ciclo de vida de um plugin
 
@@ -308,8 +384,8 @@ Detalhes importantes:
 stateDiagram-v2
     [*] --> DETECTED: JAR em plugins/
     DETECTED --> LOADED: PF4J lê plugin.properties
-    LOADED --> STARTED: startPlugin + OsgiPlugin.load/start
-    STARTED --> STOPPED: stopBundle + OsgiPlugin.stop
+    LOADED --> STARTED: startPlugin + configureExtension + handlers
+    STARTED --> STOPPED: stopBundle + @OnDispose + unload handlers
     STOPPED --> STARTED: restartBundle + start
     STARTED --> DISABLED: disablePlugin
     STOPPED --> DISABLED: disablePlugin
@@ -321,14 +397,20 @@ stateDiagram-v2
 
 Ao desinstalar, desativar ou substituir um plugin, a base:
 
-1. chama `OsgiPlugin.stop()` (quando aplicável);
-2. chama `OsgiPlugin.dispose()` e os hooks `OnHide`/`OnDispose` dos
-   controllers;
-3. remove menus, controllers, ações de rodapé e painéis daquele `pluginId`;
-4. descarrega o plugin do PF4J e libera o classloader.
+1. para o bundle no PF4J (`stopPlugin`), dispara `stop()` da classe `Plugin` e
+   marca o stop como idempotente;
+2. executa `@OnDispose` das extensões (via `ApplicationComposer`) e
+   `@OnHide`/`@OnDispose` dos controllers/painéis, além do `disposer` de
+   `ScreenDefinition`/`SidePanelDefinition`;
+3. remove menus, controllers, ações de rodapé, painéis, temas e seções de
+   configuração daquele `pluginId`, desassina observers e publica
+   `PluginUnloaded`;
+4. fecha o `PluginScope` do plugin, descarrega o plugin do PF4J e libera o
+   classloader.
 
 Por isso, plugins não devem manter campos `static` apontando para telas,
-controllers, `CoreResourses` ou serviços do host.
+controllers, `PluginServices` ou serviços do host; use `PluginScope`/`PluginSession`
+para estado que precisa viver enquanto o plugin estiver carregado.
 
 ---
 
@@ -339,18 +421,18 @@ controllers, `CoreResourses` ou serviços do host.
 ```mermaid
 flowchart TB
     Frame["JFrame (AppUtilities)"]
-    subgraph Shell["AppController (ControllerRoot)"]
+    subgraph Shell["AppController (UiHost)"]
         Header["Cabeçalho / título"]
         Menu["CustomSideMenu<br/>itens de menu por plugin"]
         Workspace["SidePanelWorkspace (JLayeredPane)"]
         subgraph Base["baseLayer"]
-            Content["Área central<br/>ControllerContent.getPanel()"]
+            Content["Área central<br/>ScreenDefinition.factory / ControllerContent.getPanel()"]
             Dock["Painéis DOCKED<br/>(JSplitPane)"]
         end
         Overlay["overlayLayer<br/>Painéis OVERLAY à direita"]
-        Footer["Rodapé<br/>FooterActions + Configurações"]
+        Footer["Rodapé<br/>FooterActionDefinition + Configurações"]
     end
-    Events["ContextApp<br/>barramento de eventos"]
+    Events["HostEventBus / EventBus tipado"]
     Notif["TaskNotificationManager<br/>+ Progress no rodapé"]
     Settings["GlobalSettingsController<br/>Plugins / Aparência / Sistema / contribuições"]
     Frame --> Header
@@ -368,34 +450,41 @@ flowchart TB
 
 ### 5.2 Navegação e ciclo de vida dos controllers
 
-`AppController` implementa `ControllerRoot` e `ControllerContent<JPanelApp>`.
-Ao exibir um controller central, ele executa os hooks na EDT:
+`AppController` implementa `UiHost` (agregação de `MenuHost`, `SidePanelHost` e
+`NotificationService`) e traduz as definições descritivas da API em Swing.
+Telas são registradas por `ScreenProvider` via `AppController.addMenuItem(screen, pluginId)`.
+Ao exibir uma tela, o `AppController` executa os hooks na EDT:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Criado: MenuItem.builder().controller(Supplier)
-    Criado --> Exibido: clique no menu / showContent
-    Exibido --> Exibido: OnInit na 1ª vez, depois OnChange
-    Exibido --> Oculto: navegação para outro controller
-    Oculto --> Exibido: reexibição (OnChange)
+    [*] --> Criado: ScreenDefinition.factory()
+    Criado --> Exibido: clique no menu / openScreen / showContent
+    Exibido --> Exibido: OnChange (OnInit na 1ª exibição)
+    Exibido --> Descartado: navegação para outra tela
     Exibido --> Descartado: plugin desativado/removido
-    Oculto --> Descartado: plugin desativado/removido
     Descartado --> [*]
     note right of Exibido
         OnInit: criar recursos
         OnChange: atualizar ao exibir
     end note
-    note right of Oculto
-        OnHide: parar timers, workers e listeners
+    note right of Descartado
+        OnHide + OnDispose + definition.disposer
     end note
 ```
 
-- `MenuItem` recebe um `Supplier<ControllerContent<?>>`; usar
-  `() -> new MinhaTela()` permite que o controller seja coletado pelo GC ao
-  sair da tela.
-- `AppController` mantém controllers exibidos por referência fraca e rastreia
+- `ScreenDefinition.factory()` é chamada sob demanda e devolve qualquer objeto
+  de tela (controller com `ControllerContent`, `JComponent` ou `Component`). O
+  host adapta o resultado em `UiAdapters.view(...)`; um objeto desconhecido vira
+  um `JLabel` de fallback.
+- Ao sair de uma tela, o host aplica `@OnHide` + `@OnDispose`, chama o
+  `disposer` da definição (fechando `AutoCloseable` automaticamente) e descarta
+  a instância; reabrir cria uma nova instância. Para estado duradouro use
+  `PluginScope`/`PluginSession`, não campos estáticos.
+- `AppController` mantém controllers inicializados em `WeakHashMap` e rastreia
   controllers por `pluginId` para descarte em massa.
-- `OnChange` é o método `onChage(ControllerRoot)` (grafia histórica da API).
+- Os hooks de controllers/painéis recebem `UiHost` quando declaram um parâmetro
+  compatível (`LifecycleDispatcher`); extensões recebem `PluginServices` via
+  `ApplicationComposer`.
 - Trabalho demorado nunca roda na EDT: use `SwingWorker` ou thread própria e
   atualize a UI com `SwingUtilities.invokeLater`.
 
@@ -417,33 +506,43 @@ flowchart LR
 
 - `DOCKED`: painel em `JSplitPane` ao lado do conteúdo; abrir reduz o conteúdo
   central e fechar restaura a largura; vários painéis `DOCKED` viram abas
-  ordenadas por `order()`.
+  ordenadas por `order()`. Fechar um `DOCKED` dispara apenas `@OnHide` e mantém
+  o controller para reabrir.
 - `OVERLAY`: painel ancorado à direita em `overlayLayer` (camada superior do
   `JLayeredPane`), sem alterar o tamanho da área central; apenas um visível por
-  vez.
+  vez. Fechar dispara `@OnHide` + `@OnDispose` + `definition.disposer` e
+  descarta o controller; reabrir cria um novo.
+- O controller do painel é criado sob demanda na primeira exibição
+  (`SidePanelDefinition.factory()`); no unload do plugin, `removeSidePanelsByPlugin`
+  remove e descarta todos os painéis.
 - Estado persistido no namespace `system`: `sidePanel.<id>.open`,
   `sidePanel.<id>.collapsed`, `sidePanel.<id>.width` e `sidePanel.active`.
-- `ControllerRoot` expõe `openSidePanel`, `closeSidePanel`,
+- `UiHost`/`SidePanelHost` expõem `openSidePanel`, `closeSidePanel`,
   `toggleSidePanel`, `collapseSidePanel`, `expandSidePanel`,
-  `isSidePanelOpen`, `isSidePanelCollapsed` e `refreshFooterActions`.
+  `isSidePanelOpen`, `isSidePanelCollapsed`, `refreshFooterActions`,
+  `addSidePanel` e `removeSidePanel`.
 
 ### 5.4 Rodapé, configurações e temas
 
-- `FooterAction` aparece à esquerda de **Configurações globais**. Se
-  `menuItems()` estiver vazio, o clique chama `onAction(root)`; caso contrário,
-  exibe o menu recalculado a cada abertura. `active()` controla o realce e deve
-  ser atualizado com `refreshFooterActions()`.
+- `FooterActionDefinition` aparece à esquerda de **Configurações globais**. Se
+  `items()` estiver vazia, o clique chama `onAction(host)`; caso contrário,
+  exibe o menu recalculado a cada abertura (itens definidos por
+  `FooterActionDefinition.Item`). `active()` controla o realce e deve ser
+  atualizado com `refreshFooterActions()`.
 - `GlobalSettingsController` monta uma lista lateral com as seções fixas
   **Plugins**, **Aparência** e **Sistema**, acrescidas dinamicamente das seções
-  de todos os `SettingsContributor` registrados.
+  de todos os `SettingsContributor` registrados. O host renderiza
+  `SettingsContributor.fields()` (`SettingsField.text`/`bool`) e persiste os
+  valores no namespace igual a `contributor.id()` do `SettingsService`.
   - **Plugins**: URL do catálogo, verificação de atualizações, plugins
     instalados (ativar/desativar, remover, atualizar, rollback), plugins
     disponíveis no catálogo (instalar) e dependências automáticas.
   - **Aparência**: temas (incluindo `ThemeContributor`), texto do cabeçalho,
     estado/largura do menu e estado inicial da janela.
   - **Sistema**: métricas da JVM (heap, threads, uptime) e logs.
-- `ThemeManager` aplica o Look & Feel escolhido; o tema salvo é reaplicado
-  depois do carregamento dos plugins para permitir temas contribuídos.
+- `ThemeManager` resolve o Look & Feel pelo nome de classe
+  (`ThemeContributor.lookAndFeelClassName()`); o tema salvo é reaplicado depois
+  do carregamento dos plugins para permitir temas contribuídos.
 
 ---
 
@@ -451,10 +550,14 @@ flowchart LR
 
 ### 6.1 Persistência SQLite
 
-Há uma única conexão JDBC compartilhada (`DatabaseManager`) exposta aos
-plugins como `Session` (`DatabaseSession`), com `query`, `executeUpdate` e
-controle de transação. `SqliteSettingsService` usa essa sessão e cria
-automaticamente a tabela `app_settings`.
+Uma única conexão JDBC compartilhada é criada por `SessionFactory`
+(`SqliteConnectionProvider`) e exposta internamente como `SqlSession`
+(`DatabaseSession`). Plugins não recebem `java.sql.*`: recebem
+`UnitOfWork` (`begin`/`commit`/`rollback`/`update`/`queryRows` com
+`RowMapper`/`RowReader`), `PluginSettingsRepository` (namespace do plugin) e
+`AppSettingsRepository` (namespace `system`), além de `SettingsService`.
+`DatabaseSession` implementa tanto `SqlSession` quanto `UnitOfWork`.
+`SqliteSettingsService` cria automaticamente a tabela `app_settings`.
 
 ```mermaid
 erDiagram
@@ -467,12 +570,13 @@ erDiagram
         TEXT tabela_propria
         TEXT definida_pelo_plugin
     }
-    APP_SETTINGS ||--o{ PLUGIN_DATA : "mesma sessao SQLite (app.db)"
+    APP_SETTINGS ||--o{ PLUGIN_DATA : "mesma conexao SQLite (app.db)"
 ```
 
 - Namespace `system`: configurações da aplicação e de plugins do sistema.
 - Namespace por plugin (normalmente `plugin.id`): preferências do plugin.
-- Tabelas próprias de cada plugin são criadas por ele via `Session`.
+- Tabelas próprias de cada plugin são criadas por ele via `UnitOfWork.update`
+  e consultadas com `UnitOfWork.queryRows`.
 
 Chaves relevantes no namespace `system`:
 
@@ -491,16 +595,26 @@ Chaves relevantes no namespace `system`:
 
 ```mermaid
 flowchart LR
-    Plugin["Plugin / Controller"] -->|"fireEvent(obj) ou fireEvent(nome, dado)"| Bus["ContextApp / AppController"]
-    Bus -->|"listeners registrados"| UI["AppController / JPanelApp"]
-    Bus -->|"menuEvent(menu, evento, dado)"| Menu["Item de menu (badge, visibilidade)"]
+    Plugin["Plugin / AppController"] -->|"events.publish(evento)"| Bus["EventBus (HostEventBus)"]
+    Bus -->|"subscribe(tipo, listener)"| UI["AppController / CustomSideMenu"]
+    Bus -->|"@Observer (sync ou virtual thread)"| Ext["Extensões de plugin"]
     Bus -->|"Progress"| Rodape["Barra de progresso no rodapé"]
-    Bus -->|"app.loadMenu"| Reload["Recarrega menu lateral"]
+    Bus -->|"LoadMenuRequested"| Reload["Recarrega menu lateral"]
+    Bus -->|"PluginUnloaded"| Cleanup["removeMenuByPlugin"]
 ```
 
-O barramento usa referências fracas. Listeners lambda sem referência forte em um
-componente vivo podem ser coletados; guarde o listener em um campo do
-controller/view e remova-o em `OnHide`.
+- `EventBus` (`nexusmod-api`) é tipado: `subscribe(Class<T>, Consumer<T>)` devolve
+  um `Subscription` cancelável e `publish(evento)` entrega de forma síncrona na
+  thread do publicador, isolando exceções dos listeners.
+- `HostEventBus` é a implementação do host usada pelo bootstrap e pela UI.
+- Extensões podem declarar métodos `@Observer` (um parâmetro, não estáticos).
+  O `ObserverRegistrar` registra e desassina esses observers por plugin, usa
+  `WeakReference` para o alvo e, com `async = true`, entrega em thread virtual.
+- Eventos da API incluem `LoadMenuRequested`, `OpenSettingsRequested`,
+  `MenuToggleRequested`, `MenuItemBadgeChanged`, `MenuItemVisibilityChanged`,
+  `PluginNotificationChanged`, `PluginUnloaded` e `CarteiraAlteradaEvent`.
+- Listeners de UI devem ser cacheados em campo e removidos (ou ter a
+  `Subscription` fechada) em `@OnHide`/`@OnDispose`.
 
 ---
 
@@ -540,7 +654,7 @@ atual é o `schemaVersion="2"`.
 ```mermaid
 flowchart TB
     UI["GlobalSettingsController"] --> SVC["DefaultPluginUpdateService"]
-    Main["Main"] --> SVC
+    Boot["UpdateServiceFactory / HostBootstrap"] --> SVC
     SVC --> CLIENT["PluginCatalogClient<br/>HTTP + ETag"]
     SVC --> DL["PluginDownloader<br/>streaming + SHA-256"]
     SVC --> VAL["PluginArtifactValidator<br/>JAR/descritor"]
@@ -551,10 +665,14 @@ flowchart TB
     CLIENT --> CAT["Catálogo XML + plugin.xml"]
     DL --> CACHE["plugin-cache/*.part"]
     INST --> LOCK["PluginOperationLock"]
-    INST --> OSGI["OSGiFramework"]
+    INST --> OSGI["OsgiCore / Pf4jOSGiAdapter"]
     INST --> REC["PluginUpdateRecovery<br/>pending-update.properties"]
     BK --> BDIR["plugin-backups/"]
 ```
+
+O `UpdateServiceFactory` envolve o serviço real com `DecoratorChain`
+(`RetryingPluginUpdateService -> LoggingPluginUpdateService -> real`), assim
+como o `PluginInstallService` criado no bootstrap.
 
 - **Disparadores**: automático na inicialização (~2 s depois) e periódico em
   thread virtual; manual pelo botão **Verificar atualizações**; ao salvar uma
@@ -696,86 +814,102 @@ flowchart TB
         Q5["Segurança"]
         Q6["UI leve e consistente"]
     end
-    Q1 --> D1["ADR-01: PF4J atrás de OSGiFramework"]
-    Q2 --> D2["ADR-02: API isolada em pf4j-common"]
+    Q1 --> D1["ADR-01: PF4J atrás de PluginRuntime/OsgiCore"]
+    Q2 --> D2["ADR-02: API isolada em nexusmod-api"]
     Q3 --> D8["ADR-08: transação + backup + recovery"]
     Q4 --> D7["ADR-07: catálogo XML estático no Pages"]
     Q5 --> D9["ADR-09: HTTPS, allowlist, SHA-256, XML seguro"]
-    Q6 --> D3["ADR-03: Swing + FlatLaf e contratos de UI"]
+    Q6 --> D3["ADR-03: Swing + FlatLaf com definições descritivas"]
     Q1 --> D6["ADR-06: tela central x painel lateral x rodapé"]
-    Q3 --> D4["ADR-04: SQLite + SettingsService"]
-    Q2 --> D5["ADR-05: ciclo de vida e referências fracas"]
+    Q3 --> D4["ADR-04: SQLite + UnitOfWork/SettingsService"]
+    Q2 --> D5["ADR-05: ciclo de vida, PluginScope e referências fracas"]
     Q1 --> D10["ADR-10: dist via Maven Assembly + app.home"]
+    Q2 --> D11["ADR-11: camadas + DI por annotations"]
 ```
 
-### ADR-01 — PF4J encapsulado por `OSGiFramework`
+### ADR-01 — PF4J encapsulado por `PluginRuntime`/`OsgiCore`
 
 - **Contexto**: a base nasceu explorando um modelo OSGi-like, mas usa PF4J para
   gerenciar plugins.
-- **Decisão**: expor `OSGiFramework` em `pf4j-common` e implementá-lo em
-  `Pf4jOSGiAdapter`; `OsgiCore` serve de fachada e também expõe
-  `PluginInstallService`.
+- **Decisão**: expor o port composto `PluginRuntime` (`PluginLifecycle`,
+  `PluginRepository`, `PluginStateStore`, `PluginExtensionRegistry`) e
+  `PluginInstallService` na infraestrutura; `OsgiCore` é a fachada e
+  `Pf4jOSGiAdapter` (depreciado) delega a `Pf4jLifecycleAdapter`,
+  `PluginInstallCoordinator`, `PluginDependencyResolver`,
+  `PluginDescriptorReader`, `Pf4jPluginStateStore` e `ObserverRegistrar`. Os
+  handlers de pontos de extensão são configurados em `ExtensionPointRegistry`.
 - **Consequências**: o restante do código e os testes dependem de interfaces
   estáveis; trocar/evoluir o framework fica isolado no adaptador. Em troca, o
   adaptador precisa traduzir estados, extensões e erros do PF4J.
 
-### ADR-02 — API de plugins separada em `pf4j-common`
+### ADR-02 — API de plugins separada em `nexusmod-api`
 
 - **Contexto**: plugins são carregados em classloaders próprios e precisam de um
   contrato estável sem arrastar a implementação da UI ou do banco.
-- **Decisão**: todo contrato público (SPI, `ControllerRoot`, `MenuItem`,
-  `Session`, `SettingsService`, DTOs de update) vive em `pf4j-common`. Plugins
-  dependem apenas dele; `ui-core` e `osgi` são detalhes do host.
+- **Decisão**: todo contrato público (SPI, definições descritivas de UI,
+  `PluginServices`, `UnitOfWork`, `SettingsService`, eventos e DTOs de update)
+  vive em `nexusmod-api` 1.0.0, sem Swing nem `java.sql.*`. Plugins novos
+  dependem apenas dela; `nexusmod-presentation`, `nexusmod-infrastructure` e
+  `nexusmod-bootstrap` são detalhes do host.
 - **Consequências**: compatibilidade binária é preservada com métodos `default`
   e overloads aditivos; qualquer classe interna não deve vazar para a API.
   Mudanças na API exigem atenção à compatibilidade dos plugins publicados.
 
-### ADR-03 — Swing + FlatLaf com contratos de UI na API
+### ADR-03 — Swing + FlatLaf com definições descritivas na API
 
 - **Contexto**: o projeto é desktop e precisa de temas, ícones e componentes
   customizados sem exigir que plugins conheçam a implementação da janela.
-- **Decisão**: `ui-core` concentra Swing/FlatLaf, navegação e configurações;
-  plugins contribuem UI apenas por interfaces de `pf4j-common`
-  (`ItemMenu`, `SidePanelContributor`, `FooterAction`, `SettingsContributor`,
-  `ThemeContributor`) e recebem `ControllerRoot` para operar a tela.
-- **Consequências**: plugins ficam independentes do `ui-core` e testáveis em
+- **Decisão**: `nexusmod-presentation` concentra Swing/FlatLaf, navegação e
+  configurações; plugins contribuem UI apenas por definições descritivas
+  (`ScreenDefinition`, `SidePanelDefinition`, `FooterActionDefinition`,
+  `SettingsField`, `ThemeContributor.lookAndFeelClassName()`). O host resolve
+  ícones, componentes e persistência via `UiAdapters` e `AppController`.
+- **Consequências**: plugins ficam independentes da apresentação e testáveis em
   headless; a base controla roteamento, ciclo de vida e persistência.
 
-### ADR-04 — SQLite com `Session` e `SettingsService` chave/valor
+### ADR-04 — SQLite com `UnitOfWork`, repositórios e `SettingsService` chave/valor
 
 - **Contexto**: a aplicação precisava de persistência local simples, com
   transações e isolamento de configurações por plugin.
-- **Decisão**: uma conexão SQLite compartilhada (`db/app.db`) exposta por
-  `Session`, e uma tabela `app_settings(plugin_id, key, value)` gerenciada por
-  `SettingsService`, com `system` como namespace da aplicação.
+- **Decisão**: uma conexão SQLite compartilhada (`db/app.db`) criada por
+  `SessionFactory` e exposta internamente como `SqlSession`/`DatabaseSession`;
+  plugins recebem `UnitOfWork` (`begin`/`commit`/`rollback`/`update`/`queryRows`),
+  `PluginSettingsRepository` e `AppSettingsRepository`, além de uma tabela
+  `app_settings(plugin_id, key, value)` gerenciada por `SettingsService`, com
+  `system` como namespace da aplicação.
 - **Consequências**: instalação sem servidor e backup simples de arquivo; a
   conexão única exige cuidado com transações concorrentes (operações longas
   devem evitar segurar a conexão). Configurações de plugins ficam naturalmente
-  isoladas por namespace.
+  isoladas por namespace e a API não expõe `java.sql.*`.
 
-### ADR-05 — Ciclo de vida explícito, referências fracas e hot unload
+### ADR-05 — Ciclo de vida explícito, PluginScope, referências fracas e hot unload
 
 - **Contexto**: plugins podem ser desativados, removidos e atualizados com a
   aplicação aberta, sem vazar timers, listeners ou o classloader.
-- **Decisão**: controllers implementam `OnInit`/`OnChange`/`OnHide`/`OnDispose`;
-  menus usam `Supplier`, controllers são rastreados por referência fraca e
-  limpos por `pluginId`; o barramento de eventos também usa referências fracas.
+- **Decisão**: controllers/painéis usam as anotações
+  `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` despachadas por
+  `LifecycleDispatcher` (idempotente, `WeakHashMap`); extensões recebem
+  `@Inject PluginServices` e `@OnInit`/`@OnDispose` via `ApplicationComposer`;
+  fábricas de tela/painel são chamadas sob demanda; estado por plugin vive em
+  `PluginScope`/`PluginSession` e é fechado no unload; observers `@Observer` usam
+  `WeakReference` e são desassociados por plugin.
 - **Consequências**: telas sem estado podem ser recriadas e coletadas pelo GC,
-  e a remoção de plugins limpa menus/rodapé/painéis automaticamente. Plugins
-  precisam respeitar o contrato: parar recursos em `OnHide`/`stop()` e não
-  guardar referências estáticas ao host.
+  e a remoção de plugins limpa menus/rodapé/painéis/observers e o escopo
+  automaticamente. Plugins precisam respeitar o contrato: parar recursos em
+  `@OnHide`/`@OnDispose`/`stop()` e não guardar referências estáticas ao host.
 
 ### ADR-06 — Separação entre tela central, painel lateral e rodapé
 
 - **Contexto**: existem necessidades distintas de UI: tela principal de uma
   tarefa, ferramenta auxiliar que acompanha a tela atual e ação global rápida.
-- **Decisão**: `ItemMenu` + `ControllerContent` para a área central;
-  `SidePanelContributor` com modos `DOCKED` e `OVERLAY` para painéis auxiliares;
-  `FooterAction` (ação direta ou menu) para atalhos no rodapé. O estado dos
-  painéis é persistido pela base.
+- **Decisão**: `ScreenProvider` + `ScreenDefinition` para a área central;
+  `SidePanelProvider` + `SidePanelDefinition` com modos `DOCKED` e `OVERLAY`
+  para painéis auxiliares; `FooterActionProvider` + `FooterActionDefinition`
+  (ação direta ou menu) para atalhos no rodapé. Operações são expostas por
+  `UiHost` e o estado dos painéis é persistido pela base.
 - **Consequências**: o usuário mantém a tela central visível enquanto usa o
   painel; a base centraliza layout, colapso, largura e persistência. Plugins só
-  escolhem o modo e fornecem um controller.
+  escolhem o modo e fornecem uma fábrica.
 
 ### ADR-07 — Catálogo estático no GitHub Pages com `plugin.xml` por plugin
 
@@ -821,11 +955,27 @@ flowchart TB
   encontrar plugins, banco, logs e backups, tanto rodando pela IDE quanto pelo
   script ou JAR.
 - **Decisão**: o módulo `dist` monta `target/NexusMod-app` com `bin/`, `lib/` e
-  `plugins/`; `Main` resolve `app.home` (system property → `dist/target/...` →
-  `target/...`). O JAR executável usa `Class-Path` relativo para `../lib/`.
+  `plugins/`; `HostBootstrap` resolve `app.home` (system property →
+  `dist/target/...` → `target/...`). O JAR executável
+  (`bin/nexusmod-bootstrap-0.0.1.jar`) usa `Class-Path` relativo para `../lib/`.
 - **Consequências**: a execução pela IDE exige `cwd` em `dist/` (já configurado
   no `.vscode/launch.json`) ou `-Dapp.home`; o layout fica isolado do
   classloader de plugins.
+
+### ADR-11 — Arquitetura em camadas e DI por annotations
+
+- **Contexto**: a base cresceu com service locator (`CoreResourses`), classes
+  "deus" e estado estático, dificultando testes e evolução.
+- **Decisão**: dividir em `nexusmod-domain`, `nexusmod-api`,
+  `nexusmod-application`, `nexusmod-infrastructure`, `nexusmod-presentation` e
+  `nexusmod-bootstrap`; usar `ApplicationComposer` (`@Service`/`@Inject`/
+  `@Provides`) como container leve sem framework externo; aplicar decorators
+  (`DecoratorChain`: `Retrying -> Logging -> real`) para preocupações
+  transversais em instalação, atualização e catálogo.
+- **Consequências**: direção de dependência única e testável, ausência de
+  service locator/estado estático no host e possibilidade de usar
+  implementações em memória nos testes. Em troca, há mais módulos, POMs e
+  wiring explícito no composition root.
 
 ---
 
@@ -833,13 +983,13 @@ flowchart TB
 
 | Atributo | Mecanismos |
 | --- | --- |
-| Extensibilidade | SPI em `pf4j-common`, `@Extension`, hot deploy, múltiplos pontos de UI. |
-| Isolamento | API própria, classloaders do PF4J, limpeza por `pluginId`, sem estáticos para o host. |
+| Extensibilidade | SPI em `nexusmod-api`, `@Extension`, hot deploy, múltiplos pontos de UI. |
+| Isolamento | API pura (sem Swing/JDBC), camadas com direção de dependência única, classloaders do PF4J, limpeza por `pluginId`, sem estáticos para o host. |
 | Confiabilidade | `PluginOperationLock`, backup/rollback, marcador de transação, recovery e maintenance. |
 | Segurança | HTTPS + allowlist, parser XML endurecido, limites de tamanho, SHA-256 e validação de JAR. |
 | Desempenho/UI | EDT livre, threads virtuais para I/O, operações assíncronas com progresso, referências fracas. |
 | Observabilidade | Logs diários em `logs/`, tela **Configurações → Sistema** com métricas da JVM e visualizador de logs. |
-| Testabilidade | `pf4j-common` sem dependência de UI; `ui-core` e `osgi` com JUnit 5 e testes headless com `HttpServer` local e diretórios temporários. |
+| Testabilidade | `nexusmod-domain`/`nexusmod-api` sem UI/Swing; `ApplicationComposer` com implementações em memória; JUnit 5 nos módulos, testes headless com `HttpServer` local e diretórios temporários; probes de lifecycle/memória. |
 
 Limitações conhecidas:
 
@@ -847,7 +997,6 @@ Limitações conhecidas:
   catálogo.
 - O catálogo aceita hosts em allowlist fixa; catálogos em outros domínios
   exigem ajuste de código/configuração.
-- `plugin-configurar` é um experimento legado fora do build atual.
 - A conexão SQLite é única e compartilhada; escritas longas devem ser evitadas
   para não serializar a aplicação.
 - A propagação de novos artefatos no GitHub Pages depende do cache de CDN.
@@ -858,15 +1007,19 @@ Limitações conhecidas:
 
 | Área | Caminho |
 | --- | --- |
-| Bootstrap | `osgi/src/main/java/com/dsg/nexusmod/Main.java` |
-| Fachada do runtime de plugins | `osgi/src/main/java/com/dsg/nexusmod/osgi/OsgiCore.java` |
-| Adaptador PF4J | `osgi/src/main/java/com/dsg/nexusmod/osgi/pf4j/Pf4jOSGiAdapter.java` |
-| Watcher de plugins | `osgi/src/main/java/com/dsg/nexusmod/osgi/PluginLoader.java` |
-| Banco e configurações | `osgi/src/main/java/com/dsg/nexusmod/database/`, `osgi/src/main/java/com/dsg/nexusmod/settings/` |
-| Atualização online | `osgi/src/main/java/com/dsg/nexusmod/updates/` e `pf4j-common/src/main/java/com/dsg/nexusmod/updates/` |
-| API de plugins/UI | `pf4j-common/src/main/java/com/dsg/nexusmod/` |
-| Shell e telas base | `ui-core/src/main/java/com/dsg/ui/` |
-| Configurações globais | `ui-core/src/main/java/com/dsg/ui/settings/GlobalSettingsController.java` |
+| Bootstrap / composition root | `nexusmod-bootstrap/src/main/java/com/dsg/nexusmod/Main.java`, `HostBootstrap.java` |
+| Factory de loader/update/UI hooks | `nexusmod-bootstrap/src/main/java/com/dsg/nexusmod/bootstrap/` |
+| Use-cases e DI | `nexusmod-application/src/main/java/com/dsg/nexusmod/application/`, `nexusmod-application/src/main/java/com/dsg/nexusmod/di/ApplicationComposer.java` |
+| Domínio puro | `nexusmod-domain/src/main/java/com/dsg/nexusmod/` |
+| API de plugins/UI/eventos/DI | `nexusmod-api/src/main/java/com/dsg/nexusmod/` |
+| Fachada do runtime de plugins | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/osgi/OsgiCore.java` |
+| Adaptador e ciclo de vida PF4J | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/osgi/pf4j/` |
+| Watcher de plugins | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/osgi/PluginLoader.java` |
+| Serviços por plugin | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/bootstrap/HostPluginServicesFactory.java` |
+| Banco e configurações | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/database/`, `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/settings/` |
+| Atualização online | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/updates/` e `nexusmod-api/src/main/java/com/dsg/nexusmod/updates/` |
+| Shell e telas base | `nexusmod-presentation/src/main/java/com/dsg/ui/` |
+| Configurações globais | `nexusmod-presentation/src/main/java/com/dsg/ui/settings/GlobalSettingsController.java` |
 | Empacotamento e execução | `dist/pom.xml`, `dist/src/main/assembly/assembly.xml`, `dist/executar.sh` |
 | Templates de publicação | `exemplos/github-plugins/` |
 | Configuração VS Code | `.vscode/launch.json`, `.vscode/tasks.json` |

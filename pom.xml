@@ -13,7 +13,6 @@
 		<module>nexusmod-infrastructure</module>
 		<module>nexusmod-presentation</module>
 		<module>nexusmod-bootstrap</module>
-		<module>pf4j-common</module>
 		<module>dist</module>
 	</modules>
 

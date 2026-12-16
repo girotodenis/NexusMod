@@ -33,9 +33,12 @@ laterais, ações no rodapé, temas e seções de configuração.
 
 Objetivos principais:
 
-- **Arquitetura modular** sobre PF4J, com plugins independentes e reutilizáveis.
+- **Arquitetura modular** em camadas (`domain`, `api`, `application`,
+  `infrastructure`, `presentation`, `bootstrap`) sobre PF4J, com plugins
+  independentes e reutilizáveis.
 - **Extensibilidade em runtime** sem recompilar a base nem reiniciar o app.
-- **Contrato estável** (`pf4j-common`) isolando plugins da implementação do host.
+- **Contrato estável** (`nexusmod-api`) isolando plugins da implementação do
+  host.
 - **Atualizações confiáveis** com catálogo XML, validação SHA-256, backup,
   rollback e recuperação pós-crash.
 
@@ -47,9 +50,11 @@ Objetivos principais:
   **Plugins**, **Aparência**, **Sistema** e seções contribuídas por plugins.
 - **Gerenciamento de plugins**: instalar por upload ou catálogo,
   ativar/desativar (estado persistido) e remover.
-- **UI extensível**: telas centrais (`ItemMenu`), painéis laterais `DOCKED` ou
-  `OVERLAY` (`SidePanelContributor`), ações/ícones no rodapé (`FooterAction`),
-  temas (`ThemeContributor`) e seções de configuração (`SettingsContributor`).
+- **UI extensível**: telas centrais (`ScreenProvider`/`ScreenDefinition`),
+  painéis laterais `DOCKED` ou `OVERLAY`
+  (`SidePanelProvider`/`SidePanelDefinition`), ações/ícones no rodapé
+  (`FooterActionProvider`/`FooterActionDefinition`), temas (`ThemeContributor`)
+  e seções de configuração (`SettingsContributor` com `SettingsField`).
 - **Atualização online de plugins**: catálogo XML configurável em
   **Configurações → Plugins**, verificação automática/manual, badge de nova
   versão, download validado por HTTPS/SHA-256, instalação sem reiniciar,
@@ -58,12 +63,15 @@ Objetivos principais:
   cabeçalho, estado inicial do menu lateral e largura do menu.
 - **Observabilidade**: métricas de JVM (heap, threads, uptime) e visualizador de
   logs com buffer ao vivo e arquivos diários em `logs/`.
-- **Ciclo de vida**: hooks `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` (anotações;
-  interfaces históricas seguem como fallback) para controllers e
-  `load`/`start`/`stop`/`dispose` para plugins, com limpeza
-  automática de menus, controllers, painéis e ações ao remover um plugin.
-- **Banco local**: SQLite (`db/app.db`) com `Session` transacional e
-  `SettingsService` chave/valor isolado por plugin.
+- **Ciclo de vida**: hooks `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` para
+  controllers e painéis, `@OnInit`/`@OnDispose` e `@Inject PluginServices` nas
+  extensões, e `load`/`start`/`stop`/`dispose` da classe `Plugin` do PF4J, com
+  limpeza automática de menus, controllers, painéis, ações, observers e do
+  `PluginScope` ao remover um plugin.
+- **Banco local**: SQLite (`db/app.db`) acessado internamente por `SqlSession`
+  e exposto aos plugins como `UnitOfWork`,
+  `PluginSettingsRepository`/`AppSettingsRepository` e `SettingsService`
+  chave/valor isolado por plugin.
 
 ## Requisitos
 
@@ -91,14 +99,16 @@ o sistema detecta e inicia o plugin automaticamente (hot deploy).
 
 ```text
 NexusMod/
-├── osgi/                 # Módulo principal: Main, runtime PF4J, banco, updates
-├── pf4j-common/          # API compartilhada com os plugins (contratos e DTOs)
-├── ui-core/              # UI base (Swing + FlatLaf), configurações, temas, logs
-├── dist/                 # Monta a aplicação executável (NexusMod-app)
-├── exemplos/             # Templates de publicação no GitHub Pages
-├── docs/                 # Arquitetura e tutorial do desenvolvedor
-├── plugin-configurar/    # Experimento legado (fora do build atual)
-└── pom.xml               # Build multi-módulo
+├── nexusmod-domain/        # Entidades e regras puras do domínio
+├── nexusmod-api/           # SPI puro de plugins (sem Swing/JDBC) — dependência dos plugins
+├── nexusmod-application/   # Use-cases, ports e DI leve (ApplicationComposer)
+├── nexusmod-infrastructure/# PF4J, SQLite, configurações, temas e atualizações
+├── nexusmod-presentation/  # Shell Swing + FlatLaf, configurações, logs e notificações
+├── nexusmod-bootstrap/     # Main, HostBootstrap e factories (composition root)
+├── dist/                   # Monta a aplicação executável (NexusMod-app)
+├── exemplos/               # Templates de publicação no GitHub Pages
+├── docs/                   # Arquitetura e tutorial do desenvolvedor
+└── pom.xml                 # Build multi-módulo
 ```
 
 A descrição detalhada de cada módulo, suas dependências e os diagramas estão em
@@ -106,22 +116,29 @@ A descrição detalhada de cada módulo, suas dependências e os diagramas estã
 
 ## API de plugins
 
-Principais contratos em `pf4j-common`:
+Principais contratos em `nexusmod-api` (1.0.0):
 
 | Contrato | Uso |
 | --- | --- |
-| `OsgiPlugin` | Ponto de entrada do plugin; recebe `CoreResourses` (sessão de banco, serviço de runtime, metadados, configurações, instalação e ambiente do host) e expõe `load`/`start`/`stop`/`dispose`. |
-| `ItemMenu` + `ControllerContent` | Itens/subitens no menu lateral associados a controllers com ciclo de vida. |
-| `ControllerPlugin` | Registra controllers/serviços sem item de menu. |
-| `SidePanelContributor` | Painel lateral `DOCKED` (redimensiona a área central) ou `OVERLAY` (flutua por cima), colapsável e persistido. |
-| `FooterAction` | Ícone no rodapé (ação direta ou menu) com realce via `active()`. |
-| `SettingsContributor` | Seção adicional nas Configurações globais. |
-| `ThemeContributor` | Tema (Look & Feel) adicional em **Aparência**. |
-| `@OnInit` / `@OnChange` / `@OnHide` / `@OnDispose` | Hooks de ciclo de vida de controllers e painéis (anotações em `com.dsg.nexusmod.ui.lifecycle`; interfaces legadas `@Deprecated` como fallback). |
+| `org.pf4j.Plugin` + `@Extension` | Ciclo de vida nativo do PF4J (`load`/`start`/`stop`/`dispose`) e extensões descobertas pelo processador `@Extension`. |
+| `@Inject PluginServices` | Serviços tipados e não nulos do host: `pluginSettings()`, `appSettings()`, `unitOfWork()`, `settings()`, `install()`, `environment()`, `events()`, `updates()` e `scope()`. |
+| `ScreenProvider` + `ScreenDefinition` | Telas centrais declarativas (id, título, grupo, ordem, ícone, fábrica e disposer); o host adapta o objeto criado (controller, `JPanel` ou `Component`) para Swing. |
+| `ControllerContent<T>` | Contrato mínimo opcional para controllers de telas/painéis (`getPanel()`), com hooks de ciclo de vida. |
+| `SidePanelProvider` + `SidePanelDefinition` | Painel lateral `DOCKED` (redimensiona a área central) ou `OVERLAY` (flutua por cima), colapsável e persistido. |
+| `FooterActionProvider` + `FooterActionDefinition` | Ícone no rodapé (ação direta ou menu) com realce via `active()`; itens recalculados sob demanda. |
+| `SettingsContributor` + `SettingsField` | Seção adicional nas Configurações globais descrita por campos `TEXT`/`BOOLEAN`. |
+| `ThemeContributor` | Tema (Look & Feel) adicional em **Aparência**, declarado pelo nome da classe. |
+| `@OnInit` / `@OnChange` / `@OnHide` / `@OnDispose` | Hooks de ciclo de vida de controllers e painéis (`com.dsg.nexusmod.ui.lifecycle`); extensões recebem `@OnInit`/`@OnDispose` via `ApplicationComposer`. |
+| `@Service` / `@Inject` / `@Provides` + `ApplicationComposer` | Injeção de dependências leve sem framework externo, usada no composition root e nas extensões. |
 | `ObservableModel<T>` | Composição para modelos observáveis com observers em `WeakReference`. |
-| `com.dsg.nexusmod.events.*` | `EventBus` tipado (`subscribe`/`publish`), `Subscription`, anotação `@Observer` e eventos (`LoadMenuRequested`, `OpenSettingsRequested`, `MenuToggleRequested`, `PluginNotificationChanged`, `CarteiraAlteradaEvent`). |
-| `Session` / `SettingsService` | Acesso ao banco SQLite e persistência de configurações por plugin. |
-| `PluginInstallService` | Inspeção, instalação e desinstalação programática com resultado tipado. |
+| `EventBus`, `@Observer`, `Subscription` | Barramento tipado (`subscribe`/`publish`), assinatura cancelável e observers em métodos não estáticos de extensões. |
+| `UnitOfWork`, `PluginSettingsRepository`, `AppSettingsRepository`, `SettingsService` | Acesso a SQLite sem expor `java.sql.*` e configurações chave/valor isoladas por plugin. |
+| `PluginScope` / `PluginSession` | Estado opcional por plugin carregado; o host fecha e limpa no unload. |
+| `PluginInstallService` | Inspeção, instalação e desinstalação programática com resultado tipado e rollback. |
+| `PluginUpdateService` | Catálogo, verificação, atualização, instalação e rollback assíncronos (`CompletableFuture`). |
+| `UiHost` | Agregação de `MenuHost`, `SidePanelHost` e `NotificationService` entregue aos controllers. |
+
+Plugins devem depender apenas de `com.dsg.nexusmod:nexusmod-api:1.0.0`.
 
 Exemplos de código, escolha entre tela central e painel lateral e regras de
 ciclo de vida/threading estão no
@@ -164,17 +181,18 @@ Comandos mais usados:
 ```bash
 mvn clean install                         # compila, testa e monta dist/target/NexusMod-app
 mvn -DskipTests package                   # compila e empacota sem testes
-mvn -pl pf4j-common,osgi,ui-core -am test # testes dos módulos base
+mvn -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 cd dist && ./executar.sh                  # executa a aplicação montada
 ```
 
 Ao contribuir:
 
-- Preserve os contratos públicos de `pf4j-common` (métodos `default` e
-  overloads aditivos para manter compatibilidade com plugins publicados).
+- Preserve os contratos públicos de `nexusmod-api` (métodos `default` e
+  overloads aditivos para manter compatibilidade com plugins publicados) e
+  mantenha a API livre de Swing e `java.sql.*`.
 - Não bloqueie a EDT; use `SwingWorker`/threads e `SwingUtilities.invokeLater`.
-- Libere recursos em `OnHide`/`stop()`/`dispose()` e evite referências
-  estáticas ao host.
+- Libere recursos em `@OnHide`/`@OnDispose`/`stop()`/`dispose()` e evite
+  referências estáticas ao host.
 - Adicione testes focados e mantenha a suíte passando.
 
 Checklist completo e solução de problemas: [Tutorial do desenvolvedor](docs/tutorial-desenvolvedor.md#11-checklist-de-contribuição).
