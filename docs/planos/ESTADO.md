@@ -9,7 +9,7 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | --- | --- | --- | --- | --- |
 | 1 | [01-workspace-scaffold-build](01-workspace-scaffold-build.md) | [x] | 2026-12-15 | Workspace em staging, template Maven/PF4J, build com timeout e validação; testes verdes |
 | 2 | [02-contratos-chat-ferramentas](02-contratos-chat-ferramentas.md) | [x] | 2026-12-15 | Contratos neutros de chat, streaming/cancelamento, ferramentas, registry e aprovação em `pf4j-common`; testes verdes |
-| 3 | [03-painel-chat-ui](03-painel-chat-ui.md) | [ ] | — | — |
+| 3 | [03-painel-chat-ui](03-painel-chat-ui.md) | [x] | 2026-12-15 | `ChatPanel`/`ChatController` no `ui-core`: streaming, cancelamento, markdown/código, cartões de ferramenta, aprovação dialogada e centralização na EDT; testes headless verdes e demo manual OK |
 | 4 | [04-harness-testes-plugin](04-harness-testes-plugin.md) | [ ] | — | — |
 | 5 | [05-plugin-chat-basico](05-plugin-chat-basico.md) | [ ] | — | — |
 | 6 | [06-ferramentas-geracao-instalacao](06-ferramentas-geracao-instalacao.md) | [ ] | — | — |
@@ -17,6 +17,56 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 
 ## Handoff atual
 
+- **Fase 03 concluída (2026-12-15):**
+  - `ui-core` (`com.dsg.ui.chat`): componente reutilizável sem registro de menu
+    nem alteração de telas existentes.
+  - `ChatController`: estado/histórico separado da view, com `ChatProvider`,
+    `ChatToolRegistry` e `ToolApprovalHandler` injetados (sem singletons);
+    `send`/`cancel`/`close`, loop de ferramentas com limite
+    (`DEFAULT_MAX_TOOL_ROUNDS = 4`), histórico consistente em cancelamento,
+    erros tipados (`ChatEntry.Error`), trabalho do provider/ferramentas fora da
+    EDT e publicação de snapshots imutáveis (`ChatViewState`) pelo dispatcher
+    de UI (padrão `SwingUtilities.invokeLater`); executor daemon próprio
+    encerrado no `close`, listeners removidos e cancelamento cooperativo/
+    interrupção do worker.
+  - `ChatPanel`: painel Swing/FlatLaf com área de mensagens, campo de entrada
+    (Enter envia, Shift+Enter quebra linha), botões Enviar/Cancelar, indicador
+    de streaming; renderização simples de markdown/código via
+    `ChatMarkdownRenderer` (fences ```lang, código inline, negrito,
+    cabeçalhos, quebras e escape HTML); cartões de ferramenta
+    (`WAITING_APPROVAL`, `RUNNING`, `SUCCESS`, `FAILURE`) e de erro;
+    `close()`/`dispose()`/`removeNotify()` removem listener e encerram o
+    controlador; callbacks garantidos na EDT.
+  - Aprovação: `ApprovalDialogHandler` (diálogo modal na EDT, chamável de
+    thread de trabalho; nega por segurança em ambiente headless) implementa o
+    `ToolApprovalHandler` injetado no controlador/painel.
+  - Modelos/contratos de UI: `ChatEntry` selado (`Message`, `ToolCard`,
+    `Error`), `ChatViewState` (snapshot com `canSend`/`canCancel`/`busy`),
+    `ChatViewListener`, `ToolCardStatus`.
+  - Demo manual isolado: `ui-core/src/test/java/com/dsg/ui/chat/ChatPanelManualDemo.java`
+    (provider falso com streaming e ferramenta `demo_status` que exige
+    aprovação), sem alterar menus/telas.
+  - Testes (headless): `ChatControllerTest` (9: streaming na EDT e entrada
+    liberada, cancelamento com histórico consistente, erro do provider, evento
+    `Failed`, aprovação negada sem executar ferramenta, ferramenta permitida
+    com cartão de sucesso, `close` cancelando/encerrando executor/limpando
+    listeners, executor padrão sem thread vazando, provider nulo),
+    `ChatMarkdownRendererTest` (5) e `ChatPanelTest` (2: ciclo de vida e
+    renderização markdown) — 16 testes novos, 57 no `ui-core`.
+  - Repositório alterado: NexusMod (base). Commit local (sem push):
+    `57984d1` — Fase 03 (código, testes e demo); este handoff em
+    `docs/planos/ESTADO.md` é commit separado.
+  - Validação: `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 40 testes em
+    `pf4j-common`, 57 em `ui-core` e 134 em `osgi`, todos verdes;
+    `mvn -B -DskipTests package` — BUILD SUCCESS.
+  - Roteiro manual: com display disponível, executar `ChatPanelManualDemo`
+    (IDE ou classpath de teste do `ui-core`); enviar mensagem comum (streaming
+    e markdown/código), mensagem contendo “ferramenta” e testar Permitir,
+    Negar e Cancelar no diálogo; conferir cartões, liberação da entrada e
+    fechamento da janela sem exceções/threads remanescentes. Smoke local com
+    `DISPLAY=:1` abriu a janela sem erros (execução encerrada por timeout).
+  - Fora de escopo mantido: sem plugin de IA, sem menu/tela global, sem
+    provider real/HTTP, sem ferramentas de workspace/build/instalação.
 - **Fase 02 concluída (2026-12-15):**
   - `pf4j-common` (`com.dsg.nexusmod.chat`): contratos neutros de conversa e
     streaming — `ChatRole` (`SYSTEM`, `USER`, `ASSISTANT`, `TOOL`),
@@ -94,8 +144,9 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
   - Validação: `mvn -B -pl pf4j-common,osgi,ui-core -am test` — 19 testes em
     `pf4j-common`, 41 em `ui-core` e 134 em `osgi`, todos verdes;
     `mvn -B -DskipTests package` — BUILD SUCCESS.
-- **Próxima fase sugerida:** Fase 03 (painel de chat no `ui-core`, depende da
-  Fase 02) e/ou Fase 04 (harness de testes de plugin, sem dependência de fase).
+- **Próxima fase sugerida:** Fase 04 (harness de testes de plugin, sem
+  dependência de fase) e/ou Fase 05 (plugin-chat, depende das Fases 02 e 03,
+  agora concluídas).
 - **Repositórios:** base no NexusMod
   (`/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod`); plugin no
   `plugin-chat` (`/home/dsgiroto/Projetos/aiterminal/projetos/plugin-chat`,
@@ -120,3 +171,4 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | --- | --- | --- |
 | 2026-12-15 | 01 | Workspace, template e build em `pf4j-common`/`osgi`; `CoreResourses`/`Main`; 6 testes novos em `DefaultPluginWorkspaceServiceTest` + caso em `PluginArtifactValidatorTest`; suíte verde e package OK. Próxima: Fase 02. |
 | 2026-12-15 | 02 | Contratos de chat/streaming/cancelamento, `ChatTool` (extension point), `ToolCall`/`ToolResult` tipados, `ChatToolRegistry` (nome único, validação, timeout, truncamento) e aprovação em `pf4j-common`; getters opcionais em `CoreResourses`; 21 testes novos (40/41/134 verdes) e package OK. Commit local `f7972b0`. Próxima: Fase 03 e/ou Fase 04. |
+| 2026-12-15 | 03 | `ChatController`/`ChatPanel`/`ChatMarkdownRenderer`/`ApprovalDialogHandler` e modelos `ChatEntry`/`ChatViewState` em `ui-core` (`com.dsg.ui.chat`); streaming/cancelamento/erro/aprovação negada, cartões de ferramenta, EDT e cleanup no fechamento; 16 testes novos (40/57/134 verdes), package OK e demo manual isolado validado. Commit local `57984d1`. Próxima: Fase 04 e/ou Fase 05. |
