@@ -722,12 +722,16 @@ Regras práticas:
 - **Observáveis**: use composição com `ObservableModel<T>` (observers por
   `WeakReference`); `ModelAbstract` permanece apenas como compatibilidade
   `@Deprecated`. Remova o observer explicitamente em `@OnHide`.
-- **Eventos globais**: prefira eventos tipados (`LoadMenuRequested`,
-  `OpenSettingsRequested`, `MenuToggleRequested`, `PluginNotificationChanged`)
-  em `com.dsg.nexusmod.events`. O `EventBus` (injetado no `AppController`) usa
-  referências fracas; mantenha o listener em um campo do controller/view para
-  não ser coletado por engano. A façade estática `ContextApp` está
-  `@Deprecated`.
+- **Eventos globais**: prefira o `EventBus` tipado de
+  `com.dsg.nexusmod.events` (`subscribe`/`publish`/`Subscription`) e eventos
+  como `LoadMenuRequested`, `OpenSettingsRequested`,
+  `MenuToggleRequested`, `PluginNotificationChanged` e
+  `CarteiraAlteradaEvent`. Extensões podem declarar métodos `@Observer` (um
+  parâmetro, não estáticos); `async = true` entrega em thread virtual. O host
+  registra/desassina esses métodos no carregamento e no stop/unload do plugin.
+  Listeners legados são mantidos por referência fraca; mantenha o listener em
+  um campo do controller/view para não ser coletado por engano. A façade
+  estática `ContextApp` está `@Deprecated`.
 - **Ciclo de vida do plugin**: encerre threads, executores, timers e conexões em
   `OsgiPlugin.stop()` e finalize em `dispose()`. Evite campos `static` apontando
   para telas, models ou `CoreResourses`.

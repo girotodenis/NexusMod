@@ -119,7 +119,7 @@ Principais contratos em `pf4j-common`:
 | `ThemeContributor` | Tema (Look & Feel) adicional em **Aparência**. |
 | `@OnInit` / `@OnChange` / `@OnHide` / `@OnDispose` | Hooks de ciclo de vida de controllers e painéis (anotações em `com.dsg.nexusmod.ui.lifecycle`; interfaces legadas `@Deprecated` como fallback). |
 | `ObservableModel<T>` | Composição para modelos observáveis com observers em `WeakReference`. |
-| `com.dsg.nexusmod.events.*` | Eventos tipados (`LoadMenuRequested`, `OpenSettingsRequested`, `MenuToggleRequested`, `PluginNotificationChanged`). |
+| `com.dsg.nexusmod.events.*` | `EventBus` tipado (`subscribe`/`publish`), `Subscription`, anotação `@Observer` e eventos (`LoadMenuRequested`, `OpenSettingsRequested`, `MenuToggleRequested`, `PluginNotificationChanged`, `CarteiraAlteradaEvent`). |
 | `Session` / `SettingsService` | Acesso ao banco SQLite e persistência de configurações por plugin. |
 | `PluginInstallService` | Inspeção, instalação e desinstalação programática com resultado tipado. |
 

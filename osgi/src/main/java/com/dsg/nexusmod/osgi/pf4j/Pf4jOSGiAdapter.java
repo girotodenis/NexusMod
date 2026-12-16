@@ -35,7 +35,9 @@ import org.pf4j.PluginWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.osgi.HostEnvironment;
+import com.dsg.nexusmod.osgi.ObserverRegistrar;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.osgi.Plugin;
@@ -46,6 +48,7 @@ import com.dsg.nexusmod.osgi.PluginInstallService;
 import com.dsg.nexusmod.osgi.PluginInspection;
 import com.dsg.nexusmod.osgi.PluginUninstallResult;
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.ui.HostEventBus;
 
 public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 
@@ -58,6 +61,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 	private final SettingsService settingsService;
 	private final HostEnvironment hostEnvironment;
 	private final Map<String, List<ExtensionPoint>> extensionsByPlugin = new LinkedHashMap<>();
+	private final ObserverRegistrar observerRegistrar;
 	private final Map<String, InstalledJar> installedJars = new HashMap<>();
 	private final Object installLock = new Object();
 	
@@ -88,19 +92,24 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 	}
     
 	public Pf4jOSGiAdapter() {
-		this(null);
+		this((SettingsService) null, HostEnvironment.resolve(), null);
 	}
 
 	public Pf4jOSGiAdapter(SettingsService settingsService) {
-		this(settingsService, HostEnvironment.resolve());
+		this(settingsService, HostEnvironment.resolve(), null);
 	}
 
 	public Pf4jOSGiAdapter(SettingsService settingsService, HostEnvironment hostEnvironment) {
-        // Inicializa o gerenciador de plugins do PF4J
-        this.pluginManager = new DefaultPluginManager();
-        this.settingsService = settingsService;
-        this.hostEnvironment = hostEnvironment != null ? hostEnvironment : HostEnvironment.resolve();
-    }
+		this(settingsService, hostEnvironment, null);
+	}
+
+	public Pf4jOSGiAdapter(SettingsService settingsService, HostEnvironment hostEnvironment, EventBus eventBus) {
+		// Inicializa o gerenciador de plugins do PF4J
+		this.pluginManager = new DefaultPluginManager();
+		this.settingsService = settingsService;
+		this.hostEnvironment = hostEnvironment != null ? hostEnvironment : HostEnvironment.resolve();
+		this.observerRegistrar = new ObserverRegistrar(eventBus != null ? eventBus : new HostEventBus());
+	}
 
     @Override
     public void start() {
@@ -122,6 +131,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
     public void stop() {
         // Para todos os plugins
         pluginManager.stopPlugins();
+        observerRegistrar.unregisterAll();
     }
     
     @Override
@@ -337,6 +347,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
                 pluginManager.unloadPlugin(pluginId);
             }
             extensionsByPlugin.remove(pluginId);
+            observerRegistrar.unregister(pluginId);
             deleteBackup(installedJars.remove(pluginId));
             if (pluginManager.getPlugin(pluginId) != null) {
                 return PluginUninstallResult.failure(pluginId, PluginInstallErrorCode.UNINSTALL_FAILED,
@@ -562,6 +573,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
         }
         fireLifecycle(pluginId, OsgiPlugin::dispose);
         extensionsByPlugin.remove(pluginId);
+        observerRegistrar.unregister(pluginId);
         boolean deleteFromManager = jarPath != null && !isSamePath(jarPath, newPath);
         if (deleteFromManager) {
             try {
@@ -649,6 +661,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
             }
         } finally {
             extensionsByPlugin.remove(pluginId);
+            observerRegistrar.unregister(pluginId);
             deleteBackup(installedJars.remove(pluginId));
         }
     }
@@ -814,6 +827,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
     }
 
 	private void loadgetExtensions(String pluginId, PluginWrapper plugin, boolean started) {
+		observerRegistrar.unregister(pluginId);
 		List<ExtensionPoint> loaded = new ArrayList<>();
 		pluginPaths.forEach((classPlugin, putter) -> {
 			var pluginDTO = toPluginDto(plugin);
@@ -828,12 +842,27 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 			}
 		});
 		extensionsByPlugin.put(pluginId, loaded);
-		
+
 		if (started && !isPluginDisabled(pluginId)) {
+			registerObservers(pluginId, loaded);
 			loaded.stream()
 				.filter(OsgiPlugin.class::isInstance)
 				.map(OsgiPlugin.class::cast)
 				.forEach(OsgiPlugin::start);
+		}
+	}
+
+	private void registerObservers(String pluginId, List<ExtensionPoint> loaded) {
+		Set<Class<?>> scanned = new LinkedHashSet<>();
+		for (ExtensionPoint extension : loaded) {
+			if (extension != null && scanned.add(extension.getClass())) {
+				observerRegistrar.register(pluginId, extension);
+			}
+		}
+		for (Object extension : (List<?>) pluginManager.getExtensions(pluginId)) {
+			if (extension != null && scanned.add(extension.getClass())) {
+				observerRegistrar.register(pluginId, extension);
+			}
 		}
 	}
 
@@ -878,6 +907,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
             System.err.println("Falha ao parar o plugin " + pluginId);
         }
         fireLifecycle(pluginId, OsgiPlugin::stop);
+        observerRegistrar.unregister(pluginId);
     }
     
     @Override
@@ -915,6 +945,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
     	if(state.equals(PluginState.STARTED)) {
     		pluginManager.stopPlugin(pluginId);
     		fireLifecycle(pluginId, OsgiPlugin::stop);
+    		observerRegistrar.unregister(pluginId);
     	}
     	if((state.equals(PluginState.STOPPED) || state.equals(PluginState.RESOLVED))
     			&& !isPluginDisabled(pluginId)) {

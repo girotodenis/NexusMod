@@ -13,6 +13,7 @@ import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.events.EventBus;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
@@ -68,7 +69,7 @@ public class AppUtilities {
 		private int frameHeight = 400;
 		private JFrame frame = new JFrame(title);
 		private JPanelApp main = new JPanelApp(FlatDarculaLaf.class);
-		private EventBus eventBus = new EventBus();
+		private EventBus eventBus = new HostEventBus();
 		private AppController controller;
 
 		public CustomModalBuilder eventBus(EventBus eventBus) {

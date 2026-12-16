@@ -1,5 +1,6 @@
 package com.dsg.nexusmod.osgi;
 
+import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.ui.SettingsService;
 
 public class CoreResourses {
@@ -10,6 +11,7 @@ public class CoreResourses {
 	private SettingsService settingsService;
 	private PluginInstallService pluginInstallService;
 	private HostEnvironment hostEnvironment;
+	private EventBus eventBus;
 	
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin) {
 		this(session, osgiService, plugin, null, null, null);
@@ -21,6 +23,11 @@ public class CoreResourses {
 
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
 			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment) {
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment, null);
+	}
+
+	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
+			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment, EventBus eventBus) {
 		super();
 		this.session = session;
 		this.osgiService = osgiService;
@@ -28,6 +35,7 @@ public class CoreResourses {
 		this.settingsService = settingsService;
 		this.pluginInstallService = pluginInstallService;
 		this.hostEnvironment = hostEnvironment;
+		this.eventBus = eventBus;
 	}
 
 	public Session getSession() {
@@ -64,6 +72,14 @@ public class CoreResourses {
 	 */
 	public HostEnvironment getHostEnvironment() {
 		return hostEnvironment;
+	}
+
+	/**
+	 * Barramento de eventos do host (pode ser {@code null} em contextos onde o
+	 * ambiente ainda não foi inicializado).
+	 */
+	public EventBus getEventBus() {
+		return eventBus;
 	}
 	
 }

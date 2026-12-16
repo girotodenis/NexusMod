@@ -33,8 +33,10 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
 
 import com.dsg.nexusmod.controller.AbstractEventListener;
+import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.events.MenuToggleRequested;
-import com.dsg.ui.EventBus;
+import com.dsg.nexusmod.events.Subscription;
+import com.dsg.ui.HostEventBus;
 import com.dsg.ui.icons.AppIcon;
 import com.dsg.ui.icons.AppIcons;
 
@@ -78,17 +80,14 @@ public class CustomSideMenu extends JPanel {
     private final Color mutedTextColor;
     private Consumer<Boolean> toggleListener;
     private EventBus eventBus;
-
-    private final AbstractEventListener<MenuToggleRequested> eventToggleMenu = (date) -> {
-    	this.toggleMenu();
-    };
+    private Subscription toggleSubscription;
 
     public CustomSideMenu() {
-    	this(new EventBus());
+    	this(new HostEventBus());
     }
 
     public CustomSideMenu(EventBus eventBus) {
-    	this.eventBus = eventBus == null ? new EventBus() : eventBus;
+    	this.eventBus = eventBus == null ? new HostEventBus() : eventBus;
     	Color base = safeColor(UIManager.getColor("Panel.background"), new Color(0xF2F2F2));
     	Color foreground = safeColor(UIManager.getColor("Label.foreground"), base.darker());
     	Color accent = UIManager.getColor("Component.accentColor");
@@ -121,7 +120,7 @@ public class CustomSideMenu extends JPanel {
         toggleButton.setOpaque(false);
         toggleButton.setPreferredSize(new Dimension(50, 46));
         toggleButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        toggleButton.addActionListener(e -> eventBus.fireEvent(new MenuToggleRequested()));
+        toggleButton.addActionListener(e -> eventBus.publish(new MenuToggleRequested()));
 
         JPanel topPanel = new JPanel(new BorderLayout());
         topPanel.setBackground(this.sidebarColor);
@@ -144,7 +143,7 @@ public class CustomSideMenu extends JPanel {
 
         add(scrollPane, BorderLayout.CENTER);
 
-        eventBus.registerEvent(MenuToggleRequested.class, eventToggleMenu);
+        this.toggleSubscription = eventBus.subscribe(MenuToggleRequested.class, event -> toggleMenu());
         applyExpandedState();
     }
 
@@ -194,18 +193,21 @@ public class CustomSideMenu extends JPanel {
     }
 
     public void setEventBus(EventBus eventBus) {
-        EventBus next = eventBus == null ? new EventBus() : eventBus;
+        EventBus next = eventBus == null ? new HostEventBus() : eventBus;
         if (this.eventBus == next) {
             return;
         }
+        if (toggleSubscription != null) {
+            toggleSubscription.unsubscribe();
+            toggleSubscription = null;
+        }
         if (this.eventBus != null) {
-            this.eventBus.removeEvent(MenuToggleRequested.class.getName());
             for (MenuItem item : menuItems) {
                 item.unregisterBusEvents(this.eventBus);
             }
         }
         this.eventBus = next;
-        this.eventBus.registerEvent(MenuToggleRequested.class, eventToggleMenu);
+        this.toggleSubscription = this.eventBus.subscribe(MenuToggleRequested.class, event -> toggleMenu());
         for (MenuItem item : menuItems) {
             item.registerBusEvents(this.eventBus);
         }
@@ -324,8 +326,10 @@ public class CustomSideMenu extends JPanel {
 				menuItem.setVisible(false);
 				menuItem.setBadgeNumber(0);
 				delete.add(menuItem);
-				eventBus.removeEvent(menuItem.getId()+".badgeNumber" );
-				eventBus.removeEvent(menuItem.getId()+".visible");
+				if (eventBus instanceof HostEventBus hostEventBus) {
+					hostEventBus.removeEvent(menuItem.getId()+".badgeNumber");
+					hostEventBus.removeEvent(menuItem.getId()+".visible");
+				}
 			}
 		}
 		delete.forEach(menuItem->{
@@ -363,13 +367,17 @@ public class CustomSideMenu extends JPanel {
         };
 
         private void registerBusEvents(EventBus bus) {
-        	bus.registerEvent(this.item.getId()+".badgeNumber", eventBadgeNumber);
-        	bus.registerEvent(this.item.getId()+".visible", eventVisible);
+        	if (bus instanceof HostEventBus hostEventBus) {
+        		hostEventBus.registerEvent(this.item.getId()+".badgeNumber", eventBadgeNumber);
+        		hostEventBus.registerEvent(this.item.getId()+".visible", eventVisible);
+        	}
         }
 
         private void unregisterBusEvents(EventBus bus) {
-        	bus.removeEvent(this.item.getId()+".badgeNumber");
-        	bus.removeEvent(this.item.getId()+".visible");
+        	if (bus instanceof HostEventBus hostEventBus) {
+        		hostEventBus.removeEvent(this.item.getId()+".badgeNumber");
+        		hostEventBus.removeEvent(this.item.getId()+".visible");
+        	}
         }
 
         public MenuItem(ItemMenu item) {

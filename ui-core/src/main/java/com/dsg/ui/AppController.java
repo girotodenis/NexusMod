@@ -25,6 +25,7 @@ import com.dsg.nexusmod.controller.MenuItem;
 import com.dsg.nexusmod.model.Progress;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.PluginContext;
+import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.ui.FooterAction;
 import com.dsg.nexusmod.ui.SettingsService;
@@ -97,7 +98,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	}
 
 	public AppController(JPanelApp panel, JFrame frame, EventBus eventBus) {
-		this.eventBus = eventBus == null ? new EventBus() : eventBus;
+		this.eventBus = eventBus == null ? new HostEventBus() : eventBus;
 		this.panel = panel;
 		this.frame = frame;
 		this.panel.setEventBus(this.eventBus);
@@ -629,34 +630,48 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 
 	@Override
 	public <T> void fireEvent(T event) {
-		eventBus.fireEvent(event);
+		eventBus.publish(event);
 	}
 
 	@Override
 	@Deprecated
 	public <T> void fireEvent(String event, T date) {
-		eventBus.fireEvent(event, date);
+		if (eventBus instanceof HostEventBus hostEventBus) {
+			hostEventBus.fireEvent(event, date);
+		} else if (date != null) {
+			eventBus.publish(date);
+		} else {
+			log.warn("EventBus {} não suporta eventos legados por chave '{}'", eventBus.getClass().getName(), event);
+		}
 	}
 
 	@Override
 	public <T> void menuEvent(String menu, String event, T date) {
-		eventBus.fireEvent(String.format("com.dsg.ui.componente.CustomSideMenu$MenuItem.%s.%s", menu, event), date);
+		fireEvent(String.format("com.dsg.ui.componente.CustomSideMenu$MenuItem.%s.%s", menu, event), date);
 	}
 
 	@Override
 	public <T> void registerEvent(Class<T> eventClass, AbstractEventListener<T> eventListener) {
-		eventBus.registerEvent(eventClass, eventListener);
+		if (eventBus instanceof HostEventBus hostEventBus) {
+			hostEventBus.registerEvent(eventClass, eventListener);
+		} else {
+			eventBus.subscribe(eventClass, eventListener::handleEvent);
+		}
 	}
 
 	@Override
 	@Deprecated
 	public <T> void registerEvent(String event, AbstractEventListener<T> eventListener) {
-		eventBus.registerEvent(event, eventListener);
+		if (eventBus instanceof HostEventBus hostEventBus) {
+			hostEventBus.registerEvent(event, eventListener);
+		} else {
+			log.warn("EventBus {} não suporta registro legado por chave '{}'", eventBus.getClass().getName(), event);
+		}
 	}
 
 	@Override
 	public void addNotification(String message, TaskNotificationType type) {
-		eventBus.fireEvent(new NotificacaoEvent(message, type));
+		eventBus.publish(new NotificacaoEvent(message, type));
 	}
 
 	@Override

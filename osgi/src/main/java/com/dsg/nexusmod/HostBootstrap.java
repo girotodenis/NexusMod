@@ -51,7 +51,7 @@ import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateSettings;
 import com.dsg.ui.AppController;
 import com.dsg.ui.AppUtilities;
-import com.dsg.ui.EventBus;
+import com.dsg.ui.HostEventBus;
 
 /**
  * Composition root da aplicação. Monta e injeta os serviços em instâncias, sem
@@ -68,7 +68,7 @@ public class HostBootstrap {
 
 	private final File appHome = resolveAppHome();
 	private final PluginOperationLock pluginOperationLock = new PluginOperationLock();
-	private final EventBus eventBus = new EventBus();
+	private final HostEventBus eventBus = new HostEventBus();
 
 	private SessionFactory sessionFactory;
 	private com.dsg.nexusmod.osgi.Session session;
@@ -92,7 +92,7 @@ public class HostBootstrap {
 
 		HostEnvironment hostEnvironment = new HostEnvironment(appHome.toPath(), pluginDir.toPath(),
 				new File(appHome, "staging").toPath());
-		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService, hostEnvironment));
+		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService, hostEnvironment, eventBus));
 		PluginInstallService pluginInstallService = new LoggingPluginInstallService(osgiCore);
 		AppServices appServices = new AppServices(session, settingsService, themeRegistry, osgiCore,
 				pluginInstallService, hostEnvironment);
@@ -168,11 +168,7 @@ public class HostBootstrap {
 
 				@Override
 				public void afterReplace(String pluginId) {
-					SwingUtilities.invokeLater(() -> {
-						if (app != null) {
-							app.fireEvent(new LoadMenuRequested());
-						}
-					});
+					SwingUtilities.invokeLater(() -> eventBus.publish(new LoadMenuRequested()));
 				}
 			};
 			PluginInstaller installer = new PluginInstaller(osgiCore, backupStore, pluginOperationLock,
@@ -268,14 +264,14 @@ public class HostBootstrap {
 
 		osgiCore.registerPlugin(LoadPlugin.class, (item, plugin) -> {
 			if (plugin.state() != PluginState.STARTED) {
-				app.fireEvent(new PluginNotificationChanged(plugin.getPluginId()));
+				eventBus.publish(new PluginNotificationChanged(plugin.getPluginId()));
 			}
 		});
 
 		osgiCore.registerPlugin(OsgiPlugin.class, (extensionPoint, plugin) -> {
 			if (extensionPoint != null) {
 				extensionPoint.load(new CoreResourses(services.session(), osgiCore, plugin, settingsService,
-						services.pluginInstallService(), services.hostEnvironment()));
+						services.pluginInstallService(), services.hostEnvironment(), eventBus));
 			}
 		});
 

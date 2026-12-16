@@ -1,6 +1,7 @@
 package com.dsg.ui;
 
 import com.dsg.nexusmod.controller.AbstractEventListener;
+import com.dsg.nexusmod.events.EventBus;
 
 /**
  * Fachada estática histórica do barramento de eventos.
@@ -12,7 +13,7 @@ public class ContextApp {
 
 	private static final ContextApp INSTANCE = new ContextApp();
 
-	private final EventBus eventBus = new EventBus();
+	private final HostEventBus eventBus = new HostEventBus();
 
 	private ContextApp() {
 	}
@@ -21,12 +22,16 @@ public class ContextApp {
 		return INSTANCE;
 	}
 
-	static EventBus defaultBus() {
+	static HostEventBus defaultBus() {
+		return INSTANCE.eventBus;
+	}
+
+	public static EventBus defaultEventBus() {
 		return INSTANCE.eventBus;
 	}
 
 	public <T> void fireEvent(T date) {
-		eventBus.fireEvent(date);
+		eventBus.publish(date);
 	}
 
 	public <T> void fireEvent(String event, T date) {

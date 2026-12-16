@@ -67,6 +67,7 @@ import javax.swing.text.StyledDocument;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.ui.FooterAction;
@@ -102,7 +103,7 @@ public class JPanelApp extends JPanel {
 	private JPanel footerActionsPanel;
 	private JLabel infoLabel;
 	private ControllerRoot controllerRoot;
-	private EventBus eventBus = new EventBus();
+	private EventBus eventBus = new HostEventBus();
 	private final List<FooterActionEntry> footerActions = new ArrayList<>();
 	private JPopupMenu openFooterPopup;
 	private String openFooterPopupActionId;
@@ -1332,7 +1333,7 @@ public class JPanelApp extends JPanel {
                 if (controllerRoot != null) {
                     controllerRoot.fireEvent(new OpenSettingsRequested());
                 } else {
-                    eventBus.fireEvent(new OpenSettingsRequested());
+                    eventBus.publish(new OpenSettingsRequested());
                 }
             }
         });
