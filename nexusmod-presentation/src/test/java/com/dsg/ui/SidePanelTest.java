@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -119,6 +120,119 @@ class SidePanelTest {
 			root.closeSidePanel();
 			layout(app, 1000, 700);
 			assertEquals(1, controller.hide);
+		});
+	}
+
+	@Test
+	void dockedSobreviveANavegacaoEPersisteAteUnload() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			AppController root = new AppController(app, null);
+			AtomicReference<TrackedController> current = new AtomicReference<>();
+			java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger();
+			root.addSidePanel(SidePanelDefinition.builder()
+					.id("dock-nav").title("Dock").mode(SidePanelMode.DOCKED)
+					.factory(() -> {
+						TrackedController controller = new TrackedController(new JPanel());
+						created.incrementAndGet();
+						current.set(controller);
+						return controller;
+					}).build(), "plugin");
+			root.openSidePanel("dock-nav");
+			layout(app, 1000, 700);
+			assertEquals(1, created.get());
+			TrackedController first = current.get();
+			assertEquals(1, first.init);
+
+			root.showContent(new JPanel());
+			layout(app, 1000, 700);
+			assertTrue(root.isSidePanelOpen());
+			assertEquals("dock-nav", app.getActiveSidePanelId());
+			assertSame(first, current.get());
+			assertEquals(1, created.get());
+			assertEquals(0, first.dispose);
+
+			root.closeSidePanel();
+			layout(app, 1000, 700);
+			assertEquals(1, first.hide);
+			assertEquals(0, first.dispose);
+
+			root.openSidePanel("dock-nav");
+			layout(app, 1000, 700);
+			assertEquals(1, created.get());
+			assertSame(first, current.get());
+
+			root.removeMenuByPlugin("plugin");
+			assertEquals(1, first.dispose);
+			assertFalse(app.hasSidePanel("dock-nav"));
+		});
+	}
+
+	@Test
+	void overlayEDescartadoAoFecharEReabertoCriaNovoController() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			AppController root = new AppController(app, null);
+			AtomicReference<TrackedController> current = new AtomicReference<>();
+			java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger();
+			root.addSidePanel(SidePanelDefinition.builder()
+					.id("overlay-close").title("Overlay").mode(SidePanelMode.OVERLAY)
+					.factory(() -> {
+						TrackedController controller = new TrackedController(new JPanel());
+						created.incrementAndGet();
+						current.set(controller);
+						return controller;
+					}).build(), "plugin");
+			root.openSidePanel("overlay-close");
+			layout(app, 1000, 700);
+			assertEquals(1, created.get());
+			TrackedController first = current.get();
+
+			root.closeSidePanel();
+			layout(app, 1000, 700);
+			assertEquals(1, first.hide);
+			assertEquals(1, first.dispose);
+
+			root.openSidePanel("overlay-close");
+			layout(app, 1000, 700);
+			assertEquals(2, created.get());
+			assertTrue(current.get() != first);
+			TrackedController second = current.get();
+
+			root.removeMenuByPlugin("plugin");
+			assertEquals(1, second.dispose);
+			assertFalse(app.hasSidePanel("overlay-close"));
+		});
+	}
+
+	@Test
+	void ambosOsPaineisSaoDescartadosNoUnload() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			AppController root = new AppController(app, null);
+			TrackedController dock = new TrackedController(new JPanel());
+			TrackedController overlay = new TrackedController(new JPanel());
+			root.addSidePanel(SidePanelDefinition.builder()
+					.id("dock-unload").title("Dock").mode(SidePanelMode.DOCKED)
+					.factory(() -> dock).build(), "plugin");
+			root.addSidePanel(SidePanelDefinition.builder()
+					.id("overlay-unload").title("Overlay").mode(SidePanelMode.OVERLAY)
+					.factory(() -> overlay).build(), "plugin");
+			root.openSidePanel("dock-unload");
+			layout(app, 1000, 700);
+			assertEquals(1, dock.init);
+			assertEquals(0, dock.dispose);
+
+			root.openSidePanel("overlay-unload");
+			layout(app, 1000, 700);
+			assertEquals(1, overlay.init);
+			assertEquals(0, overlay.dispose);
+
+			root.removeMenuByPlugin("plugin");
+			assertEquals(1, dock.dispose);
+			assertEquals(1, overlay.dispose);
+			assertFalse(app.hasSidePanel("dock-unload"));
+			assertFalse(app.hasSidePanel("overlay-unload"));
 		});
 	}
 

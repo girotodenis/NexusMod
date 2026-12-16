@@ -25,9 +25,14 @@ public final class ApplicationComposer {
 
 	private final Map<Class<?>, Object> instances = new ConcurrentHashMap<>();
 	private final List<Class<?>> serviceTypes = new ArrayList<>();
-	private final Map<Object, PluginServices> extensionServices = Collections
+	private final Map<Object, ExtensionState> extensionStates = Collections
 			.synchronizedMap(new WeakHashMap<>());
 	private final ThreadLocal<PluginServices> activeServices = new ThreadLocal<>();
+
+	private static final class ExtensionState {
+		PluginServices services;
+		boolean disposed;
+	}
 
 	public ApplicationComposer register(Object instance) {
 		Objects.requireNonNull(instance, "instance");
@@ -225,7 +230,9 @@ public final class ApplicationComposer {
 		if (extension == null) {
 			return;
 		}
-		extensionServices.put(extension, services);
+		ExtensionState state = new ExtensionState();
+		state.services = services;
+		extensionStates.put(extension, state);
 		activeServices.set(services);
 		try {
 			injectFields(extension);
@@ -239,10 +246,17 @@ public final class ApplicationComposer {
 		if (extension == null) {
 			return;
 		}
-		PluginServices services = extensionServices.remove(extension);
-		activeServices.set(services);
+		ExtensionState state;
+		synchronized (extensionStates) {
+			state = extensionStates.remove(extension);
+			if (state == null || state.disposed) {
+				return;
+			}
+			state.disposed = true;
+		}
+		activeServices.set(state.services);
 		try {
-			invokeLifecycle(extension, com.dsg.nexusmod.ui.lifecycle.OnDispose.class, services);
+			invokeLifecycle(extension, com.dsg.nexusmod.ui.lifecycle.OnDispose.class, state.services);
 		} finally {
 			activeServices.remove();
 		}

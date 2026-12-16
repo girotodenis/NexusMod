@@ -37,6 +37,18 @@ class ApplicationComposerTest {
 		assertEquals(1, extension.disposes);
 	}
 
+	@Test
+	void disposeExtensionEhIdempotente() {
+		ApplicationComposer composer = new ApplicationComposer();
+		Extension extension = new Extension();
+		PluginServices services = (PluginServices) java.lang.reflect.Proxy.newProxyInstance(
+				getClass().getClassLoader(), new Class<?>[] { PluginServices.class }, (p, m, a) -> null);
+		composer.configureExtension(extension, services);
+		composer.disposeExtension(extension);
+		composer.disposeExtension(extension);
+		assertEquals(1, extension.disposes);
+	}
+
 	static class Dependency {
 	}
 

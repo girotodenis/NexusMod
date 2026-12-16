@@ -875,10 +875,12 @@ public class JPanelApp extends JPanel {
     }
     
     public void addMenuItem(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action, int order, String pluginId) {
-    	ItemMenu item = new ItemMenu(text, icon, action, null);
-    	item.setOrder(order);
-    	item.setPluginId(pluginId);
-    	itens.add(item);
+    	runOnEdtSync(() -> {
+    		ItemMenu item = new ItemMenu(text, icon, action, null);
+    		item.setOrder(order);
+    		item.setPluginId(pluginId);
+    		itens.add(item);
+    	});
     }
     
     public void addMenuItem(String group, String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
@@ -886,31 +888,33 @@ public class JPanelApp extends JPanel {
     }
     
     public void addMenuItem(String group, String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action, int order, String pluginId) {
-    	
-    	if(group==null) {
-    		addMenuItem(text, icon, action, order, pluginId);
-			return;
-    	}
-    	
-    	ItemMenu item = null;
-    	var op = itens.stream().filter(m->m.getText().equals(group)).findFirst();
-    	if(op.isPresent()){
-    		item = op.get();
-    	}else {
-    		item = new ItemMenu(group, AppIcons.get(AppIcon.FOLDER, 20), null, null);
-    		item.setOrder(order);
-    		item.setPluginId(pluginId);
-    		itens.add(item);
-    	}
-		ItemMenu sub = item.addSubItemsAndGet(text,icon,action);
-		sub.setOrder(order);
-		sub.setPluginId(pluginId);
+    	runOnEdtSync(() -> {
+    		if(group==null) {
+    			addMenuItem(text, icon, action, order, pluginId);
+    			return;
+    		}
+    		
+    		ItemMenu item = null;
+    		var op = itens.stream().filter(m->m.getText().equals(group)).findFirst();
+    		if(op.isPresent()){
+    			item = op.get();
+    		}else {
+    			item = new ItemMenu(group, AppIcons.get(AppIcon.FOLDER, 20), null, null);
+    			item.setOrder(order);
+    			item.setPluginId(pluginId);
+    			itens.add(item);
+    		}
+    		ItemMenu sub = item.addSubItemsAndGet(text,icon,action);
+    		sub.setOrder(order);
+    		sub.setPluginId(pluginId);
+    	});
     }
     
 
     // Método para criar o menu lateral
     private JPanel createSideMenuPanel() {
     	if(sideMenu!=null) {
+    		sideMenu.dispose();
     		sideMenu.removeAll();
     	}
     	sideMenu = createSideMenu();
@@ -931,55 +935,60 @@ public class JPanelApp extends JPanel {
     }
 
 	public void loadMenu() {
-		log.trace("loadMenu");
-		if(sideMenu==null) {
-			sideMenu = createSideMenu();
-    	}
-		
-    	List<ItemMenu> sorted = new ArrayList<>(itens);
-    	sorted.sort(Comparator.comparingInt(ItemMenu::getOrder));
-    	sorted.forEach(item->{
-    		if(item.getSubItems() != null) {
-    			item.getSubItems().sort(Comparator.comparingInt(ItemMenu::getOrder));
-    		}
-    		sideMenu.addMenuItem(item);
-    	});
+		runOnEdtSync(() -> {
+			log.trace("loadMenu");
+			if(sideMenu==null) {
+				sideMenu = createSideMenu();
+			} else {
+				sideMenu.clearMenu();
+			}
+			List<ItemMenu> sorted = new ArrayList<>(itens);
+			sorted.sort(Comparator.comparingInt(ItemMenu::getOrder));
+			sorted.forEach(item->{
+				if(item.getSubItems() != null) {
+					item.getSubItems().sort(Comparator.comparingInt(ItemMenu::getOrder));
+				}
+				sideMenu.addMenuItem(item);
+			});
+		});
 	}
 
 	public void removeMenuByPlugin(String pluginId) {
 		if (pluginId == null) {
 			return;
 		}
-		log.trace("removeMenuByPlugin: {}", pluginId);
-		var remove = new ArrayList<ItemMenu>();
-		for (ItemMenu item : itens) {
-			if (item.getSubItems() != null) {
-				var removedSubs = new ArrayList<ItemMenu>();
-				for (ItemMenu sub : item.getSubItems()) {
-					if (pluginId.equals(sub.getPluginId())) {
-						removedSubs.add(sub);
+		runOnEdtSync(() -> {
+			log.trace("removeMenuByPlugin: {}", pluginId);
+			var remove = new ArrayList<ItemMenu>();
+			for (ItemMenu item : itens) {
+				if (item.getSubItems() != null) {
+					var removedSubs = new ArrayList<ItemMenu>();
+					for (ItemMenu sub : item.getSubItems()) {
+						if (pluginId.equals(sub.getPluginId())) {
+							removedSubs.add(sub);
+						}
 					}
-				}
-				removedSubs.forEach(sub -> {
-					if (sideMenu != null) {
-						sideMenu.removeMenu(sub);
+					removedSubs.forEach(sub -> {
+						if (sideMenu != null) {
+							sideMenu.removeMenu(sub);
+						}
+						item.getSubItems().remove(sub);
+					});
+					if (item.getAction() == null && item.getSubItems().isEmpty()) {
+						remove.add(item);
 					}
-					item.getSubItems().remove(sub);
-				});
-				if (item.getAction() == null && item.getSubItems().isEmpty()) {
+				} else if (pluginId.equals(item.getPluginId())) {
 					remove.add(item);
 				}
-			} else if (pluginId.equals(item.getPluginId())) {
-				remove.add(item);
 			}
-		}
-		remove.forEach(item -> {
-			if (sideMenu != null) {
-				sideMenu.removeMenu(item);
-			}
-			itens.remove(item);
+			remove.forEach(item -> {
+				if (sideMenu != null) {
+					sideMenu.removeMenu(item);
+				}
+				itens.remove(item);
+			});
+			loadMenu();
 		});
-		loadMenu();
 	}
     
     // Método para criar o conteúdo principal

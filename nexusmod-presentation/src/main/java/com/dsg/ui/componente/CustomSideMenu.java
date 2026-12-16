@@ -309,6 +309,10 @@ public class CustomSideMenu extends JPanel {
     	if(item.getAction() != null) {
 			addMenuItem(item.getText(), item.getIcon(), item.getAction());
 		}else {
+			if (menuItems.stream()
+					.anyMatch(menuItem -> menuItem.root == null && menuItem.getText().equals(item.getText()))) {
+				return;
+			}
 			List<CustomSideMenu.MenuItem> subItems = new ArrayList<>();
 			if (item.getSubItems() != null) {
 				item.getSubItems().forEach(subitem->{
@@ -317,6 +321,24 @@ public class CustomSideMenu extends JPanel {
 			}
 			addMenuItemWithSubItems(item.getText(), item.getIcon(), subItems);
 		}
+	}
+
+    public void clearMenu() {
+		for (MenuItem menuItem : new ArrayList<>(menuItems)) {
+			menuItem.disposeBusEvents();
+		}
+		menuItems.clear();
+		menuContainer.removeAll();
+		applyExpandedState();
+	}
+
+    public void dispose() {
+		if (toggleSubscription != null) {
+			toggleSubscription.unsubscribe();
+			toggleSubscription = null;
+		}
+		toggleListener = null;
+		clearMenu();
 	}
 
     public void removeMenu(ItemMenu itemMenu) {

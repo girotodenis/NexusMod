@@ -70,6 +70,7 @@ public class AppController implements UiHost {
 	private PluginUpdateService pluginUpdateService;
 
 	private final Map<String, ScreenDefinition> screens = new LinkedHashMap<>();
+	private final Map<String, String> screenPluginIds = new HashMap<>();
 	private final Map<String, Set<Object>> controllersByPlugin = new HashMap<>();
 
 	private static final class SidePanelRegistration {
@@ -188,12 +189,14 @@ public class AppController implements UiHost {
 		if (settingsService == null || panel == null) {
 			return;
 		}
-		AppearanceSettings appearance = new AppearanceSettings(settingsService);
-		panel.setHeaderText(appearance.headerText());
-		panel.configureSideMenuWidth(appearance.menuWidthAuto(), appearance.menuWidth());
-		panel.setSideMenuExpanded(appearance.initialMenuExpanded());
-		panel.setSideMenuToggleListener(appearance::rememberMenuState);
-		windowStateStore.apply(frame, appearance);
+		runOnEdtSync(() -> {
+			AppearanceSettings appearance = new AppearanceSettings(settingsService);
+			panel.setHeaderText(appearance.headerText());
+			panel.configureSideMenuWidth(appearance.menuWidthAuto(), appearance.menuWidth());
+			panel.setSideMenuExpanded(appearance.initialMenuExpanded());
+			panel.setSideMenuToggleListener(appearance::rememberMenuState);
+			windowStateStore.apply(frame, appearance);
+		});
 	}
 
 	public void openGlobalSettings() {
@@ -201,11 +204,13 @@ public class AppController implements UiHost {
 			log.warn("Serviços da base ainda não inicializados");
 			return;
 		}
-		if (panel != null) {
-			panel.setSideMenuExpanded(false);
-		}
-		showContent(new GlobalSettingsController(this, pluginManagement, settingsService,
-				new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService));
+		runOnEdtSync(() -> {
+			if (panel != null) {
+				panel.setSideMenuExpanded(false);
+			}
+			showContent(new GlobalSettingsController(this, pluginManagement, settingsService,
+					new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService));
+		});
 	}
 
 	@Override
@@ -217,12 +222,18 @@ public class AppController implements UiHost {
 		if (screen == null || screen.id() == null) {
 			return;
 		}
-		screens.put(screen.id(), screen);
-		Object icon = UiAdapters.icon(screen.iconDescription(), "FileView.fileIcon");
-		Runnable action = () -> openScreen(screen);
-		log.debug("Registrando menu {} (plugin={})", screen.id(), pluginId);
-		panel.addMenuItem(screen.group(), screen.title(), (javax.swing.Icon) icon,
-				item -> action.run(), screen.order(), pluginId);
+		runOnEdtSync(() -> {
+			screens.put(screen.id(), screen);
+			if (pluginId != null) {
+				screenPluginIds.put(screen.id(), pluginId);
+				contentPluginIds.put(screen, pluginId);
+			}
+			Object icon = UiAdapters.icon(screen.iconDescription(), "FileView.fileIcon");
+			Runnable action = () -> openScreen(screen);
+			log.debug("Registrando menu {} (plugin={})", screen.id(), pluginId);
+			panel.addMenuItem(screen.group(), screen.title(), (javax.swing.Icon) icon,
+					item -> action.run(), screen.order(), pluginId);
+		});
 	}
 
 	@Override
@@ -230,8 +241,11 @@ public class AppController implements UiHost {
 		if (screen == null) {
 			return;
 		}
-		Object controller = screen.create();
-		showScreen(controller, screen, null);
+		runOnEdtSync(() -> {
+			String pluginId = screenPluginIds.get(screen.id());
+			Object controller = screen.create();
+			showScreen(controller, screen, pluginId);
+		});
 	}
 
 	@Override
@@ -239,17 +253,19 @@ public class AppController implements UiHost {
 		if (screen == null) {
 			return;
 		}
-		showScreen(screen, null, null);
+		runOnEdtSync(() -> showScreen(screen, null, null));
 	}
 
 	public void showContent(Object screen, String pluginId) {
 		if (screen == null) {
 			return;
 		}
-		if (pluginId != null) {
-			contentPluginIds.put(screen, pluginId);
-		}
-		showScreen(screen, null, pluginId);
+		runOnEdtSync(() -> {
+			if (pluginId != null) {
+				contentPluginIds.put(screen, pluginId);
+			}
+			showScreen(screen, null, pluginId);
+		});
 	}
 
 	private void showScreen(Object controller, ScreenDefinition definitionOverride, String pluginId) {
@@ -292,14 +308,14 @@ public class AppController implements UiHost {
 		} catch (RuntimeException e) {
 			log.error("Erro ao executar onHide de {}", previous.getClass().getSimpleName(), e);
 		}
-		if (previousDefinition != null && previous != null) {
-			try {
-				lifecycle.dispose(previous, this);
-				initialized.remove(previous);
+		try {
+			lifecycle.dispose(previous, this);
+			initialized.remove(previous);
+			if (previousDefinition != null) {
 				previousDefinition.dispose(previous);
-			} catch (RuntimeException e) {
-				log.error("Erro ao descartar tela {}", previousDefinition.id(), e);
 			}
+		} catch (RuntimeException e) {
+			log.error("Erro ao descartar tela {}", previousDefinition == null ? "" : previousDefinition.id(), e);
 		}
 	}
 
@@ -323,13 +339,15 @@ public class AppController implements UiHost {
 		if (controller == null) {
 			return;
 		}
-		if (pluginId != null) {
-			controllersByPlugin.computeIfAbsent(pluginId, k -> new HashSet<>()).add(controller);
-		}
-		if (!initialized.contains(controller)) {
-			lifecycle.init(controller, this);
-			initialized.add(controller);
-		}
+		runOnEdtSync(() -> {
+			if (pluginId != null) {
+				controllersByPlugin.computeIfAbsent(pluginId, k -> new HashSet<>()).add(controller);
+			}
+			if (!initialized.contains(controller)) {
+				lifecycle.init(controller, this);
+				initialized.add(controller);
+			}
+		});
 	}
 
 	@Override
@@ -337,55 +355,60 @@ public class AppController implements UiHost {
 		if (pluginId == null) {
 			return;
 		}
-		removeSidePanelsByPlugin(pluginId);
-		panel.removeFooterActionsByPlugin(pluginId);
-		panel.removeMenuByPlugin(pluginId);
-		for (Map.Entry<String, ScreenDefinition> entry : new ArrayList<>(screens.entrySet())) {
-			if (pluginId.equals(contentPluginIds.get(entry.getValue()))) {
-				screens.remove(entry.getKey());
-			}
-		}
-		if (currentContent != null && pluginId.equals(contentPluginIds.get(currentContent))) {
-			Object previous = currentContent;
-			currentContent = null;
-			contentPluginIds.remove(previous);
-			disposeController(previous, true);
-			panel.clearContent();
-		}
-		Set<Object> controllers = controllersByPlugin.remove(pluginId);
-		if (controllers != null) {
-			for (Object controller : controllers) {
-				boolean wasVisible = controller == currentContent;
-				if (wasVisible) {
-					currentContent = null;
-					contentPluginIds.remove(controller);
-					panel.clearContent();
+		runOnEdtSync(() -> {
+			removeSidePanelsByPlugin(pluginId);
+			panel.removeFooterActionsByPlugin(pluginId);
+			panel.removeMenuByPlugin(pluginId);
+			for (Map.Entry<String, ScreenDefinition> entry : new ArrayList<>(screens.entrySet())) {
+				if (pluginId.equals(screenPluginIds.get(entry.getKey()))) {
+					screens.remove(entry.getKey());
+					screenPluginIds.remove(entry.getKey());
+					contentPluginIds.remove(entry.getValue());
 				}
-				disposeController(controller, wasVisible);
 			}
-		}
+			if (currentContent != null && pluginId.equals(contentPluginIds.get(currentContent))) {
+				Object previous = currentContent;
+				hideCurrent(null);
+				contentPluginIds.remove(previous);
+				panel.clearContent();
+			}
+			Set<Object> controllers = controllersByPlugin.remove(pluginId);
+			if (controllers != null) {
+				for (Object controller : controllers) {
+					boolean wasVisible = controller == currentContent;
+					if (wasVisible) {
+						hideCurrent(null);
+						contentPluginIds.remove(controller);
+						panel.clearContent();
+					}
+					disposeController(controller, wasVisible);
+				}
+			}
+		});
 	}
 
 	public void addSidePanel(SidePanelDefinition definition, String pluginId) {
 		if (definition == null || definition.id() == null || definition.id().isBlank()) {
 			return;
 		}
-		String id = definition.id();
-		if (sidePanels.containsKey(id)) {
-			removeSidePanel(id);
-		}
-		sidePanels.put(id, new SidePanelRegistration(pluginId, definition));
-		panel.addSidePanel(definition, pluginId, new JPanel());
-
-		AppearanceSettings settings = appearanceSettings();
-		if (settings != null) {
-			int savedWidth = settings.sidePanelWidth(id, -1);
-			boolean collapsed = settings.sidePanelCollapsed(id, definition.startCollapsed());
-			panel.applySidePanelState(id, savedWidth > 0 ? savedWidth : null, collapsed);
-			if (settings.sidePanelOpen(id) && shouldRestoreSidePanel(id, settings)) {
-				panel.openSidePanel(id);
+		runOnEdtSync(() -> {
+			String id = definition.id();
+			if (sidePanels.containsKey(id)) {
+				removeSidePanel(id);
 			}
-		}
+			sidePanels.put(id, new SidePanelRegistration(pluginId, definition));
+			panel.addSidePanel(definition, pluginId, new JPanel());
+
+			AppearanceSettings settings = appearanceSettings();
+			if (settings != null) {
+				int savedWidth = settings.sidePanelWidth(id, -1);
+				boolean collapsed = settings.sidePanelCollapsed(id, definition.startCollapsed());
+				panel.applySidePanelState(id, savedWidth > 0 ? savedWidth : null, collapsed);
+				if (settings.sidePanelOpen(id) && shouldRestoreSidePanel(id, settings)) {
+					panel.openSidePanel(id);
+				}
+			}
+		});
 	}
 
 	private boolean shouldRestoreSidePanel(String id, AppearanceSettings settings) {
@@ -397,41 +420,45 @@ public class AppController implements UiHost {
 		if (id == null) {
 			return;
 		}
-		SidePanelRegistration registration = sidePanels.get(id);
-		if (registration == null) {
-			return;
-		}
-		Object controller = registration.controller;
-		if (controller != null) {
-			visibleSidePanels.remove(id);
-			try {
-				lifecycle.hide(controller, this);
-			} catch (RuntimeException e) {
-				log.error("Erro ao executar onHide do painel lateral {}", id, e);
+		runOnEdtSync(() -> {
+			SidePanelRegistration registration = sidePanels.get(id);
+			if (registration == null) {
+				return;
 			}
-		}
-		panel.removeSidePanel(id);
-		sidePanels.remove(id);
-		visibleSidePanels.remove(id);
-		if (id.equals(lastOpenSidePanelId)) {
-			lastOpenSidePanelId = null;
-		}
-		if (controller != null) {
-			discardSidePanelController(id, registration);
-		}
+			Object controller = registration.controller;
+			if (controller != null) {
+				visibleSidePanels.remove(id);
+				try {
+					lifecycle.hide(controller, this);
+				} catch (RuntimeException e) {
+					log.error("Erro ao executar onHide do painel lateral {}", id, e);
+				}
+			}
+			panel.removeSidePanel(id);
+			sidePanels.remove(id);
+			visibleSidePanels.remove(id);
+			if (id.equals(lastOpenSidePanelId)) {
+				lastOpenSidePanelId = null;
+			}
+			if (controller != null) {
+				discardSidePanelController(id, registration);
+			}
+		});
 	}
 
 	public void removeSidePanelsByPlugin(String pluginId) {
 		if (pluginId == null) {
 			return;
 		}
-		List<String> ids = new ArrayList<>();
-		for (Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
-			if (pluginId.equals(entry.getValue().pluginId)) {
-				ids.add(entry.getKey());
+		runOnEdtSync(() -> {
+			List<String> ids = new ArrayList<>();
+			for (Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
+				if (pluginId.equals(entry.getValue().pluginId)) {
+					ids.add(entry.getKey());
+				}
 			}
-		}
-		ids.forEach(this::removeSidePanel);
+			ids.forEach(this::removeSidePanel);
+		});
 	}
 
 	@Override
@@ -592,22 +619,24 @@ public class AppController implements UiHost {
 	}
 
 	private void disposeSidePanelControllers() {
-		for (String id : new HashSet<>(visibleSidePanels)) {
-			SidePanelRegistration registration = sidePanels.get(id);
-			if (registration != null && registration.controller != null) {
-				try {
-					lifecycle.hide(registration.controller, this);
-				} catch (RuntimeException e) {
-					log.error("Erro ao executar onHide do painel lateral {}", id, e);
+		runOnEdtSync(() -> {
+			for (String id : new HashSet<>(visibleSidePanels)) {
+				SidePanelRegistration registration = sidePanels.get(id);
+				if (registration != null && registration.controller != null) {
+					try {
+						lifecycle.hide(registration.controller, this);
+					} catch (RuntimeException e) {
+						log.error("Erro ao executar onHide do painel lateral {}", id, e);
+					}
 				}
 			}
-		}
-		visibleSidePanels.clear();
-		for (Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
-			if (entry.getValue().controller != null) {
-				discardSidePanelController(entry.getKey(), entry.getValue());
+			visibleSidePanels.clear();
+			for (Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
+				if (entry.getValue().controller != null) {
+					discardSidePanelController(entry.getKey(), entry.getValue());
+				}
 			}
-		}
+		});
 	}
 
 	public void addFooterAction(FooterActionDefinition action) {
@@ -636,6 +665,28 @@ public class AppController implements UiHost {
 
 	public <T> void fireEvent(T event) {
 		eventBus.publish(event);
+	}
+
+	private static void runOnEdtSync(Runnable task) {
+		if (SwingUtilities.isEventDispatchThread()) {
+			task.run();
+			return;
+		}
+		try {
+			SwingUtilities.invokeAndWait(task);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrompido aguardando EDT", e);
+		} catch (java.lang.reflect.InvocationTargetException e) {
+			Throwable cause = e.getCause();
+			if (cause instanceof RuntimeException runtime) {
+				throw runtime;
+			}
+			if (cause instanceof Error error) {
+				throw error;
+			}
+			throw new IllegalStateException(cause);
+		}
 	}
 
 	@Override

@@ -61,6 +61,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 	private final Map<String, Plugin> pluginDtos = new LinkedHashMap<>();
 	private final Set<String> stoppedPlugins = new LinkedHashSet<>();
 	private final Set<String> disposedPlugins = new LinkedHashSet<>();
+	private final Set<String> unloadedPlugins = new LinkedHashSet<>();
 
 	Pf4jLifecycleAdapter(PluginManager pluginManager, HostEnvironment hostEnvironment, EventBus eventBus,
 			ExtensionPointRegistry registry, PluginStateStore stateStore, PluginServicesProvider servicesProvider,
@@ -92,7 +93,16 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 
 	@Override
 	public void stop() {
+		List<String> pluginIds = new ArrayList<>();
+		for (PluginWrapper wrapper : pluginManager.getPlugins()) {
+			pluginIds.add(wrapper.getPluginId());
+		}
 		pluginManager.stopPlugins();
+		for (String pluginId : pluginIds) {
+			fireStop(pluginId);
+			fireDispose(pluginId);
+			unloadExtensions(pluginId, true);
+		}
 		observerRegistrar.unregisterAll();
 	}
 
@@ -251,6 +261,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 		observerRegistrar.unregister(pluginId);
 		stoppedPlugins.remove(pluginId);
 		disposedPlugins.remove(pluginId);
+		unloadedPlugins.remove(pluginId);
 		Plugin dto = toPluginDto(wrapper);
 		pluginDtos.put(pluginId, dto);
 		PluginServices services = servicesProvider == null ? null : servicesProvider.servicesFor(dto);
@@ -320,6 +331,9 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 	}
 
 	void unloadExtensions(String pluginId, boolean notify) {
+		if (pluginId == null || !unloadedPlugins.add(pluginId)) {
+			return;
+		}
 		List<LoadedExtension> loaded = extensionsByPlugin.remove(pluginId);
 		Plugin dto = pluginDtos.remove(pluginId);
 		if (dto == null) {

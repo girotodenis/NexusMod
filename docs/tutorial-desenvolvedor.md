@@ -749,43 +749,90 @@ Falhas durante a instalação restauram automaticamente a versão anterior.
 
 ## 8. Ciclo de vida, threading e memória
 
+### Modelo de ciclo de vida
+
+- **Stateless por padrão**: a UI de um plugin é criada sob demanda (quando a
+  tela é aberta ou o painel lateral é mostrado) e descartada ao esconder ou no
+  unload. Prefira fábricas que devolvem uma instância nova a cada abertura.
+- **Estado por plugin (`PluginScope`)**: use
+  `services.scope().session()` para o estado que precisa viver enquanto o
+  plugin estiver carregado (caches, use-cases, repositórios). O host fecha e
+  limpa a sessão automaticamente no unload; não chame `close()` manualmente.
+- **Contribuições simétricas**: tudo que for registrado no host
+  (`SettingsService.register`, `ThemeRegistry.register`,
+  `EventBus.subscribe`, listeners Swing em componentes compartilhados,
+  timers/executores) precisa ser desregistrado no `@OnHide`/`@OnDispose` do
+  plugin. `@Observer` é desassinado pelo host no stop/unload.
+- **Zero retenção de classloader**: não guarde referências a telas, models,
+  controllers ou `PluginServices` em campos `static` do plugin nem a classes do
+  plugin em estáticos do host. Após `uninstall` + `System.gc()`, o
+  `ClassLoader` do plugin deve ser coletado.
+
 Hooks chamados pela base na **EDT** para telas e painéis:
 
 | Hook | Quando é chamado | O que fazer |
 | --- | --- | --- |
-| `@OnInit(root)` | Primeira exibição do controller | Guardar `ControllerRoot`; criar listeners/recursos duradouros. |
-| `@OnChange(root)` | Toda exibição (inclusive reabrir/expandir/trocar de aba) | Atualizar UI e recriar recursos temporários. |
-| `@OnHide()` | Tela/painel deixou de estar visível (navegação, fechar, recolher, trocar painel) | Parar timers/workers, remover listeners/observers, liberar recursos temporários. |
-| `@OnDispose()` | Descarte definitivo (plugin desativado/removido/troca de janela) | Limpar referências estáticas, conexões e executores. |
+| `@OnInit` | Primeira exibição do controller | Criar listeners/recursos usados enquanto a instância viver; recebe `PluginServices` ou `UiHost` quando o parâmetro é compatível. |
+| `@OnChange` | Toda exibição (inclusive reabrir/expandir/trocar de aba) | Atualizar UI e recriar recursos temporários. |
+| `@OnHide` | Tela/painel deixou de estar visível (navegação, fechar, recolher, trocar painel) | Parar timers/workers, remover listeners/observers, liberar recursos temporários. |
+| `@OnDispose` | Descarte definitivo (navegação para outra tela, fechar `OVERLAY`, plugin desativado/removido) | Cancelar `Subscription`, limpar referências estáticas, desconectar recursos e executores. |
+
+Os hooks são **idempotentes**: `@OnHide`/`@OnDispose` chamados duas vezes
+seguidas não lançam exceção nem repetem efeito; `stop()`/`dispose()` do plugin
+seguem a mesma regra.
+
+Painéis laterais:
+
+- `DOCKED`: sobrevive à navegação entre telas; fechar apenas dispara
+  `@OnHide` e mantém o controller para reabrir.
+- `OVERLAY`: é descartado ao fechar (`@OnHide` + `@OnDispose`); reabrir cria um
+  novo controller.
+- No unload/remoção do plugin, ambos são removidos e descartados, e seus
+  listeners/contribuições são limpos.
+
+Lista do que o plugin deve liberar em `@OnDispose` (e no que for temporário,
+em `@OnHide`):
+
+- assinaturas do `EventBus` (`Subscription.close()`/`unsubscribe()`);
+- listeners Swing adicionados a componentes do host ou compartilhados;
+- timers, `SwingWorker`s, executores e threads próprias;
+- caches/históricos e referências a telas, controllers e `PluginServices`;
+- conexões e recursos abertos pelo plugin;
+- referências em campos `static` (devem ficar nulas ou não existir).
 
 Regras práticas:
 
 - **UI sempre na EDT.** Trabalho demorado vai para `SwingWorker` ou thread
-  própria; aplique o resultado com `SwingUtilities.invokeLater`.
-- **Não bloqueie a EDT** em `onAction`, `menuItems`, `createController` ou nos
-  hooks de ciclo de vida.
-- **Menus e controllers**: `MenuItem.builder().controller(Supplier)` é chamado a
-  cada clique. Para telas sem estado, retorne uma nova instância
-  (`() -> new MinhaTela()`). Se precisar manter estado, guarde a instância e
-  reutilize-a, sem acumular controllers em listas estáticas.
+  própria; aplique o resultado com `SwingUtilities.invokeLater`. O host garante
+  que criação/exibição/descarte de telas e painéis aconteça na EDT, mas os
+  hooks não devem bloquear a EDT.
+- **Não bloqueie a EDT** em ações, fábricas de `ScreenDefinition`/
+  `SidePanelDefinition` ou nos hooks de ciclo de vida.
+- **Telas e painéis**: as fábricas declaradas em `ScreenDefinition.factory(...)`
+  e `SidePanelDefinition.factory(...)` são chamadas sob demanda. Para telas sem
+  estado, retorne uma nova instância a cada chamada; para estado duradouro, use
+  `PluginScope`, não listas estáticas.
 - **Observáveis**: use composição com `ObservableModel<T>` (observers por
-  `WeakReference`); `ModelAbstract` permanece apenas como compatibilidade
-  `@Deprecated`. Remova o observer explicitamente em `@OnHide`.
-- **Eventos globais**: prefira o `EventBus` tipado de
+  `WeakReference`); remova o observer explicitamente em `@OnHide` quando ele não
+  precisar mais existir.
+- **Eventos globais**: use o `EventBus` tipado de
   `com.dsg.nexusmod.events` (`subscribe`/`publish`/`Subscription`) e eventos
-  como `LoadMenuRequested`, `OpenSettingsRequested`,
-  `MenuToggleRequested`, `PluginNotificationChanged` e
-  `CarteiraAlteradaEvent`. Extensões podem declarar métodos `@Observer` (um
-  parâmetro, não estáticos); `async = true` entrega em thread virtual. O host
-  registra/desassina esses métodos no carregamento e no stop/unload do plugin.
-  Listeners legados são mantidos por referência fraca; mantenha o listener em
-  um campo do controller/view para não ser coletado por engano. A façade
-  estática `ContextApp` está `@Deprecated`.
-- **Ciclo de vida do plugin**: encerre threads, executores, timers e conexões em
-  `OsgiPlugin.stop()` e finalize em `dispose()`. Evite campos `static` apontando
-  para telas, models ou `CoreResourses`.
+  como `LoadMenuRequested`, `OpenSettingsRequested`, `MenuToggleRequested`,
+  `PluginNotificationChanged` e `CarteiraAlteradaEvent`. Extensões podem
+  declarar métodos `@Observer` (um parâmetro, não estáticos); `async = true`
+  entrega em thread virtual. O host registra/desassina esses métodos no
+  carregamento e no stop/unload do plugin.
+- **Ciclo de vida do plugin**: a extensão `@Extension` recebe `@Inject
+  PluginServices` (`settings()`, `events()`, `scope()` etc.). Encerre recursos
+  em `@OnDispose` da extensão e em `stop()` da classe `Plugin` quando houver
+  estado nativo; o host revoga extensões, observers, contribuições e a sessão
+  do plugin no unload.
 - **Memória**: use limites para buffers/históricos e pagine/carregue dados sob
   demanda em listas grandes.
+- **Testes**: a base mantém probes de ciclo de vida/memória (classloader,
+  hot reload, listeners, EDT e contribuições) no módulo
+  `nexusmod-infrastructure` e na apresentação; plugins devem passar pelos
+  mesmos critérios ao instalar/atualizar/remover.
 - **Monitoramento**: **Configurações → Sistema** mostra heap, threads e uptime;
   a tela de logs mostra o buffer ao vivo e os arquivos diários.
 
