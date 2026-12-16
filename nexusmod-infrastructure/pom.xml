@@ -1,0 +1,85 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>com.dsg.nexusmod</groupId>
+		<artifactId>NexusMod</artifactId>
+		<version>0.0.1</version>
+	</parent>
+	<artifactId>nexusmod-infrastructure</artifactId>
+	
+	<properties>
+        <mainClass>com.dsg.nexusmod.Main</mainClass> <!-- Classe principal -->
+    </properties>
+
+	<dependencies>
+	
+		<!-- Implementação (exemplo com Logback) -->
+		<dependency>
+		  <groupId>ch.qos.logback</groupId>
+		  <artifactId>logback-classic</artifactId>
+		</dependency>
+		
+		<!-- SQLite JDBC Driver -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+        </dependency>
+        
+		<dependency>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-application</artifactId>
+			<version>1.0.0</version>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-api</artifactId>
+			<version>1.0.0</version>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-domain</artifactId>
+			<version>1.0.0</version>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.dsg.nexusmod</groupId>
+			<artifactId>nexusmod-presentation</artifactId>
+			<version>${project.version}</version>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		
+
+	</dependencies>
+	
+	
+	   <build>
+        <plugins>
+            <!-- Plugin para criar o JAR executável -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <!-- Define o manifesto do JAR -->
+                            <addClasspath>true</addClasspath>
+                            <mainClass>${mainClass}</mainClass>
+                            <classpathPrefix>../lib/</classpathPrefix>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+	
+</project>

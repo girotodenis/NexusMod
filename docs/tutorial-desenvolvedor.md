@@ -8,6 +8,53 @@ testar e publicar atualizações.
   [Documento de arquitetura](arquitetura.md).
 - Para a visão geral do projeto, veja o [README](../README.md).
 
+## Guia de migração — Fase 3 (`nexusmod-api` 1.0.0)
+
+A base foi reorganizada em camadas (`nexusmod-domain`, `nexusmod-api`,
+`nexusmod-application`, `nexusmod-infrastructure`, `nexusmod-presentation`,
+`nexusmod-bootstrap`). Plugins devem depender somente de `nexusmod-api` 1.0.0.
+
+| Antes | Agora |
+| --- | --- |
+| `load(CoreResourses)` | Extensão `@Extension` (~`ScreenProvider`, `SidePanelProvider`, `FooterActionProvider`) com `@Inject PluginServices` e métodos `@OnInit`/`@OnDispose` |
+| `ControllerContent<T extends JPanel>` + `MenuItem` com `Icon` | `ScreenDefinition.builder()...factory(...)` registrado por `ScreenProvider` (o host resolve Swing) |
+| `SidePanelContributor` com `JPanel`/`Icon` | `SidePanelProvider` retornando `List<SidePanelDefinition>` (ícone por descrição, modo DOCKED/OVERLAY, larguras) |
+| `FooterAction`/`FooterMenuItem` com `Icon` | `FooterActionProvider` retornando `List<FooterActionDefinition>` e `FooterActionDefinition.Item` |
+| `ThemeContributor.lookAndFeel()` | `ThemeContributor.lookAndFeelClassName()` (nome da classe) |
+| `SettingsContributor.createPanel()` | `SettingsContributor.fields()` com `SettingsField.text(...)`/`SettingsField.bool(...)` |
+| `Session`/JDBC no plugin | `PluginServices.pluginSettings()`, `appSettings()` e `UnitOfWork` (`begin/commit/rollback/update/queryRows`) |
+| `PluginServices.session()` | Removido; use `pluginSettings()`, `appSettings()` ou `unitOfWork()` |
+| Eventos por string | `EventBus.publish(evento)` + `@Observer` em método de extensão |
+| `PluginServicesAware.bindServices(...)` | `@Inject PluginServices` na extensão |
+| `ControllerRoot` | `UiHost` (ou `MenuHost`/`SidePanelHost`/`NotificationService` segregados) |
+
+Exemplo mínimo de extensão de tela:
+
+```java
+@Extension
+public class MinhaExtensao implements ScreenProvider {
+    @Inject private PluginServices services;
+
+    @OnInit
+    void onInit() { /* inicializa use-cases/repositórios do plugin */ }
+
+    @OnDispose
+    void onDispose() { /* libera recursos; o PluginScope é fechado no unload */ }
+
+    @Override
+    public List<ScreenDefinition> screens() {
+        return List.of(ScreenDefinition.builder()
+                .id("meu.plugin.tela")
+                .title("Minha tela")
+                .group("Meus plugins")
+                .order(1)
+                .iconDescription("FileChooser.detailsViewIcon")
+                .factory(() -> new MinhaTelaController(/* deps por construtor */))
+                .build());
+    }
+}
+```
+
 ## Índice
 
 1. [Pré-requisitos](#1-pré-requisitos)
@@ -60,10 +107,10 @@ mvn -DskipTests package
 mvn test
 
 # Rodar os testes dos módulos base
-mvn -pl pf4j-common,osgi,ui-core -am test
+mvn -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 
 # Rodar uma classe de teste específica
-mvn -pl osgi -Dtest=PluginInstallerTest test
+mvn -pl nexusmod-infrastructure -Dtest=PluginInstallerTest test
 ```
 
 > **Mirror Maven inacessível**: se aparecer erro como
@@ -102,12 +149,12 @@ Alternativas:
 
 ```bash
 cd dist
-java -jar target/NexusMod-app/bin/osgi-0.0.1.jar
+java -jar target/NexusMod-app/bin/nexusmod-bootstrap-0.0.1.jar
 
 # ou forçando a localização de plugins/banco
 java -Dapp.home=/caminho/para/dist/target/NexusMod-app \
      --enable-native-access=ALL-UNNAMED \
-     -jar /caminho/para/dist/target/NexusMod-app/bin/osgi-0.0.1.jar
+     -jar /caminho/para/dist/target/NexusMod-app/bin/nexusmod-bootstrap-0.0.1.jar
 ```
 
 A resolução de `app.home` segue esta ordem: `-Dapp.home` →
@@ -123,7 +170,7 @@ O repositório já traz [`.vscode/launch.json`](../.vscode/launch.json) e
 1. Abra a pasta raiz (onde está o `pom.xml`) no VS Code.
 2. Aguarde a importação do projeto Maven.
 3. Pressione **F5** e escolha **NexusMod** — a configuração usa
-   `"cwd": "${workspaceFolder}/dist"` e `projectName: osgi`.
+   `"cwd": "${workspaceFolder}/dist"` e `projectName: nexusmod-bootstrap`.
 
 Se `java.configuration.runtimes` em `.vscode/settings.json` apontar para um
 caminho que não existe na sua máquina, ajuste o caminho do JDK 25.
@@ -137,8 +184,8 @@ Tasks disponíveis (**Terminal → Run Task**):
 
 ```text
 dist/target/NexusMod-app/
-├── bin/osgi-0.0.1.jar          # JAR principal (classe Main)
-├── lib/*.jar                   # dependências (PF4J, FlatLaf, SQLite, logback...)
+├── bin/nexusmod-bootstrap-0.0.1.jar  # JAR principal (classe Main)
+├── lib/*.jar                         # módulos nexusmod-* e dependências (PF4J, FlatLaf, SQLite, logback...)
 ├── plugins/*.jar               # plugins instalados (hot deploy)
 ├── db/app.db                   # SQLite criado na primeira execução
 ├── logs/sistema_AAAAMMDD.log   # logs diários
@@ -157,11 +204,13 @@ Para instalar um plugin manualmente, copie o `.jar` para
 
 | Módulo | O que contém | Quando alterar |
 | --- | --- | --- |
-| `pf4j-common/` | API pública para plugins: `OsgiPlugin`, `CoreResourses`, `ControllerRoot`, `ControllerContent`, `MenuItem`, pontos de extensão de UI, `Session`, `SettingsService`, DTOs de atualização. | Ao criar/ajustar contratos públicos (mantendo compatibilidade). |
-| `osgi/` | `Main`, adaptador PF4J, `PluginLoader`, banco SQLite, `SqliteSettingsService` e todo o subsistema de atualização online. | Ao mexer no runtime, banco, carregamento de plugins ou updates. |
-| `ui-core/` | Janela Swing, `AppController`, menu lateral, `SidePanelWorkspace`, rodapé, configurações globais, temas, logs, notificações. | Ao mexer na shell ou nas telas da própria base. |
+| `nexusmod-domain/` | Entidades e regras puras (`PluginState`, `PluginVersion`, `PluginRelease`). Sem UI, banco ou framework. | Ao mexer em regras de domínio/SemVer. |
+| `nexusmod-api/` | SPI puro de plugins: extensões descritivas (`ScreenDefinition`, `SidePanelDefinition`, `FooterActionDefinition`), `@Inject`/`@Service`/`@Provides`, `PluginServices`, eventos tipados, `UnitOfWork` e ports. Sem Swing/JDBC. | Ao criar/ajustar contratos públicos de plugins. |
+| `nexusmod-application/` | Use-cases e ports da aplicação (`PluginManagementUseCase`) e `ApplicationComposer` (DI leve). | Ao adicionar use-cases ou wiring por annotations. |
+| `nexusmod-infrastructure/` | Adaptador PF4J (`Pf4jOSGiAdapter`, `Pf4jLifecycleAdapter`, `PluginInstallCoordinator`), `PluginLoader`, banco SQLite (`SessionFactory`, `DatabaseSession`), `SqliteSettingsService`, temas e todo o subsistema de atualização online. | Ao mexer no runtime, banco, carregamento de plugins ou updates. |
+| `nexusmod-presentation/` | Janela Swing, `AppController`, `HostEventBus`, `LifecycleDispatcher`, menu lateral, `SidePanelWorkspace`, rodapé, configurações globais, temas, logs, notificações. | Ao mexer na shell ou nas telas da própria base. |
+| `nexusmod-bootstrap/` | `Main`, `HostBootstrap` (composition root) e factories (`PluginLoaderFactory`, `UpdateServiceFactory`, `UiHooksFactory`, `StartupRecovery`). | Ao ajustar a montagem/inicialização da aplicação. |
 | `dist/` | `pom.xml`, assembly e `executar.sh` que montam a pasta executável. | Ao mudar empacotamento ou layout de execução. |
-| `plugin-configurar/` | Experimento legado **fora do build atual** (comentado no `pom.xml` raiz). | Apenas como referência histórica. |
 | `exemplos/github-plugins/` | Templates de repositório de plugin e de catálogo central para GitHub Pages. | Ao publicar plugins ou testar o fluxo de catálogo. |
 | `.vscode/` | `launch.json`, `tasks.json` e `settings.json` de desenvolvimento. | Ao ajustar execução/depuração local. |
 
@@ -178,19 +227,19 @@ Um plugin é um JAR com:
 1. `plugin.properties` em `src/main/resources/`;
 2. uma classe principal que estende `org.pf4j.Plugin`;
 3. uma ou mais classes anotadas com `@Extension` implementando os contratos de
-   `pf4j-common`;
-4. dependência de `com.dsg.nexusmod:pf4j-common` (escopo `compile`) e das
-   bibliotecas fornecidas pelo host (`slf4j-api`, `flatlaf`, `flatlaf-extras`)
-   em escopo `provided`.
+   `nexusmod-api`;
+4. dependência de `com.dsg.nexusmod:nexusmod-api` (escopo `compile`) e, quando
+   necessário, das bibliotecas fornecidas pelo host (`slf4j-api`, `flatlaf`,
+   `flatlaf-extras`) em escopo `provided`.
 
 ### 5.1 `pom.xml` do plugin
 
 Crie um projeto Maven separado (ex.: `meu-plugin/`). Antes, garanta que
-`pf4j-common` está no repositório local:
+`nexusmod-api` (e seu módulo de domínio) está no repositório local:
 
 ```bash
 # na raiz do NexusMod
-mvn -pl pf4j-common install -DskipTests
+mvn -pl nexusmod-api -am install -DskipTests
 ```
 
 `pom.xml` mínimo (Java 25, PF4J e processador de anotações `@Extension`):
@@ -206,14 +255,14 @@ mvn -pl pf4j-common install -DskipTests
   <properties>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <nexusmod.version>0.0.1</nexusmod.version>
+    <nexusmod.api.version>1.0.0</nexusmod.api.version>
   </properties>
 
   <dependencies>
     <dependency>
       <groupId>com.dsg.nexusmod</groupId>
-      <artifactId>pf4j-common</artifactId>
-      <version>${nexusmod.version}</version>
+      <artifactId>nexusmod-api</artifactId>
+      <version>${nexusmod.api.version}</version>
       <scope>compile</scope>
     </dependency>
     <dependency>
@@ -294,86 +343,72 @@ plugin.minAppVersion=0.0.1
 - `plugin.dependencies` (opcional) é validado pelo PF4J; na instalação pelo
   catálogo, dependências obrigatórias ausentes são baixadas automaticamente.
 
-### 5.3 Classe principal e `CoreResourses`
+### 5.3 Classe principal e `PluginServices`
 
-Crie a classe que estende `org.pf4j.Plugin`. O acesso a banco, configurações,
-host e serviços vem pelo `@Extension OsgiPlugin`:
+Crie a classe que estende `org.pf4j.Plugin` (ciclo de vida nativo do PF4J) e
+declare as extensões `@Extension`. O host injeta `PluginServices` nos campos
+`@Inject` e executa `@OnInit` ao carregar a extensão e `@OnDispose` ao
+descarregá-la:
 
 ```java
 package com.exemplo.nexusmod.meu;
 
 import org.pf4j.Plugin;
 import org.pf4j.PluginWrapper;
-import org.pf4j.Extension;
-
-import com.dsg.nexusmod.osgi.CoreResourses;
-import com.dsg.nexusmod.osgi.OsgiPlugin;
 
 public class MeuPlugin extends Plugin {
-
-    private static CoreResourses resources;
 
     public MeuPlugin(PluginWrapper wrapper) {
         super(wrapper);
     }
 
-    public static CoreResourses resources() {
-        return resources;
+    @Override
+    public void start() {
+        // opcional: recursos nativos do plugin
     }
 
-    @Extension
-    public static class OsgiPluginImpl implements OsgiPlugin {
-        @Override
-        public void load(CoreResourses resourses) {
-            MeuPlugin.resources = resourses;
-        }
-
-        @Override
-        public void start() {
-            // iniciar recursos globais do plugin (threads, listeners...)
-        }
-
-        @Override
-        public void stop() {
-            // parar recursos em desativação/remoção/atualização
-        }
-
-        @Override
-        public void dispose() {
-            // liberação final; limpe referências estáticas se necessário
-        }
+    @Override
+    public void stop() {
+        // opcional: parar recursos nativos em desativação/remoção/atualização
     }
 }
 ```
 
-`CoreResourses` expõe:
+`@Inject PluginServices` expõe (todos não nulos):
 
-- `getSession()` — acesso ao SQLite (`Session`);
-- `getOsgiService()` — `OSGiFramework` (`OsgiCore`);
-- `getPlugin()` — DTO `Plugin` com `pluginId`, versão, estado e homepage;
-- `getSettingsService()` — configurações chave/valor (`SettingsService`);
-- `getPluginInstallService()` — `inspect`/`install`/`uninstall` de plugins;
-- `getHostEnvironment()` — caminhos `appHome`, `pluginsDir` e `stagingDir`.
+- `pluginSettings()` — `PluginSettingsRepository` (configurações no namespace do plugin);
+- `appSettings()` — `AppSettingsRepository` (chaves globais no namespace `system`);
+- `unitOfWork()` — `UnitOfWork` para SQL transacional sem expor `java.sql.*`;
+- `settings()` — `SettingsService` chave/valor;
+- `install()` — `PluginInstallService` (`inspect`/`install`/`uninstall`);
+- `environment()` — `HostEnvironment` (`appHome`, `pluginsDir`, `stagingDir`);
+- `events()` — `EventBus` tipado;
+- `updates()` — `PluginUpdateService`;
+- `scope()` — `PluginScope` (`session()` para estado que vive enquanto o plugin
+  estiver carregado; o host fecha no unload).
 
-### 5.4 Tela central com `ItemMenu` + controller
+### 5.4 Tela central com `ScreenProvider` + controller
 
 ```java
 package com.exemplo.nexusmod.meu;
 
+import java.util.List;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import org.pf4j.Extension;
 
 import com.dsg.nexusmod.controller.ControllerContent;
-import com.dsg.nexusmod.controller.ControllerRoot;
-import com.dsg.nexusmod.controller.MenuItem;
-import com.dsg.nexusmod.osgi.Plugin;
-import com.dsg.nexusmod.ui.ItemMenu;
-import com.dsg.nexusmod.ui.OnChange;
-import com.dsg.nexusmod.ui.OnHide;
-import com.dsg.nexusmod.ui.OnInit;
+import com.dsg.nexusmod.controller.UiHost;
+import com.dsg.nexusmod.di.Inject;
+import com.dsg.nexusmod.osgi.PluginServices;
+import com.dsg.nexusmod.ui.ScreenDefinition;
+import com.dsg.nexusmod.ui.ScreenProvider;
+import com.dsg.nexusmod.ui.lifecycle.OnChange;
+import com.dsg.nexusmod.ui.lifecycle.OnDispose;
+import com.dsg.nexusmod.ui.lifecycle.OnHide;
+import com.dsg.nexusmod.ui.lifecycle.OnInit;
 
-public class MinhaTelaController implements ControllerContent<JPanel>, OnInit, OnChange, OnHide {
+public class MinhaTelaController implements ControllerContent<JPanel> {
 
     private final JPanel panel = new JPanel();
     private final JLabel label = new JLabel("Olá, NexusMod!");
@@ -384,41 +419,73 @@ public class MinhaTelaController implements ControllerContent<JPanel>, OnInit, O
         return panel;
     }
 
-    @Override
-    public void onInit(ControllerRoot root) {
-        // primeira exibição: criar listeners/recursos duradouros
+    @OnInit
+    public void onInit(UiHost host) {
+        // primeira exibição: criar listeners/recursos usados enquanto a instância viver
     }
 
-    @Override
-    public void onChage(ControllerRoot root) {
+    @OnChange
+    public void onChange(UiHost host) {
         // toda exibição: atualizar dados/UI
     }
 
-    @Override
+    @OnHide
     public void onHide() {
         // tela saiu de vista: parar timers, workers e remover listeners
     }
 
+    @OnDispose
+    public void onDispose() {
+        // descarte definitivo: cancelar subscriptions e liberar recursos
+    }
+
     @Extension
-    public static class ItemMenuImpl implements ItemMenu {
+    public static class MinhaTelaProvider implements ScreenProvider {
+
+        @Inject
+        private PluginServices services;
+
+        @OnInit
+        void onInit() {
+            // inicializa use-cases/repositórios do plugin
+        }
+
+        @OnDispose
+        void onDispose() {
+            // libera recursos; o PluginScope é fechado pelo host no unload
+        }
+
         @Override
-        public void addItemMenu(ControllerRoot root, Plugin plugin) {
-            root.addMenuItem(MenuItem.builder()
+        public List<ScreenDefinition> screens() {
+            return List.of(ScreenDefinition.builder()
+                    .id("meu-plugin.tela")
+                    .title("Minha Tela")
                     .group("Meu Plugin")
-                    .text("Minha Tela")
                     .order(10)
-                    .controller(MinhaTelaController::new)
+                    .iconDescription("FileChooser.detailsViewIcon")
+                    .factory(() -> new MinhaTelaController())
                     .build());
         }
     }
 }
 ```
 
-> O método de `OnChange` chama-se `onChage(ControllerRoot)` na API atual (grafia
-> histórica). Implemente exatamente esse nome.
+> Os hooks de ciclo de vida usam as anotações
+> `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` (pacote
+> `com.dsg.nexusmod.ui.lifecycle`). Em controllers/painéis, um parâmetro
+> compatível recebe `UiHost`; em extensões, `@OnInit`/`@OnDispose` recebem
+> `PluginServices` via `ApplicationComposer`. Métodos sem parâmetro também são
+> aceitos.
 
-Passe `() -> new MinhaTelaController()` para telas sem estado: o controller
-deixa de ser referenciado ao sair e pode ser coletado pelo GC.
+- `ScreenDefinition.factory()` é chamada sob demanda ao abrir a tela e pode
+  devolver um `ControllerContent`, um `JComponent`/`Component` ou outro objeto
+  (o host adapta via `UiAdapters.view`). A instância é descartada ao navegar
+  para outra tela (`@OnHide` + `@OnDispose` + `disposer`); reabrir cria uma nova.
+- Para telas sem estado, retorne uma instância nova a cada chamada. Para estado
+  duradouro, use `services.scope().session()` (`PluginScope`), não campos
+  estáticos.
+- Passe dependências por construtor para o controller (o host não injeta campos
+  em controllers criados pelo plugin).
 
 ### 5.5 Compilar, instalar e testar
 
@@ -431,9 +498,6 @@ Copie o JAR gerado para `dist/target/NexusMod-app/plugins/` (ou instale por
 **Configurações → Plugins**). Em até ~2 segundos o plugin deve carregar e o item
 **Meu Plugin → Minha Tela** deve aparecer no menu lateral.
 
-Se estiver usando o `plugin-configurar` legado, ele não faz parte do fluxo
-atual; o gerenciamento de plugins fica em **Configurações → Plugins**.
-
 ---
 
 ## 6. Pontos de extensão de UI
@@ -442,43 +506,42 @@ atual; o gerenciamento de plugins fica em **Configurações → Plugins**.
 
 | Necessidade | Ponto de extensão | Comportamento |
 | --- | --- | --- |
-| Tela principal (formulário, tabela, conteúdo próprio) | `ItemMenu` + `ControllerContent` (ou `ControllerPlugin`) | Ocupa a área central via `ControllerRoot.showContent(...)`; menu, cabeçalho e rodapé continuam visíveis. |
-| Ferramenta auxiliar que acompanha a tela atual | `SidePanelContributor` | Painel à direita, fixo (`DOCKED`) ou flutuante (`OVERLAY`). Não substitui a tela central. |
-| Atalho global no rodapé | `FooterAction` | Ícone à esquerda de Configurações globais; ação direta ou menu. |
-| Seção nas Configurações globais | `SettingsContributor` | Seção extra em **Configurações**. |
-| Look & Feel adicional | `ThemeContributor` | Tema exibido em **Aparência**. |
+| Tela principal (formulário, tabela, conteúdo próprio) | `ScreenProvider` + `ScreenDefinition` | Ocupa a área central; menu, cabeçalho e rodapé continuam visíveis. A tela é criada sob demanda e descartada ao navegar para outra. |
+| Ferramenta auxiliar que acompanha a tela atual | `SidePanelProvider` + `SidePanelDefinition` | Painel à direita, fixo (`DOCKED`) ou flutuante (`OVERLAY`). Não substitui a tela central. |
+| Atalho global no rodapé | `FooterActionProvider` + `FooterActionDefinition` | Ícone à esquerda de Configurações globais; ação direta ou menu. |
+| Seção nas Configurações globais | `SettingsContributor` + `SettingsField` | Seção extra em **Configurações**, com campos texto/booleano renderizados pelo host. |
+| Look & Feel adicional | `ThemeContributor` | Tema exibido em **Aparência** (classe informada por nome). |
 
-### 6.2 Painel lateral (`SidePanelContributor`)
+### 6.2 Painel lateral (`SidePanelProvider`)
 
 ```java
 package com.exemplo.nexusmod.meu;
 
-import javax.swing.Icon;
-import javax.swing.JPanel;
+import java.util.List;
 import org.pf4j.Extension;
 
-import com.dsg.nexusmod.controller.ControllerContent;
-import com.dsg.nexusmod.ui.SidePanelContributor;
+import com.dsg.nexusmod.ui.SidePanelDefinition;
 import com.dsg.nexusmod.ui.SidePanelMode;
+import com.dsg.nexusmod.ui.SidePanelProvider;
 
 @Extension
-public class MeuPainelDocked implements SidePanelContributor {
-
-    @Override public String id() { return "meu-plugin.painel"; } // único, prefixado
-    @Override public String title() { return "Meu painel"; }
-    @Override public Icon icon() { return null; }
-
-    @Override public SidePanelMode mode() { return SidePanelMode.DOCKED; }
-    @Override public int preferredWidth() { return 380; }
-    @Override public int minWidth() { return 280; }
-    @Override public int maxWidth() { return 0; } // 0 = limite seguro de 50% da janela
-    @Override public boolean collapsible() { return true; }
-    @Override public boolean startCollapsed() { return false; }
-    @Override public int order() { return 10; }
+public class MeuPainelDocked implements SidePanelProvider {
 
     @Override
-    public ControllerContent<? extends JPanel> createController() {
-        return new MinhaTelaController();
+    public List<SidePanelDefinition> sidePanels() {
+        return List.of(SidePanelDefinition.builder()
+                .id("meu-plugin.painel") // único, prefixado
+                .title("Meu painel")
+                .iconDescription("FileChooser.detailsViewIcon")
+                .mode(SidePanelMode.DOCKED)
+                .preferredWidth(380)
+                .minWidth(280)
+                .maxWidth(0) // 0 = limite seguro de 50% da janela
+                .collapsible(true)
+                .startCollapsed(false)
+                .order(10)
+                .factory(() -> new MinhaTelaController())
+                .build());
     }
 }
 ```
@@ -487,83 +550,85 @@ Como escolher o modo:
 
 - **`DOCKED` (padrão)**: o painel entra em um `JSplitPane` ao lado do conteúdo
   central, que é reduzido; a divisória é arrastável e a largura é persistida.
-  Vários painéis `DOCKED` convivem como abas ordenadas por `order()`.
+  Vários painéis `DOCKED` convivem como abas ordenadas por `order()`. Ao fechar,
+  o controller recebe `@OnHide` e continua disponível para reabrir.
 - **`OVERLAY`**: o painel é desenhado por cima do conteúdo, ancorado à direita
   (estilo drawer), sem redimensionar a tela central; apenas um painel fica
-  ativo por vez.
+  ativo por vez. Ao fechar, recebe `@OnHide` + `@OnDispose` + `disposer` e é
+  descartado; reabrir cria novo controller.
 
 Colapso e persistência:
 
-- `collapsible = true` mostra **Recolher painel** e permite recolher para uma
-  faixa na borda direita; use os métodos do `ControllerRoot`:
-  `openSidePanel(id)`, `closeSidePanel()`, `toggleSidePanel(id)`,
+- `collapsible(true)` mostra **Recolher painel** e permite recolher para uma
+  faixa na borda direita; controllers recebem `UiHost` (`SidePanelHost`) e
+  podem chamar `openSidePanel(id)`, `closeSidePanel()`, `toggleSidePanel(id)`,
   `collapseSidePanel()`, `expandSidePanel()`, `isSidePanelOpen()`,
-  `isSidePanelCollapsed()`.
+  `isSidePanelCollapsed()` e `refreshFooterActions()`.
 - A base persiste no namespace `system`: `sidePanel.<id>.open`,
   `sidePanel.<id>.collapsed`, `sidePanel.<id>.width` e `sidePanel.active`.
-- Re-registrar o mesmo `id` substitui o contribuidor anterior; ao remover o
-  plugin, o painel é fechado e limpo automaticamente.
+- Re-registrar o mesmo `id` substitui o painel anterior; ao remover o plugin,
+  `removeSidePanelsByPlugin` fecha, descarta e limpa os painéis.
 
-### 6.3 Ação no rodapé (`FooterAction`)
+### 6.3 Ação no rodapé (`FooterActionProvider`)
 
-Ação direta (quando `menuItems()` está vazio):
+Ação direta (quando `items()` está vazio):
 
 ```java
 @Extension
-public class MeuBotaoRodape implements FooterAction {
-    @Override public String id() { return "meu-plugin.botao"; }
-    @Override public String tooltip() { return "Abrir meu painel"; }
-    @Override public Icon icon() { return null; } // null usa o ícone padrão de plugins
-    @Override public int order() { return 10; }
-
+public class MeuBotaoRodape implements FooterActionProvider {
     @Override
-    public void onAction(ControllerRoot root) {
-        root.toggleSidePanel("meu-plugin.painel");
-    }
-
-    @Override
-    public boolean active() {
-        return MeuEstado.painelVisivel();
+    public List<FooterActionDefinition> footerActions() {
+        return List.of(FooterActionDefinition.builder()
+                .id("meu-plugin.botao")
+                .tooltip("Abrir meu painel")
+                .iconDescription("FileChooser.detailsViewIcon")
+                .order(10)
+                .onAction(host -> host.toggleSidePanel("meu-plugin.painel"))
+                .active(() -> MeuEstado.painelVisivel())
+                .build());
     }
 }
 ```
 
-Menu (quando `menuItems()` retorna itens, recalculados a cada abertura):
+Menu (quando `items()` retorna itens, recalculados a cada abertura):
 
 ```java
 @Extension
-public class MeuMenuRodape implements FooterAction {
-    @Override public String id() { return "meu-plugin.menu"; }
-    @Override public String tooltip() { return "Ações do meu plugin"; }
-    @Override public Icon icon() { return null; }
-
+public class MeuMenuRodape implements FooterActionProvider {
     @Override
-    public List<FooterMenuItem> menuItems() {
-        boolean aberto = MeuEstado.painelVisivel();
-        return List.of(
-            new FooterMenuItem(aberto ? "Fechar painel" : "Abrir painel", root -> {
-                if (aberto) {
-                    root.closeSidePanel();
-                } else {
-                    root.openSidePanel("meu-plugin.painel");
-                }
-            }),
-            new FooterMenuItem("Recolher painel", null, aberto,
-                    root -> root.collapseSidePanel()),
-            FooterMenuItem.separator(),
-            new FooterMenuItem("Configurações globais",
-                    root -> root.fireEvent("app.openSettings", Boolean.TRUE))
-        );
+    public List<FooterActionDefinition> footerActions() {
+        return List.of(FooterActionDefinition.builder()
+                .id("meu-plugin.menu")
+                .tooltip("Ações do meu plugin")
+                .iconDescription("FileChooser.detailsViewIcon")
+                .items(() -> {
+                    boolean aberto = MeuEstado.painelVisivel();
+                    return List.of(
+                            new FooterActionDefinition.Item(
+                                    aberto ? "Fechar painel" : "Abrir painel",
+                                    host -> {
+                                        if (aberto) {
+                                            host.closeSidePanel();
+                                        } else {
+                                            host.openSidePanel("meu-plugin.painel");
+                                        }
+                                    }),
+                            new FooterActionDefinition.Item("Recolher painel", null, aberto,
+                                    host -> host.collapseSidePanel()),
+                            FooterActionDefinition.Item.separator(),
+                            new FooterActionDefinition.Item("Configurações globais",
+                                    host -> MeuEventos.publicar(new OpenSettingsRequested())));
+                })
+                .active(() -> MeuEstado.painelVisivel())
+                .build());
     }
-
-    @Override
-    public boolean active() { return MeuEstado.painelVisivel(); }
 }
 ```
 
 - `active()` controla o realce do ícone. Quando o estado mudar (inclusive por
-  ação assíncrona), chame `root.refreshFooterActions()`.
-- Ícones com tamanho diferente de 16 px são normalizados para 16 px.
+  ação assíncrona), chame `host.refreshFooterActions()`.
+- O ícone é descrito por `iconDescription` (chave `UIManager`/nome de recurso)
+  e resolvido pelo host; ícones são normalizados para 16 px.
 
 ### 6.4 Configurações e temas contribuídos
 
@@ -574,16 +639,10 @@ public class MeuSettingsContributor implements SettingsContributor {
     @Override public String title() { return "Meu Plugin"; }
 
     @Override
-    public JPanel createPanel() {
-        JPanel panel = new JPanel();
-        JCheckBox check = new JCheckBox("Ativar recurso X");
-        SettingsService settings = MeuPlugin.resources().getSettingsService();
-        check.setSelected("true".equalsIgnoreCase(
-                settings.get("meu-plugin", "recurso.x", "false")));
-        check.addActionListener(e ->
-                settings.set("meu-plugin", "recurso.x", String.valueOf(check.isSelected())));
-        panel.add(check);
-        return panel;
+    public List<SettingsField> fields() {
+        return List.of(
+                SettingsField.bool("recurso.x", "Ativar recurso X", false),
+                SettingsField.text("mensagem", "Mensagem", "Olá!"));
     }
 }
 
@@ -591,77 +650,98 @@ public class MeuSettingsContributor implements SettingsContributor {
 public class MeuTemaContributor implements ThemeContributor {
     @Override public String id() { return "meu-tema"; }
     @Override public String name() { return "Meu Tema"; }
-    @Override public Class<? extends LookAndFeel> lookAndFeel() {
-        return com.formdev.flatlaf.themes.FlatMacLightLaf.class;
+
+    @Override
+    public String lookAndFeelClassName() {
+        return "com.formdev.flatlaf.themes.FlatMacLightLaf";
     }
 }
 ```
 
 - Seções fixas das Configurações: **Plugins**, **Aparência** e **Sistema**;
   as contribuições de plugins aparecem após elas.
-- `ThemeContributor` deve retornar uma classe `LookAndFeel` com construtor
-  público sem argumentos.
-- Use sempre um namespace próprio (normalmente o `plugin.id`) em
-  `SettingsService` para isolar seus dados.
+- O host renderiza `fields()` (`TEXT`/`BOOLEAN`) e persiste os valores no
+  namespace igual a `id()` do contribuidor via `SettingsService`. O plugin pode
+  ler esses valores por `services.settings().get("meu-plugin", "recurso.x", "false")`.
+- `ThemeContributor.lookAndFeelClassName()` deve apontar para uma classe
+  `LookAndFeel` com construtor público sem argumentos (o host carrega pelo
+  classloader do plugin).
 
-### 6.5 `ControllerPlugin` e eventos
+### 6.5 `UiHost`, eventos e notificações
 
-- `ControllerPlugin` registra um controller sem item de menu:
-  `Controller newController(ControllerRoot root, Plugin plugin)`.
-- Eventos globais: `root.fireEvent(objeto)`, `root.fireEvent("nome", dado)`,
-  `root.registerEvent(...)`. Itens de menu suportam eventos como
-  `root.menuEvent(menu, "badgeNumber", 3)` e `root.menuEvent(menu, "visible", false)`.
-- Progresso e notificações: `root.addNotification(mensagem, TaskNotificationType)`
-  e `root.fireEvent(new Progress(percentual, "mensagem"))`.
+- Controllers/painéis não conhecem a implementação Swing do host: recebem
+  `UiHost` nos hooks (`@OnInit(UiHost)`, `@OnChange(UiHost)`, etc.) ou por
+  construtor. `UiHost` agrega `MenuHost` (`addMenuItem`, `showContent`,
+  `removeMenu`), `SidePanelHost` e `NotificationService`.
+- Eventos globais usam `EventBus` tipado (`services.events().publish(evento)` e
+  `events.subscribe(tipo, listener)`). Extensões podem declarar métodos
+  `@Observer` (um parâmetro, não estáticos); `async = true` entrega em thread
+  virtual.
+- Eventos úteis: `LoadMenuRequested`, `OpenSettingsRequested`,
+  `MenuToggleRequested`, `MenuItemBadgeChanged`, `MenuItemVisibilityChanged`,
+  `PluginNotificationChanged` e `PluginUnloaded`.
+- Progresso e notificações: `host.addNotification(mensagem, TaskNotificationType)`
+  e `services.events().publish(new Progress(percentual, "mensagem"))` (o host
+  atualiza a barra de progresso do rodapé).
 
 ---
 
 ## 7. Banco de dados e configurações
 
-### 7.1 SQLite via `Session`
+> Nos exemplos desta seção, `services` é o campo `@Inject PluginServices` da
+> extensão.
 
-O banco fica em `${app.home}/db/app.db`. Use `try-with-resources` para
-streams/recursos e prefira `Session.query` (fecha o `ResultSet`
-automaticamente):
+### 7.1 SQLite via `UnitOfWork`
+
+O banco fica em `${app.home}/db/app.db`. Plugins acessam o SQLite por
+`UnitOfWork` (sem `java.sql.*`); `queryRows` fecha o `ResultSet`
+automaticamente e mapeia cada linha com `RowMapper`/`RowReader`:
 
 ```java
-Session session = MeuPlugin.resources().getSession();
+UnitOfWork uow = services.unitOfWork();
 
-session.executeUpdate(
+uow.update(
     "CREATE TABLE IF NOT EXISTS meu_item (id INTEGER PRIMARY KEY, nome TEXT NOT NULL)");
+uow.update("INSERT INTO meu_item (nome) VALUES (?)", "Exemplo");
 
-session.executeUpdate("INSERT INTO meu_item (nome) VALUES (?)", "Exemplo");
-
-List<String> nomes = session.query(
+List<String> nomes = uow.queryRows(
     "SELECT nome FROM meu_item ORDER BY nome",
-    rs -> {
-        List<String> lista = new ArrayList<>();
-        while (rs.next()) lista.add(rs.getString(1));
-        return lista;
-    });
+    row -> row.string("nome"));
+
+Long total = uow.queryRows("SELECT COUNT(*) AS total FROM meu_item",
+    row -> row.longValue("total")).get(0);
 ```
 
-Transações:
+Transações (sem exceções checadas; falhas lançam `DataAccessException`):
 
 ```java
 try {
-    session.beginTransaction();
-    // executeUpdate(...) ...
-    session.commitTransaction();
-} catch (SQLException e) {
-    session.rollbackTransaction();
-    throw new RuntimeException("Falha ao gravar", e);
+    uow.begin();
+    uow.update("UPDATE meu_item SET nome = ? WHERE id = ?", "Novo", 1L);
+    uow.commit();
+} catch (RuntimeException e) {
+    uow.rollback();
+    throw e;
 }
 ```
 
-### 7.2 `SettingsService`
+### 7.2 Configurações
 
 ```java
-SettingsService settings = MeuPlugin.resources().getSettingsService();
+// Configurações privadas do plugin (namespace = plugin.id)
+PluginSettingsRepository mine = services.pluginSettings();
+String valor = mine.get("meu-plugin", "chave", "padrao");
+mine.set("meu-plugin", "chave", "novo valor");
+Map<String, String> todas = mine.getAll("meu-plugin");
 
-String valor = settings.get("meu-plugin", "chave", "padrao");
-settings.set("meu-plugin", "chave", "novo valor");
-Map<String, String> todas = settings.getAll("meu-plugin");
+// Chaves globais da base (namespace system)
+AppSettingsRepository app = services.appSettings();
+String tema = app.get("theme", "flat-darcula");
+app.set("minha.chave", "valor");
+
+// API genérica por namespace
+SettingsService settings = services.settings();
+String outro = settings.get("meu-plugin", "chave", "padrao");
 ```
 
 A tabela `app_settings(plugin_id, key, value)` é criada automaticamente. O
@@ -670,61 +750,124 @@ plugins desativados, catálogo e atualizações).
 
 ### 7.3 Instalação programática de plugins
 
-`CoreResourses.getPluginInstallService()` expõe `PluginInstallService` para
-inspecionar, instalar e desinstalar JARs com resultado tipado:
+`services.install()` expõe `PluginInstallService` para inspecionar, instalar e
+desinstalar JARs com resultado tipado:
 
 ```java
-PluginInstallService installer = MeuPlugin.resources().getPluginInstallService();
+PluginInstallService installer = services.install();
 
 PluginInspection insp = installer.inspect(Path.of("/caminho/plugin.jar"));
-if (!insp.valid()) {
-    // insp.errors() / insp.errorCode() / insp.message()
+if (!insp.isValid()) {
+    // insp.issues() -> List<Issue> com code/message
 }
 
-PluginInstallResult res = installer.install(Path.of("/caminho/plugin.jar"));
+PluginInstallResult res = installer.install(Path.of("/caminho/plugin.jar"),
+        PluginInstallOptions.defaults().withStart(false));
 if (!res.success()) {
-    // res.errorCode(), res.message()
+    // res.errorCode(), res.message(), res.rollbackAttempted(), res.rollbackSucceeded()
 }
 
 PluginUninstallResult rem = installer.uninstall("meu-plugin");
 ```
 
-`PluginInstallOptions` permite configurar timeout e se o plugin deve iniciar.
-Falhas durante a instalação restauram automaticamente a versão anterior.
+`PluginInstallOptions` permite configurar `start`, `timeout`,
+`replaceExisting` e `rollbackOnFailure`. Falhas durante a instalação restauram
+automaticamente a versão anterior quando `rollbackOnFailure` está ativo.
 
 ---
 
 ## 8. Ciclo de vida, threading e memória
 
-Hooks chamados pela base na **EDT** para telas e painéis:
+### Modelo de ciclo de vida
+
+- **Stateless por padrão**: a UI de um plugin é criada sob demanda (quando a
+  tela é aberta ou o painel lateral é mostrado) e descartada ao navegar para
+  outra tela, ao fechar um painel `OVERLAY` ou no unload. Painéis `DOCKED`
+  apenas recebem `@OnHide` ao fechar e mantêm o controller para reabrir.
+  Prefira fábricas que devolvem uma instância nova a cada abertura.
+- **Estado por plugin (`PluginScope`)**: use
+  `services.scope().session()` para o estado que precisa viver enquanto o
+  plugin estiver carregado (caches, use-cases, repositórios). O host fecha e
+  limpa a sessão automaticamente no unload; não chame `close()` manualmente.
+- **Contribuições simétricas**: o host remove automaticamente contribuições
+  declaradas em extensões (`ScreenProvider`, `SidePanelProvider`,
+  `FooterActionProvider`, `SettingsContributor`, `ThemeContributor`) e
+  desassina `@Observer` no stop/unload. O plugin deve liberar o que registrou
+  diretamente: assinaturas de `EventBus`, listeners Swing em componentes
+  compartilhados, timers/executores e outros recursos em `@OnHide`/`@OnDispose`
+  ou `stop()`.
+- **Zero retenção de classloader**: não guarde referências a telas, models,
+  controllers ou `PluginServices` em campos `static` do plugin nem a classes do
+  plugin em estáticos do host. Após `uninstall` + `System.gc()`, o
+  `ClassLoader` do plugin deve ser coletado.
+
+Hooks de telas e painéis são chamados pela base na **EDT** (despachados pelo
+`LifecycleDispatcher`); hooks de extensões (`@OnInit`/`@OnDispose`) são
+despachados pelo `ApplicationComposer` no carregamento/descarga:
 
 | Hook | Quando é chamado | O que fazer |
 | --- | --- | --- |
-| `OnInit(root)` | Primeira exibição do controller | Guardar `ControllerRoot`; criar listeners/recursos duradouros. |
-| `OnChange(root)` (método `onChage`) | Toda exibição (inclusive reabrir/expandir/trocar de aba) | Atualizar UI e recriar recursos temporários. |
-| `OnHide()` | Tela/painel deixou de estar visível (navegação, fechar, recolher, trocar painel) | Parar timers/workers, remover listeners/observers, liberar recursos temporários. |
-| `OnDispose()` | Descarte definitivo (plugin desativado/removido/troca de janela) | Limpar referências estáticas, conexões e executores. |
+| `@OnInit` | Primeira exibição do controller ou carregamento da extensão | Criar listeners/recursos usados enquanto a instância viver; recebe `UiHost` (controller/painel) ou `PluginServices` (extensão) quando o parâmetro é compatível. |
+| `@OnChange` | Toda exibição do controller/painel (inclusive reabrir, expandir ou trocar de aba) | Atualizar UI e recriar recursos temporários. |
+| `@OnHide` | Tela/painel deixou de estar visível (navegação, fechar, recolher, trocar painel) | Parar timers/workers, remover listeners/observers, liberar recursos temporários. |
+| `@OnDispose` | Descarte definitivo (navegação para outra tela, fechar `OVERLAY`, plugin desativado/removido no caso de extensões) | Cancelar `Subscription`, limpar referências estáticas, desconectar recursos e executores. |
+
+Os hooks são **idempotentes**: `@OnHide`/`@OnDispose` chamados duas vezes
+seguidas não lançam exceção nem repetem efeito; os descartes de extensões e do
+plugin (stop/unload) seguem a mesma regra.
+
+Painéis laterais:
+
+- `DOCKED`: sobrevive à navegação entre telas; fechar apenas dispara
+  `@OnHide` e mantém o controller para reabrir.
+- `OVERLAY`: é descartado ao fechar (`@OnHide` + `@OnDispose`); reabrir cria um
+  novo controller.
+- No unload/remoção do plugin, ambos são removidos e descartados, e seus
+  listeners/contribuições são limpos.
+
+Lista do que o plugin deve liberar em `@OnDispose` (e no que for temporário,
+em `@OnHide`):
+
+- assinaturas do `EventBus` (`Subscription.close()`/`unsubscribe()`);
+- listeners Swing adicionados a componentes do host ou compartilhados;
+- timers, `SwingWorker`s, executores e threads próprias;
+- caches/históricos e referências a telas, controllers e `PluginServices`;
+- streams, sockets, arquivos e outros recursos próprios abertos pelo plugin;
+- referências em campos `static` (devem ficar nulas ou não existir).
 
 Regras práticas:
 
 - **UI sempre na EDT.** Trabalho demorado vai para `SwingWorker` ou thread
-  própria; aplique o resultado com `SwingUtilities.invokeLater`.
-- **Não bloqueie a EDT** em `onAction`, `menuItems`, `createController` ou nos
-  hooks de ciclo de vida.
-- **Menus e controllers**: `MenuItem.builder().controller(Supplier)` é chamado a
-  cada clique. Para telas sem estado, retorne uma nova instância
-  (`() -> new MinhaTela()`). Se precisar manter estado, guarde a instância e
-  reutilize-a, sem acumular controllers em listas estáticas.
-- **Observáveis**: `ModelAbstract` mantém observers por `WeakReference`, mas
-  remova o observer explicitamente em `OnHide`.
-- **Eventos globais**: o barramento (`ContextApp`/`AppController`) usa
-  referências fracas; mantenha o listener em um campo do controller/view para
-  não ser coletado por engano.
-- **Ciclo de vida do plugin**: encerre threads, executores, timers e conexões em
-  `OsgiPlugin.stop()` e finalize em `dispose()`. Evite campos `static` apontando
-  para telas, models ou `CoreResourses`.
+  própria; aplique o resultado com `SwingUtilities.invokeLater`. O host garante
+  que criação/exibição/descarte de telas e painéis aconteça na EDT, mas os
+  hooks não devem bloquear a EDT.
+- **Não bloqueie a EDT** em ações, fábricas de `ScreenDefinition`/
+  `SidePanelDefinition` ou nos hooks de ciclo de vida.
+- **Telas e painéis**: as fábricas declaradas em `ScreenDefinition.factory(...)`
+  e `SidePanelDefinition.factory(...)` são chamadas sob demanda. Para telas sem
+  estado, retorne uma nova instância a cada chamada; para estado duradouro, use
+  `PluginScope`, não listas estáticas.
+- **Observáveis**: use composição com `ObservableModel<T>` (observers por
+  `WeakReference`); remova o observer explicitamente em `@OnHide` quando ele não
+  precisar mais existir.
+- **Eventos globais**: use o `EventBus` tipado de
+  `com.dsg.nexusmod.events` (`subscribe`/`publish`/`Subscription`) e eventos
+  como `LoadMenuRequested`, `OpenSettingsRequested`, `MenuToggleRequested`,
+  `PluginNotificationChanged` e `CarteiraAlteradaEvent`. Extensões podem
+  declarar métodos `@Observer` (um parâmetro, não estáticos); `async = true`
+  entrega em thread virtual. O host registra/desassina esses métodos no
+  carregamento e no stop/unload do plugin.
+- **Ciclo de vida do plugin**: a extensão `@Extension` recebe `@Inject
+  PluginServices` (`settings()`, `events()`, `scope()` etc.). Encerre recursos
+  em `@OnDispose` da extensão e em `stop()` da classe `Plugin` quando houver
+  estado nativo; o host revoga extensões, observers, contribuições e a sessão
+  do plugin no unload.
 - **Memória**: use limites para buffers/históricos e pagine/carregue dados sob
   demanda em listas grandes.
+- **Testes**: a base mantém probes de ciclo de vida/memória (classloader,
+  hot reload, listeners, EDT e contribuições) no módulo
+  `nexusmod-infrastructure` e na apresentação; plugins devem passar pelos
+  mesmos critérios ao instalar/atualizar/remover.
 - **Monitoramento**: **Configurações → Sistema** mostra heap, threads e uptime;
   a tela de logs mostra o buffer ao vivo e os arquivos diários.
 
@@ -745,28 +888,31 @@ Comandos:
 mvn test
 
 # módulos base antes de publicar mudanças
-mvn -B -pl pf4j-common,osgi,ui-core -am test
+mvn -B -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 
 # empacotar sem testes
 mvn -B -DskipTests package
 
 # um teste específico
-mvn -pl osgi -Dtest=PluginInstallerTest test
+mvn -pl nexusmod-infrastructure -Dtest=PluginInstallerTest test
 ```
 
 Exemplos de testes já existentes para consultar:
 
-- `osgi/src/test/java/com/dsg/nexusmod/updates/` — catálogo, download,
-  validação, backup, instalação transacional, recuperação, manutenção;
-- `osgi/src/test/java/com/dsg/nexusmod/osgi/pf4j/` — instalação em lote
-  (`Pf4jOSGiAdapterInstallTest`);
-- `ui-core/src/test/java/com/dsg/ui/` — painéis laterais, ações de rodapé,
-  configurações, aparência e notificações;
-- `pf4j-common/src/test/java/com/dsg/nexusmod/` — versão SemVer, `AppInfo` e
-  contratos de UI.
+- `nexusmod-infrastructure/src/test/java/com/dsg/nexusmod/updates/` — catálogo,
+  download, validação, backup, instalação transacional, recuperação,
+  manutenção;
+- `nexusmod-infrastructure/src/test/java/com/dsg/nexusmod/osgi/pf4j/` —
+  instalação em lote (`Pf4jOSGiAdapterInstallTest`), lifecycle/idempotência,
+  hot reload, vazamento de classloader e `PluginScope`;
+- `nexusmod-presentation/src/test/java/com/dsg/ui/` — painéis laterais, ações de
+  rodapé, configurações, aparência, notificações, EDT e ciclo de vida;
+- `nexusmod-domain/src/test/...`, `nexusmod-api/src/test/...` e
+  `nexusmod-application/src/test/...` — SemVer, `AppInfo`, `SimplePluginScope`,
+  contratos de UI e `ApplicationComposer`.
 
-Para testar um plugin isoladamente, adicione dependências de teste
-(`ui-core` em escopo `test`, se precisar da UI base) e rode
+Para testar um plugin isoladamente, adicione `nexusmod-api` em escopo `compile`
+(e `nexusmod-presentation` em escopo `test` se precisar da UI base) e rode
 `mvn test` no repositório do plugin.
 
 ---
@@ -914,17 +1060,17 @@ boot.
 Antes de abrir um PR:
 
 - [ ] Leu o [Documento de arquitetura](arquitetura.md) e preservou os contratos
-      públicos de `pf4j-common`.
-- [ ] Mudanças na base são aditivas (métodos `default`, overloads) para não
+      públicos de `nexusmod-api` (sem Swing/`java.sql.*`).
+- [ ] Mudanças na API são aditivas (métodos `default`, overloads) para não
       quebrar plugins publicados.
 - [ ] Nenhuma operação de rede/disco pesada na EDT; UI atualizada com
       `SwingUtilities.invokeLater`.
-- [ ] Recursos de plugin/tela liberados em `OnHide`/`stop()`/`dispose()`; sem
-      referências estáticas ao host.
+- [ ] Recursos de plugin/tela liberados em `@OnHide`/`@OnDispose`/`stop()`; use
+      `PluginScope` para estado e evite referências estáticas ao host.
 - [ ] Operações de risco (instalar/atualizar/remover) retornam resultado tipado
       e não deixam o plugin parcialmente instalado.
 - [ ] Testes focados adicionados/atualizados e passando:
-      `mvn -B -pl pf4j-common,osgi,ui-core -am test`.
+      `mvn -B -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test`.
 - [ ] Build limpo: `mvn -B -DskipTests package`.
 - [ ] Documentação atualizada quando o comportamento público mudar.
 
@@ -941,9 +1087,9 @@ Antes de abrir um PR:
 | Plugin aparece desativado | Marcado em `system/plugins.disabled` | Ative pela tela **Configurações → Plugins** |
 | Tela abre mas o item de menu não aparece | Item não registrado/remoção de plugin anterior | Confira `@Extension` e o processador de anotações PF4J; recarregue o plugin |
 | `HeadlessException` | Sem display gráfico | Execute em sessão com GUI |
-| Erro de classe no debug do VS Code | Classpath não resolvido | Compile antes (`mvn install`) e use `projectName: osgi` |
+| Erro de classe no debug do VS Code | Classpath não resolvido | Compile antes (`mvn install`) e use `projectName: nexusmod-bootstrap` |
 | Plugin antigo continua após atualizar JAR | Cache/classloader ou estado desativado | Verifique logs e o estado do plugin; aguarde o watcher ou reinstale por **Configurações → Plugins** |
-| Build do plugin não encontra `pf4j-common` | Artefato não está no repositório local | Na raiz do NexusMod: `mvn -pl pf4j-common install -DskipTests` |
+| Build do plugin não encontra `nexusmod-api` | Artefato não está no repositório local | Na raiz do NexusMod: `mvn -pl nexusmod-api -am install -DskipTests` |
 
 Para aprofundar, consulte o [Documento de arquitetura](arquitetura.md) e os
 templates em [`exemplos/github-plugins/`](../exemplos/github-plugins/README.md).
