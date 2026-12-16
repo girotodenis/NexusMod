@@ -1112,6 +1112,7 @@ Antes de abrir um PR:
 | Erro de classe no debug do VS Code | Classpath não resolvido | Compile antes (`mvn install`) e use `projectName: nexusmod-bootstrap` |
 | Plugin antigo continua após atualizar JAR | Cache/classloader ou estado desativado | Verifique logs e o estado do plugin; aguarde o watcher ou reinstale por **Configurações → Plugins** |
 | Build do plugin não encontra `nexusmod-api` | Artefato não está no repositório local | Na raiz do NexusMod: `mvn -pl nexusmod-api -am install -DskipTests` |
+| `mvn package -DskipTests` do plugin falha com `Could not find artifact ...nexusmod-presentation`/`nexusmod-infrastructure` | O POM declara essas dependências em escopo `test` e o CI instala apenas `nexusmod-api`; `-DskipTests` ainda compila os testes e resolve o escopo `test` | No workflow do plugin, instale também os módulos internos usados pelos testes: `mvn -B -f .nexusmod-base/pom.xml -pl nexusmod-presentation,nexusmod-infrastructure -am install -DskipTests` (ou remova essas dependências de teste) |
 
 Para aprofundar, consulte o [Documento de arquitetura](arquitetura.md) e os
 templates em [`exemplos/github-plugins/`](../exemplos/github-plugins/README.md).
