@@ -1,0 +1,875 @@
+# Arquitetura do NexusMod
+
+Este documento descreve como o NexusMod está organizado, quais são seus
+componentes, como os plugins se integram à aplicação e quais decisões
+arquiteturais sustentam o projeto. Ele usa diagramas Mermaid (renderizados
+nativamente pelo GitHub) para facilitar a leitura.
+
+- Para configurar o ambiente, rodar a aplicação e criar plugins passo a passo,
+  veja o [Tutorial do desenvolvedor](tutorial-desenvolvedor.md).
+- Para voltar à visão geral do projeto, veja o [README](../README.md).
+
+## Índice
+
+1. [Visão geral e objetivos](#1-visão-geral-e-objetivos)
+2. [Módulos e dependências](#2-módulos-e-dependências)
+3. [Inicialização e empacotamento](#3-inicialização-e-empacotamento)
+4. [Núcleo de plugins (PF4J)](#4-núcleo-de-plugins-pf4j)
+5. [Arquitetura de UI](#5-arquitetura-de-ui)
+6. [Dados, configurações e eventos](#6-dados-configurações-e-eventos)
+7. [Atualização online de plugins](#7-atualização-online-de-plugins)
+8. [Decisões arquiteturais](#8-decisões-arquiteturais)
+9. [Atributos de qualidade e limitações](#9-atributos-de-qualidade-e-limitações)
+10. [Mapa de código](#10-mapa-de-código)
+
+---
+
+## 1. Visão geral e objetivos
+
+O NexusMod é uma **base desktop modular em Java** construída sobre o **PF4J**
+(Plugin Framework for Java), com interface **Swing + FlatLaf** e persistência
+em **SQLite**. A aplicação hospedeira cuida de janela, navegação, configurações,
+banco de dados, ciclo de vida dos plugins e atualização online; os plugins são
+JARs externos que contribuem telas, painéis, ações de rodapé, temas e seções de
+configuração.
+
+Objetivos arquiteturais:
+
+- **Extensibilidade em runtime**: instalar, ativar, desativar, remover e
+  atualizar plugins sem recompilar a base e sem reiniciar o aplicativo.
+- **Isolamento de contrato**: plugins dependem apenas da API (`pf4j-common`),
+  não das classes internas da aplicação.
+- **Confiabilidade**: atualizações transacionais com backup, rollback e
+  recuperação pós-crash.
+- **Baixo custo operacional**: catálogo e artefatos publicados em hospedagem
+  estática (GitHub Pages), sem backend próprio.
+- **Segurança por padrão**: HTTPS, allowlist de hosts, validação de checksum e
+  parser XML endurecido.
+
+```mermaid
+flowchart LR
+    User["Usuário"] --> App["NexusMod<br/>UI Swing + runtime de plugins"]
+    App -->|"carrega e supervisiona JARs"| Plugins["Pasta plugins/<br/>JARs PF4J"]
+    App -->|"lê/grava"| DB[("SQLite<br/>db/app.db")]
+    App -->|"HTTPs + ETag"| Catalog["Catálogo XML<br/>(GitHub Pages)"]
+    App -->|"HTTPs + SHA-256"| Releases["plugin.xml e JARs<br/>(GitHub Pages de cada plugin)"]
+    App -->|"backups, cache, staging"| FS["Sistema de arquivos<br/>${app.home}"]
+    Author["Autor de plugin"] -->|"compila e publica"| Releases
+    Author -->|"registra plugin"| Catalog
+```
+
+---
+
+## 2. Módulos e dependências
+
+O build Maven é multi-módulo. A dependência segue uma direção única: a API não
+depende da UI nem do host; a UI depende apenas da API; o host (`osgi`) coordena
+tudo; o `dist` empacota o executável final.
+
+```mermaid
+flowchart TB
+    Dist["dist<br/>empacota NexusMod-app"]
+    Osgi["osgi<br/>bootstrap, PluginManager, DB, updates"]
+    Ui["ui-core<br/>shell Swing, navegação, configurações"]
+    Api["pf4j-common<br/>API de plugins, contratos e DTOs"]
+    PF4J["org.pf4j:pf4j 3.13"]
+    FlatLaf["FlatLaf 3.6"]
+    SQLite["sqlite-jdbc"]
+    Logback["slf4j + logback"]
+    Plugins["Plugins externos<br/>(JARs)"]
+
+    Dist --> Osgi
+    Dist --> Ui
+    Dist --> Api
+    Osgi --> Ui
+    Osgi --> Api
+    Osgi --> SQLite
+    Osgi --> Logback
+    Ui --> Api
+    Ui --> FlatLaf
+    Ui --> Logback
+    Api --> PF4J
+    Plugins -.->|"dependem somente de"| Api
+```
+
+| Módulo | Responsabilidade | Principais pacotes/classes |
+| --- | --- | --- |
+| `pf4j-common` | Contratos públicos da plataforma: SPI de plugins, interfaces de UI, ciclo de vida de controllers, sessão de banco, configurações e DTOs de atualização. É a única dependência permitida aos plugins. | `com.dsg.nexusmod.osgi` (`OsgiPlugin`, `CoreResourses`, `OSGiFramework`, `PluginInstallService`, `HostEnvironment`), `controller` (`ControllerRoot`, `ControllerContent`, `MenuItem`), `ui` (`ItemMenu`, `SidePanelContributor`, `FooterAction`, `SettingsContributor`, `ThemeContributor`, hooks), `updates` (`PluginUpdateService`, `PluginVersion`) |
+| `ui-core` | Casca da interface: janela, cabeçalho, menu lateral, rodapé, área central, painéis laterais, barramento de eventos, configurações globais, temas, logs e notificações. | `com.dsg.ui` (`AppController`, `AppUtilities`, `ContextApp`, `JPanelApp`), `componente` (`CustomSideMenu`, `SidePanelWorkspace`, `TaskNotificationManager`), `settings` (`GlobalSettingsController`, `AppearanceSettings`, `PluginUpdateUiModel`), `theme`, `icons` |
+| `osgi` | Ponto de entrada (`Main`), banco SQLite, `SettingsService`, adaptador PF4J, watcher de plugins e todo o subsistema de atualização online. | `com.dsg.nexusmod` (`Main`), `osgi` (`OsgiCore`, `PluginLoader`, `Pf4jOSGiAdapter`), `database`, `settings`, `updates` |
+| `dist` | Módulo de empacotamento (Maven Assembly): monta a pasta executável `NexusMod-app`. | `dist/src/main/assembly/assembly.xml`, `dist/executar.sh` |
+| `plugin-configurar` | Experimento legado de tela de configuração de plugins; está **fora do reactor** (comentado no `pom.xml` raiz). | `com.dsg.nexusmod.configuracao` |
+| `exemplos/github-plugins` | Templates de repositório de plugin e de catálogo para publicação no GitHub Pages. | `plugin-repo/`, `indice-repo/` |
+
+> O plugin de referência `plugin-teste` (showcase de todos os pontos de
+> extensão) e o `icons-plugin` ficam em repositórios próprios, conforme o modelo
+> de um repositório por plugin descrito na [seção 7](#7-atualização-online-de-plugins).
+
+---
+
+## 3. Inicialização e empacotamento
+
+### 3.1 Sequência de inicialização
+
+O `Main` resolve o diretório da aplicação (`app.home`), prepara banco e UI,
+executa recuperação/manutenção de atualizações, inicia o monitoramento da pasta
+de plugins e só então liga o serviço de atualização e aplica o tema salvo.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Main as Main
+    participant FS as Diretório app.home
+    participant DB as SQLite / SettingsService
+    participant UI as AppController / JFrame
+    participant Osgi as OsgiCore / Pf4jOSGiAdapter
+    participant Loader as PluginLoader
+    participant Upd as DefaultPluginUpdateService
+
+    Main->>FS: resolve app.home (system property > dist/target > target)
+    Main->>DB: abre db/app.db e cria SqliteSettingsService
+    Main->>UI: monta janela Swing (AppUtilities.builder)
+    Main->>Osgi: cria adapter PF4J + HostEnvironment
+    Main->>Main: registra extension points e handlers (Main.registerPluginOrder)
+    Main->>FS: PluginUpdateRecovery.recover() + PluginUpdateMaintenance.run()
+    Main->>Loader: startMonitoring(plugins/) a cada 2s
+    Loader->>Osgi: instala JARs encontrados
+    Osgi-->>UI: extension points registram menus/rodapé/painéis
+    Main->>Upd: cria serviço com catálogo, download, validador, installer, backup
+    Main->>Upd: start() (verificação inicial em ~2s e periódica)
+    Main->>UI: applySavedTheme() após plugins carregarem
+```
+
+### 3.2 Resolução de `app.home`
+
+`${app.home}` é o diretório de trabalho da aplicação. A resolução segue esta
+precedência:
+
+1. propriedade de sistema `-Dapp.home=<caminho>`;
+2. `dist/target/NexusMod-app` (execução a partir da raiz do repositório);
+3. `target/NexusMod-app` (execução a partir de `dist/`).
+
+### 3.3 Layout gerado pelo build
+
+```mermaid
+flowchart TB
+    AppHome["dist/target/NexusMod-app/"]
+    Bin["bin/osgi-0.0.1.jar<br/>classe Main e manifesto Class-Path ../lib/"]
+    Lib["lib/*.jar<br/>pf4j, pf4j-common, ui-core, FlatLaf, sqlite-jdbc, logback"]
+    Plg["plugins/*.jar<br/>plugins instalados (hot deploy)"]
+    Db["db/app.db<br/>SQLite"]
+    Logs["logs/sistema_AAAAMMDD.log"]
+    Cache["plugin-cache/<br/>downloads .part"]
+    Backups["plugin-backups/<pluginId>/<versao>/<br/>JAR + metadata.properties"]
+    Staging["staging/<br/>arquivos temporários de instalação"]
+    Marker["plugin-backups/<pluginId>/pending-update.properties"]
+
+    AppHome --> Bin
+    AppHome --> Lib
+    AppHome --> Plg
+    AppHome --> Db
+    AppHome --> Logs
+    AppHome --> Cache
+    AppHome --> Backups
+    Backups --> Marker
+    AppHome --> Staging
+```
+
+Os diretórios `plugin-cache/`, `plugin-backups/` e `staging/` ficam fora de
+`plugins/` de propósito: o watcher de 2 segundos só deve enxergar JARs
+instalados. O módulo `dist` usa `maven-assembly-plugin` para copiar o JAR do
+`osgi` para `bin/` e as dependências para `lib/`.
+
+---
+
+## 4. Núcleo de plugins (PF4J)
+
+### 4.1 Abstração do framework
+
+O restante da aplicação não depende diretamente do PF4J: ele conversa com
+`OSGiFramework` (`pf4j-common`), implementado por `Pf4jOSGiAdapter` e exposto
+pelo `OsgiCore`. Isso mantém o vocabulário do domínio (plugins, extensões,
+instalação, estados) desacoplado do framework.
+
+```mermaid
+classDiagram
+    class OSGiFramework {
+        <<interface>>
+        +start()
+        +stop()
+        +installBundle(path, started)
+        +registerPlugin(extensionClass, callback)
+        +stopBundle(pluginId)
+        +disablePlugin(pluginId)
+        +enablePlugin(pluginId)
+        +isPluginDisabled(pluginId)
+        +bundles()
+        +availablePlugins()
+        +uninstallBundle(pluginId)
+    }
+    class PluginInstallService {
+        <<interface>>
+        +inspect(path)
+        +install(path, options)
+        +uninstall(pluginId)
+    }
+    class OsgiCore {
+        +registra extension points
+        +delega ao OSGiFramework
+        +expõe PluginInstallService
+    }
+    class Pf4jOSGiAdapter {
+        -PluginManager pluginManager
+        -SettingsService settingsService
+        -HostEnvironment hostEnvironment
+        -Map extensionsByPlugin
+        -Object installLock
+    }
+    class CoreResourses {
+        +getSession()
+        +getOsgiService()
+        +getPlugin()
+        +getSettingsService()
+        +getPluginInstallService()
+        +getHostEnvironment()
+    }
+
+    OSGiFramework <|.. Pf4jOSGiAdapter
+    PluginInstallService <|.. Pf4jOSGiAdapter
+    OSGiFramework <|.. OsgiCore
+    PluginInstallService <|.. OsgiCore
+    OsgiCore o-- OSGiFramework
+    Pf4jOSGiAdapter ..> CoreResourses
+```
+
+### 4.2 Pontos de extensão (SPI)
+
+Todos os pontos de extensão são interfaces `ExtensionPoint` do PF4J em
+`pf4j-common`. O plugin os implementa em classes anotadas com `@Extension`.
+
+| Ponto de extensão | Papel | Principal método |
+| --- | --- | --- |
+| `OsgiPlugin` | Ciclo de vida do plugin e acesso aos recursos do host. | `load(CoreResourses)`, `start()`, `stop()`, `dispose()` |
+| `ItemMenu` | Contribui itens/subitens no menu lateral; cada item aponta para um controller. | `addItemMenu(ControllerRoot, Plugin)` |
+| `ControllerPlugin` | Registra controller/serviço sem item de menu. | `newController(ControllerRoot, Plugin)` |
+| `SettingsContributor` | Adiciona uma seção nas Configurações globais. | `id()`, `title()`, `createPanel()` |
+| `ThemeContributor` | Adiciona um Look & Feel em Aparência. | `id()`, `name()`, `lookAndFeel()` |
+| `FooterAction` | Adiciona ícone no rodapé (ação direta ou menu). | `id()`, `tooltip()`, `icon()`, `onAction()`, `menuItems()`, `active()` |
+| `SidePanelContributor` | Adiciona painel lateral `DOCKED` ou `OVERLAY`. | `id()`, `title()`, `mode()`, larguras, `createController()` |
+
+Interfaces de ciclo de vida de controllers: `OnInit`, `OnChange`, `OnHide` e
+`OnDispose`.
+
+### 4.3 Carregamento de extensões
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Main as Main
+    participant Loader as PluginLoader
+    participant Adapter as Pf4jOSGiAdapter
+    participant PF4J as DefaultPluginManager
+    participant Ext as Extensões do plugin
+    participant UI as AppController
+
+    Main->>Adapter: registerPlugin(ItemMenu, callbackMenu)
+    Main->>Adapter: registerPlugin(SidePanelContributor, callbackPainel)
+    Main->>Adapter: registerPlugin(FooterAction, callbackRodape)
+    Main->>Adapter: registerPlugin(OsgiPlugin, callbackLoad)
+    Loader->>Adapter: install(jar)
+    Adapter->>PF4J: loadPlugin / startPlugin
+    Adapter->>Adapter: loadgetExtensions(pluginId)
+    loop para cada extension point registrado
+        Adapter->>Ext: getExtensions(classe, pluginId)
+        Adapter->>Ext: callback(extension, Plugin)
+    end
+    Ext->>UI: addMenuItem / addSidePanel / addFooterAction
+    Adapter->>Ext: OsgiPlugin.load(CoreResourses)
+    Adapter->>Ext: OsgiPlugin.start() se ativo e não desativado
+```
+
+Detalhes importantes:
+
+- O `PluginLoader` monitora `plugins/` a cada 2 segundos em threads virtuais e
+  instala JARs novos; JARs removidos da pasta são desinstalados e a UI é
+  limpa via `removeMenuByPlugin`.
+- Cada varredura do watcher adquire `PluginOperationLock` em **modo leitura**;
+  instalação, atualização e rollback adquirem **modo escrita**, evitando que o
+  watcher veja uma troca de arquivo pela metade.
+- O estado desativado é persistido em `system/plugins.disabled` (lista separada
+  por vírgula); plugins desativados não são iniciados no boot.
+- `PluginInstallService` oferece `inspect`, `install` e `uninstall` com
+  resultados tipados (`PluginInspection`, `PluginInstallResult`,
+  `PluginUninstallResult`) e rollback interno da versão anterior em falhas.
+
+### 4.4 Ciclo de vida de um plugin
+
+```mermaid
+stateDiagram-v2
+    [*] --> DETECTED: JAR em plugins/
+    DETECTED --> LOADED: PF4J lê plugin.properties
+    LOADED --> STARTED: startPlugin + OsgiPlugin.load/start
+    STARTED --> STOPPED: stopBundle + OsgiPlugin.stop
+    STOPPED --> STARTED: restartBundle + start
+    STARTED --> DISABLED: disablePlugin
+    STOPPED --> DISABLED: disablePlugin
+    DISABLED --> STARTED: enablePlugin
+    STARTED --> DISPOSED: uninstall ou update
+    STOPPED --> DISPOSED: uninstall ou update
+    DISPOSED --> [*]
+```
+
+Ao desinstalar, desativar ou substituir um plugin, a base:
+
+1. chama `OsgiPlugin.stop()` (quando aplicável);
+2. chama `OsgiPlugin.dispose()` e os hooks `OnHide`/`OnDispose` dos
+   controllers;
+3. remove menus, controllers, ações de rodapé e painéis daquele `pluginId`;
+4. descarrega o plugin do PF4J e libera o classloader.
+
+Por isso, plugins não devem manter campos `static` apontando para telas,
+controllers, `CoreResourses` ou serviços do host.
+
+---
+
+## 5. Arquitetura de UI
+
+### 5.1 Composição da janela
+
+```mermaid
+flowchart TB
+    Frame["JFrame (AppUtilities)"]
+    subgraph Shell["AppController (ControllerRoot)"]
+        Header["Cabeçalho / título"]
+        Menu["CustomSideMenu<br/>itens de menu por plugin"]
+        Workspace["SidePanelWorkspace (JLayeredPane)"]
+        subgraph Base["baseLayer"]
+            Content["Área central<br/>ControllerContent.getPanel()"]
+            Dock["Painéis DOCKED<br/>(JSplitPane)"]
+        end
+        Overlay["overlayLayer<br/>Painéis OVERLAY à direita"]
+        Footer["Rodapé<br/>FooterActions + Configurações"]
+    end
+    Events["ContextApp<br/>barramento de eventos"]
+    Notif["TaskNotificationManager<br/>+ Progress no rodapé"]
+    Settings["GlobalSettingsController<br/>Plugins / Aparência / Sistema / contribuições"]
+    Frame --> Header
+    Frame --> Menu
+    Frame --> Workspace
+    Frame --> Footer
+    Workspace --> Base
+    Workspace --> Overlay
+    Base --> Content
+    Base --> Dock
+    Shell <--> Events
+    Shell --> Notif
+    Settings --> Shell
+```
+
+### 5.2 Navegação e ciclo de vida dos controllers
+
+`AppController` implementa `ControllerRoot` e `ControllerContent<JPanelApp>`.
+Ao exibir um controller central, ele executa os hooks na EDT:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Criado: MenuItem.builder().controller(Supplier)
+    Criado --> Exibido: clique no menu / showContent
+    Exibido --> Exibido: OnInit na 1ª vez, depois OnChange
+    Exibido --> Oculto: navegação para outro controller
+    Oculto --> Exibido: reexibição (OnChange)
+    Exibido --> Descartado: plugin desativado/removido
+    Oculto --> Descartado: plugin desativado/removido
+    Descartado --> [*]
+    note right of Exibido
+        OnInit: criar recursos
+        OnChange: atualizar ao exibir
+    end note
+    note right of Oculto
+        OnHide: parar timers, workers e listeners
+    end note
+```
+
+- `MenuItem` recebe um `Supplier<ControllerContent<?>>`; usar
+  `() -> new MinhaTela()` permite que o controller seja coletado pelo GC ao
+  sair da tela.
+- `AppController` mantém controllers exibidos por referência fraca e rastreia
+  controllers por `pluginId` para descarte em massa.
+- `OnChange` é o método `onChage(ControllerRoot)` (grafia histórica da API).
+- Trabalho demorado nunca roda na EDT: use `SwingWorker` ou thread própria e
+  atualize a UI com `SwingUtilities.invokeLater`.
+
+### 5.3 Layout dos painéis laterais
+
+```mermaid
+flowchart LR
+    subgraph Docked["Modo DOCKED (padrão)"]
+        direction LR
+        C1["Tela central<br/>(redimensionada)"] --- Split["divisória<br/>arrastável"] --- P1["Painel lateral<br/>fixado à direita"]
+    end
+    subgraph Overlay["Modo OVERLAY"]
+        direction LR
+        C2["Tela central<br/>(largura preservada)"]
+        P2["Painel flutuante<br/>desenhado por cima"]
+        C2 -.-> P2
+    end
+```
+
+- `DOCKED`: painel em `JSplitPane` ao lado do conteúdo; abrir reduz o conteúdo
+  central e fechar restaura a largura; vários painéis `DOCKED` viram abas
+  ordenadas por `order()`.
+- `OVERLAY`: painel ancorado à direita em `overlayLayer` (camada superior do
+  `JLayeredPane`), sem alterar o tamanho da área central; apenas um visível por
+  vez.
+- Estado persistido no namespace `system`: `sidePanel.<id>.open`,
+  `sidePanel.<id>.collapsed`, `sidePanel.<id>.width` e `sidePanel.active`.
+- `ControllerRoot` expõe `openSidePanel`, `closeSidePanel`,
+  `toggleSidePanel`, `collapseSidePanel`, `expandSidePanel`,
+  `isSidePanelOpen`, `isSidePanelCollapsed` e `refreshFooterActions`.
+
+### 5.4 Rodapé, configurações e temas
+
+- `FooterAction` aparece à esquerda de **Configurações globais**. Se
+  `menuItems()` estiver vazio, o clique chama `onAction(root)`; caso contrário,
+  exibe o menu recalculado a cada abertura. `active()` controla o realce e deve
+  ser atualizado com `refreshFooterActions()`.
+- `GlobalSettingsController` monta uma lista lateral com as seções fixas
+  **Plugins**, **Aparência** e **Sistema**, acrescidas dinamicamente das seções
+  de todos os `SettingsContributor` registrados.
+  - **Plugins**: URL do catálogo, verificação de atualizações, plugins
+    instalados (ativar/desativar, remover, atualizar, rollback), plugins
+    disponíveis no catálogo (instalar) e dependências automáticas.
+  - **Aparência**: temas (incluindo `ThemeContributor`), texto do cabeçalho,
+    estado/largura do menu e estado inicial da janela.
+  - **Sistema**: métricas da JVM (heap, threads, uptime) e logs.
+- `ThemeManager` aplica o Look & Feel escolhido; o tema salvo é reaplicado
+  depois do carregamento dos plugins para permitir temas contribuídos.
+
+---
+
+## 6. Dados, configurações e eventos
+
+### 6.1 Persistência SQLite
+
+Há uma única conexão JDBC compartilhada (`DatabaseManager`) exposta aos
+plugins como `Session` (`DatabaseSession`), com `query`, `executeUpdate` e
+controle de transação. `SqliteSettingsService` usa essa sessão e cria
+automaticamente a tabela `app_settings`.
+
+```mermaid
+erDiagram
+    APP_SETTINGS {
+        TEXT plugin_id PK
+        TEXT key PK
+        TEXT value
+    }
+    PLUGIN_DATA {
+        TEXT tabela_propria
+        TEXT definida_pelo_plugin
+    }
+    APP_SETTINGS ||--o{ PLUGIN_DATA : "mesma sessao SQLite (app.db)"
+```
+
+- Namespace `system`: configurações da aplicação e de plugins do sistema.
+- Namespace por plugin (normalmente `plugin.id`): preferências do plugin.
+- Tabelas próprias de cada plugin são criadas por ele via `Session`.
+
+Chaves relevantes no namespace `system`:
+
+| Chave | Finalidade |
+| --- | --- |
+| `plugins.disabled` | Lista de `pluginId` desativados (persistida entre execuções). |
+| `plugins.catalog.url` | URL do catálogo XML (também sobrescrita por `-Dplugins.catalog.url`). |
+| `plugins.catalog.etag` / `plugins.catalog.lastCheckedAt` | Cache HTTP e data da última verificação. |
+| `plugins.update.autoCheck` / `plugins.update.intervalHours` | Verificação automática e intervalo (padrão 24 h). |
+| `plugins.backup.keep` | Retenção de backups por plugin (padrão 3, entre 1 e 20). |
+| `plugins.update.lastNotified.<pluginId>` | Última versão notificada ao usuário. |
+| `appearance.*` | Cabeçalho, estado/largura do menu e estado da janela. |
+| `sidePanel.*` | Estado de abertura, colapso, largura e painel ativo. |
+
+### 6.2 Eventos da aplicação
+
+```mermaid
+flowchart LR
+    Plugin["Plugin / Controller"] -->|"fireEvent(obj) ou fireEvent(nome, dado)"| Bus["ContextApp / AppController"]
+    Bus -->|"listeners registrados"| UI["AppController / JPanelApp"]
+    Bus -->|"menuEvent(menu, evento, dado)"| Menu["Item de menu (badge, visibilidade)"]
+    Bus -->|"Progress"| Rodape["Barra de progresso no rodapé"]
+    Bus -->|"app.loadMenu"| Reload["Recarrega menu lateral"]
+```
+
+O barramento usa referências fracas. Listeners lambda sem referência forte em um
+componente vivo podem ser coletados; guarde o listener em um campo do
+controller/view e remova-o em `OnHide`.
+
+---
+
+## 7. Atualização online de plugins
+
+### 7.1 Modelo de publicação
+
+O modelo separa **descoberta** (catálogo central) de **metadados de versão**
+(arquivo do próprio plugin). Publicar uma nova versão de um plugin não exige
+alterar o catálogo.
+
+```mermaid
+flowchart LR
+    subgraph PluginRepo["Repositório do plugin (GitHub Pages)"]
+        PXML["plugin.xml<br/>version, downloadUrl, sha256,<br/>sizeBytes, minAppVersion, notes"]
+        JAR["releases/<id>-<version>.jar"]
+    end
+    subgraph IndexRepo["Repositório central (GitHub Pages)"]
+        CAT["plugins.xml<br/>schemaVersion=2<br/>id, name, description, url"]
+    end
+    App["NexusMod<br/>Configurações → Plugins"] -->|"GET catálogo"| CAT
+    CAT -->|"url de cada plugin"| App
+    App -->|"GET url + plugin.xml"| PXML
+    PXML -->|"downloadUrl"| JAR
+    JAR -->|"SHA-256 + validação"| App
+    App -->|"instala / atualiza"| Plugins["plugins/*.jar"]
+    Plugins -->|"backup"| Backups["plugin-backups/"]
+```
+
+XMLs: o catálogo (`plugins.xml`) contém apenas `id`, `name`, `description` e
+`url` de cada plugin; o `plugin.xml` publicado na URL do plugin contém o
+`release` atual. O schema legado `schemaVersion="1"` ainda é aceito, mas o fluxo
+atual é o `schemaVersion="2"`.
+
+### 7.2 Serviço de atualização
+
+```mermaid
+flowchart TB
+    UI["GlobalSettingsController"] --> SVC["DefaultPluginUpdateService"]
+    Main["Main"] --> SVC
+    SVC --> CLIENT["PluginCatalogClient<br/>HTTP + ETag"]
+    SVC --> DL["PluginDownloader<br/>streaming + SHA-256"]
+    SVC --> VAL["PluginArtifactValidator<br/>JAR/descritor"]
+    SVC --> INST["PluginInstaller<br/>transação + compensação"]
+    SVC --> BK["PluginBackupStore<br/>backups + retenção"]
+    SVC --> SET["PluginUpdateSettings<br/>SettingsService system"]
+    SVC -->|"listeners via invokeLater"| UI
+    CLIENT --> CAT["Catálogo XML + plugin.xml"]
+    DL --> CACHE["plugin-cache/*.part"]
+    INST --> LOCK["PluginOperationLock"]
+    INST --> OSGI["OSGiFramework"]
+    INST --> REC["PluginUpdateRecovery<br/>pending-update.properties"]
+    BK --> BDIR["plugin-backups/"]
+```
+
+- **Disparadores**: automático na inicialização (~2 s depois) e periódico em
+  thread virtual; manual pelo botão **Verificar atualizações**; ao salvar uma
+  nova URL de catálogo.
+- **Sem duplicidade**: uma verificação em andamento é compartilhada
+  (`CompletableFuture`); operações por plugin são controladas por um conjunto
+  de operações ativas.
+- **Sem bloquear a EDT**: rede, validação e troca de arquivos rodam em threads
+  virtuais; atualizações de UI são despachadas com `SwingUtilities.invokeLater`.
+- **Regra de versão**: atualização disponível quando
+  `catalog.version > installed.version` **e** `minAppVersion <= AppInfo.VERSION`.
+  A comparação usa `PluginVersion` (SemVer próprio: pré-release menor que final,
+  build metadata ignorado).
+
+### 7.3 Fluxo de verificação
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as Gatilho (scheduler, botão ou URL)
+    participant SVC as DefaultPluginUpdateService
+    participant CLI as PluginCatalogClient
+    participant CAT as Catálogo XML
+    participant PLG as plugin.xml por plugin
+    participant SET as SettingsService
+    participant UI as GlobalSettingsController
+
+    T->>SVC: checkForUpdates(manual)
+    SVC->>CLI: fetch() com If-None-Match (ETag)
+    CLI->>CAT: GET HTTPS
+    alt 304 Not Modified
+        CLI-->>SVC: catálogo em cache
+    else 200 OK
+        CAT-->>CLI: XML (máx. 256 KB)
+        CLI->>CLI: parser seguro + validação schemaVersion
+        CLI-->>SVC: PluginCatalog
+    end
+    loop cada plugin do catálogo
+        SVC->>PLG: GET <url>plugin.xml (com ETag próprio)
+        PLG-->>SVC: release (versão, sha256, tamanho, minAppVersion)
+    end
+    SVC->>SVC: compara com installed e monta PluginUpdateStatus
+    SVC->>SET: persiste etag e lastCheckedAt
+    SVC->>UI: notifica listeners (invokeLater)
+    UI->>UI: badge "Nova versão X disponível" e notificação única
+```
+
+### 7.4 Troca transacional, rollback e recuperação
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as GlobalSettingsController
+    participant SVC as DefaultPluginUpdateService
+    participant DL as PluginDownloader
+    participant VAL as PluginArtifactValidator
+    participant INST as PluginInstaller
+    participant LOCK as PluginOperationLock
+    participant BK as PluginBackupStore
+    participant OSGI as OsgiCore / Pf4jOSGiAdapter
+    participant UIH as PluginUiHooks
+
+    UI->>SVC: update(pluginId) ou rollback(pluginId, versao)
+    SVC->>DL: baixa para plugin-cache/*.part (ou usa backup)
+    DL->>VAL: valida SHA-256, tamanho, plugin.properties e classe
+    VAL-->>SVC: JAR validado
+    SVC->>INST: installUpdate / rollback
+    INST->>LOCK: acquireWrite()
+    INST->>BK: backup do JAR atual + metadata.properties
+    INST->>BK: grava pending-update.properties
+    INST->>UIH: beforeReplace(pluginId)
+    INST->>OSGI: stopBundle + dispose + uninstallBundle
+    INST->>INST: move JAR validado para plugins/ (atômico)
+    INST->>OSGI: installBundle(jar, iniciar = !desativado)
+    alt sucesso
+        INST->>BK: limpa marcador, aplica retenção
+        INST->>UIH: afterReplace(pluginId)
+    else falha
+        INST->>OSGI: remove parcial + reinstala backup
+        INST->>BK: restaura estado ativo/desativado
+        INST-->>UI: erro tipado
+    end
+    SVC-->>UI: atualiza status e lista
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ocioso
+    Ocioso --> Baixando: update()
+    Baixando --> Ocioso: falha de rede
+    Baixando --> Validando: arquivo .part completo
+    Validando --> Ocioso: checksum/descritor inválido
+    Validando --> Preparando: JAR válido
+    Preparando --> Trocando: backup + marcador gravados
+    Preparando --> Ocioso: falha no backup
+    Trocando --> Ocioso: sucesso (retenção aplicada)
+    Trocando --> Compensando: falha após remover atual
+    Compensando --> Ocioso: backup restaurado
+    Trocando --> Recuperacao: crash do processo
+    Recuperacao --> Ocioso: alvo íntegro concluído
+    Recuperacao --> Compensando: restaura versão anterior
+    Ocioso --> Rollback: rollback(versao)
+    Rollback --> Trocando: mesma transação reversível
+```
+
+Garantias operacionais:
+
+- **Validação antes de tocar no plugin instalado**: HTTPS + allowlist de hosts,
+  redirecionamentos revalidados (até 5 saltos), XML ≤ 256 KB, JAR ≤ 50 MB,
+  SHA-256 obrigatório, `plugin.id`/`plugin.version` internos iguais aos
+  metadados, classe `plugin.class` presente e nome local gerado pelo app.
+- **Backup e rollback**: a versão anterior fica em
+  `plugin-backups/<id>/<versao>/`; o rollback revalida o backup e usa o mesmo
+  pipeline transacional, fazendo backup da versão atual antes da troca.
+- **Recuperação pós-crash**: `PluginUpdateRecovery` roda antes do
+  `PluginLoader.startMonitoring`, lê `pending-update.properties` e conclui ou
+  restaura a transação sem impedir o boot.
+- **Manutenção**: `PluginUpdateMaintenance` remove `.part`/temporários, remove
+  backups corrompidos e aplica a retenção de `plugins.backup.keep`.
+- **Dependências**: `plugin.dependencies` no `plugin.properties` é validado pelo
+  PF4J; ao instalar pelo catálogo, dependências obrigatórias ausentes são
+  baixadas e instaladas antes do plugin solicitado. Dependências opcionais
+  (`id?`) ausentes são ignoradas; ciclos e versões incompatíveis são rejeitados.
+
+---
+
+## 8. Decisões arquiteturais
+
+As decisões abaixo são a referência para evoluir a base sem quebrar contratos
+existentes.
+
+```mermaid
+flowchart TB
+    subgraph Drivers["Direcionadores"]
+        Q1["Extensibilidade em runtime"]
+        Q2["Isolamento de plugins"]
+        Q3["Atualizações confiáveis"]
+        Q4["Operação sem backend"]
+        Q5["Segurança"]
+        Q6["UI leve e consistente"]
+    end
+    Q1 --> D1["ADR-01: PF4J atrás de OSGiFramework"]
+    Q2 --> D2["ADR-02: API isolada em pf4j-common"]
+    Q3 --> D8["ADR-08: transação + backup + recovery"]
+    Q4 --> D7["ADR-07: catálogo XML estático no Pages"]
+    Q5 --> D9["ADR-09: HTTPS, allowlist, SHA-256, XML seguro"]
+    Q6 --> D3["ADR-03: Swing + FlatLaf e contratos de UI"]
+    Q1 --> D6["ADR-06: tela central x painel lateral x rodapé"]
+    Q3 --> D4["ADR-04: SQLite + SettingsService"]
+    Q2 --> D5["ADR-05: ciclo de vida e referências fracas"]
+    Q1 --> D10["ADR-10: dist via Maven Assembly + app.home"]
+```
+
+### ADR-01 — PF4J encapsulado por `OSGiFramework`
+
+- **Contexto**: a base nasceu explorando um modelo OSGi-like, mas usa PF4J para
+  gerenciar plugins.
+- **Decisão**: expor `OSGiFramework` em `pf4j-common` e implementá-lo em
+  `Pf4jOSGiAdapter`; `OsgiCore` serve de fachada e também expõe
+  `PluginInstallService`.
+- **Consequências**: o restante do código e os testes dependem de interfaces
+  estáveis; trocar/evoluir o framework fica isolado no adaptador. Em troca, o
+  adaptador precisa traduzir estados, extensões e erros do PF4J.
+
+### ADR-02 — API de plugins separada em `pf4j-common`
+
+- **Contexto**: plugins são carregados em classloaders próprios e precisam de um
+  contrato estável sem arrastar a implementação da UI ou do banco.
+- **Decisão**: todo contrato público (SPI, `ControllerRoot`, `MenuItem`,
+  `Session`, `SettingsService`, DTOs de update) vive em `pf4j-common`. Plugins
+  dependem apenas dele; `ui-core` e `osgi` são detalhes do host.
+- **Consequências**: compatibilidade binária é preservada com métodos `default`
+  e overloads aditivos; qualquer classe interna não deve vazar para a API.
+  Mudanças na API exigem atenção à compatibilidade dos plugins publicados.
+
+### ADR-03 — Swing + FlatLaf com contratos de UI na API
+
+- **Contexto**: o projeto é desktop e precisa de temas, ícones e componentes
+  customizados sem exigir que plugins conheçam a implementação da janela.
+- **Decisão**: `ui-core` concentra Swing/FlatLaf, navegação e configurações;
+  plugins contribuem UI apenas por interfaces de `pf4j-common`
+  (`ItemMenu`, `SidePanelContributor`, `FooterAction`, `SettingsContributor`,
+  `ThemeContributor`) e recebem `ControllerRoot` para operar a tela.
+- **Consequências**: plugins ficam independentes do `ui-core` e testáveis em
+  headless; a base controla roteamento, ciclo de vida e persistência.
+
+### ADR-04 — SQLite com `Session` e `SettingsService` chave/valor
+
+- **Contexto**: a aplicação precisava de persistência local simples, com
+  transações e isolamento de configurações por plugin.
+- **Decisão**: uma conexão SQLite compartilhada (`db/app.db`) exposta por
+  `Session`, e uma tabela `app_settings(plugin_id, key, value)` gerenciada por
+  `SettingsService`, com `system` como namespace da aplicação.
+- **Consequências**: instalação sem servidor e backup simples de arquivo; a
+  conexão única exige cuidado com transações concorrentes (operações longas
+  devem evitar segurar a conexão). Configurações de plugins ficam naturalmente
+  isoladas por namespace.
+
+### ADR-05 — Ciclo de vida explícito, referências fracas e hot unload
+
+- **Contexto**: plugins podem ser desativados, removidos e atualizados com a
+  aplicação aberta, sem vazar timers, listeners ou o classloader.
+- **Decisão**: controllers implementam `OnInit`/`OnChange`/`OnHide`/`OnDispose`;
+  menus usam `Supplier`, controllers são rastreados por referência fraca e
+  limpos por `pluginId`; o barramento de eventos também usa referências fracas.
+- **Consequências**: telas sem estado podem ser recriadas e coletadas pelo GC,
+  e a remoção de plugins limpa menus/rodapé/painéis automaticamente. Plugins
+  precisam respeitar o contrato: parar recursos em `OnHide`/`stop()` e não
+  guardar referências estáticas ao host.
+
+### ADR-06 — Separação entre tela central, painel lateral e rodapé
+
+- **Contexto**: existem necessidades distintas de UI: tela principal de uma
+  tarefa, ferramenta auxiliar que acompanha a tela atual e ação global rápida.
+- **Decisão**: `ItemMenu` + `ControllerContent` para a área central;
+  `SidePanelContributor` com modos `DOCKED` e `OVERLAY` para painéis auxiliares;
+  `FooterAction` (ação direta ou menu) para atalhos no rodapé. O estado dos
+  painéis é persistido pela base.
+- **Consequências**: o usuário mantém a tela central visível enquanto usa o
+  painel; a base centraliza layout, colapso, largura e persistência. Plugins só
+  escolhem o modo e fornecem um controller.
+
+### ADR-07 — Catálogo estático no GitHub Pages com `plugin.xml` por plugin
+
+- **Contexto**: não há backend e o projeto queria atualização sem custo de
+  infraestrutura, com independência entre plugins.
+- **Decisão**: catálogo central estático (`plugins.xml`) só com dados de
+  descoberta; cada repositório de plugin publica seu `plugin.xml` e seus JARs
+  versionados. O app faz `GET` com `ETag` e consulta o `plugin.xml` de cada
+  plugin.
+- **Consequências**: publicar uma nova versão não altera o catálogo; não há
+  autenticação nem rate limit. Em troca, o cache de CDN do Pages pode atrasar a
+  propagação e o app precisa validar robustamente artefatos baixados de hosts
+  externos.
+
+### ADR-08 — Atualização transacional com lock, backup, marcador e rollback
+
+- **Contexto**: substituir um JAR enquanto o watcher monitora a pasta e o plugin
+  está em execução pode causar corrida, plugin ausente ou corrupção em caso de
+  falha/crash.
+- **Decisão**: `PluginOperationLock` (leitura no watcher, escrita nas operações),
+  backup antes da troca, marcador `pending-update.properties`, instalação com
+  compensação em falha, `PluginUpdateRecovery` na inicialização, rollback
+  revalidando backups e `PluginUpdateMaintenance` para limpeza/retenção.
+- **Consequências**: operações ficam mais complexas e usam disco para backups,
+  mas garantem que uma falha não deixe o plugin ausente ou em estado parcial.
+  Staging/cache/backups ficam fora de `plugins/` para não confundir o watcher.
+
+### ADR-09 — Segurança no caminho de atualização
+
+- **Contexto**: o app baixa XML e executáveis (JARs) de hosts externos e os
+  carrega no próprio processo.
+- **Decisão**: somente HTTPS; allowlist de hosts em páginas, downloads e
+  redirecionamentos; parser XML sem DOCTYPE/entidades externas/XInclude;
+  limites de tamanho; SHA-256 obrigatório; validação estrutural do JAR;
+  sanitização de `plugin.id`/versão e nome local gerado pelo app.
+- **Consequências**: reduz superfície de ataque (XXE, JAR adulterado, path
+  traversal, downloads ilimitados) ao custo de rejeitar catálogos/hosts fora da
+  allowlist. Novos hosts precisam ser adicionados explicitamente e testados.
+
+### ADR-10 — Empacotamento via `dist` e resolução de `app.home`
+
+- **Contexto**: a aplicação precisa de uma pasta executável previsível para
+  encontrar plugins, banco, logs e backups, tanto rodando pela IDE quanto pelo
+  script ou JAR.
+- **Decisão**: o módulo `dist` monta `target/NexusMod-app` com `bin/`, `lib/` e
+  `plugins/`; `Main` resolve `app.home` (system property → `dist/target/...` →
+  `target/...`). O JAR executável usa `Class-Path` relativo para `../lib/`.
+- **Consequências**: a execução pela IDE exige `cwd` em `dist/` (já configurado
+  no `.vscode/launch.json`) ou `-Dapp.home`; o layout fica isolado do
+  classloader de plugins.
+
+---
+
+## 9. Atributos de qualidade e limitações
+
+| Atributo | Mecanismos |
+| --- | --- |
+| Extensibilidade | SPI em `pf4j-common`, `@Extension`, hot deploy, múltiplos pontos de UI. |
+| Isolamento | API própria, classloaders do PF4J, limpeza por `pluginId`, sem estáticos para o host. |
+| Confiabilidade | `PluginOperationLock`, backup/rollback, marcador de transação, recovery e maintenance. |
+| Segurança | HTTPS + allowlist, parser XML endurecido, limites de tamanho, SHA-256 e validação de JAR. |
+| Desempenho/UI | EDT livre, threads virtuais para I/O, operações assíncronas com progresso, referências fracas. |
+| Observabilidade | Logs diários em `logs/`, tela **Configurações → Sistema** com métricas da JVM e visualizador de logs. |
+| Testabilidade | `pf4j-common` sem dependência de UI; `ui-core` e `osgi` com JUnit 5 e testes headless com `HttpServer` local e diretórios temporários. |
+
+Limitações conhecidas:
+
+- Rollback automático usa apenas backups locais; não há rollback remoto via
+  catálogo.
+- O catálogo aceita hosts em allowlist fixa; catálogos em outros domínios
+  exigem ajuste de código/configuração.
+- `plugin-configurar` é um experimento legado fora do build atual.
+- A conexão SQLite é única e compartilhada; escritas longas devem ser evitadas
+  para não serializar a aplicação.
+- A propagação de novos artefatos no GitHub Pages depende do cache de CDN.
+
+---
+
+## 10. Mapa de código
+
+| Área | Caminho |
+| --- | --- |
+| Bootstrap | `osgi/src/main/java/com/dsg/nexusmod/Main.java` |
+| Fachada do runtime de plugins | `osgi/src/main/java/com/dsg/nexusmod/osgi/OsgiCore.java` |
+| Adaptador PF4J | `osgi/src/main/java/com/dsg/nexusmod/osgi/pf4j/Pf4jOSGiAdapter.java` |
+| Watcher de plugins | `osgi/src/main/java/com/dsg/nexusmod/osgi/PluginLoader.java` |
+| Banco e configurações | `osgi/src/main/java/com/dsg/nexusmod/database/`, `osgi/src/main/java/com/dsg/nexusmod/settings/` |
+| Atualização online | `osgi/src/main/java/com/dsg/nexusmod/updates/` e `pf4j-common/src/main/java/com/dsg/nexusmod/updates/` |
+| API de plugins/UI | `pf4j-common/src/main/java/com/dsg/nexusmod/` |
+| Shell e telas base | `ui-core/src/main/java/com/dsg/ui/` |
+| Configurações globais | `ui-core/src/main/java/com/dsg/ui/settings/GlobalSettingsController.java` |
+| Empacotamento e execução | `dist/pom.xml`, `dist/src/main/assembly/assembly.xml`, `dist/executar.sh` |
+| Templates de publicação | `exemplos/github-plugins/` |
+| Configuração VS Code | `.vscode/launch.json`, `.vscode/tasks.json` |
+
+Próximo passo: siga o [Tutorial do desenvolvedor](tutorial-desenvolvedor.md)
+para preparar o ambiente e começar a implementar.

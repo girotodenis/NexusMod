@@ -8,8 +8,10 @@ Este diretório contém os templates de publicação do modelo:
   um arquivo `plugins.xml` com nome, descrição e URL de cada plugin;
 - a URL desse XML é configurável nas configurações globais do NexusMod.
 
-O projeto completo da funcionalidade está em
-[`docs/atualizacao-online-plugins.md`](../../docs/atualizacao-online-plugins.md).
+A arquitetura completa do fluxo está em
+[`docs/arquitetura.md`](../../docs/arquitetura.md#7-atualização-online-de-plugins)
+e o passo a passo de publicação no
+[`docs/tutorial-desenvolvedor.md`](../../docs/tutorial-desenvolvedor.md#10-publicando-plugins-e-atualização-online).
 
 ## Visão geral
 
