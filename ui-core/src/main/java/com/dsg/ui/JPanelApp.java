@@ -77,6 +77,10 @@ import com.dsg.nexusmod.ui.SidePanelMode;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.ItemMenu;
 import com.dsg.ui.componente.SidePanelWorkspace;
+import com.dsg.ui.componente.ContentHost;
+import com.dsg.ui.componente.FooterBar;
+import com.dsg.ui.componente.HeaderBar;
+import com.dsg.ui.componente.SidePanelHost;
 import com.dsg.ui.icons.AppIcon;
 import com.dsg.ui.icons.AppIcons;
 import com.dsg.ui.util.UIUtils;
@@ -89,24 +93,17 @@ public class JPanelApp extends JPanel {
 
 	private static final Logger log = LoggerFactory.getLogger(JPanelApp.class);
 	
-	private JPanel headerPanel;
-	private JLabel headerTitleLabel;
-	private boolean customHeaderVisible;
-	private String headerText = DEFAULT_HEADER_TEXT;
+	private HeaderBar headerPanel;
 	private boolean sideMenuExpanded = true;
 	private boolean sideMenuAutoWidth = true;
 	private int sideMenuWidth = CustomSideMenu.DEFAULT_EXPANDED_WIDTH;
 	private Consumer<Boolean> sideMenuToggleListener;
 	private JPanel sideMenuPanel;
-	private JPanel contentPanel;
-	private JPanel footerPanel;
-	private JPanel footerActionsPanel;
-	private JLabel infoLabel;
+	private ContentHost contentPanel;
+	private FooterBar footerBar;
 	private ControllerRoot controllerRoot;
 	private EventBus eventBus = new HostEventBus();
-	private final List<FooterActionEntry> footerActions = new ArrayList<>();
-	private JPopupMenu openFooterPopup;
-	private String openFooterPopupActionId;
+
 
 	private static final int FOOTER_ICON_SIZE = 16;
 
@@ -120,29 +117,9 @@ public class JPanelApp extends JPanel {
 	private JSplitPane sidePanelSplit;
 	private JPanel sidePanelDockContainer;
 	private JPanel sidePanelStripContainer;
-	private final List<SidePanelEntry> sidePanelEntries = new ArrayList<>();
-	private String activeSidePanelId;
+	private final SidePanelHost sidePanelHost = new SidePanelHost();
 	private SidePanelListener sidePanelListener;
 	private boolean adjustingSidePanelDivider;
-
-	private static final class SidePanelEntry {
-		final String id;
-		final String pluginId;
-		final SidePanelContributor contributor;
-		final JPanel contentPanel;
-		int width;
-		boolean collapsed;
-
-		SidePanelEntry(String id, String pluginId, SidePanelContributor contributor, JPanel contentPanel) {
-			this.id = id;
-			this.pluginId = pluginId;
-			this.contributor = contributor;
-			this.contentPanel = contentPanel;
-			int preferred = contributor.preferredWidth();
-			this.width = preferred > 0 ? preferred : SIDE_PANEL_DEFAULT_WIDTH;
-			this.collapsed = contributor.collapsible() && contributor.startCollapsed();
-		}
-	}
 
 	public interface SidePanelListener {
 		default void onSidePanelShown(String id) {
@@ -188,34 +165,14 @@ public class JPanelApp extends JPanel {
 		}
 	}
 	
-	 // Método para criar o cabeçalho
-    private JPanel createHeaderPanel() {
-        JPanel headerPanel = new JPanel();
-        headerPanel.setPreferredSize(new Dimension(800, 50));
-        headerPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
-        headerTitleLabel = new JLabel(headerText);
-        headerTitleLabel.setFont(new Font("Arial", Font.BOLD, 16));
-        headerPanel.add(headerTitleLabel);
-        customHeaderVisible = false;
-        return headerPanel;
-    }
-
     public void setHeaderText(String text) {
-        this.headerText = normalizeHeaderText(text);
-        if (headerTitleLabel != null && !customHeaderVisible) {
-            headerTitleLabel.setText(this.headerText);
+        if (headerPanel != null) {
+            headerPanel.setText(text);
         }
     }
 
     public String getHeaderText() {
-        return headerText;
-    }
-
-    private static String normalizeHeaderText(String text) {
-        if (text == null || text.isBlank()) {
-            return DEFAULT_HEADER_TEXT;
-        }
-        return text.trim();
+        return headerPanel != null ? headerPanel.getText() : HeaderBar.DEFAULT_TEXT;
     }
 
     public void setSideMenuExpanded(boolean expanded) {
@@ -267,206 +224,31 @@ public class JPanelApp extends JPanel {
     }
 
     public void addFooterAction(FooterAction action, String pluginId) {
-        if (action == null) {
-            return;
+        if (footerBar != null) {
+            footerBar.addFooterAction(action, pluginId);
         }
-        runOnEdt(() -> {
-            String id = action.id();
-            removeFooterActionInternal(id);
-            footerActions.add(new FooterActionEntry(id, pluginId, action));
-            renderFooterActions();
-        });
     }
 
     public void removeFooterAction(String id) {
-        runOnEdt(() -> {
-            if (removeFooterActionInternal(id)) {
-                renderFooterActions();
-            }
-        });
+        if (footerBar != null) {
+            footerBar.removeFooterAction(id);
+        }
     }
 
     public void removeFooterActionsByPlugin(String pluginId) {
-        if (pluginId == null) {
-            return;
+        if (footerBar != null) {
+            footerBar.removeFooterActionsByPlugin(pluginId);
         }
-        runOnEdt(() -> {
-            boolean removed = false;
-            List<FooterActionEntry> toRemove = new ArrayList<>();
-            for (FooterActionEntry entry : footerActions) {
-                if (pluginId.equals(entry.pluginId())) {
-                    toRemove.add(entry);
-                }
-            }
-            for (FooterActionEntry entry : toRemove) {
-                if (entry.id() != null && entry.id().equals(openFooterPopupActionId)) {
-                    closeFooterPopup();
-                }
-                footerActions.remove(entry);
-                removed = true;
-            }
-            if (removed) {
-                renderFooterActions();
-            }
-        });
     }
 
     public void refreshFooterActions() {
-        runOnEdt(this::renderFooterActions);
+        if (footerBar != null) {
+            footerBar.refreshFooterActions();
+        }
     }
 
     JPopupMenu getOpenFooterPopup() {
-        return openFooterPopup;
-    }
-
-    private boolean removeFooterActionInternal(String id) {
-        List<FooterActionEntry> toRemove = new ArrayList<>();
-        for (FooterActionEntry entry : footerActions) {
-            if (id == null ? entry.id() == null : id.equals(entry.id())) {
-                toRemove.add(entry);
-            }
-        }
-        if (toRemove.isEmpty()) {
-            return false;
-        }
-        if (openFooterPopupActionId != null
-                && (id == null ? openFooterPopupActionId == null : openFooterPopupActionId.equals(id))) {
-            closeFooterPopup();
-        }
-        footerActions.removeAll(toRemove);
-        return true;
-    }
-
-    private void renderFooterActions() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::renderFooterActions);
-            return;
-        }
-        closeFooterPopup();
-        if (footerActionsPanel == null) {
-            return;
-        }
-        footerActionsPanel.removeAll();
-        List<FooterActionEntry> sorted = new ArrayList<>(footerActions);
-        sorted.sort(Comparator.comparingInt(entry -> entry.action().order()));
-        for (FooterActionEntry entry : sorted) {
-            footerActionsPanel.add(createFooterActionComponent(entry));
-        }
-        footerActionsPanel.revalidate();
-        footerActionsPanel.repaint();
-    }
-
-    private JLabel createFooterActionComponent(FooterActionEntry entry) {
-        JLabel label = new JLabel(normalizeFooterIcon(entry.action().icon()));
-        label.setToolTipText(entry.action().tooltip());
-        label.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
-        if (entry.action().active()) {
-            label.setOpaque(true);
-            label.setBackground(activeFooterBackground());
-        }
-        label.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (SwingUtilities.isLeftMouseButton(e)) {
-                    triggerFooterAction(entry, label);
-                }
-            }
-        });
-        return label;
-    }
-
-    private void triggerFooterAction(FooterActionEntry entry, JLabel anchor) {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> triggerFooterAction(entry, anchor));
-            return;
-        }
-        try {
-            List<FooterMenuItem> items = entry.action().menuItems();
-            if (items != null && !items.isEmpty()) {
-                showFooterPopup(entry, anchor, items);
-            } else {
-                entry.action().onAction(controllerRoot);
-            }
-        } catch (RuntimeException e) {
-            log.error("Erro ao executar ação de rodapé {}", entry.id(), e);
-        }
-    }
-
-    private void showFooterPopup(FooterActionEntry entry, JLabel anchor, List<FooterMenuItem> items) {
-        closeFooterPopup();
-        JPopupMenu popup = new JPopupMenu();
-        for (FooterMenuItem item : items) {
-            if (item == null) {
-                continue;
-            }
-            if (item.isSeparator()) {
-                popup.add(new JSeparator());
-                continue;
-            }
-            JMenuItem menuItem = new JMenuItem(item.text(), item.icon());
-            menuItem.setEnabled(item.enabled());
-            if (item.enabled() && item.action() != null) {
-                menuItem.addActionListener(e -> item.action().accept(controllerRoot));
-            }
-            popup.add(menuItem);
-        }
-        popup.addPopupMenuListener(new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-            }
-
-            @Override
-            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
-                clearFooterPopup(popup);
-            }
-
-            @Override
-            public void popupMenuCanceled(PopupMenuEvent e) {
-                clearFooterPopup(popup);
-            }
-        });
-        openFooterPopup = popup;
-        openFooterPopupActionId = entry.id();
-        if (anchor.isShowing()) {
-            popup.show(anchor, 0, -popup.getPreferredSize().height);
-        } else {
-            popup.setVisible(true);
-        }
-    }
-
-    private void clearFooterPopup(JPopupMenu popup) {
-        if (openFooterPopup == popup) {
-            openFooterPopup = null;
-            openFooterPopupActionId = null;
-        }
-    }
-
-    private void closeFooterPopup() {
-        if (openFooterPopup != null) {
-            JPopupMenu popup = openFooterPopup;
-            openFooterPopup = null;
-            openFooterPopupActionId = null;
-            popup.setVisible(false);
-        }
-    }
-
-    private Color activeFooterBackground() {
-        Color base = footerActionsPanel != null ? footerActionsPanel.getBackground() : null;
-        if (base == null) {
-            base = UIManager.getColor("Panel.background");
-        }
-        if (base == null) {
-            base = Color.LIGHT_GRAY;
-        }
-        Color accent = UIManager.getColor("Component.accentColor");
-        if (accent == null) {
-            accent = UIManager.getColor("List.selectionBackground");
-        }
-        if (accent == null) {
-            accent = new Color(70, 130, 180);
-        }
-        return blend(base, accent, 0.25f);
+        return footerBar == null ? null : footerBar.getOpenFooterPopup();
     }
 
     private static Color blend(Color base, Color accent, float ratio) {
@@ -475,43 +257,6 @@ public class JPanelApp extends JPanel {
         int green = Math.round(base.getGreen() * inverse + accent.getGreen() * ratio);
         int blue = Math.round(base.getBlue() * inverse + accent.getBlue() * ratio);
         return new Color(Math.min(255, red), Math.min(255, green), Math.min(255, blue));
-    }
-
-    private static Icon normalizeFooterIcon(Icon icon) {
-        if (icon == null) {
-            return AppIcons.get(AppIcon.PLUGINS, FOOTER_ICON_SIZE);
-        }
-        int width = icon.getIconWidth();
-        int height = icon.getIconHeight();
-        if (width <= 0 || height <= 0) {
-            return icon;
-        }
-        if (width == FOOTER_ICON_SIZE && height == FOOTER_ICON_SIZE) {
-            return icon;
-        }
-        return new Icon() {
-            @Override
-            public void paintIcon(Component c, Graphics g, int x, int y) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                try {
-                    g2.translate(x, y);
-                    g2.scale(FOOTER_ICON_SIZE / (double) width, FOOTER_ICON_SIZE / (double) height);
-                    icon.paintIcon(c, g2, 0, 0);
-                } finally {
-                    g2.dispose();
-                }
-            }
-
-            @Override
-            public int getIconWidth() {
-                return FOOTER_ICON_SIZE;
-            }
-
-            @Override
-            public int getIconHeight() {
-                return FOOTER_ICON_SIZE;
-            }
-        };
     }
 
     private static void runOnEdt(Runnable task) {
@@ -550,9 +295,23 @@ public class JPanelApp extends JPanel {
         }
         runOnEdtSync(() -> {
             removeSidePanelInternal(contributor.id());
-            sidePanelEntries.add(new SidePanelEntry(contributor.id(), pluginId, contributor,
-                    panelContent != null ? panelContent : new JPanel()));
+            sidePanelHost.add(new SidePanelHost.Entry(contributor.id(), pluginId, contributor,
+                    panelContent != null ? panelContent : new JPanel(), SIDE_PANEL_DEFAULT_WIDTH));
             sortSidePanelEntries();
+            renderSidePanel();
+        });
+    }
+
+    public void setSidePanelContent(String id, JPanel panelContent) {
+        if (id == null) {
+            return;
+        }
+        runOnEdtSync(() -> {
+            SidePanelHost.Entry entry = findSidePanel(id);
+            if (entry == null) {
+                return;
+            }
+            entry.contentPanel = panelContent != null ? panelContent : new JPanel();
             renderSidePanel();
         });
     }
@@ -570,7 +329,7 @@ public class JPanelApp extends JPanel {
         }
         runOnEdtSync(() -> {
             List<String> ids = new ArrayList<>();
-            for (SidePanelEntry entry : sidePanelEntries) {
+            for (SidePanelHost.Entry entry : sidePanelHost.entries()) {
                 if (pluginId.equals(entry.pluginId)) {
                     ids.add(entry.id);
                 }
@@ -587,7 +346,7 @@ public class JPanelApp extends JPanel {
 
     public void applySidePanelState(String id, Integer width, boolean collapsed) {
         runOnEdtSync(() -> {
-            SidePanelEntry entry = findSidePanel(id);
+            SidePanelHost.Entry entry = findSidePanel(id);
             if (entry == null) {
                 return;
             }
@@ -601,14 +360,14 @@ public class JPanelApp extends JPanel {
 
     public void setSidePanelWidth(String id, int width) {
         runOnEdtSync(() -> {
-            SidePanelEntry entry = findSidePanel(id);
+            SidePanelHost.Entry entry = findSidePanel(id);
             if (entry == null) {
                 return;
             }
             int clamped = clampSidePanelWidth(entry, width);
             boolean changed = clamped != entry.width;
             entry.width = clamped;
-            if (id.equals(activeSidePanelId)) {
+            if (id.equals(sidePanelHost.activeId())) {
                 if (sidePanelSplit != null) {
                     applyDockedDividerPosition(entry, false);
                 } else {
@@ -622,12 +381,12 @@ public class JPanelApp extends JPanel {
     }
 
     public int getSidePanelWidth(String id) {
-        SidePanelEntry entry = findSidePanel(id);
+        SidePanelHost.Entry entry = findSidePanel(id);
         return entry == null ? 0 : clampSidePanelWidth(entry, entry.width);
     }
 
     public int getActiveSidePanelWidth() {
-        SidePanelEntry entry = activeSidePanelEntry();
+        SidePanelHost.Entry entry = activeSidePanelEntry();
         if (entry == null) {
             return 0;
         }
@@ -643,7 +402,7 @@ public class JPanelApp extends JPanel {
 
     public void closeSidePanel() {
         runOnEdtSync(() -> {
-            if (activeSidePanelId != null) {
+            if (sidePanelHost.activeId() != null) {
                 changeSidePanelState(null, false);
             }
         });
@@ -654,7 +413,7 @@ public class JPanelApp extends JPanel {
             return;
         }
         runOnEdtSync(() -> {
-            if (id.equals(activeSidePanelId)) {
+            if (id.equals(sidePanelHost.activeId())) {
                 changeSidePanelState(null, false);
             } else {
                 openSidePanelInternal(id);
@@ -664,7 +423,7 @@ public class JPanelApp extends JPanel {
 
     public void collapseSidePanel() {
         runOnEdtSync(() -> {
-            SidePanelEntry entry = activeSidePanelEntry();
+            SidePanelHost.Entry entry = activeSidePanelEntry();
             if (entry == null || !entry.contributor.collapsible() || entry.collapsed) {
                 return;
             }
@@ -674,7 +433,7 @@ public class JPanelApp extends JPanel {
 
     public void expandSidePanel() {
         runOnEdtSync(() -> {
-            SidePanelEntry entry = activeSidePanelEntry();
+            SidePanelHost.Entry entry = activeSidePanelEntry();
             if (entry == null || !entry.collapsed) {
                 return;
             }
@@ -687,21 +446,21 @@ public class JPanelApp extends JPanel {
     }
 
     public boolean isSidePanelCollapsed() {
-        SidePanelEntry entry = activeSidePanelEntry();
+        SidePanelHost.Entry entry = activeSidePanelEntry();
         return entry != null && entry.collapsed;
     }
 
     public boolean isSidePanelCollapsible() {
-        SidePanelEntry entry = activeSidePanelEntry();
+        SidePanelHost.Entry entry = activeSidePanelEntry();
         return entry != null && entry.contributor.collapsible();
     }
 
     public String getActiveSidePanelId() {
-        return activeSidePanelId;
+        return sidePanelHost.activeId();
     }
 
     public SidePanelMode getActiveSidePanelMode() {
-        SidePanelEntry entry = activeSidePanelEntry();
+        SidePanelHost.Entry entry = activeSidePanelEntry();
         return entry == null ? null : entry.contributor.mode();
     }
 
@@ -718,23 +477,23 @@ public class JPanelApp extends JPanel {
     }
 
     private void openSidePanelInternal(String id) {
-        SidePanelEntry entry = findSidePanel(id);
+        SidePanelHost.Entry entry = findSidePanel(id);
         if (entry == null) {
             return;
         }
         boolean collapsed = entry.collapsed;
-        if (id.equals(activeSidePanelId) && entry.collapsed) {
+        if (id.equals(sidePanelHost.activeId()) && entry.collapsed) {
             collapsed = false;
         }
         changeSidePanelState(id, collapsed);
     }
 
     private void changeSidePanelState(String newId, boolean newCollapsed) {
-        SidePanelEntry oldEntry = activeSidePanelEntry();
-        String oldId = activeSidePanelId;
+        SidePanelHost.Entry oldEntry = activeSidePanelEntry();
+        String oldId = sidePanelHost.activeId();
         boolean oldCollapsed = oldEntry != null && oldEntry.collapsed;
         boolean oldVisible = oldEntry != null && !oldCollapsed;
-        SidePanelEntry newEntry = newId == null ? null : findSidePanel(newId);
+        SidePanelHost.Entry newEntry = newId == null ? null : findSidePanel(newId);
         if (newId != null && newEntry == null) {
             return;
         }
@@ -742,7 +501,7 @@ public class JPanelApp extends JPanel {
         if (newEntry != null) {
             newEntry.collapsed = collapsed;
         }
-        activeSidePanelId = newEntry == null ? null : newEntry.id;
+        sidePanelHost.setActive(newEntry == null ? null : newEntry.id);
         boolean newVisible = newEntry != null && !collapsed;
         renderSidePanel();
 
@@ -752,25 +511,22 @@ public class JPanelApp extends JPanel {
         if (newVisible && (!oldVisible || !Objects.equals(newEntry.id, oldId))) {
             fireSidePanelShown(newEntry.id);
         }
-        if (!Objects.equals(oldId, activeSidePanelId)) {
-            fireSidePanelOpenChanged(activeSidePanelId);
+        if (!Objects.equals(oldId, sidePanelHost.activeId())) {
+            fireSidePanelOpenChanged(sidePanelHost.activeId());
         }
-        if (newEntry != null && Objects.equals(oldId, activeSidePanelId) && oldCollapsed != collapsed) {
+        if (newEntry != null && Objects.equals(oldId, sidePanelHost.activeId()) && oldCollapsed != collapsed) {
             fireSidePanelCollapsedChanged(collapsed);
         }
     }
 
     private boolean removeSidePanelInternal(String id) {
-        SidePanelEntry entry = findSidePanel(id);
+        SidePanelHost.Entry entry = findSidePanel(id);
         if (entry == null) {
             return false;
         }
-        boolean wasActive = entry.id.equals(activeSidePanelId);
+        boolean wasActive = entry.id.equals(sidePanelHost.activeId());
         boolean wasVisible = wasActive && !entry.collapsed;
-        sidePanelEntries.remove(entry);
-        if (wasActive) {
-            activeSidePanelId = null;
-        }
+        sidePanelHost.remove(entry.id);
         renderSidePanel();
         if (wasVisible) {
             fireSidePanelHidden(entry.id);
@@ -781,42 +537,23 @@ public class JPanelApp extends JPanel {
         return true;
     }
 
-    private SidePanelEntry findSidePanel(String id) {
-        if (id == null) {
-            return null;
-        }
-        for (SidePanelEntry entry : sidePanelEntries) {
-            if (id.equals(entry.id)) {
-                return entry;
-            }
-        }
-        return null;
+    private SidePanelHost.Entry findSidePanel(String id) {
+        return sidePanelHost.find(id);
     }
 
-    private SidePanelEntry activeSidePanelEntry() {
-        return findSidePanel(activeSidePanelId);
+    private SidePanelHost.Entry activeSidePanelEntry() {
+        return sidePanelHost.active();
     }
 
     private void sortSidePanelEntries() {
-        sidePanelEntries.sort(Comparator
-                .comparingInt((SidePanelEntry entry) -> entry.contributor.order())
-                .thenComparing(entry -> entry.id));
+        sidePanelHost.sort();
     }
 
-    private List<SidePanelEntry> dockedSidePanelEntries() {
-        List<SidePanelEntry> result = new ArrayList<>();
-        for (SidePanelEntry entry : sidePanelEntries) {
-            if (entry.contributor.mode() == SidePanelMode.DOCKED) {
-                result.add(entry);
-            }
-        }
-        result.sort(Comparator
-                .comparingInt((SidePanelEntry entry) -> entry.contributor.order())
-                .thenComparing(entry -> entry.id));
-        return result;
+    private List<SidePanelHost.Entry> dockedSidePanelEntries() {
+        return sidePanelHost.docked();
     }
 
-    private int clampSidePanelWidth(SidePanelEntry entry, int desired) {
+    private int clampSidePanelWidth(SidePanelHost.Entry entry, int desired) {
         int min = entry.contributor.minWidth() > 0 ? entry.contributor.minWidth() : SIDE_PANEL_DEFAULT_MIN_WIDTH;
         int windowWidth = availableWindowWidth();
         int rawMax = entry.contributor.maxWidth() > 0 ? entry.contributor.maxWidth() : windowWidth / 2;
@@ -851,7 +588,7 @@ public class JPanelApp extends JPanel {
         overlayLayer.removeAll();
         overlayLayer.setVisible(false);
 
-        SidePanelEntry active = activeSidePanelEntry();
+        SidePanelHost.Entry active = activeSidePanelEntry();
         if (active == null) {
             baseLayer.add(contentPanel, BorderLayout.CENTER);
         } else if (active.contributor.mode() == SidePanelMode.DOCKED) {
@@ -887,7 +624,7 @@ public class JPanelApp extends JPanel {
         workspace.repaint();
     }
 
-    private JSplitPane createDockedSplit(SidePanelEntry entry, JPanel dock) {
+    private JSplitPane createDockedSplit(SidePanelHost.Entry entry, JPanel dock) {
         int width = clampSidePanelWidth(entry, entry.width);
         dock.setPreferredSize(new Dimension(width, 0));
         dock.setMinimumSize(new Dimension(SIDE_PANEL_STRIP_WIDTH, 0));
@@ -901,7 +638,7 @@ public class JPanelApp extends JPanel {
         return split;
     }
 
-    private void applyDockedDividerPosition(SidePanelEntry entry, boolean updateEntryWidth) {
+    private void applyDockedDividerPosition(SidePanelHost.Entry entry, boolean updateEntryWidth) {
         if (sidePanelSplit == null || entry == null) {
             return;
         }
@@ -935,7 +672,7 @@ public class JPanelApp extends JPanel {
         if (adjustingSidePanelDivider || sidePanelSplit == null) {
             return;
         }
-        SidePanelEntry active = activeSidePanelEntry();
+        SidePanelHost.Entry active = activeSidePanelEntry();
         if (active == null || active.contributor.mode() != SidePanelMode.DOCKED || active.collapsed) {
             return;
         }
@@ -965,7 +702,7 @@ public class JPanelApp extends JPanel {
         }
     }
 
-    private JPanel createSidePanelDock(SidePanelEntry active) {
+    private JPanel createSidePanelDock(SidePanelHost.Entry active) {
         JPanel dock = new JPanel(new BorderLayout());
         dock.setOpaque(true);
         dock.setBackground(sidePanelBackground());
@@ -974,7 +711,7 @@ public class JPanelApp extends JPanel {
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);
         top.add(createSidePanelHeader(active), BorderLayout.NORTH);
-        List<SidePanelEntry> docked = dockedSidePanelEntries();
+        List<SidePanelHost.Entry> docked = dockedSidePanelEntries();
         if (docked.size() > 1 && active.contributor.mode() == SidePanelMode.DOCKED) {
             top.add(createSidePanelTabBar(active, docked), BorderLayout.SOUTH);
         }
@@ -990,7 +727,7 @@ public class JPanelApp extends JPanel {
         return dock;
     }
 
-    private JPanel createSidePanelHeader(SidePanelEntry active) {
+    private JPanel createSidePanelHeader(SidePanelHost.Entry active) {
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         header.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 4));
@@ -1022,10 +759,10 @@ public class JPanelApp extends JPanel {
         return header;
     }
 
-    private JPanel createSidePanelTabBar(SidePanelEntry active, List<SidePanelEntry> docked) {
+    private JPanel createSidePanelTabBar(SidePanelHost.Entry active, List<SidePanelHost.Entry> docked) {
         JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 2));
         bar.setOpaque(false);
-        for (SidePanelEntry entry : docked) {
+        for (SidePanelHost.Entry entry : docked) {
             JToggleButton tab = new JToggleButton(sidePanelTitle(entry));
             Icon icon = entry.contributor.icon();
             if (icon != null) {
@@ -1041,7 +778,7 @@ public class JPanelApp extends JPanel {
         return bar;
     }
 
-    private JPanel createSidePanelStrip(SidePanelEntry active) {
+    private JPanel createSidePanelStrip(SidePanelHost.Entry active) {
         JPanel strip = new JPanel(new BorderLayout());
         strip.setOpaque(true);
         strip.setBackground(sidePanelBackground());
@@ -1081,7 +818,7 @@ public class JPanelApp extends JPanel {
         return button;
     }
 
-    private static String sidePanelTitle(SidePanelEntry entry) {
+    private static String sidePanelTitle(SidePanelHost.Entry entry) {
         String title = entry.contributor.title();
         return title == null || title.isBlank() ? entry.id : title;
     }
@@ -1246,253 +983,33 @@ public class JPanelApp extends JPanel {
 	}
     
     // Método para criar o conteúdo principal
-    private JPanel createContentPanel() {
-        JPanel contentPanel = new JPanel();
-        Color padrao = contentPanel.getBackground();
-        MatteBorder borda = new MatteBorder(2, 0, 2, 0, UIUtils.ajustColor(padrao, -10)); // Borda vermelha com espessura 5
-        contentPanel.setBorder(borda);
-        return contentPanel; // Inicializa um painel vazio
+    private ContentHost createContentPanel() {
+        return new ContentHost();
     }
-    
-   
-    // Método para criar o rodapé
-    private JPanel createFooterPanel() {
-    	
-    	JPanel footerPanel = new JPanel();
-        footerPanel.setPreferredSize(new Dimension(800, 30));
-        footerPanel.setLayout(new BorderLayout());
-        
-        // Progress Bar (só aparece quando o progresso > 0)
-        JProgressBar progressBar = new JProgressBar(0, 100);
-        progressBar.setValue(0); // Inicialmente sem progresso
-        progressBar.setStringPainted(true);
-        progressBar.setVisible(false); // Inicialmente invisível
-        progressBar.setPreferredSize(new Dimension(800, 10)); // Altura reduzida para 10px
-        footerPanel.add(progressBar, BorderLayout.NORTH);
-        
-        // Painel para as labels de informação e versão
-        JPanel infoPanel = new JPanel();
-        infoPanel.setLayout(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints();
-        
-        infoLabel = new JLabel();
-        infoLabel.setFont(new Font("Arial", Font.PLAIN, 12));
-        gbc.gridx = 0;
-        gbc.gridy = 0;
-        gbc.weightx = 0.9;
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.anchor = GridBagConstraints.WEST;
-        gbc.insets = new Insets(0, 10, 0, 0);
-        infoPanel.add(infoLabel, gbc);
-        
-        JLabel versionLabel = new JLabel("Versão 1.0");
-        versionLabel.setFont(new Font("Arial", Font.PLAIN, 12));
-        versionLabel.setForeground(Color.BLUE);
-        versionLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        versionLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
-        
-        Font underlinedFont = versionLabel.getFont().deriveFont(
-                Collections.singletonMap(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON));
-        versionLabel.setFont(underlinedFont);
-        
-        gbc.gridx = 1;
-        gbc.weightx = 0.01;
-        gbc.anchor = GridBagConstraints.EAST;
-        infoPanel.add(versionLabel, gbc);
-        
-     // Ícone de log
-        JLabel logLabel = new JLabel(AppIcons.get(AppIcon.LOGS, 16));
-        logLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        logLabel.setToolTipText("Logs");
-        logLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
-        
-        gbc.gridx = 2;
-        gbc.weightx = 0.01;
-        gbc.anchor = GridBagConstraints.EAST;
-        gbc.insets = new Insets(0, 0, 0, 10);
-        infoPanel.add(logLabel, gbc);
-        
-        // Container de ícones de ações contribuídas por plugins (entre Logs e Configurações)
-        footerActionsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        footerActionsPanel.setOpaque(false);
-        
-        gbc.gridx = 3;
-        gbc.weightx = 0.01;
-        gbc.anchor = GridBagConstraints.EAST;
-        gbc.insets = new Insets(0, 0, 0, 0);
-        infoPanel.add(footerActionsPanel, gbc);
-        
-        // Botão de engrenagem: abre as configurações globais do sistema
-        JLabel settingsLabel = new JLabel(AppIcons.get(AppIcon.SETTINGS, 16));
-        settingsLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        settingsLabel.setToolTipText("Configurações globais");
-        settingsLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
-        settingsLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (controllerRoot != null) {
-                    controllerRoot.fireEvent(new OpenSettingsRequested());
-                } else {
-                    eventBus.publish(new OpenSettingsRequested());
-                }
-            }
-        });
-        
-        gbc.gridx = 4;
-        gbc.weightx = 0.01;
-        gbc.anchor = GridBagConstraints.EAST;
-        gbc.insets = new Insets(0, 0, 0, 10);
-        infoPanel.add(settingsLabel, gbc);
-        
-        footerPanel.add(infoPanel, BorderLayout.CENTER);
-        //
-        // Método para atualizar o progresso
-        //updateProgress(0); // Inicializa com progresso zero
-        
-        // Adiciona evento de clique para abrir o modal
-        versionLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                showVersionModal();
-            }
-        });
-        
-        logLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-//            	showLogModal();
-            	LogViewerDialog.showLogViewer(infoPanel);
-            }
-        });
-        
-        renderFooterActions();
-        
-        // Inicializa com progresso zero
-        return footerPanel;
-    }
-    
- // Método para atualizar o progresso
+
     public void updateProgress(int value, String message) {
-    	infoLabel.setText(message);
-        JProgressBar progressBar = (JProgressBar) ((BorderLayout) footerPanel.getLayout())
-                .getLayoutComponent(BorderLayout.NORTH);
-        
-        if (value > 0) {
-            progressBar.setValue(value);
-            progressBar.setVisible(true);
-        } else {
-            progressBar.setVisible(false);
+        if (footerBar != null) {
+            footerBar.updateProgress(value, message);
         }
-        footerPanel.revalidate();
-        footerPanel.repaint();
     }
-    
- // Método para mostrar o modal com informações da versão
-    private void showVersionModal() {
-    	 // Obtém a referência ao JFrame principal
-        JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(footerPanel);
-        
-        // Cria o diálogo modal vinculado ao frame principal
-        JDialog modal = new JDialog(parentFrame, "Informações da Versão", true);
-        modal.setSize(800, 600);
-        modal.setLocationRelativeTo(parentFrame); // Centraliza em relação ao frame principal
-        modal.setLayout(new BorderLayout());
-        modal.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        
-        // Header do modal
-        JPanel headerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
-        JLabel titleLabel = new JLabel("Informações da Versão");
-        titleLabel.setFont(new Font("Arial", Font.BOLD, 18));
-        headerPanel.add(titleLabel);
-        modal.add(headerPanel, BorderLayout.NORTH);
-        
-        // Conteúdo principal do modal
-        JPanel contentPanel = new JPanel();
-        contentPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
-        contentPanel.setLayout(new BorderLayout());
-        
-        // Aqui você pode adicionar o conteúdo que desejar
-        JTextArea infoArea = new JTextArea();
-        infoArea.setEditable(false);
-        infoArea.setLineWrap(true);
-        infoArea.setWrapStyleWord(true);
-        infoArea.setText("Versão 1.0\n\n" +
-                "Desenvolvido por: Sua Empresa\n" +
-                "Data de lançamento: 01/01/2023\n\n" +
-                "Descrição:\n" +
-                "Este é um aplicativo Java Swing desenvolvido para...\n\n" +
-                "Novidades desta versão:\n" +
-                "- Recurso 1\n" +
-                "- Recurso 2\n" +
-                "- Correção de bugs");
-        
-        JScrollPane scrollPane = new JScrollPane(infoArea);
-        contentPanel.add(scrollPane, BorderLayout.CENTER);
-        modal.add(contentPanel, BorderLayout.CENTER);
-        
-        // Footer do modal com botão de fechar
-        JPanel footerPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        JButton closeButton = new JButton("Fechar");
-        closeButton.addActionListener(e -> modal.dispose());
-        footerPanel.add(closeButton);
-        modal.add(footerPanel, BorderLayout.SOUTH);
-        
-        // Impede redimensionamento (opcional)
-        modal.setResizable(false);
-        
-        // Adiciona tratamento de tecla Escape para fechar o diálogo
-        modal.getRootPane().registerKeyboardAction(
-                e -> modal.dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
-        
-        // Define o botão de fechar como default (responde ao Enter)
-        modal.getRootPane().setDefaultButton(closeButton);
-        
-        // Exibe o modal
-        modal.setVisible(true);
-    }
-    
- 
-    
+
     // Método para mostrar um JPanel como conteúdo do header
     public void showHeader(JPanel panel) {
-    	// Limpar o painel de conteúdo existente
-    	headerPanel.removeAll();
-    	headerPanel.setPreferredSize(new Dimension(800, 50));
-        headerPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
-    	
-        headerPanel.add(panel);
-        customHeaderVisible = true;
-    	
-    	// Atualizar o painel
-        headerPanel.revalidate();
-        headerPanel.repaint();
+        if (headerPanel != null) {
+            headerPanel.showContent(panel);
+        }
     }
-    
- 
 
-    // Método para mostrar um JPanel como conteúdo
     public void showContent(JPanel panel) {
-    	// Limpar o painel de conteúdo existente
-        contentPanel.removeAll();
-        contentPanel.setLayout(new BorderLayout());
-        JScrollPane scrollPane = new JScrollPane(panel);
-        scrollPane.setBorder(null);
-        scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
-        // Adicionar o novo conteúdo ao painel de conteúdo
-        contentPanel.add(scrollPane, BorderLayout.CENTER); // Adiciona o painel no centro
-        // Atualizar o painel
-        contentPanel.revalidate();
-        contentPanel.repaint();
+        if (contentPanel != null) {
+            contentPanel.showContent(panel);
+        }
     }
 
     public void clearContent() {
-        contentPanel.removeAll();
-        contentPanel.revalidate();
-        contentPanel.repaint();
+        if (contentPanel != null) {
+            contentPanel.clearContent();
+        }
     }
     
     public void updateAll(Class<?> classLook) {
@@ -1523,7 +1040,8 @@ public class JPanelApp extends JPanel {
 		this.removeAll();
 		setLayout(new BorderLayout());
 		
-		headerPanel = createHeaderPanel();
+		headerPanel = new HeaderBar();
+		headerPanel.setText(DEFAULT_HEADER_TEXT);
 		add(headerPanel, BorderLayout.NORTH);
 		
 		// Menu lateral
@@ -1538,7 +1056,7 @@ public class JPanelApp extends JPanel {
 				if (sidePanelSplit != null) {
 					applyDockedDividerPosition(activeSidePanelEntry(), false);
 				} else if (workspace != null && workspace.getOverlayLayer().isVisible()) {
-					SidePanelEntry active = activeSidePanelEntry();
+					SidePanelHost.Entry active = activeSidePanelEntry();
 					if (active != null) {
 						workspace.setOverlayWidth(active.collapsed ? SIDE_PANEL_STRIP_WIDTH
 								: clampSidePanelWidth(active, active.width));
@@ -1551,8 +1069,8 @@ public class JPanelApp extends JPanel {
 		add(workspace, BorderLayout.CENTER);
 
 		// Rodapé
-		footerPanel = createFooterPanel();
-		add(footerPanel, BorderLayout.SOUTH);
+		footerBar = new FooterBar(eventBus, () -> controllerRoot);
+		add(footerBar, BorderLayout.SOUTH);
 		
 		loadMenu();
 		renderSidePanel();

@@ -46,6 +46,26 @@ class LifecycleDispatcherTest {
 		assertEquals(1, controller.legacyDispose);
 	}
 
+
+	@Test
+	void hooksDeHideEDisposeSaoIdempotentes() {
+		LegacyController controller = new LegacyController();
+
+		LifecycleDispatcher.init(controller, null);
+		LifecycleDispatcher.change(controller, null);
+		LifecycleDispatcher.hide(controller, null);
+		LifecycleDispatcher.hide(controller, null);
+		assertEquals(1, controller.legacyHide);
+
+		LifecycleDispatcher.change(controller, null);
+		LifecycleDispatcher.hide(controller, null);
+		assertEquals(2, controller.legacyHide);
+
+		LifecycleDispatcher.dispose(controller, null);
+		LifecycleDispatcher.dispose(controller, null);
+		assertEquals(1, controller.legacyDispose);
+	}
+
 	static class AnnotatedAndLegacyController implements OnInit, OnChange, OnHide, OnDispose {
 		int annotatedInit;
 		int annotatedChange;

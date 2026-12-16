@@ -4,9 +4,12 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,38 +23,62 @@ import com.dsg.nexusmod.ui.OnInit;
 /**
  * Despacha os hooks de ciclo de vida priorizando as anotações
  * {@code com.dsg.nexusmod.ui.lifecycle.*}; as interfaces históricas continuam
- * sendo usadas como fallback.
+ * sendo usadas como fallback. Os hooks {@code hide} e {@code dispose} são
+ * idempotentes: chamadas repetidas consecutivas não reexecutam o hook.
  */
 public final class LifecycleDispatcher {
 
 	private static final Logger log = LoggerFactory.getLogger(LifecycleDispatcher.class);
 
+	private static final class State {
+		boolean hidden;
+		boolean disposed;
+	}
+
+	private static final Map<Object, State> STATES = Collections.synchronizedMap(new WeakHashMap<>());
+
 	private LifecycleDispatcher() {
 	}
 
-	public static void init(Object target, ControllerRoot root) {
+	public static void init(Object target, Object root) {
 		if (target == null) {
 			return;
+		}
+		State state = state(target);
+		synchronized (STATES) {
+			state.hidden = false;
+			state.disposed = false;
 		}
 		if (!invokeAnnotated(target, com.dsg.nexusmod.ui.lifecycle.OnInit.class, root)
 				&& target instanceof OnInit handler) {
-			handler.onInit(root);
+			handler.onInit(root instanceof ControllerRoot legacy ? legacy : null);
 		}
 	}
 
-	public static void change(Object target, ControllerRoot root) {
+	public static void change(Object target, Object root) {
 		if (target == null) {
 			return;
+		}
+		State state = state(target);
+		synchronized (STATES) {
+			state.hidden = false;
 		}
 		if (!invokeAnnotated(target, com.dsg.nexusmod.ui.lifecycle.OnChange.class, root)
 				&& target instanceof OnChange handler) {
-			handler.onChage(root);
+			handler.onChage(root instanceof ControllerRoot legacy ? legacy : null);
 		}
 	}
 
-	public static void hide(Object target, ControllerRoot root) {
+	public static void hide(Object target, Object root) {
 		if (target == null) {
 			return;
+		}
+		State state = state(target);
+		synchronized (STATES) {
+			if (state.hidden) {
+				return;
+			}
+			state.hidden = true;
 		}
 		if (!invokeAnnotated(target, com.dsg.nexusmod.ui.lifecycle.OnHide.class, root)
 				&& target instanceof OnHide handler) {
@@ -59,9 +86,16 @@ public final class LifecycleDispatcher {
 		}
 	}
 
-	public static void dispose(Object target, ControllerRoot root) {
+	public static void dispose(Object target, Object root) {
 		if (target == null) {
 			return;
+		}
+		State state = state(target);
+		synchronized (STATES) {
+			if (state.disposed) {
+				return;
+			}
+			state.disposed = true;
 		}
 		if (!invokeAnnotated(target, com.dsg.nexusmod.ui.lifecycle.OnDispose.class, root)
 				&& target instanceof OnDispose handler) {
@@ -69,7 +103,13 @@ public final class LifecycleDispatcher {
 		}
 	}
 
-	private static boolean invokeAnnotated(Object target, Class<? extends Annotation> annotation, ControllerRoot root) {
+	private static State state(Object target) {
+		synchronized (STATES) {
+			return STATES.computeIfAbsent(target, key -> new State());
+		}
+	}
+
+	private static boolean invokeAnnotated(Object target, Class<? extends Annotation> annotation, Object root) {
 		List<Method> methods = findAnnotatedMethods(target.getClass(), annotation);
 		if (methods.isEmpty()) {
 			return false;
@@ -97,7 +137,7 @@ public final class LifecycleDispatcher {
 		return result;
 	}
 
-	private static void invoke(Object target, Method method, ControllerRoot root) {
+	private static void invoke(Object target, Method method, Object root) {
 		Class<?>[] parameterTypes = method.getParameterTypes();
 		try {
 			method.setAccessible(true);

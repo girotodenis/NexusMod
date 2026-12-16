@@ -2,6 +2,7 @@ package com.dsg.ui;
 
 import com.dsg.nexusmod.controller.AbstractEventListener;
 import com.dsg.nexusmod.events.EventBus;
+import com.dsg.nexusmod.events.Subscription;
 
 /**
  * Fachada estática histórica do barramento de eventos.
@@ -34,19 +35,7 @@ public class ContextApp {
 		eventBus.publish(date);
 	}
 
-	public <T> void fireEvent(String event, T date) {
-		eventBus.fireEvent(event, date);
-	}
-
-	public <T> void registerEvent(Class<T> event, AbstractEventListener<T> eventListener) {
-		eventBus.registerEvent(event, eventListener);
-	}
-
-	public <T> void registerEvent(String event, AbstractEventListener<T> eventListener) {
-		eventBus.registerEvent(event, eventListener);
-	}
-
-	public void removeEvent(String event) {
-		eventBus.removeEvent(event);
+	public <T> Subscription registerEvent(Class<T> event, AbstractEventListener<T> eventListener) {
+		return eventBus.subscribe(event, eventListener::handleEvent);
 	}
 }

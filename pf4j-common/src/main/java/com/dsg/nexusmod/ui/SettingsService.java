@@ -10,29 +10,19 @@ import java.util.Map;
  */
 public interface SettingsService {
 
-	/**
-	 * Lê uma configuração do plugin. Retorna {@code defaultValue} quando a chave
-	 * não existe.
-	 */
 	String get(String pluginId, String key, String defaultValue);
 
-	/**
-	 * Grava (ou atualiza) uma configuração do plugin.
-	 */
 	void set(String pluginId, String key, String value);
 
-	/**
-	 * Retorna todas as configurações do plugin como um mapa chave/valor.
-	 */
 	Map<String, String> getAll(String pluginId);
 
-	/**
-	 * Registra uma seção de configurações contribuída por um plugin.
-	 */
 	void register(SettingsContributor contributor);
 
 	/**
-	 * Retorna todas as seções de configurações registradas.
+	 * Remove uma seção de configurações contribuída por um plugin.
 	 */
+	default void unregister(SettingsContributor contributor) {
+	}
+
 	List<SettingsContributor> getContributors();
 }

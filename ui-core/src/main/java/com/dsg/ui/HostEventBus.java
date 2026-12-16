@@ -1,24 +1,20 @@
 package com.dsg.ui;
 
-import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.dsg.nexusmod.controller.AbstractEventListener;
 import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.events.Subscription;
 
 /**
  * Implementação padrão do {@link EventBus} do host. Mantém listeners ativos
- * por assinatura, isola exceções por listener e preserva a compatibilidade dos
- * eventos legados por chave (incluindo listeners em {@link WeakReference}).
+ * por assinatura e isola exceções por listener.
  */
 public class HostEventBus implements EventBus {
 
@@ -51,55 +47,6 @@ public class HostEventBus implements EventBus {
 			return;
 		}
 		publishKey(event.getClass().getName(), event);
-	}
-
-	public <T> void fireEvent(T event) {
-		publish(event);
-	}
-
-	public <T> void fireEvent(String event, T data) {
-		publishKey(event, data);
-	}
-
-	public <T> Subscription registerEvent(Class<T> eventClass, AbstractEventListener<T> listener) {
-		return registerEvent(eventClass.getName(), listener);
-	}
-
-	public <T> Subscription registerEvent(String event, AbstractEventListener<T> listener) {
-		if (event == null || listener == null) {
-			return () -> {
-			};
-		}
-		WeakReference<AbstractEventListener<T>> ref = new WeakReference<>(listener);
-		AtomicReference<Subscription> holder = new AtomicReference<>();
-		Consumer<Object> consumer = data -> {
-			AbstractEventListener<T> current = ref.get();
-			if (current == null) {
-				Subscription subscription = holder.get();
-				if (subscription != null) {
-					subscription.unsubscribe();
-				}
-				return;
-			}
-			@SuppressWarnings("unchecked")
-			T typed = (T) data;
-			current.handleEvent(typed);
-		};
-		Subscription subscription = subscribeKey(event, consumer);
-		holder.set(subscription);
-		return subscription;
-	}
-
-	public void removeEvent(String event) {
-		if (event == null) {
-			return;
-		}
-		CopyOnWriteArrayList<SubscriptionImpl> list = subscriptions.remove(event);
-		if (list != null) {
-			for (SubscriptionImpl subscription : list) {
-				subscription.markClosed();
-			}
-		}
 	}
 
 	private Subscription subscribeKey(String key, Consumer<Object> consumer) {
@@ -156,10 +103,6 @@ public class HostEventBus implements EventBus {
 
 		private boolean isClosed() {
 			return closed.get();
-		}
-
-		private void markClosed() {
-			closed.set(true);
 		}
 	}
 }

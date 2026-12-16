@@ -1,25 +1,27 @@
 package com.dsg.nexusmod;
 
 import java.io.File;
-import java.net.http.HttpClient;
 
 import javax.swing.SwingUtilities;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.dsg.nexusmod.controller.AbstractEventListener;
+import com.dsg.nexusmod.bootstrap.HostPluginServicesFactory;
+import com.dsg.nexusmod.bootstrap.PluginLoaderFactory;
+import com.dsg.nexusmod.bootstrap.StartupRecovery;
+import com.dsg.nexusmod.bootstrap.UpdateServiceFactory;
 import com.dsg.nexusmod.controller.Controller;
+import com.dsg.nexusmod.controller.MenuHost;
 import com.dsg.nexusmod.database.SessionFactory;
 import com.dsg.nexusmod.events.LoadMenuRequested;
 import com.dsg.nexusmod.events.PluginNotificationChanged;
 import com.dsg.nexusmod.model.Progress;
-import com.dsg.nexusmod.osgi.CoreResourses;
+import com.dsg.nexusmod.osgi.ExtensionPointRegistry;
 import com.dsg.nexusmod.osgi.HostEnvironment;
 import com.dsg.nexusmod.osgi.LoadPlugin;
 import com.dsg.nexusmod.osgi.LoggingPluginInstallService;
 import com.dsg.nexusmod.osgi.OsgiCore;
-import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.osgi.PluginInstallService;
@@ -36,19 +38,8 @@ import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.SidePanelContributor;
 import com.dsg.nexusmod.ui.ThemeContributor;
 import com.dsg.nexusmod.ui.ThemeRegistry;
-import com.dsg.nexusmod.updates.DefaultPluginUpdateService;
-import com.dsg.nexusmod.updates.PluginArtifactValidator;
-import com.dsg.nexusmod.updates.PluginBackupStore;
-import com.dsg.nexusmod.updates.PluginCatalogClient;
-import com.dsg.nexusmod.updates.PluginDownloader;
-import com.dsg.nexusmod.updates.PluginInstaller;
 import com.dsg.nexusmod.updates.PluginOperationLock;
-import com.dsg.nexusmod.updates.PluginUiHooks;
-import com.dsg.nexusmod.updates.PluginUpdateMaintenance;
-import com.dsg.nexusmod.updates.PluginUpdatePaths;
-import com.dsg.nexusmod.updates.PluginUpdateRecovery;
 import com.dsg.nexusmod.updates.PluginUpdateService;
-import com.dsg.nexusmod.updates.PluginUpdateSettings;
 import com.dsg.ui.AppController;
 import com.dsg.ui.AppUtilities;
 import com.dsg.ui.HostEventBus;
@@ -60,7 +51,6 @@ import com.dsg.ui.HostEventBus;
 public class HostBootstrap {
 
 	static {
-		// Garante que o logback resolva ${app.home} antes de qualquer logger.
 		System.setProperty("app.home", resolveAppHome().getAbsolutePath());
 	}
 
@@ -78,12 +68,6 @@ public class HostBootstrap {
 	private PluginUpdateService updateService;
 	private AppController app;
 
-	private final AbstractEventListener<LoadMenuRequested> eventLoadMenu = (event) -> {
-		if (app != null) {
-			app.getPanel().loadMenu();
-		}
-	};
-
 	public void start(String[] args) {
 		File pluginDir = new File(appHome, "plugins");
 		File dbDir = new File(appHome, "db");
@@ -92,10 +76,15 @@ public class HostBootstrap {
 
 		HostEnvironment hostEnvironment = new HostEnvironment(appHome.toPath(), pluginDir.toPath(),
 				new File(appHome, "staging").toPath());
-		OsgiCore osgiCore = new OsgiCore(new Pf4jOSGiAdapter(settingsService, hostEnvironment, eventBus));
+		ExtensionPointRegistry extensionRegistry = new ExtensionPointRegistry();
+		HostPluginServicesFactory servicesFactory = new HostPluginServicesFactory();
+
+		Pf4jOSGiAdapter adapter = new Pf4jOSGiAdapter(settingsService, hostEnvironment, eventBus,
+				extensionRegistry, servicesFactory);
+		OsgiCore osgiCore = new OsgiCore(adapter);
 		PluginInstallService pluginInstallService = new LoggingPluginInstallService(osgiCore);
-		AppServices appServices = new AppServices(session, settingsService, themeRegistry, osgiCore,
-				pluginInstallService, hostEnvironment);
+		servicesFactory.configure(session, osgiCore, settingsService, pluginInstallService,
+				hostEnvironment, eventBus);
 
 		app = AppUtilities.builder()
 				.eventBus(eventBus)
@@ -103,12 +92,17 @@ public class HostBootstrap {
 				.getMain();
 
 		app.setAppServices(osgiCore, settingsService, themeRegistry);
-		registerPluginOrder(osgiCore, appServices);
+		configureExtensionPoints(extensionRegistry, osgiCore, settingsService, themeRegistry);
 
-		runStartupPluginMaintenance();
-		loadPlugin(osgiCore, app, pluginDir);
-		updateService = createUpdateService(osgiCore, pluginLoader);
+		StartupRecovery.run(appHome.toPath(), settingsService);
+
+		pluginLoader = PluginLoaderFactory.create(osgiCore, app, pluginOperationLock);
+		updateService = UpdateServiceFactory.create(appHome.toPath(), osgiCore, settingsService,
+				pluginLoader, pluginOperationLock, app, eventBus);
+		servicesFactory.setPluginUpdateService(updateService);
 		app.setAppServices(osgiCore, settingsService, themeRegistry, updateService);
+
+		loadPlugins(osgiCore, pluginDir);
 		if (updateService != null) {
 			updateService.start();
 			Runtime.getRuntime().addShutdownHook(new Thread(this::closeUpdateService, "plugin-update-shutdown"));
@@ -117,68 +111,6 @@ public class HostBootstrap {
 		// Aplica o tema salvo somente após os plugins carregarem, para que
 		// temas contribuídos por plugins também possam ser reaplicados.
 		app.applySavedTheme();
-	}
-
-	private void runStartupPluginMaintenance() {
-		try {
-			PluginUpdatePaths paths = new PluginUpdatePaths(appHome.toPath());
-			PluginBackupStore backupStore = new PluginBackupStore(paths);
-			PluginArtifactValidator validator = new PluginArtifactValidator();
-			PluginUpdateRecovery.recover(paths, backupStore, validator);
-			int backupKeep = PluginUpdateSettings.DEFAULT_BACKUP_KEEP;
-			if (settingsService != null) {
-				try {
-					backupKeep = new PluginUpdateSettings(settingsService).backupKeep();
-				} catch (RuntimeException e) {
-					log.warn("Não foi possível ler plugins.backup.keep; usando valor padrão", e);
-				}
-			}
-			new PluginUpdateMaintenance(paths, backupStore, validator).run(backupKeep);
-		} catch (Throwable e) {
-			log.error("Falha na recuperação/manutenção de inicialização dos plugins", e);
-		}
-	}
-
-	private PluginUpdateService createUpdateService(OsgiCore osgiCore, PluginLoader loader) {
-		if (settingsService == null) {
-			log.warn("Serviço de atualização de plugins não iniciado: configurações indisponíveis");
-			return null;
-		}
-		try {
-			PluginUpdatePaths paths = new PluginUpdatePaths(appHome.toPath());
-			PluginUpdateSettings updateSettings = new PluginUpdateSettings(settingsService);
-			PluginBackupStore backupStore = new PluginBackupStore(paths);
-			PluginArtifactValidator validator = new PluginArtifactValidator();
-			PluginCatalogClient catalogClient = new PluginCatalogClient(updateSettings);
-			HttpClient httpClient = HttpClient.newBuilder()
-					.connectTimeout(PluginCatalogClient.DEFAULT_CONNECT_TIMEOUT)
-					.followRedirects(HttpClient.Redirect.NEVER)
-					.build();
-			PluginDownloader downloader = new PluginDownloader(paths, httpClient,
-					Math.toIntExact(PluginUpdateSettings.MAX_JAR_BYTES));
-			PluginUiHooks uiHooks = new PluginUiHooks() {
-				@Override
-				public void beforeReplace(String pluginId) {
-					SwingUtilities.invokeLater(() -> {
-						if (app != null) {
-							app.removeMenuByPlugin(pluginId);
-						}
-					});
-				}
-
-				@Override
-				public void afterReplace(String pluginId) {
-					SwingUtilities.invokeLater(() -> eventBus.publish(new LoadMenuRequested()));
-				}
-			};
-			PluginInstaller installer = new PluginInstaller(osgiCore, backupStore, pluginOperationLock,
-					paths, validator, uiHooks, loader, updateSettings.backupKeep());
-			return new DefaultPluginUpdateService(osgiCore, settingsService, paths, updateSettings,
-					catalogClient, downloader, validator, installer, backupStore);
-		} catch (RuntimeException e) {
-			log.error("Erro ao inicializar o serviço de atualização de plugins", e);
-			return null;
-		}
 	}
 
 	private void closeUpdateService() {
@@ -204,34 +136,18 @@ public class HostBootstrap {
 		}
 	}
 
-	private void loadPlugin(OsgiCore osgiCore, AppController app, File pluginDir) {
+	private void loadPlugins(OsgiCore osgiCore, File pluginDir) {
 		try {
 			if (!pluginDir.exists()) {
 				pluginDir.mkdirs();
 			}
-			pluginLoader = new PluginLoader(osgiCore, new PluginLoader.Listener() {
-				@Override
-				public void onPluginInstalled(String pluginId) {
-					log.trace("plugin instalado: {}", pluginId);
-					app.getPanel().loadMenu();
-				}
-
-				@Override
-				public void onPluginRemoved(String pluginId) {
-					log.trace("plugin removido: {}", pluginId);
-					app.removeMenuByPlugin(pluginId);
-					app.getPanel().loadMenu();
-				}
-			}, pluginOperationLock);
 			pluginLoader.startMonitoring(pluginDir.getCanonicalPath());
-
 			try {
 				Thread.sleep(50);
 				app.fireEvent(new Progress(0, "Bem vindo! "));
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
-
 		} catch (Exception e) {
 			log.error("Erro ao carregar plugins", e);
 		}
@@ -256,49 +172,58 @@ public class HostBootstrap {
 		return fromRoot;
 	}
 
-	private void registerPluginOrder(OsgiCore osgiCore, AppServices services) {
-		ThemeRegistry themeRegistry = services.themeRegistry();
-		SettingsService settingsService = services.settingsService();
+	/**
+	 * Configuração dos pontos de extensão do host. Novos pontos podem ser
+	 * registrados no {@link ExtensionPointRegistry} sem editar o {@code Main}.
+	 */
+	private void configureExtensionPoints(ExtensionPointRegistry registry, OsgiCore osgiCore,
+			SettingsService settingsService, ThemeRegistry themeRegistry) {
+		eventBus.subscribe(LoadMenuRequested.class, event -> {
+			if (app != null && app.getPanel() != null) {
+				app.getPanel().loadMenu();
+			}
+		});
 
-		app.registerEvent(LoadMenuRequested.class, eventLoadMenu);
-
-		osgiCore.registerPlugin(LoadPlugin.class, (item, plugin) -> {
+		registry.register(LoadPlugin.class, (item, plugin) -> {
 			if (plugin.state() != PluginState.STARTED) {
 				eventBus.publish(new PluginNotificationChanged(plugin.getPluginId()));
 			}
 		});
 
-		osgiCore.registerPlugin(OsgiPlugin.class, (extensionPoint, plugin) -> {
-			if (extensionPoint != null) {
-				extensionPoint.load(new CoreResourses(services.session(), osgiCore, plugin, settingsService,
-						services.pluginInstallService(), services.hostEnvironment(), eventBus));
-			}
-		});
-
-		osgiCore.registerPlugin(SettingsContributor.class, (extensionPoint, plugin) -> {
+		registry.register(SettingsContributor.class, (extensionPoint, plugin) -> {
 			if (extensionPoint != null && settingsService != null) {
 				settingsService.register(extensionPoint);
 			}
 		});
+		registry.registerUnload(SettingsContributor.class, (extensionPoint, plugin) -> {
+			if (extensionPoint != null && settingsService != null) {
+				settingsService.unregister(extensionPoint);
+			}
+		});
 
-		osgiCore.registerPlugin(ThemeContributor.class, (extensionPoint, plugin) -> {
+		registry.register(ThemeContributor.class, (extensionPoint, plugin) -> {
 			if (extensionPoint != null && themeRegistry != null) {
 				themeRegistry.register(extensionPoint);
 			}
 		});
+		registry.registerUnload(ThemeContributor.class, (extensionPoint, plugin) -> {
+			if (extensionPoint != null && themeRegistry != null) {
+				themeRegistry.unregister(extensionPoint);
+			}
+		});
 
-		osgiCore.registerPlugin(ItemMenu.class, (extensionPoint, plugin) -> {
+		registry.register(ItemMenu.class, (extensionPoint, plugin) -> {
 			if (extensionPoint != null) {
 				PluginContext.set(plugin);
 				try {
-					extensionPoint.addItemMenu(app, plugin);
+					extensionPoint.addItemMenu((MenuHost) app, plugin);
 				} finally {
 					PluginContext.clear();
 				}
 			}
 		});
 
-		osgiCore.registerPlugin(FooterAction.class, (extensionPoint, plugin) -> {
+		registry.register(FooterAction.class, (extensionPoint, plugin) -> {
 			if (extensionPoint != null) {
 				PluginContext.set(plugin);
 				try {
@@ -309,7 +234,7 @@ public class HostBootstrap {
 			}
 		});
 
-		osgiCore.registerPlugin(SidePanelContributor.class, (extensionPoint, plugin) -> {
+		registry.register(SidePanelContributor.class, (extensionPoint, plugin) -> {
 			if (extensionPoint != null) {
 				PluginContext.set(plugin);
 				try {
@@ -320,10 +245,12 @@ public class HostBootstrap {
 			}
 		});
 
-		osgiCore.registerPlugin(ControllerPlugin.class, (controllerPlugin, plugin) -> {
+		registry.register(ControllerPlugin.class, (controllerPlugin, plugin) -> {
 			if (controllerPlugin != null) {
-				Controller newController = controllerPlugin.newController(app, plugin);
-				app.addController(newController, plugin.getPluginId());
+				Controller newController = controllerPlugin.newController((MenuHost) app, plugin);
+				if (newController != null) {
+					app.addController(newController, plugin.getPluginId());
+				}
 			}
 		});
 	}

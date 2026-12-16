@@ -9,5 +9,11 @@ public interface ThemeRegistry {
 
 	void register(ThemeContributor contributor);
 
+	/**
+	 * Remove um tema contribuído por um plugin.
+	 */
+	default void unregister(ThemeContributor contributor) {
+	}
+
 	List<ThemeContributor> getContributors();
 }

@@ -34,6 +34,8 @@ import javax.swing.border.MatteBorder;
 
 import com.dsg.nexusmod.controller.AbstractEventListener;
 import com.dsg.nexusmod.events.EventBus;
+import com.dsg.nexusmod.events.MenuItemBadgeChanged;
+import com.dsg.nexusmod.events.MenuItemVisibilityChanged;
 import com.dsg.nexusmod.events.MenuToggleRequested;
 import com.dsg.nexusmod.events.Subscription;
 import com.dsg.ui.HostEventBus;
@@ -326,10 +328,7 @@ public class CustomSideMenu extends JPanel {
 				menuItem.setVisible(false);
 				menuItem.setBadgeNumber(0);
 				delete.add(menuItem);
-				if (eventBus instanceof HostEventBus hostEventBus) {
-					hostEventBus.removeEvent(menuItem.getId()+".badgeNumber");
-					hostEventBus.removeEvent(menuItem.getId()+".visible");
-				}
+				menuItem.disposeBusEvents();
 			}
 		}
 		delete.forEach(menuItem->{
@@ -357,26 +356,46 @@ public class CustomSideMenu extends JPanel {
         protected MenuItem root;
         private final List<CustomSideMenu.MenuItem> filhos = new ArrayList<CustomSideMenu.MenuItem>();
 
-        private final AbstractEventListener<Object> eventBadgeNumber = (date)-> {
-        	this.setBadgeNumber((int)date) ;
-        	labelIcon.setVisible(true);
-        };
-
-        private final AbstractEventListener<Object> eventVisible = (date)-> {
-        	setItemVisible((boolean)date);
-        };
+        private Subscription badgeSubscription;
+        private Subscription visibilitySubscription;
 
         private void registerBusEvents(EventBus bus) {
-        	if (bus instanceof HostEventBus hostEventBus) {
-        		hostEventBus.registerEvent(this.item.getId()+".badgeNumber", eventBadgeNumber);
-        		hostEventBus.registerEvent(this.item.getId()+".visible", eventVisible);
+        	if (bus == null) {
+        		return;
         	}
+        	badgeSubscription = bus.subscribe(MenuItemBadgeChanged.class, event -> {
+        		if (matchesMenu(event.menuId())) {
+        			this.setBadgeNumber(event.badgeNumber());
+        			labelIcon.setVisible(true);
+        		}
+        	});
+        	visibilitySubscription = bus.subscribe(MenuItemVisibilityChanged.class, event -> {
+        		if (matchesMenu(event.menuId())) {
+        			setItemVisible(event.visible());
+        		}
+        	});
+        }
+
+        private boolean matchesMenu(String menuId) {
+        	if (menuId == null) {
+        		return false;
+        	}
+        	String id = this.item.getId();
+        	return id.equals(menuId) || id.endsWith("." + menuId);
         }
 
         private void unregisterBusEvents(EventBus bus) {
-        	if (bus instanceof HostEventBus hostEventBus) {
-        		hostEventBus.removeEvent(this.item.getId()+".badgeNumber");
-        		hostEventBus.removeEvent(this.item.getId()+".visible");
+        	disposeBusEvents();
+        }
+
+        private void disposeBusEvents() {
+        	if (badgeSubscription != null) {
+        		badgeSubscription.unsubscribe();
+        		badgeSubscription = null;
+        	}
+        	if (visibilitySubscription != null) {
+        		visibilitySubscription.unsubscribe();
+        		visibilitySubscription = null;
         	}
         }
 

@@ -149,21 +149,7 @@ class UIExtensionContractsTest {
 		}
 
 		@Override
-		public <T> void fireEvent(String event, T date) {
-			fired.incrementAndGet();
-		}
-
-		@Override
-		public <T> void menuEvent(String menu, String event, T date) {
-			fired.incrementAndGet();
-		}
-
-		@Override
 		public <T> void registerEvent(Class<T> eventClass, AbstractEventListener<T> eventListener) {
-		}
-
-		@Override
-		public <T> void registerEvent(String event, AbstractEventListener<T> eventListener) {
 		}
 
 		@Override

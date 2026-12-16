@@ -469,6 +469,78 @@ class SidePanelTest {
 		return found;
 	}
 
+
+	@Test
+	void criacaoDoPainelEhLazyEOverlayEhDescartadoAoFechar() throws Exception {
+		InMemorySettings settings = new InMemorySettings();
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			AppController controller = new AppController(app, null);
+			controller.setAppServices(null, settings);
+			AtomicInteger created = new AtomicInteger();
+			AtomicInteger disposed = new AtomicInteger();
+			SidePanelContributor contributor = new SidePanelContributor() {
+				@Override
+				public String id() {
+					return "overlay-lazy";
+				}
+
+				@Override
+				public String title() {
+					return "Overlay Lazy";
+				}
+
+				@Override
+				public SidePanelMode mode() {
+					return SidePanelMode.OVERLAY;
+				}
+
+				@Override
+				public com.dsg.nexusmod.controller.ControllerContent<? extends JPanel> createController() {
+					created.incrementAndGet();
+					return new TestController() {
+						@Override
+						public void onDispose() {
+							super.onDispose();
+							disposed.incrementAndGet();
+						}
+					};
+				}
+			};
+
+			controller.addSidePanel(contributor, "plugin-a");
+			assertEquals(0, created.get(), "createController deve ser postergado até a primeira abertura");
+
+			controller.openSidePanel("overlay-lazy");
+			assertEquals(1, created.get());
+
+			controller.closeSidePanel();
+			assertEquals(1, disposed.get(), "OVERLAY deve ser descartado ao fechar");
+
+			controller.openSidePanel("overlay-lazy");
+			assertEquals(2, created.get());
+		});
+	}
+
+	@Test
+	void eventoPluginUnloadedRemovePainelSemTelaDeConfiguracoes() throws Exception {
+		InMemorySettings settings = new InMemorySettings();
+		AtomicReference<JPanelApp> appRef = new AtomicReference<>();
+		onEdt(() -> {
+			HostEventBus bus = new HostEventBus();
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			appRef.set(app);
+			AppController controller = new AppController(app, null, bus);
+			controller.setAppServices(null, settings);
+			controller.addSidePanel(overlayContributor("p-unload", "P Unload"), "plugin-a");
+			assertTrue(app.hasSidePanel("p-unload"));
+			bus.publish(new com.dsg.nexusmod.events.PluginUnloaded("plugin-a"));
+		});
+		SwingUtilities.invokeAndWait(() -> {
+		});
+		assertFalse(appRef.get().hasSidePanel("p-unload"));
+	}
+
 	private static class TestContributor implements SidePanelContributor {
 		private final String id;
 		private final String title;

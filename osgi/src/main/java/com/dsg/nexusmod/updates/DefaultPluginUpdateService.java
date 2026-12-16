@@ -57,15 +57,14 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
     private final ExecutorService workExecutor;
     private final ScheduledExecutorService scheduler;
 
-    private final ConcurrentHashMap<String, PluginUpdateStatus> statuses = new ConcurrentHashMap<>();
-    private final CopyOnWriteArrayList<Consumer<PluginUpdateStatus>> listeners = new CopyOnWriteArrayList<>();
+    private final PluginUpdateNotifier notifier = new PluginUpdateNotifier();
     private final AtomicReference<CompletableFuture<Void>> inFlightCheck = new AtomicReference<>();
     private final Set<String> activeOperations = ConcurrentHashMap.newKeySet();
-    private final Object statusLock = new Object();
-    private final Object lifecycleLock = new Object();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private boolean started;
-    private ScheduledFuture<?> scheduledCheck;
+    private final PluginUpdateStatusFactory statusFactory;
+    private final PluginUpdateScheduler schedulerController;
+    private final PluginCatalogChecker catalogChecker;
+    private final PluginRollbackCoordinator rollbackCoordinator;
 
     public DefaultPluginUpdateService(
             OSGiFramework osgiService,
@@ -114,6 +113,12 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                 ? scheduler
                 : Executors.newSingleThreadScheduledExecutor(
                         Thread.ofVirtual().name("plugin-update-scheduler-", 0).factory());
+        this.statusFactory = new PluginUpdateStatusFactory(backupStore, settings);
+        this.schedulerController = new PluginUpdateScheduler(settings, this.scheduler, this::runScheduledCheck,
+                INITIAL_CHECK_DELAY_SECONDS);
+        this.catalogChecker = new PluginCatalogChecker(osgiService, settings, catalogClient, notifier, statusFactory);
+        this.rollbackCoordinator = new PluginRollbackCoordinator(osgiService, installer, settings, catalogClient,
+                notifier, statusFactory);
     }
 
     @Override
@@ -141,36 +146,13 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
         catalogClient.invalidateCache();
         settings.clearHttpCache();
-        synchronized (statusLock) {
-            statuses.clear();
-        }
+        notifier.clear();
         checkForUpdates(false);
     }
 
     @Override
     public void start() {
-        synchronized (lifecycleLock) {
-            if (closed.get() || started) {
-                return;
-            }
-            if (!settings.autoCheck()) {
-                log.info("Verificação automática de atualizações desativada nas configurações");
-                return;
-            }
-            started = true;
-            int hours = settings.intervalHours();
-            try {
-                scheduledCheck = scheduler.scheduleWithFixedDelay(
-                        this::runScheduledCheck,
-                        INITIAL_CHECK_DELAY_SECONDS,
-                        TimeUnit.HOURS.toSeconds(hours),
-                        TimeUnit.SECONDS);
-            } catch (RuntimeException ex) {
-                started = false;
-                scheduledCheck = null;
-                log.warn("Não foi possível agendar a verificação automática de atualizações", ex);
-            }
-        }
+        schedulerController.start();
     }
 
     @Override
@@ -198,29 +180,22 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
 
     @Override
     public PluginUpdateStatus statusOf(String pluginId) {
-        if (pluginId == null) {
-            return null;
-        }
-        return statuses.get(pluginId);
+        return notifier.statusOf(pluginId);
     }
 
     @Override
     public Map<String, PluginUpdateStatus> statuses() {
-        return Map.copyOf(statuses);
+        return notifier.statuses();
     }
 
     @Override
     public void addListener(Consumer<PluginUpdateStatus> listener) {
-        if (listener != null) {
-            listeners.add(listener);
-        }
+        notifier.addListener(listener);
     }
 
     @Override
     public void removeListener(Consumer<PluginUpdateStatus> listener) {
-        if (listener != null) {
-            listeners.remove(listener);
-        }
+        notifier.removeListener(listener);
     }
 
     @Override
@@ -234,7 +209,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         if (activeOperations.contains(safeId)) {
             return operationInProgress(safeId);
         }
-        PluginUpdateStatus current = statuses.get(safeId);
+        PluginUpdateStatus current = notifier.statusOf(safeId);
         if (current == null || !current.updateAvailable() || current.release() == null) {
             return CompletableFuture.failedFuture(new PluginUpdateException(
                     PluginUpdateErrorCode.UPDATE_NOT_AVAILABLE,
@@ -268,7 +243,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         if (activeOperations.contains(safeId)) {
             return operationInProgress(safeId);
         }
-        PluginUpdateStatus current = statuses.get(safeId);
+        PluginUpdateStatus current = notifier.statusOf(safeId);
         if (current == null || current.release() == null) {
             return CompletableFuture.failedFuture(new PluginUpdateException(
                     PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
@@ -280,7 +255,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                     "Plugin '" + safeId + "' já está instalado"));
         }
         PluginRelease release = current.release();
-        if (!isAppCompatible(release)) {
+        if (!PluginUpdateStatusFactory.isAppCompatible(release)) {
             return CompletableFuture.failedFuture(new PluginUpdateException(
                     PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
                     "Plugin '" + safeId + "' requer a versão mínima " + release.minAppVersion()
@@ -324,7 +299,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             return operationInProgress(safeId);
         }
         String installedVersion = currentInstalledVersion(safeId);
-        List<String> backups = safeRollbackVersions(safeId);
+        List<String> backups = statusFactory.safeRollbackVersions(safeId);
         if (!backups.contains(safeTarget) || safeTarget.equals(installedVersion)) {
             return CompletableFuture.failedFuture(new PluginUpdateException(
                     PluginUpdateErrorCode.ROLLBACK_UNAVAILABLE,
@@ -356,15 +331,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        ScheduledFuture<?> scheduled;
-        synchronized (lifecycleLock) {
-            started = false;
-            scheduled = scheduledCheck;
-            scheduledCheck = null;
-        }
-        if (scheduled != null) {
-            scheduled.cancel(false);
-        }
+        schedulerController.close();
         workExecutor.shutdownNow();
         scheduler.shutdownNow();
     }
@@ -379,7 +346,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
 
     private void executeCheck(boolean manual, CompletableFuture<Void> future) {
         try {
-            performCheck(manual);
+            catalogChecker.performCheck(manual);
             future.complete(null);
         } catch (RuntimeException ex) {
             PluginUpdateException error = asUpdateException(
@@ -396,68 +363,6 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         } finally {
             inFlightCheck.compareAndSet(future, null);
         }
-    }
-
-    private void performCheck(boolean manual) {
-        PluginCatalog catalog;
-        try {
-            catalog = catalogClient.fetch();
-        } catch (PluginUpdateException ex) {
-            if (manual) {
-                throw ex;
-            }
-            log.warn("Verificação automática do catálogo falhou: {}", ex.getMessage());
-            return;
-        } catch (RuntimeException ex) {
-            PluginUpdateException wrapped = new PluginUpdateException(
-                    PluginUpdateErrorCode.CATALOG_UNAVAILABLE,
-                    "Falha ao buscar o catálogo de plugins: " + describe(ex),
-                    ex);
-            if (manual) {
-                throw wrapped;
-            }
-            log.warn("Verificação automática do catálogo falhou: {}", wrapped.getMessage());
-            return;
-        }
-        Instant checkedAt = Instant.now();
-        try {
-            settings.saveLastCheckedAt(checkedAt);
-        } catch (RuntimeException ex) {
-            log.warn("Não foi possível persistir a última verificação do catálogo", ex);
-        }
-        publishCatalogStatuses(catalog, checkedAt);
-    }
-
-    private void publishCatalogStatuses(PluginCatalog catalog, Instant checkedAt) {
-        Map<String, String> installedVersions = new LinkedHashMap<>();
-        List<Plugin> available = osgiService.availablePlugins();
-        if (available != null) {
-            for (Plugin plugin : available) {
-                String pluginId = plugin.getPluginId();
-                if (pluginId != null) {
-                    installedVersions.put(pluginId, plugin.version());
-                }
-            }
-        }
-        Map<String, PluginUpdateStatus> computed = new LinkedHashMap<>();
-        for (PluginRelease release : catalog.releases()) {
-            String pluginId = release.pluginId();
-            if (installedVersions.containsKey(pluginId)) {
-                computed.put(pluginId,
-                        buildStatus(pluginId, installedVersions.get(pluginId), release, checkedAt));
-            } else {
-                computed.put(pluginId, buildCatalogOnlyStatus(release, checkedAt));
-            }
-        }
-        List<PluginUpdateStatus> changed = new ArrayList<>();
-        synchronized (statusLock) {
-            statuses.keySet().removeIf(pluginId -> !computed.containsKey(pluginId));
-            for (Map.Entry<String, PluginUpdateStatus> entry : computed.entrySet()) {
-                statuses.put(entry.getKey(), entry.getValue());
-                changed.add(entry.getValue());
-            }
-        }
-        changed.forEach(this::notifyListeners);
     }
 
     private void runUpdate(
@@ -479,9 +384,9 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             if (installedVersion == null) {
                 installedVersion = release.version();
             }
-            PluginUpdateStatus updated = buildStatus(
-                    pluginId, installedVersion, release, effectiveCheckedAt(lastCheckedAt));
-            publishStatus(updated);
+            PluginUpdateStatus updated = statusFactory.buildStatus(
+                    pluginId, installedVersion, release, statusFactory.effectiveCheckedAt(lastCheckedAt));
+            notifier.publishStatus(updated);
             future.complete(null);
         } catch (RuntimeException ex) {
             log.warn("Falha ao atualizar o plugin {} para {}: {}",
@@ -555,7 +460,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
                                     + "' não está disponível no catálogo");
                 }
                 checkDependencyVersion(pluginId, dependency, dependencyRelease.version());
-                if (!isAppCompatible(dependencyRelease)) {
+                if (!PluginUpdateStatusFactory.isAppCompatible(dependencyRelease)) {
                     throw new PluginUpdateException(
                             PluginUpdateErrorCode.INSTALL_NOT_AVAILABLE,
                             "Dependência '" + dependencyId + "' do plugin '" + pluginId
@@ -579,8 +484,8 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             if (installedVersion == null) {
                 installedVersion = release.version();
             }
-            publishStatus(buildStatus(
-                    pluginId, installedVersion, release, effectiveCheckedAt(lastCheckedAt)));
+            notifier.publishStatus(statusFactory.buildStatus(
+                    pluginId, installedVersion, release, statusFactory.effectiveCheckedAt(lastCheckedAt)));
         } catch (RuntimeException ex) {
             log.warn("Falha ao instalar o plugin {} na versão {}: {}",
                     pluginId, release.version(), ex.getMessage());
@@ -619,7 +524,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
     }
 
     private PluginRelease findCatalogRelease(String pluginId) {
-        PluginUpdateStatus status = statuses.get(pluginId);
+        PluginUpdateStatus status = notifier.statusOf(pluginId);
         if (status != null && status.release() != null) {
             return status.release();
         }
@@ -644,27 +549,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
 
     private void runRollback(String pluginId, String targetVersion, CompletableFuture<Void> future) {
         try {
-            installer.rollback(pluginId, targetVersion);
-            PluginUpdateStatus previous = statuses.get(pluginId);
-            PluginRelease release = resolveRelease(pluginId, previous == null ? null : previous.release());
-            Instant lastCheckedAt = previous == null
-                    ? settings.lastCheckedAt().orElse(null)
-                    : previous.lastCheckedAt();
-            String installedVersion = currentInstalledVersion(pluginId);
-            if (installedVersion == null) {
-                installedVersion = targetVersion;
-            }
-            PluginUpdateStatus updated = buildStatus(
-                    pluginId, installedVersion, release, effectiveCheckedAt(lastCheckedAt));
-            publishStatus(updated);
-            future.complete(null);
-        } catch (RuntimeException ex) {
-            log.warn("Falha ao aplicar rollback do plugin {} para {}: {}",
-                    pluginId, targetVersion, ex.getMessage());
-            future.completeExceptionally(asUpdateException(
-                    ex,
-                    PluginUpdateErrorCode.ROLLBACK_FAILED,
-                    "Falha ao aplicar rollback do plugin '" + pluginId + "'"));
+            rollbackCoordinator.runRollback(pluginId, targetVersion, future);
         } finally {
             activeOperations.remove(pluginId);
         }
@@ -689,133 +574,8 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
     }
 
-    private PluginUpdateStatus buildStatus(
-            String pluginId,
-            String installedVersion,
-            PluginRelease release,
-            Instant lastCheckedAt) {
-        List<String> rollback = safeRollbackVersions(pluginId).stream()
-                .filter(version -> !version.equals(installedVersion))
-                .toList();
-        boolean updateAvailable = isUpdateAvailable(release, installedVersion);
-        return new PluginUpdateStatus(
-                pluginId,
-                installedVersion,
-                release == null ? null : release.version(),
-                updateAvailable,
-                !rollback.isEmpty(),
-                rollback,
-                release,
-                lastCheckedAt,
-                null);
-    }
-
-    private static PluginUpdateStatus buildCatalogOnlyStatus(PluginRelease release, Instant lastCheckedAt) {
-        return new PluginUpdateStatus(
-                release.pluginId(),
-                null,
-                release.version(),
-                false,
-                false,
-                List.of(),
-                release,
-                lastCheckedAt,
-                null);
-    }
-
-    private static boolean isUpdateAvailable(PluginRelease release, String installedVersion) {
-        if (release == null) {
-            return false;
-        }
-        Optional<PluginVersion> installed = PluginVersion.tryParse(installedVersion);
-        Optional<PluginVersion> latest = PluginVersion.tryParse(release.version());
-        if (installed.isEmpty() || latest.isEmpty()) {
-            return false;
-        }
-        if (latest.get().compareTo(installed.get()) <= 0) {
-            return false;
-        }
-        return isAppCompatible(release);
-    }
-
-    private static boolean isAppCompatible(PluginRelease release) {
-        if (release == null) {
-            return false;
-        }
-        String minAppVersion = release.minAppVersion() == null || release.minAppVersion().isBlank()
-                ? "0.0.0"
-                : release.minAppVersion();
-        Optional<PluginVersion> minApp = PluginVersion.tryParse(minAppVersion);
-        Optional<PluginVersion> app = PluginVersion.tryParse(AppInfo.VERSION);
-        if (minApp.isEmpty() || app.isEmpty()) {
-            return false;
-        }
-        return minApp.get().compareTo(app.get()) <= 0;
-    }
-
-    private void publishStatus(PluginUpdateStatus status) {
-        synchronized (statusLock) {
-            statuses.put(status.pluginId(), status);
-        }
-        notifyListeners(status);
-    }
-
-    private void notifyListeners(PluginUpdateStatus status) {
-        for (Consumer<PluginUpdateStatus> listener : listeners) {
-            try {
-                listener.accept(status);
-            } catch (RuntimeException ex) {
-                log.warn("Listener de atualização de plugins lançou exceção", ex);
-            }
-        }
-    }
-
     private String currentInstalledVersion(String pluginId) {
-        List<Plugin> available = osgiService.availablePlugins();
-        if (available == null) {
-            return null;
-        }
-        for (Plugin plugin : available) {
-            if (pluginId.equals(plugin.getPluginId())) {
-                return plugin.version();
-            }
-        }
-        return null;
-    }
-
-    private PluginRelease resolveRelease(String pluginId, PluginRelease current) {
-        if (current != null) {
-            return current;
-        }
-        try {
-            return catalogClient.cachedCatalog()
-                    .flatMap(catalog -> catalog.releases().stream()
-                            .filter(release -> pluginId.equals(release.pluginId()))
-                            .findFirst())
-                    .orElse(null);
-        } catch (RuntimeException ex) {
-            return null;
-        }
-    }
-
-    private List<String> safeRollbackVersions(String pluginId) {
-        try {
-            return backupStore.versions(pluginId);
-        } catch (RuntimeException ex) {
-            log.warn("Não foi possível listar backups do plugin {}: {}", pluginId, ex.getMessage());
-            return List.of();
-        }
-    }
-
-    private Instant effectiveCheckedAt(Instant lastCheckedAt) {
-        if (lastCheckedAt != null) {
-            return lastCheckedAt;
-        }
-        try {
-            return settings.lastCheckedAt().orElse(null);
-        } catch (RuntimeException ex) {
-            return null;
-        }
+        return PluginUpdateStatusFactory.currentInstalledVersion(osgiService, pluginId);
     }
 
     private CompletableFuture<Void> operationInProgress(String pluginId) {

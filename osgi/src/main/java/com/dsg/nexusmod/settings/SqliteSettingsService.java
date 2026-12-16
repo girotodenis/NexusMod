@@ -91,6 +91,13 @@ public class SqliteSettingsService implements SettingsService {
 	}
 
 	@Override
+	public void unregister(SettingsContributor contributor) {
+		if (contributor != null) {
+			contributors.removeIf(current -> current == contributor || current.id().equals(contributor.id()));
+		}
+	}
+
+	@Override
 	public List<SettingsContributor> getContributors() {
 		return new ArrayList<>(contributors);
 	}

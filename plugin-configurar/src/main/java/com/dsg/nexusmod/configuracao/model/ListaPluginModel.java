@@ -2,16 +2,18 @@ package com.dsg.nexusmod.configuracao.model;
 
 import java.util.List;
 
-import com.dsg.nexusmod.model.ModelAbstract;
+import com.dsg.nexusmod.model.ModelObserver;
+import com.dsg.nexusmod.model.ObservableModel;
 import com.dsg.nexusmod.osgi.Plugin;
 
-public class ListaPluginModel extends ModelAbstract<List<PluginModel>> implements PluginObserver {
+public class ListaPluginModel implements PluginObserver {
 
 
+	private final ObservableModel<List<PluginModel>> model;
 	List<PluginModel> plugins;
 	
 	public ListaPluginModel(List<PluginModel> plugins) {
-		super(plugins);
+		this.model = new ObservableModel<>(plugins);
 		this.plugins = plugins;
 	}
 	
@@ -51,5 +53,25 @@ public class ListaPluginModel extends ModelAbstract<List<PluginModel>> implement
 		notifyObservers();
 	}
 	
+
+	public List<PluginModel> getModel() {
+		return model.getModel();
+	}
+
+	public void addObserver(ModelObserver<List<PluginModel>> observer) {
+		model.addObserver(observer);
+	}
+
+	public void removeObserver(ModelObserver<List<PluginModel>> observer) {
+		model.removeObserver(observer);
+	}
+
+	public void clearObservers() {
+		model.clearObservers();
+	}
+
+	public void notifyObservers() {
+		model.notifyObservers();
+	}
 
 }

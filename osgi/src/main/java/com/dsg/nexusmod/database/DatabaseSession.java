@@ -5,9 +5,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import com.dsg.nexusmod.osgi.DataAccessException;
 import com.dsg.nexusmod.osgi.Session;
+import com.dsg.nexusmod.osgi.UnitOfWork;
 
-public class DatabaseSession implements Session {
+public class DatabaseSession implements Session, UnitOfWork {
 
     private final Connection connection;
 
@@ -21,6 +23,34 @@ public class DatabaseSession implements Session {
     @Deprecated
     public DatabaseSession() {
         this(DatabaseManager.getConnection());
+    }
+
+
+    @Override
+    public void begin() {
+        try {
+            beginTransaction();
+        } catch (SQLException e) {
+            throw new DataAccessException("Erro ao iniciar transação", e);
+        }
+    }
+
+    @Override
+    public void commit() {
+        try {
+            commitTransaction();
+        } catch (SQLException e) {
+            throw new DataAccessException("Erro ao confirmar transação", e);
+        }
+    }
+
+    @Override
+    public void rollback() {
+        try {
+            rollbackTransaction();
+        } catch (SQLException e) {
+            throw new DataAccessException("Erro ao cancelar transação", e);
+        }
     }
 
     /**

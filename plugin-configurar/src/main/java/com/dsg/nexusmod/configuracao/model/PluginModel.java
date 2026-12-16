@@ -1,16 +1,18 @@
 package com.dsg.nexusmod.configuracao.model;
 
-import com.dsg.nexusmod.model.ModelAbstract;
+import com.dsg.nexusmod.model.ModelObserver;
+import com.dsg.nexusmod.model.ObservableModel;
 import com.dsg.nexusmod.osgi.Plugin;
 
-public class PluginModel extends ModelAbstract<Plugin> {
+public class PluginModel {
 
+	private final ObservableModel<Plugin> model;
 	private Plugin plugin;
 	private boolean disable = false;
 	private boolean notificacao = false;
 
 	public PluginModel(Plugin plugin) {
-		super(plugin);
+		this.model = new ObservableModel<>(plugin);
 		this.plugin = plugin;
 	}
 
@@ -54,6 +56,26 @@ public class PluginModel extends ModelAbstract<Plugin> {
 	public void setDisable(boolean disable) {
 		this.disable = disable;
 		notifyObservers();
+	}
+
+	public Plugin getModel() {
+		return model.getModel();
+	}
+
+	public void addObserver(ModelObserver<Plugin> observer) {
+		model.addObserver(observer);
+	}
+
+	public void removeObserver(ModelObserver<Plugin> observer) {
+		model.removeObserver(observer);
+	}
+
+	public void clearObservers() {
+		model.clearObservers();
+	}
+
+	public void notifyObservers() {
+		model.notifyObservers();
 	}
 
 }

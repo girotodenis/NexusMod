@@ -22,6 +22,13 @@ public class DefaultThemeRegistry implements ThemeRegistry {
 	}
 
 	@Override
+	public void unregister(ThemeContributor contributor) {
+		if (contributor != null) {
+			contributors.removeIf(current -> current == contributor || current.id().equals(contributor.id()));
+		}
+	}
+
+	@Override
 	public List<ThemeContributor> getContributors() {
 		return new ArrayList<>(contributors);
 	}

@@ -17,6 +17,8 @@ import com.dsg.nexusmod.configuracao.model.PluginObserver;
 import com.dsg.nexusmod.configuracao.ui.ConfiguracaoView;
 import com.dsg.nexusmod.controller.AbstractEventListener;
 import com.dsg.nexusmod.events.LoadMenuRequested;
+import com.dsg.nexusmod.events.MenuItemBadgeChanged;
+import com.dsg.nexusmod.events.MenuItemVisibilityChanged;
 import com.dsg.nexusmod.events.PluginNotificationChanged;
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.ControllerRoot;
@@ -82,7 +84,7 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 				count++;
 			}
 		});
-		contextApp.menuEvent("Configuração", "badgeNumber", count);
+		contextApp.fireEvent(new MenuItemBadgeChanged("Configuração", count));
 	}
 	
 
@@ -131,7 +133,7 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 
 	public void stop() {
 		listaPlugin.clear();
-		contextApp.menuEvent("Configuração","visible", false);
+		contextApp.fireEvent(new MenuItemVisibilityChanged("Configuração", false));
 	}
 
 	public void start() {

@@ -2,30 +2,42 @@ package com.dsg.nexusmod.osgi;
 
 import org.pf4j.ExtensionPoint;
 
+public interface OsgiPlugin extends ExtensionPoint {
 
-public interface OsgiPlugin extends ExtensionPoint{
-	
 	/**
-	 * Chamado quando o plugin é instalado/carregado. Recebe os recursos da base
-	 * (sessão de banco, serviço OSGi, metadados e configurações).
+	 * Recebe os serviços tipados do host. Plugins novos devem sobrescrever este
+	 * método.
 	 */
-	void load(CoreResourses resourses);
-	
+	default void configure(PluginServices services) {
+	}
+
 	/**
-	 * Chamado quando o plugin é iniciado. Libera/incializa recursos como threads,
+	 * Compatibilidade com plugins antigos.
+	 *
+	 * @deprecated sobrescreva {@link #configure(PluginServices)}.
+	 */
+	@Deprecated
+	default void load(CoreResourses resourses) {
+	}
+
+	/**
+	 * Chamado quando o plugin é iniciado. Libera/inicializa recursos como threads,
 	 * conexões e listeners.
 	 */
-	default void start() {}
+	default void start() {
+	}
 
 	/**
 	 * Chamado quando o plugin é parado. Deve liberar recursos ativos (timers,
-	 * threads, conexões, listeners registrados).
+	 * threads, conexões, listeners registrados). Idempotente.
 	 */
-	default void stop() {}
+	default void stop() {
+	}
 
 	/**
 	 * Chamado quando o plugin é removido/desinstalado. Liberação final de
-	 * recursos.
+	 * recursos. Idempotente.
 	 */
-	default void dispose() {}
+	default void dispose() {
+	}
 }
