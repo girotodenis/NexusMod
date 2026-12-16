@@ -22,6 +22,7 @@ import com.dsg.nexusmod.controller.MenuItem;
 import com.dsg.nexusmod.model.Progress;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.PluginContext;
+import com.dsg.nexusmod.ui.FooterAction;
 import com.dsg.nexusmod.ui.OnChange;
 import com.dsg.nexusmod.ui.OnDispose;
 import com.dsg.nexusmod.ui.OnHide;
@@ -71,6 +72,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	public AppController(JPanelApp panel,JFrame frame) {
 		this.panel = panel;
 		this.frame = frame;
+		this.panel.setControllerRoot(this);
 		this.notificationManager = new TaskNotificationManager(frame.getLayeredPane());
 		
 		registerEvent(Progress.class, eventProgressBar);
@@ -297,6 +299,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		if (pluginId == null) {
 			return;
 		}
+		getPanel().removeFooterActionsByPlugin(pluginId);
 		getPanel().removeMenuByPlugin(pluginId);
 
 		if (currentContent != null && pluginId.equals(contentPluginIds.get(currentContent))) {
@@ -322,6 +325,35 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		}
 	}
 	
+	public void addFooterAction(FooterAction action) {
+		addFooterAction(action, null);
+	}
+
+	public void addFooterAction(FooterAction action, String pluginId) {
+		if (action == null) {
+			return;
+		}
+		String resolvedPluginId = pluginId;
+		com.dsg.nexusmod.osgi.Plugin current = PluginContext.current();
+		if (current != null) {
+			resolvedPluginId = current.getPluginId();
+		}
+		getPanel().addFooterAction(action, resolvedPluginId);
+	}
+
+	public void removeFooterAction(String id) {
+		getPanel().removeFooterAction(id);
+	}
+
+	public void removeFooterActionsByPlugin(String pluginId) {
+		getPanel().removeFooterActionsByPlugin(pluginId);
+	}
+
+	@Override
+	public void refreshFooterActions() {
+		getPanel().refreshFooterActions();
+	}
+
 	@Override
 	public <T> void fireEvent(T event) {
 		

@@ -8,11 +8,29 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluído.
 | Fase | Arquivo | Status | Data | Resumo / observações |
 | --- | --- | --- | --- | --- |
 | 1 | [01-contratos-ui-extensoes](01-contratos-ui-extensoes.md) | [x] | 2026-12-16 | Contratos aditivos em `pf4j-common` |
-| 2 | [02-rodape-icones-acoes](02-rodape-icones-acoes.md) | [ ] | — | — |
+| 2 | [02-rodape-icones-acoes](02-rodape-icones-acoes.md) | [x] | 2026-12-16 | Ícones/menus de plugins no rodapé |
 | 3 | [03-painel-lateral-dock-overlay](03-painel-lateral-dock-overlay.md) | [ ] | — | — |
 | 4 | [04-exemplo-docs-validacao](04-exemplo-docs-validacao.md) | [ ] | — | — |
 
 ## Handoff atual
+
+- **Fase 02 concluída (2026-12-16):** ícones e menus de plugins no rodapé.
+  - `JPanelApp`: container de ações de plugins entre Logs e Configurações,
+    ordenado por `order()`, ícone 16px com tooltip/cursor de mão, clique direto
+    via `onAction(root)` ou menu `JPopupMenu` com `menuItems()` recalculado na
+    abertura (itens habilitado/desabilitado e separadores), realce por
+    `active()`, `refreshFooterActions()`, remoção por id/pluginId fechando o
+    popup aberto e substituição sem duplicar ao re-registrar o mesmo id.
+  - `AppController`: `addFooterAction(...)` com `pluginId` via `PluginContext`
+    (fallback parâmetro), `removeFooterAction`, `removeFooterActionsByPlugin`,
+    `refreshFooterActions()` e limpeza de rodapé em `removeMenuByPlugin`.
+  - `Main`: registro de `FooterAction.class` com `PluginContext.set/clear`.
+  - Testes: `FooterActionsTest` (8 testes) cobrindo posição, ordenação,
+    ação direta, popup/separador/desabilitado, realce/refresh, remoção por
+    plugin, substituição por id e ícones nativos.
+  - Validação: `mvn -B -pl pf4j-common,osgi,ui-core -am test` (23/49/127
+    testes, sem falhas) e `mvn -B -DskipTests package` (BUILD SUCCESS).
+  - Próxima fase sugerida: Fase 03 — painel lateral dock/overlay.
 
 - **Fase 01 concluída (2026-12-16):** contratos aditivos de extensão de UI em
   `pf4j-common` (`com.dsg.nexusmod.ui`).

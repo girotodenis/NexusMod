@@ -2,11 +2,14 @@ package com.dsg.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.KeyEvent;
@@ -33,7 +36,10 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JSeparator;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -43,6 +49,8 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.MatteBorder;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Style;
 import javax.swing.text.StyleConstants;
@@ -52,6 +60,9 @@ import javax.swing.text.StyledDocument;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.controller.ControllerRoot;
+import com.dsg.nexusmod.ui.FooterAction;
+import com.dsg.nexusmod.ui.FooterMenuItem;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.ItemMenu;
 import com.dsg.ui.icons.AppIcon;
@@ -77,7 +88,17 @@ public class JPanelApp extends JPanel {
 	private JPanel sideMenuPanel;
 	private JPanel contentPanel;
 	private JPanel footerPanel;
+	private JPanel footerActionsPanel;
 	private JLabel infoLabel;
+	private ControllerRoot controllerRoot;
+	private final List<FooterActionEntry> footerActions = new ArrayList<>();
+	private JPopupMenu openFooterPopup;
+	private String openFooterPopupActionId;
+	
+	private static final int FOOTER_ICON_SIZE = 16;
+	
+	private record FooterActionEntry(String id, String pluginId, FooterAction action) {
+	}
 	
 	CustomSideMenu sideMenu;
 	List<ItemMenu> itens = new ArrayList<ItemMenu>();
@@ -162,6 +183,270 @@ public class JPanelApp extends JPanel {
 
     public void setSideMenuToggleListener(Consumer<Boolean> listener) {
         this.sideMenuToggleListener = listener;
+    }
+
+    public void setControllerRoot(ControllerRoot controllerRoot) {
+        this.controllerRoot = controllerRoot;
+    }
+
+    public void addFooterAction(FooterAction action) {
+        addFooterAction(action, null);
+    }
+
+    public void addFooterAction(FooterAction action, String pluginId) {
+        if (action == null) {
+            return;
+        }
+        runOnEdt(() -> {
+            String id = action.id();
+            removeFooterActionInternal(id);
+            footerActions.add(new FooterActionEntry(id, pluginId, action));
+            renderFooterActions();
+        });
+    }
+
+    public void removeFooterAction(String id) {
+        runOnEdt(() -> {
+            if (removeFooterActionInternal(id)) {
+                renderFooterActions();
+            }
+        });
+    }
+
+    public void removeFooterActionsByPlugin(String pluginId) {
+        if (pluginId == null) {
+            return;
+        }
+        runOnEdt(() -> {
+            boolean removed = false;
+            List<FooterActionEntry> toRemove = new ArrayList<>();
+            for (FooterActionEntry entry : footerActions) {
+                if (pluginId.equals(entry.pluginId())) {
+                    toRemove.add(entry);
+                }
+            }
+            for (FooterActionEntry entry : toRemove) {
+                if (entry.id() != null && entry.id().equals(openFooterPopupActionId)) {
+                    closeFooterPopup();
+                }
+                footerActions.remove(entry);
+                removed = true;
+            }
+            if (removed) {
+                renderFooterActions();
+            }
+        });
+    }
+
+    public void refreshFooterActions() {
+        runOnEdt(this::renderFooterActions);
+    }
+
+    JPopupMenu getOpenFooterPopup() {
+        return openFooterPopup;
+    }
+
+    private boolean removeFooterActionInternal(String id) {
+        List<FooterActionEntry> toRemove = new ArrayList<>();
+        for (FooterActionEntry entry : footerActions) {
+            if (id == null ? entry.id() == null : id.equals(entry.id())) {
+                toRemove.add(entry);
+            }
+        }
+        if (toRemove.isEmpty()) {
+            return false;
+        }
+        if (openFooterPopupActionId != null
+                && (id == null ? openFooterPopupActionId == null : openFooterPopupActionId.equals(id))) {
+            closeFooterPopup();
+        }
+        footerActions.removeAll(toRemove);
+        return true;
+    }
+
+    private void renderFooterActions() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::renderFooterActions);
+            return;
+        }
+        closeFooterPopup();
+        if (footerActionsPanel == null) {
+            return;
+        }
+        footerActionsPanel.removeAll();
+        List<FooterActionEntry> sorted = new ArrayList<>(footerActions);
+        sorted.sort(Comparator.comparingInt(entry -> entry.action().order()));
+        for (FooterActionEntry entry : sorted) {
+            footerActionsPanel.add(createFooterActionComponent(entry));
+        }
+        footerActionsPanel.revalidate();
+        footerActionsPanel.repaint();
+    }
+
+    private JLabel createFooterActionComponent(FooterActionEntry entry) {
+        JLabel label = new JLabel(normalizeFooterIcon(entry.action().icon()));
+        label.setToolTipText(entry.action().tooltip());
+        label.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
+        if (entry.action().active()) {
+            label.setOpaque(true);
+            label.setBackground(activeFooterBackground());
+        }
+        label.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    triggerFooterAction(entry, label);
+                }
+            }
+        });
+        return label;
+    }
+
+    private void triggerFooterAction(FooterActionEntry entry, JLabel anchor) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> triggerFooterAction(entry, anchor));
+            return;
+        }
+        try {
+            List<FooterMenuItem> items = entry.action().menuItems();
+            if (items != null && !items.isEmpty()) {
+                showFooterPopup(entry, anchor, items);
+            } else {
+                entry.action().onAction(controllerRoot);
+            }
+        } catch (RuntimeException e) {
+            log.error("Erro ao executar ação de rodapé {}", entry.id(), e);
+        }
+    }
+
+    private void showFooterPopup(FooterActionEntry entry, JLabel anchor, List<FooterMenuItem> items) {
+        closeFooterPopup();
+        JPopupMenu popup = new JPopupMenu();
+        for (FooterMenuItem item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (item.isSeparator()) {
+                popup.add(new JSeparator());
+                continue;
+            }
+            JMenuItem menuItem = new JMenuItem(item.text(), item.icon());
+            menuItem.setEnabled(item.enabled());
+            if (item.enabled() && item.action() != null) {
+                menuItem.addActionListener(e -> item.action().accept(controllerRoot));
+            }
+            popup.add(menuItem);
+        }
+        popup.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+                clearFooterPopup(popup);
+            }
+
+            @Override
+            public void popupMenuCanceled(PopupMenuEvent e) {
+                clearFooterPopup(popup);
+            }
+        });
+        openFooterPopup = popup;
+        openFooterPopupActionId = entry.id();
+        if (anchor.isShowing()) {
+            popup.show(anchor, 0, -popup.getPreferredSize().height);
+        } else {
+            popup.setVisible(true);
+        }
+    }
+
+    private void clearFooterPopup(JPopupMenu popup) {
+        if (openFooterPopup == popup) {
+            openFooterPopup = null;
+            openFooterPopupActionId = null;
+        }
+    }
+
+    private void closeFooterPopup() {
+        if (openFooterPopup != null) {
+            JPopupMenu popup = openFooterPopup;
+            openFooterPopup = null;
+            openFooterPopupActionId = null;
+            popup.setVisible(false);
+        }
+    }
+
+    private Color activeFooterBackground() {
+        Color base = footerActionsPanel != null ? footerActionsPanel.getBackground() : null;
+        if (base == null) {
+            base = UIManager.getColor("Panel.background");
+        }
+        if (base == null) {
+            base = Color.LIGHT_GRAY;
+        }
+        Color accent = UIManager.getColor("Component.accentColor");
+        if (accent == null) {
+            accent = UIManager.getColor("List.selectionBackground");
+        }
+        if (accent == null) {
+            accent = new Color(70, 130, 180);
+        }
+        return blend(base, accent, 0.25f);
+    }
+
+    private static Color blend(Color base, Color accent, float ratio) {
+        float inverse = 1f - ratio;
+        int red = Math.round(base.getRed() * inverse + accent.getRed() * ratio);
+        int green = Math.round(base.getGreen() * inverse + accent.getGreen() * ratio);
+        int blue = Math.round(base.getBlue() * inverse + accent.getBlue() * ratio);
+        return new Color(Math.min(255, red), Math.min(255, green), Math.min(255, blue));
+    }
+
+    private static Icon normalizeFooterIcon(Icon icon) {
+        if (icon == null) {
+            return AppIcons.get(AppIcon.PLUGINS, FOOTER_ICON_SIZE);
+        }
+        int width = icon.getIconWidth();
+        int height = icon.getIconHeight();
+        if (width <= 0 || height <= 0) {
+            return icon;
+        }
+        if (width == FOOTER_ICON_SIZE && height == FOOTER_ICON_SIZE) {
+            return icon;
+        }
+        return new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                try {
+                    g2.translate(x, y);
+                    g2.scale(FOOTER_ICON_SIZE / (double) width, FOOTER_ICON_SIZE / (double) height);
+                    icon.paintIcon(c, g2, 0, 0);
+                } finally {
+                    g2.dispose();
+                }
+            }
+
+            @Override
+            public int getIconWidth() {
+                return FOOTER_ICON_SIZE;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return FOOTER_ICON_SIZE;
+            }
+        };
+    }
+
+    private static void runOnEdt(Runnable task) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            task.run();
+        } else {
+            SwingUtilities.invokeLater(task);
+        }
     }
     
     public void addMenuItem(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
@@ -343,6 +628,16 @@ public class JPanelApp extends JPanel {
         gbc.insets = new Insets(0, 0, 0, 10);
         infoPanel.add(logLabel, gbc);
         
+        // Container de ícones de ações contribuídas por plugins (entre Logs e Configurações)
+        footerActionsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        footerActionsPanel.setOpaque(false);
+        
+        gbc.gridx = 3;
+        gbc.weightx = 0.01;
+        gbc.anchor = GridBagConstraints.EAST;
+        gbc.insets = new Insets(0, 0, 0, 0);
+        infoPanel.add(footerActionsPanel, gbc);
+        
         // Botão de engrenagem: abre as configurações globais do sistema
         JLabel settingsLabel = new JLabel(AppIcons.get(AppIcon.SETTINGS, 16));
         settingsLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -355,7 +650,7 @@ public class JPanelApp extends JPanel {
             }
         });
         
-        gbc.gridx = 3;
+        gbc.gridx = 4;
         gbc.weightx = 0.01;
         gbc.anchor = GridBagConstraints.EAST;
         gbc.insets = new Insets(0, 0, 0, 10);
@@ -381,6 +676,8 @@ public class JPanelApp extends JPanel {
             	LogViewerDialog.showLogViewer(infoPanel);
             }
         });
+        
+        renderFooterActions();
         
         // Inicializa com progresso zero
         return footerPanel;

@@ -38,6 +38,7 @@ import com.dsg.nexusmod.updates.PluginUpdateRecovery;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateSettings;
 import com.dsg.nexusmod.ui.ControllerPlugin;
+import com.dsg.nexusmod.ui.FooterAction;
 import com.dsg.nexusmod.ui.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.ItemMenu;
 import com.dsg.nexusmod.ui.SettingsContributor;
@@ -285,6 +286,17 @@ public class Main {
 				PluginContext.set((Plugin) plugin);
 				try {
 					((ItemMenu)extensionPoint).addItemMenu(app, (Plugin) plugin);
+				} finally {
+					PluginContext.clear();
+				}
+			}
+		});
+		
+		osgiCore.registerPlugin(FooterAction.class, (extensionPoint, plugin) -> {
+			if (extensionPoint != null) {
+				PluginContext.set((Plugin) plugin);
+				try {
+					app.addFooterAction((FooterAction) extensionPoint);
 				} finally {
 					PluginContext.clear();
 				}
