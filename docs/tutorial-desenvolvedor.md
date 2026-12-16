@@ -658,7 +658,7 @@ public class MeuTemaContributor implements ThemeContributor {
 }
 ```
 
-- Seções fixas das Configurações: **Plugins**, **Aparência** e **Sistema**;
+- Seções fixas das Configurações: **Plugins** e **Aparência**;
   as contribuições de plugins aparecem após elas.
 - O host renderiza `fields()` (`TEXT`/`BOOLEAN`) e persiste os valores no
   namespace igual a `id()` do contribuidor via `SettingsService`. O plugin pode
@@ -868,8 +868,9 @@ Regras práticas:
   hot reload, listeners, EDT e contribuições) no módulo
   `nexusmod-infrastructure` e na apresentação; plugins devem passar pelos
   mesmos critérios ao instalar/atualizar/remover.
-- **Monitoramento**: **Configurações → Sistema** mostra heap, threads e uptime;
-  a tela de logs mostra o buffer ao vivo e os arquivos diários.
+- **Monitoramento**: o painel lateral flutuante de observabilidade (ícone de
+  ferramentas no rodapé) mostra heap, threads e uptime; a tela de logs mostra o
+  buffer ao vivo e os arquivos diários.
 
 ---
 

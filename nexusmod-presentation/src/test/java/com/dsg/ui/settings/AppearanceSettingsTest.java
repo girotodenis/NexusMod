@@ -2,6 +2,7 @@ package com.dsg.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
@@ -240,6 +241,55 @@ class AppearanceSettingsTest {
 	}
 
 	/**
+	 * Verifica que o modo {@code REMEMBER} restaura o último tamanho salvo da
+	 * janela.
+	 * <p>
+	 * Cenário: modo {@code REMEMBER}; registra-se um tamanho após redimensionar e
+	 * recria-se a configuração. Resultado esperado: o tamanho inicial reflete o
+	 * último registro; valores não positivos são ignorados.
+	 */
+	@Test
+	void modoLembrarDaJanelaRestauraUltimoTamanho() {
+		InMemorySettings stored = new InMemorySettings();
+		AppearanceSettings settings = new AppearanceSettings(stored);
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.REMEMBER);
+
+		settings.rememberWindowSize(1280, 900);
+		AppearanceSettings reloaded = new AppearanceSettings(stored);
+		assertEquals(1280, reloaded.initialWindowSize().width);
+		assertEquals(900, reloaded.initialWindowSize().height);
+
+		settings.rememberWindowSize(0, 600);
+		assertEquals(1280, new AppearanceSettings(stored).rememberedWindowSize().width);
+	}
+
+	/**
+	 * Verifica que os modos explícitos da janela não restauram o tamanho salvo e
+	 * que valores inválidos são ignorados.
+	 * <p>
+	 * Cenário: registra-se um tamanho e alterna-se o modo para {@code NORMAL} e
+	 * {@code MAXIMIZED}; também se gravam valores não numéricos. Resultado
+	 * esperado: o tamanho inicial é nulo nos modos explícitos e o último tamanho
+	 * válido permanece disponível.
+	 */
+	@Test
+	void modosExplicitosDaJanelaIgnoramTamanhoSalvo() {
+		InMemorySettings stored = new InMemorySettings();
+		AppearanceSettings settings = new AppearanceSettings(stored);
+		settings.rememberWindowSize(1024, 768);
+
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.NORMAL);
+		assertNull(settings.initialWindowSize());
+
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.MAXIMIZED);
+		assertNull(settings.initialWindowSize());
+
+		stored.set(AppearanceSettings.NAMESPACE, AppearanceSettings.KEY_WINDOW_WIDTH, "abc");
+		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.REMEMBER);
+		assertNull(settings.initialWindowSize());
+	}
+
+	/**
 	 * Verifica o fallback para o modo padrão da janela com valor inválido.
 	 * <p>
 	 * Cenário: armazenamento contém {@code "desconhecido"} para o modo da janela.
@@ -274,6 +324,7 @@ class AppearanceSettingsTest {
 		settings.saveMenuWidth(300);
 		settings.saveWindowStartupMode(AppearanceSettings.WindowStartupMode.MAXIMIZED);
 		settings.rememberWindowState(true);
+		settings.rememberWindowSize(1280, 900);
 
 		assertEquals(AppearanceSettings.DEFAULT_HEADER_TEXT, settings.headerText());
 		assertTrue(settings.initialMenuExpanded());
@@ -281,6 +332,7 @@ class AppearanceSettingsTest {
 		assertEquals(AppearanceSettings.DEFAULT_MENU_WIDTH, settings.menuWidth());
 		assertEquals(AppearanceSettings.WindowStartupMode.REMEMBER, settings.windowStartupMode());
 		assertFalse(settings.initialWindowMaximized());
+		assertNull(settings.initialWindowSize());
 	}
 
 	/**

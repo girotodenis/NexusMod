@@ -47,7 +47,7 @@ Objetivos principais:
 - **Arquitetura modular**: base construída com PF4J, permitindo adicionar,
   substituir, desativar e remover módulos em tempo de execução.
 - **Configurações globais**: tela central (engrenagem no rodapé) com seções
-  **Plugins**, **Aparência**, **Sistema** e seções contribuídas por plugins.
+  **Plugins**, **Aparência** e seções contribuídas por plugins.
 - **Gerenciamento de plugins**: instalar por upload ou catálogo,
   ativar/desativar (estado persistido) e remover.
 - **UI extensível**: telas centrais (`ScreenProvider`/`ScreenDefinition`),
@@ -61,8 +61,9 @@ Objetivos principais:
   rollback local e recuperação pós-crash.
 - **Aparência**: seleção e persistência de Look & Feel (FlatLaf), texto do
   cabeçalho, estado inicial do menu lateral e largura do menu.
-- **Observabilidade**: métricas de JVM (heap, threads, uptime) e visualizador de
-  logs com buffer ao vivo e arquivos diários em `logs/`.
+- **Observabilidade**: ícone de ferramentas no rodapé abre um painel lateral
+  flutuante com métricas de JVM (heap, threads, uptime) e visualizador de logs
+  com buffer ao vivo e arquivos diários em `logs/`.
 - **Ciclo de vida**: hooks `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` para
   controllers e painéis, `@OnInit`/`@OnDispose` e `@Inject PluginServices` nas
   extensões, e `load`/`start`/`stop`/`dispose` da classe `Plugin` do PF4J, com

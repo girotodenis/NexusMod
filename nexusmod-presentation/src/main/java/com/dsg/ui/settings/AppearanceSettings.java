@@ -1,5 +1,6 @@
 package com.dsg.ui.settings;
 
+import java.awt.Dimension;
 import java.util.Locale;
 
 import org.slf4j.Logger;
@@ -56,6 +57,10 @@ public final class AppearanceSettings {
 	public static final String KEY_WINDOW_STARTUP_MODE = "appearance.window.startupMode";
 	/** Chave do último estado observado da janela ({@code maximized}/{@code normal}). */
 	public static final String KEY_WINDOW_LAST_STATE = "appearance.window.lastState";
+	/** Chave da última largura normal observada da janela em pixels. */
+	public static final String KEY_WINDOW_WIDTH = "appearance.window.width";
+	/** Chave da última altura normal observada da janela em pixels. */
+	public static final String KEY_WINDOW_HEIGHT = "appearance.window.height";
 	/** Prefixo das chaves de estado dos painéis laterais ({@code sidePanel.<id>.<campo>}). */
 	public static final String KEY_SIDE_PANEL_PREFIX = "sidePanel.";
 	/** Chave do identificador do painel lateral ativo. */
@@ -215,7 +220,8 @@ public final class AppearanceSettings {
 	 * Modo de abertura da janela principal na inicialização.
 	 *
 	 * <p>Controla se a janela nasce normal, maximizada ou reproduzindo o último
-	 * estado salvo por {@link AppearanceSettings#rememberWindowState(boolean)}.</p>
+	 * estado salvo por {@link AppearanceSettings#rememberWindowState(boolean)} e o
+	 * último tamanho salvo por {@link AppearanceSettings#rememberWindowSize(int, int)}.</p>
 	 */
 	public enum WindowStartupMode {
 		/** A janela inicia em tamanho normal. */
@@ -417,6 +423,68 @@ public final class AppearanceSettings {
 	 */
 	public void rememberWindowState(boolean maximized) {
 		write(KEY_WINDOW_LAST_STATE, maximized ? "maximized" : "normal");
+	}
+
+	/**
+	 * Resolve o tamanho que a janela deve usar na próxima execução.
+	 *
+	 * @return o último tamanho lembrado quando o modo é
+	 *         {@link WindowStartupMode#REMEMBER}; {@code null} nos demais modos
+	 *         ou quando ainda não há tamanho válido salvo
+	 */
+	public Dimension initialWindowSize() {
+		if (windowStartupMode() != WindowStartupMode.REMEMBER) {
+			return null;
+		}
+		return rememberedWindowSize();
+	}
+
+	/**
+	 * Lê o último tamanho normal conhecido da janela.
+	 *
+	 * @return dimensão salva ou {@code null} quando largura ou altura estão
+	 *         ausentes, não são numéricas ou não são positivas
+	 */
+	public Dimension rememberedWindowSize() {
+		int width = readPositiveInt(KEY_WINDOW_WIDTH);
+		int height = readPositiveInt(KEY_WINDOW_HEIGHT);
+		return width > 0 && height > 0 ? new Dimension(width, height) : null;
+	}
+
+	/**
+	 * Salva o tamanho atual da janela para uso futuro no modo
+	 * {@link WindowStartupMode#REMEMBER}.
+	 *
+	 * <p>Valores não positivos são ignorados para não corromper o estado salvo.</p>
+	 *
+	 * @param width largura em pixels
+	 * @param height altura em pixels
+	 */
+	public void rememberWindowSize(int width, int height) {
+		if (width <= 0 || height <= 0) {
+			return;
+		}
+		write(KEY_WINDOW_WIDTH, String.valueOf(width));
+		write(KEY_WINDOW_HEIGHT, String.valueOf(height));
+	}
+
+	/**
+	 * Lê uma chave de dimensão como inteiro positivo.
+	 *
+	 * @param key chave a consultar
+	 * @return valor positivo ou {@code 0} quando ausente, inválido ou não positivo
+	 */
+	private int readPositiveInt(String key) {
+		String raw = read(key);
+		if (raw == null || raw.isBlank()) {
+			return 0;
+		}
+		try {
+			int value = Integer.parseInt(raw.trim());
+			return value > 0 ? value : 0;
+		} catch (NumberFormatException ex) {
+			return 0;
+		}
 	}
 
 	/**

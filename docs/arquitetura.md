@@ -434,7 +434,7 @@ flowchart TB
     end
     Events["HostEventBus / EventBus tipado"]
     Notif["TaskNotificationManager<br/>+ Progress no rodapé"]
-    Settings["GlobalSettingsController<br/>Plugins / Aparência / Sistema / contribuições"]
+    Settings["GlobalSettingsController<br/>Plugins / Aparência / contribuições"]
     Frame --> Header
     Frame --> Menu
     Frame --> Workspace
@@ -530,8 +530,8 @@ flowchart LR
   `FooterActionDefinition.Item`). `active()` controla o realce e deve ser
   atualizado com `refreshFooterActions()`.
 - `GlobalSettingsController` monta uma lista lateral com as seções fixas
-  **Plugins**, **Aparência** e **Sistema**, acrescidas dinamicamente das seções
-  de todos os `SettingsContributor` registrados. O host renderiza
+  **Plugins** e **Aparência**, acrescidas dinamicamente das seções de todos os
+  `SettingsContributor` registrados. O host renderiza
   `SettingsContributor.fields()` (`SettingsField.text`/`bool`) e persiste os
   valores no namespace igual a `contributor.id()` do `SettingsService`.
   - **Plugins**: URL do catálogo, verificação de atualizações, plugins
@@ -539,7 +539,10 @@ flowchart LR
     disponíveis no catálogo (instalar) e dependências automáticas.
   - **Aparência**: temas (incluindo `ThemeContributor`), texto do cabeçalho,
     estado/largura do menu e estado inicial da janela.
-  - **Sistema**: métricas da JVM (heap, threads, uptime) e logs.
+- O rodapé também exibe um ícone de ferramentas (ao lado de **Configurações
+  globais**) que publica `OpenObservabilityRequested`; o host alterna o painel
+  lateral flutuante `OVERLAY` de observabilidade com métricas da JVM (heap,
+  threads, uptime) e plugins carregados.
 - `ThemeManager` resolve o Look & Feel pelo nome de classe
   (`ThemeContributor.lookAndFeelClassName()`); o tema salvo é reaplicado depois
   do carregamento dos plugins para permitir temas contribuídos.
@@ -988,7 +991,7 @@ flowchart TB
 | Confiabilidade | `PluginOperationLock`, backup/rollback, marcador de transação, recovery e maintenance. |
 | Segurança | HTTPS + allowlist, parser XML endurecido, limites de tamanho, SHA-256 e validação de JAR. |
 | Desempenho/UI | EDT livre, threads virtuais para I/O, operações assíncronas com progresso, referências fracas. |
-| Observabilidade | Logs diários em `logs/`, tela **Configurações → Sistema** com métricas da JVM e visualizador de logs. |
+| Observabilidade | Logs diários em `logs/`, painel lateral flutuante de observabilidade (ícone de ferramentas no rodapé) com métricas da JVM e visualizador de logs. |
 | Testabilidade | `nexusmod-domain`/`nexusmod-api` sem UI/Swing; `ApplicationComposer` com implementações em memória; JUnit 5 nos módulos, testes headless com `HttpServer` local e diretórios temporários; probes de lifecycle/memória. |
 
 Limitações conhecidas:

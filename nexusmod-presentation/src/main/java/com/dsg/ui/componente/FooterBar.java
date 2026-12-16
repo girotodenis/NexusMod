@@ -42,6 +42,7 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.controller.UiHost;
 import com.dsg.nexusmod.events.EventBus;
+import com.dsg.nexusmod.events.OpenObservabilityRequested;
 import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.ui.FooterActionDefinition;
 import com.dsg.ui.contract.UiAdapters;
@@ -58,7 +59,8 @@ import com.dsg.ui.icons.AppIcons;
  * inferior ficam, da esquerda para a direita, a mensagem de status, o link de
  * versão (abre o diálogo modal de informações), o ícone de logs (abre o
  * {@link LogViewerDialog}), o contêiner de ações contribuídas por plugins
- * ({@link FooterActionDefinition}) e o ícone de configurações globais, que
+ * ({@link FooterActionDefinition}), o ícone de observabilidade (publica
+ * {@link OpenObservabilityRequested}) e o ícone de configurações globais, que
  * publica {@link OpenSettingsRequested} no {@link EventBus}.</p>
  *
  * <p><strong>Registro/desregistro:</strong> ações são registradas com id e
@@ -82,7 +84,7 @@ public class FooterBar extends JPanel {
 	private static final int FOOTER_ICON_SIZE = 16;
 
 	/** Barramento de eventos usado para observar alterações nas ações de rodapé. */
-	private final EventBus eventBus;
+	private EventBus eventBus;
 	/** Fornece o {@link UiHost} raiz para resolver o host corrente. */
 	private final Supplier<UiHost> rootSupplier;
 	/** Barra de progresso exibida na região central do rodapé. */
@@ -107,8 +109,9 @@ public class FooterBar extends JPanel {
 
 	/**
 	 * Cria o rodapé, montando a barra de progresso, o rótulo de mensagem, o link
-	 * de versão, o ícone de logs, o contêiner de ações contribuídas e o ícone de
-	 * configurações globais, além de registrar os listeners de clique.
+	 * de versão, o ícone de logs, o contêiner de ações contribuídas, o ícone de
+	 * observabilidade e o ícone de configurações globais, além de registrar os
+	 * listeners de clique.
 	 *
 	 * <p>Deve ser construído na EDT. O {@code rootSupplier} é consultado sob
 	 * demanda no momento de executar uma ação ou montar um menu de popup.</p>
@@ -174,6 +177,28 @@ public class FooterBar extends JPanel {
 		gbc.insets = new Insets(0, 0, 0, 0);
 		infoPanel.add(footerActionsPanel, gbc);
 
+		JLabel observabilityLabel = new JLabel(AppIcons.get(AppIcon.TOOLS, FOOTER_ICON_SIZE));
+		observabilityLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
+		observabilityLabel.setToolTipText("Observabilidade");
+		observabilityLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
+		observabilityLabel.addMouseListener(new MouseAdapter() {
+			/**
+			 * Publica um {@link OpenObservabilityRequested} no barramento de eventos quando o
+			 * ícone de observabilidade é clicado.
+			 *
+			 * @param e evento de mouse
+			 */
+			@Override
+			public void mouseClicked(MouseEvent e) {
+				FooterBar.this.eventBus.publish(new OpenObservabilityRequested());
+			}
+		});
+		gbc.gridx = 4;
+		gbc.weightx = 0.01;
+		gbc.anchor = GridBagConstraints.EAST;
+		gbc.insets = new Insets(0, 0, 0, 10);
+		infoPanel.add(observabilityLabel, gbc);
+
 		JLabel settingsLabel = new JLabel(AppIcons.get(AppIcon.SETTINGS, 16));
 		settingsLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
 		settingsLabel.setToolTipText("Configurações globais");
@@ -190,7 +215,7 @@ public class FooterBar extends JPanel {
 				FooterBar.this.eventBus.publish(new OpenSettingsRequested());
 			}
 		});
-		gbc.gridx = 4;
+		gbc.gridx = 5;
 		gbc.weightx = 0.01;
 		gbc.anchor = GridBagConstraints.EAST;
 		gbc.insets = new Insets(0, 0, 0, 10);
@@ -222,6 +247,18 @@ public class FooterBar extends JPanel {
 		});
 
 		renderFooterActions();
+	}
+
+	/**
+	 * Define o barramento de eventos usado pelos ícones do rodapé. Deve ser
+	 * chamado na EDT.
+	 *
+	 * @param eventBus novo barramento (valores {@code null} são ignorados)
+	 */
+	public void setEventBus(EventBus eventBus) {
+		if (eventBus != null) {
+			this.eventBus = eventBus;
+		}
 	}
 
 	/**

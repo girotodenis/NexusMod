@@ -33,18 +33,16 @@ import com.dsg.ui.theme.ThemeManager;
  * <p>Implementa {@link ControllerContent} devolvendo um {@link JPanel} composto
  * por uma lista lateral de seções ({@link JList}) e um painel central com
  * {@link CardLayout}. As seções fixas são <b>Plugins</b> (que reúne
- * {@link CatalogSettingsSection} e {@link PluginsSettingsSection}),
- * <b>Aparência</b> ({@link AppearanceSettingsSection}) e <b>Sistema</b>
- * ({@link SystemMetricsSection}); depois são acrescentadas dinamicamente as
- * seções declaradas por cada
+ * {@link CatalogSettingsSection} e {@link PluginsSettingsSection}) e
+ * <b>Aparência</b> ({@link AppearanceSettingsSection}); depois são acrescentadas
+ * dinamicamente as seções declaradas por cada
  * {@link com.dsg.nexusmod.ui.SettingsContributor} registrado no
  * {@link SettingsService}.</p>
  *
  * <p>O ciclo de vida é dirigido pelo host de UI por meio das anotações
  * {@code @OnInit}, {@code @OnChange}, {@code @OnHide} e {@code @OnDispose}: o
- * controller constrói a interface sob demanda, registra o listener do serviço
- * de atualização ({@link PluginUpdateSection}), inicia o timer de métricas do
- * sistema e desfaz isso ao ocultar/descartar a tela. Todos os callbacks de UI
+ * controller constrói a interface sob demanda e registra/remove o listener do
+ * serviço de atualização ({@link PluginUpdateSection}). Todos os callbacks de UI
  * executam na EDT do Swing.</p>
  *
  * <p>As contribuições de plugins são renderizadas por
@@ -57,8 +55,6 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 
 	/** Shell principal usada pelas seções para aplicar mudanças e notificar. */
 	private final AppController root;
-	/** Caso de uso de gerenciamento de plugins (listar, ativar, remover, iniciar). */
-	private final PluginManagementUseCase osgiService;
 	/** Serviço de configurações e registro de contribuições de seções. */
 	private final SettingsService settingsService;
 	/** Gerenciador de temas usado pela seção de aparência. */
@@ -85,8 +81,6 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	private CatalogSettingsSection catalogSection;
 	/** Seção de aparência (tema, cabeçalho, menu, janela). */
 	private AppearanceSettingsSection appearanceSection;
-	/** Seção de métricas da JVM e contagem de plugins. */
-	private SystemMetricsSection systemSection;
 
 	/**
 	 * Cria o controller sem serviço de atualização de plugins.
@@ -120,7 +114,6 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	public GlobalSettingsController(AppController root, PluginManagementUseCase osgiService, SettingsService settingsService,
 			ThemeManager themeManager, PluginUpdateService pluginUpdateService) {
 		this.root = root;
-		this.osgiService = osgiService;
 		this.settingsService = settingsService;
 		this.themeManager = themeManager;
 		this.updateSection = new PluginUpdateSection(root, osgiService, settingsService, pluginUpdateService);
@@ -186,9 +179,6 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 
 		appearanceSection = new AppearanceSettingsSection(root, settingsService, themeManager);
 		addSection("appearance", "Aparência", appearanceSection);
-
-		systemSection = new SystemMetricsSection(osgiService);
-		addSection("system", "Sistema", systemSection);
 
 		if (settingsService != null) {
 			for (SettingsContributor contributor : settingsService.getContributors()) {
@@ -321,8 +311,8 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	 * Hook de exibição/alteração chamado quando a tela passa a ser exibida.
 	 *
 	 * <p>Os nomes dos métodos seguem o contrato de lifecycle do host. Aqui o
-	 * controller garante o painel, reanexa o listener de atualizações (idempotente),
-	 * recarrega as listas e inicia o timer de métricas da JVM.</p>
+	 * controller garante o painel, reanexa o listener de atualizações (idempotente)
+	 * e recarrega as listas.</p>
 	 *
 	 * @param contextApp host da UI injetado pelo dispatcher de ciclo de vida
 	 */
@@ -331,23 +321,16 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		getPanel();
 		updateSection.attachUpdateListener();
 		refresh();
-		if (systemSection != null) {
-			systemSection.start();
-		}
 	}
 
 	/**
 	 * Hook de ocultação chamado quando o usuário sai da tela de configurações.
 	 *
-	 * <p>Remove o listener de atualizações para evitar callbacks fora de tela e
-	 * interrompe o timer de métricas do sistema.</p>
+	 * <p>Remove o listener de atualizações para evitar callbacks fora de tela.</p>
 	 */
 	@OnHide
 	public void onHide() {
 		updateSection.deactivate();
-		if (systemSection != null) {
-			systemSection.stop();
-		}
 	}
 
 	/**

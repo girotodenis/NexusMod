@@ -40,6 +40,8 @@ public enum AppIcon {
     CLOSE(AppIcon::drawClose),
     /** Ícone de configurações: engrenagem. */
     SETTINGS(AppIcon::drawSettings),
+    /** Ícone de ferramentas: chave inglesa inclinada. */
+    TOOLS(AppIcon::drawTools),
     /** Ícone de plugins: peça de encaixe. */
     PLUGINS(AppIcon::drawPlugins),
     /** Ícone de atualização: seta circular. */
@@ -315,6 +317,32 @@ public enum AppIcon {
         }
         g.draw(new Ellipse2D.Float(cx - s * 0.29f, cy - s * 0.29f, s * 0.58f, s * 0.58f));
         g.draw(new Ellipse2D.Float(cx - s * 0.10f, cy - s * 0.10f, s * 0.20f, s * 0.20f));
+    }
+
+    /**
+     * Desenha o ícone de ferramentas: chave inglesa inclinada com cabo e boca
+     * aberta.
+     *
+     * @param g contexto gráfico 2D
+     * @param s lado do ícone em pixels
+     * @param color cor do traço
+     */
+    private static void drawTools(Graphics2D g, float s, Color color) {
+        setup(g, s, color);
+        // Cabo da chave
+        line(g, s, 0.20f, 0.80f, 0.62f, 0.38f);
+        // Cabeça da chave com abertura (boca)
+        Path2D.Float head = new Path2D.Float();
+        head.moveTo(0.62f * s, 0.38f * s);
+        head.lineTo(0.72f * s, 0.16f * s);
+        head.lineTo(0.86f * s, 0.20f * s);
+        head.lineTo(0.84f * s, 0.34f * s);
+        head.lineTo(0.74f * s, 0.36f * s);
+        head.lineTo(0.70f * s, 0.44f * s);
+        head.closePath();
+        g.draw(head);
+        // Extremidade inferior do cabo
+        line(g, s, 0.16f, 0.84f, 0.26f, 0.84f);
     }
 
     /**

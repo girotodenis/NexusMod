@@ -26,6 +26,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.controller.UiHost;
+import com.dsg.nexusmod.events.OpenObservabilityRequested;
 import com.dsg.nexusmod.ui.FooterActionDefinition;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
@@ -57,6 +58,30 @@ class FooterActionsTest {
 			assertNotNull(findLabelByTooltip(app, "Plugin"));
 			assertNotNull(findLabelByTooltip(app, "Logs"));
 			assertNotNull(findLabelByTooltip(app, "Configurações globais"));
+			assertNotNull(findLabelByTooltip(app, "Observabilidade"));
+		});
+	}
+
+	/**
+	 * Verifica que clicar no ícone de observabilidade publica o evento no
+	 * barramento atual do aplicativo.
+	 * <p>
+	 * Cenário: aplicativo com barramento compartilhado conectado ao
+	 * {@link AppController}. Ação: simula clique no ícone de observabilidade do
+	 * rodapé. Resultado esperado: o listener inscrito em
+	 * {@link OpenObservabilityRequested} recebe o evento uma vez.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void iconeDeObservabilidadePublicaEventoNoBarramentoAtual() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			HostEventBus bus = new HostEventBus();
+			AtomicInteger received = new AtomicInteger();
+			bus.subscribe(OpenObservabilityRequested.class, event -> received.incrementAndGet());
+			new AppController(app, null, bus);
+			click(findLabelByTooltip(app, "Observabilidade"));
+			assertEquals(1, received.get());
 		});
 	}
 

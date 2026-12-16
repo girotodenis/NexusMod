@@ -223,7 +223,7 @@ public class AppearanceSettingsSection extends JPanel {
 		gbc.weightx = 1.0;
 		gbc.fill = GridBagConstraints.HORIZONTAL;
 		JLabel hint = new JLabel(
-				"Tema, texto do cabeçalho e largura do menu são aplicados imediatamente; as opções de abertura do menu e da janela são usadas na próxima execução.");
+				"Tema, texto do cabeçalho e largura do menu são aplicados imediatamente; as opções de abertura do menu e da janela (incluindo o tamanho no modo \"Lembrar a última vez\") são usadas na próxima execução.");
 		hint.setFont(new Font("Arial", Font.ITALIC, 12));
 		add(hint, gbc);
 	}

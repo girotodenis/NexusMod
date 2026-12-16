@@ -9,6 +9,8 @@ import javax.swing.JPanel;
 import javax.swing.UIManager;
 
 import com.dsg.nexusmod.controller.ControllerContent;
+import com.dsg.ui.icons.AppIcon;
+import com.dsg.ui.icons.AppIcons;
 
 /**
  * Conversores entre contratos descritivos da API de plugins e componentes Swing
@@ -38,7 +40,9 @@ public final class UiAdapters {
 	/**
 	 * Resolve um ícone Swing a partir de uma descrição textual declarada na API.
 	 *
-	 * <p>Primeiro tenta carregar o ícone pela chave {@code description} usando
+	 * <p>Descrições no formato {@code "app:NOME"} resolvem para o ícone vetorial
+	 * correspondente em {@link AppIcon}. Caso contrário, tenta carregar o ícone
+	 * pela chave {@code description} usando
 	 * {@link javax.swing.UIManager#getIcon(String)}. Se a descrição for nula, vazia
 	 * ou não corresponder a um ícone registrado, tenta a chave de fallback
 	 * ({@code fallbackKey}). Como último recurso retorna o ícone padrão de arquivo
@@ -52,6 +56,13 @@ public final class UiAdapters {
 	 */
 	public static Icon icon(String description, String fallbackKey) {
 		if (description != null && !description.isBlank()) {
+			if (description.startsWith("app:")) {
+				try {
+					return AppIcons.get(AppIcon.valueOf(description.substring("app:".length()).trim()));
+				} catch (IllegalArgumentException ignored) {
+					// nome de AppIcon desconhecido; segue para o fallback
+				}
+			}
 			try {
 				Icon icon = UIManager.getIcon(description);
 				if (icon != null) {

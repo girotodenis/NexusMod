@@ -382,6 +382,9 @@ public class JPanelApp extends JPanel {
             if (sideMenu != null) {
                 sideMenu.setEventBus(eventBus);
             }
+            if (footerBar != null) {
+                footerBar.setEventBus(eventBus);
+            }
         }
     }
 

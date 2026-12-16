@@ -25,6 +25,7 @@ import com.dsg.nexusmod.application.PluginManagementUseCase;
 import com.dsg.nexusmod.controller.AbstractEventListener;
 import com.dsg.nexusmod.controller.UiHost;
 import com.dsg.nexusmod.events.EventBus;
+import com.dsg.nexusmod.events.OpenObservabilityRequested;
 import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.events.PluginUnloaded;
 import com.dsg.nexusmod.model.Progress;
@@ -41,6 +42,7 @@ import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
 import com.dsg.ui.contract.UiAdapters;
 import com.dsg.ui.lifecycle.LifecycleDispatcher;
+import com.dsg.ui.observability.ObservabilityPanelController;
 import com.dsg.ui.settings.AppearanceSettings;
 import com.dsg.ui.settings.GlobalSettingsController;
 import com.dsg.ui.theme.ThemeManager;
@@ -80,6 +82,9 @@ import com.dsg.ui.theme.ThemeManager;
  * @see JPanelApp
  */
 public class AppController implements UiHost {
+
+	/** Identificador do painel lateral flutuante de observabilidade. */
+	public static final String OBSERVABILITY_SIDE_PANEL_ID = "observability";
 
 	private static final Logger log = LoggerFactory.getLogger(AppController.class);
 
@@ -137,6 +142,8 @@ public class AppController implements UiHost {
 	private final EventBus eventBus;
 
 	private final AbstractEventListener<OpenSettingsRequested> eventOpenSettings = (data) -> openGlobalSettings();
+	private final AbstractEventListener<OpenObservabilityRequested> eventOpenObservability = (data) ->
+			toggleObservabilityPanel();
 	private final AbstractEventListener<Progress> eventProgressBar = (event) -> {
 		panel.updateProgress(event.getValue(), event.getMessage());
 	};
@@ -175,7 +182,8 @@ public class AppController implements UiHost {
 	 *   <li>adiciona um {@code WindowAdapter} que descarta os controllers dos
 	 *       painéis laterais ao fechar a janela;</li>
 	 *   <li>assina no {@link EventBus} os eventos {@link Progress},
-	 *       {@link NotificacaoEvent}, {@link OpenSettingsRequested} e
+	 *       {@link NotificacaoEvent}, {@link OpenSettingsRequested},
+	 *       {@link OpenObservabilityRequested} e
 	 *       {@link PluginUnloaded} (este último despachado para a EDT via
 	 *       {@link SwingUtilities#invokeLater(Runnable)}).</li>
 	 * </ul>
@@ -262,6 +270,7 @@ public class AppController implements UiHost {
 		this.eventBus.subscribe(Progress.class, this.eventProgressBar::handleEvent);
 		this.eventBus.subscribe(NotificacaoEvent.class, this.eventTask::handleEvent);
 		this.eventBus.subscribe(OpenSettingsRequested.class, this.eventOpenSettings::handleEvent);
+		this.eventBus.subscribe(OpenObservabilityRequested.class, this.eventOpenObservability::handleEvent);
 		this.eventBus.subscribe(PluginUnloaded.class, event -> SwingUtilities.invokeLater(
 				() -> removeMenuByPlugin(event.pluginId())));
 	}
@@ -323,7 +332,31 @@ public class AppController implements UiHost {
 		this.settingsService = settingsService;
 		this.themeRegistry = themeRegistry;
 		this.pluginUpdateService = pluginUpdateService;
+		registerObservabilitySidePanel();
 		applySavedAppearance();
+	}
+
+	/**
+	 * Registra o painel lateral flutuante de observabilidade, uma única vez.
+	 *
+	 * <p>O painel usa o modo {@link SidePanelMode#OVERLAY} com o ícone de
+	 * ferramentas e conteúdo criado por
+	 * {@link ObservabilityPanelController}. É ignorado quando o serviço de plugins
+	 * ainda não foi injetado.</p>
+	 */
+	private void registerObservabilitySidePanel() {
+		if (pluginManagement == null || sidePanels.containsKey(OBSERVABILITY_SIDE_PANEL_ID)) {
+			return;
+		}
+		addSidePanel(SidePanelDefinition.builder()
+				.id(OBSERVABILITY_SIDE_PANEL_ID)
+				.title("Observabilidade")
+				.iconDescription("app:TOOLS")
+				.mode(SidePanelMode.OVERLAY)
+				.preferredWidth(360)
+				.minWidth(280)
+				.factory(() -> new ObservabilityPanelController(pluginManagement))
+				.build(), null);
 	}
 
 	/**
@@ -387,6 +420,23 @@ public class AppController implements UiHost {
 			showContent(new GlobalSettingsController(this, pluginManagement, settingsService,
 					new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService));
 		});
+	}
+
+	/**
+	 * Alterna o painel lateral flutuante de observabilidade (abre se fechado,
+	 * fecha se ativo).
+	 *
+	 * <p>Requer que {@code pluginManagement} já tenha sido injetado; caso
+	 * contrário registra um aviso e retorna. A execução ocorre na EDT. É acionado
+	 * pelo evento {@link OpenObservabilityRequested} (ícone de ferramentas no
+	 * rodapé).</p>
+	 */
+	public void toggleObservabilityPanel() {
+		if (pluginManagement == null) {
+			log.warn("Serviços da base ainda não inicializados");
+			return;
+		}
+		runOnEdtSync(() -> panel.toggleSidePanel(OBSERVABILITY_SIDE_PANEL_ID));
 	}
 
 	/**

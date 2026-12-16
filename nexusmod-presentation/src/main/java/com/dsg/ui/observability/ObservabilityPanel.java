@@ -1,4 +1,4 @@
-package com.dsg.ui.settings;
+package com.dsg.ui.observability;
 
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -7,6 +7,7 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.RuntimeMXBean;
 
+import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -14,7 +15,7 @@ import javax.swing.Timer;
 import com.dsg.nexusmod.application.PluginManagementUseCase;
 
 /**
- * Painel da seção <b>Sistema</b> das configurações globais.
+ * Painel de observabilidade da aplicação.
  *
  * <p>Exibe métricas da JVM obtidas por {@link ManagementFactory}
  * ({@link MemoryMXBean} e {@link RuntimeMXBean}) e do runtime de plugins:
@@ -23,12 +24,12 @@ import com.dsg.nexusmod.application.PluginManagementUseCase;
  * {@link PluginManagementUseCase#bundles()}.</p>
  *
  * <p>O painel não coleta métricas continuamente por conta própria: o dono do
- * ciclo de vida ({@link GlobalSettingsController}) chama {@link #start()} ao
- * exibir a tela e {@link #stop()} ao ocultá-la. Enquanto ativo, um
+ * ciclo de vida ({@link ObservabilityPanelController}) chama {@link #start()}
+ * ao exibir o painel e {@link #stop()} ao ocultá-lo. Enquanto ativo, um
  * {@link javax.swing.Timer} (executado na EDT do Swing) atualiza os rótulos a
  * cada 2 segundos, sem iniciar threads adicionais.</p>
  */
-public class SystemMetricsSection extends JPanel {
+public class ObservabilityPanel extends JPanel {
 
 	/** Identificador de versão para serialização Swing. */
 	private static final long serialVersionUID = 1L;
@@ -51,15 +52,16 @@ public class SystemMetricsSection extends JPanel {
 	private Timer timer;
 
 	/**
-	 * Cria a seção de métricas montando as linhas de rótulos na EDT.
+	 * Cria o painel de observabilidade montando as linhas de rótulos na EDT.
 	 *
 	 * <p>A coleta só é iniciada depois, por {@link #start()}.</p>
 	 *
 	 * @param osgiService caso de uso de gerenciamento de plugins
 	 */
-	public SystemMetricsSection(PluginManagementUseCase osgiService) {
+	public ObservabilityPanel(PluginManagementUseCase osgiService) {
 		this.osgiService = osgiService;
 		setLayout(new GridBagLayout());
+		setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 		GridBagConstraints gbc = new GridBagConstraints();
 		gbc.insets = new Insets(6, 6, 6, 6);
 		gbc.anchor = GridBagConstraints.WEST;
