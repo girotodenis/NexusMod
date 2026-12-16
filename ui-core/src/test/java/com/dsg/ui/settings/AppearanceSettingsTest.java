@@ -74,15 +74,59 @@ class AppearanceSettingsTest {
 	}
 
 	@Test
+	void larguraPadraoDoMenuEAutomatica() {
+		AppearanceSettings settings = new AppearanceSettings(new InMemorySettings());
+
+		assertEquals(AppearanceSettings.MenuWidthMode.AUTO, settings.menuWidthMode());
+		assertTrue(settings.menuWidthAuto());
+		assertEquals(AppearanceSettings.DEFAULT_MENU_WIDTH, settings.menuWidth());
+	}
+
+	@Test
+	void persisteModoLarguraELimitaIntervalo() {
+		InMemorySettings stored = new InMemorySettings();
+		AppearanceSettings settings = new AppearanceSettings(stored);
+
+		settings.saveMenuWidthMode(AppearanceSettings.MenuWidthMode.FIXED);
+		settings.saveMenuWidth(320);
+
+		AppearanceSettings reloaded = new AppearanceSettings(stored);
+		assertEquals(AppearanceSettings.MenuWidthMode.FIXED, reloaded.menuWidthMode());
+		assertFalse(reloaded.menuWidthAuto());
+		assertEquals(320, reloaded.menuWidth());
+
+		settings.saveMenuWidth(10);
+		assertEquals(AppearanceSettings.MIN_MENU_WIDTH, settings.menuWidth());
+		settings.saveMenuWidth(9999);
+		assertEquals(AppearanceSettings.MAX_MENU_WIDTH, settings.menuWidth());
+	}
+
+	@Test
+	void valoresInvalidosDeLarguraUsamPadrao() {
+		InMemorySettings stored = new InMemorySettings();
+		stored.set(AppearanceSettings.NAMESPACE, AppearanceSettings.KEY_MENU_WIDTH, "abc");
+		stored.set(AppearanceSettings.NAMESPACE, AppearanceSettings.KEY_MENU_WIDTH_MODE, "desconhecido");
+
+		AppearanceSettings settings = new AppearanceSettings(stored);
+
+		assertEquals(AppearanceSettings.MenuWidthMode.AUTO, settings.menuWidthMode());
+		assertEquals(AppearanceSettings.DEFAULT_MENU_WIDTH, settings.menuWidth());
+	}
+
+	@Test
 	void aceitaServicoNulo() {
 		AppearanceSettings settings = new AppearanceSettings(null);
 
 		settings.saveHeaderText("Teste");
 		settings.saveMenuStartupMode(AppearanceSettings.MenuStartupMode.REMEMBER);
 		settings.rememberMenuState(false);
+		settings.saveMenuWidthMode(AppearanceSettings.MenuWidthMode.FIXED);
+		settings.saveMenuWidth(300);
 
 		assertEquals(AppearanceSettings.DEFAULT_HEADER_TEXT, settings.headerText());
 		assertTrue(settings.initialMenuExpanded());
+		assertEquals(AppearanceSettings.MenuWidthMode.AUTO, settings.menuWidthMode());
+		assertEquals(AppearanceSettings.DEFAULT_MENU_WIDTH, settings.menuWidth());
 	}
 
 	private static final class InMemorySettings implements SettingsService {

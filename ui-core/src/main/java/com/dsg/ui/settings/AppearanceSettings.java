@@ -6,10 +6,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.ui.componente.CustomSideMenu;
 
 /**
- * Configurações globais de aparência: texto do cabeçalho e estado inicial do
- * menu lateral.
+ * Configurações globais de aparência: texto do cabeçalho, estado inicial e
+ * largura do menu lateral.
  */
 public final class AppearanceSettings {
 
@@ -19,8 +20,47 @@ public final class AppearanceSettings {
 	public static final String KEY_HEADER_TEXT = "appearance.header.text";
 	public static final String KEY_MENU_STARTUP_MODE = "appearance.menu.startupMode";
 	public static final String KEY_MENU_LAST_STATE = "appearance.menu.lastState";
+	public static final String KEY_MENU_WIDTH_MODE = "appearance.menu.widthMode";
+	public static final String KEY_MENU_WIDTH = "appearance.menu.width";
 	public static final String DEFAULT_HEADER_TEXT = "Cabeçalho do Aplicativo";
 	public static final MenuStartupMode DEFAULT_MENU_STARTUP_MODE = MenuStartupMode.OPEN;
+	public static final MenuWidthMode DEFAULT_MENU_WIDTH_MODE = MenuWidthMode.AUTO;
+	public static final int DEFAULT_MENU_WIDTH = CustomSideMenu.DEFAULT_EXPANDED_WIDTH;
+	public static final int MIN_MENU_WIDTH = CustomSideMenu.MIN_EXPANDED_WIDTH;
+	public static final int MAX_MENU_WIDTH = CustomSideMenu.MAX_EXPANDED_WIDTH;
+
+	public enum MenuWidthMode {
+		AUTO("Automática (ajusta ao conteúdo)", "auto"),
+		FIXED("Fixa", "fixed");
+
+		private final String displayName;
+		private final String value;
+
+		MenuWidthMode(String displayName, String value) {
+			this.displayName = displayName;
+			this.value = value;
+		}
+
+		public String value() {
+			return value;
+		}
+
+		@Override
+		public String toString() {
+			return displayName;
+		}
+
+		static MenuWidthMode fromValue(String raw) {
+			if (raw == null || raw.isBlank()) {
+				return DEFAULT_MENU_WIDTH_MODE;
+			}
+			return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+				case "fixed" -> FIXED;
+				case "auto" -> AUTO;
+				default -> DEFAULT_MENU_WIDTH_MODE;
+			};
+		}
+	}
 
 	public enum MenuStartupMode {
 		OPEN("Aberto", "open"),
@@ -93,6 +133,41 @@ public final class AppearanceSettings {
 
 	public void rememberMenuState(boolean expanded) {
 		write(KEY_MENU_LAST_STATE, expanded ? "open" : "closed");
+	}
+
+	public MenuWidthMode menuWidthMode() {
+		return MenuWidthMode.fromValue(read(KEY_MENU_WIDTH_MODE));
+	}
+
+	public void saveMenuWidthMode(MenuWidthMode mode) {
+		write(KEY_MENU_WIDTH_MODE, (mode == null ? DEFAULT_MENU_WIDTH_MODE : mode).value());
+	}
+
+	public boolean menuWidthAuto() {
+		return menuWidthMode() == MenuWidthMode.AUTO;
+	}
+
+	public int menuWidth() {
+		String raw = read(KEY_MENU_WIDTH);
+		if (raw == null || raw.isBlank()) {
+			return DEFAULT_MENU_WIDTH;
+		}
+		try {
+			return normalizeMenuWidth(Integer.parseInt(raw.trim()));
+		} catch (NumberFormatException ex) {
+			return DEFAULT_MENU_WIDTH;
+		}
+	}
+
+	public void saveMenuWidth(int width) {
+		write(KEY_MENU_WIDTH, String.valueOf(normalizeMenuWidth(width)));
+	}
+
+	public static int normalizeMenuWidth(int width) {
+		if (width <= 0) {
+			return DEFAULT_MENU_WIDTH;
+		}
+		return Math.max(MIN_MENU_WIDTH, Math.min(MAX_MENU_WIDTH, width));
 	}
 
 	public static String normalizeHeaderText(String text) {

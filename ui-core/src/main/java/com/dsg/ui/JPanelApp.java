@@ -71,6 +71,8 @@ public class JPanelApp extends JPanel {
 	private boolean customHeaderVisible;
 	private String headerText = DEFAULT_HEADER_TEXT;
 	private boolean sideMenuExpanded = true;
+	private boolean sideMenuAutoWidth = true;
+	private int sideMenuWidth = CustomSideMenu.DEFAULT_EXPANDED_WIDTH;
 	private Consumer<Boolean> sideMenuToggleListener;
 	private JPanel sideMenuPanel;
 	private JPanel contentPanel;
@@ -142,6 +144,22 @@ public class JPanelApp extends JPanel {
         return sideMenuExpanded;
     }
 
+    public void configureSideMenuWidth(boolean autoWidth, int width) {
+        this.sideMenuAutoWidth = autoWidth;
+        this.sideMenuWidth = width;
+        if (sideMenu != null) {
+            sideMenu.setWidthMode(autoWidth, width);
+        }
+    }
+
+    public boolean isSideMenuAutoWidth() {
+        return sideMenuAutoWidth;
+    }
+
+    public int getSideMenuWidth() {
+        return sideMenuWidth;
+    }
+
     public void setSideMenuToggleListener(Consumer<Boolean> listener) {
         this.sideMenuToggleListener = listener;
     }
@@ -173,7 +191,7 @@ public class JPanelApp extends JPanel {
     	if(op.isPresent()){
     		item = op.get();
     	}else {
-    		item = new ItemMenu(group, UIManager.getIcon("Menu.arrowIcon"), null, null);
+    		item = new ItemMenu(group, AppIcons.get(AppIcon.FOLDER, 20), null, null);
     		item.setOrder(order);
     		item.setPluginId(pluginId);
     		itens.add(item);
@@ -195,6 +213,7 @@ public class JPanelApp extends JPanel {
 
     private CustomSideMenu createSideMenu() {
         CustomSideMenu menu = new CustomSideMenu();
+        menu.setWidthMode(sideMenuAutoWidth, sideMenuWidth);
         menu.setExpanded(sideMenuExpanded);
         menu.setToggleListener(expanded -> {
             sideMenuExpanded = expanded;

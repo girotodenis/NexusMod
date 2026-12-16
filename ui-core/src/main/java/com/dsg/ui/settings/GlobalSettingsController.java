@@ -42,7 +42,9 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
 import javax.swing.JTextField;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
@@ -1283,6 +1285,48 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			gbc.gridy = 2;
 			gbc.weightx = 0;
 			gbc.fill = GridBagConstraints.NONE;
+			add(new JLabel("Largura do menu lateral:"), gbc);
+
+			JPanel widthRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+			JComboBox<AppearanceSettings.MenuWidthMode> widthModeCombo = new JComboBox<>();
+			for (AppearanceSettings.MenuWidthMode mode : AppearanceSettings.MenuWidthMode.values()) {
+				widthModeCombo.addItem(mode);
+			}
+			widthModeCombo.setSelectedItem(appearance.menuWidthMode());
+
+			JSpinner widthSpinner = new JSpinner(new SpinnerNumberModel(appearance.menuWidth(),
+					AppearanceSettings.MIN_MENU_WIDTH, AppearanceSettings.MAX_MENU_WIDTH, 10));
+			widthSpinner.setEnabled(appearance.menuWidthMode() == AppearanceSettings.MenuWidthMode.FIXED);
+
+			Runnable applyMenuWidth = () -> {
+				Object selected = widthModeCombo.getSelectedItem();
+				AppearanceSettings.MenuWidthMode mode = selected instanceof AppearanceSettings.MenuWidthMode m
+						? m
+						: AppearanceSettings.DEFAULT_MENU_WIDTH_MODE;
+				int width = ((Number) widthSpinner.getValue()).intValue();
+				appearance.saveMenuWidthMode(mode);
+				appearance.saveMenuWidth(width);
+				boolean auto = mode == AppearanceSettings.MenuWidthMode.AUTO;
+				widthSpinner.setEnabled(!auto);
+				if (root != null) {
+					root.getPanel().configureSideMenuWidth(auto, width);
+				}
+			};
+			widthModeCombo.addActionListener(e -> applyMenuWidth.run());
+			widthSpinner.addChangeListener(e -> applyMenuWidth.run());
+
+			widthRow.add(widthModeCombo);
+			widthRow.add(widthSpinner);
+			widthRow.add(new JLabel("px"));
+
+			gbc.gridx = 1;
+			gbc.gridy = 2;
+			add(widthRow, gbc);
+
+			gbc.gridx = 0;
+			gbc.gridy = 3;
+			gbc.weightx = 0;
+			gbc.fill = GridBagConstraints.NONE;
 			add(new JLabel("Menu lateral na inicialização:"), gbc);
 
 			JComboBox<AppearanceSettings.MenuStartupMode> menuCombo = new JComboBox<>();
@@ -1298,16 +1342,16 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			});
 
 			gbc.gridx = 1;
-			gbc.gridy = 2;
+			gbc.gridy = 3;
 			add(menuCombo, gbc);
 
 			gbc.gridx = 0;
-			gbc.gridy = 3;
+			gbc.gridy = 4;
 			gbc.gridwidth = 2;
 			gbc.weightx = 1.0;
 			gbc.fill = GridBagConstraints.HORIZONTAL;
 			JLabel hint = new JLabel(
-					"Tema, texto do cabeçalho e opção do menu são salvos e reaplicados na próxima execução.");
+					"Tema, texto do cabeçalho e largura do menu são aplicados imediatamente; a opção de abertura é usada na próxima execução.");
 			hint.setFont(new Font("Arial", Font.ITALIC, 12));
 			add(hint, gbc);
 		}

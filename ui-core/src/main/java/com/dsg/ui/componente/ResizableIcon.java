@@ -6,7 +6,9 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 
 import javax.swing.Icon;
-import javax.swing.UIManager;
+
+import com.dsg.ui.icons.AppIcon;
+import com.dsg.ui.icons.AppIcons;
 
 public class ResizableIcon implements Icon {
     private final Icon originalIcon;
@@ -14,10 +16,13 @@ public class ResizableIcon implements Icon {
     private final int height;
 
     public ResizableIcon(Icon originalIcon, int width, int height) {
-    	
-        this.originalIcon = originalIcon==null ? UIManager.getIcon("Menu.arrowIcon") : originalIcon;
-        this.width = width;
-        this.height = height;
+        this.width = Math.max(1, width);
+        this.height = Math.max(1, height);
+        if (originalIcon == null || originalIcon.getIconWidth() <= 0 || originalIcon.getIconHeight() <= 0) {
+            this.originalIcon = AppIcons.get(AppIcon.FILE, Math.max(this.width, this.height));
+        } else {
+            this.originalIcon = originalIcon;
+        }
     }
 
     @Override

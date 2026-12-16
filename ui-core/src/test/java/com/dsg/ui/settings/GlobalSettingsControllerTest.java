@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JPanel;
+import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.border.TitledBorder;
@@ -209,16 +210,32 @@ class GlobalSettingsControllerTest {
 		assertEquals("Fechado", menuCombo.getItemAt(1).toString());
 		assertEquals("Lembrar a última ação", menuCombo.getItemAt(2).toString());
 
+		JComboBox<?> widthModeCombo = findComponents(panel, JComboBox.class).stream()
+				.filter(combo -> combo.getItemCount() == 2
+						&& combo.getItemAt(0) instanceof AppearanceSettings.MenuWidthMode)
+				.findFirst().orElse(null);
+		assertNotNull(widthModeCombo);
+		JSpinner widthSpinner = findComponents(panel, JSpinner.class).stream().findFirst().orElse(null);
+		assertNotNull(widthSpinner);
+		assertFalse(widthSpinner.isEnabled());
+
 		SwingUtilities.invokeAndWait(() -> {
 			headerField.setText("Meu Cabeçalho");
 			saveButton.doClick();
 			menuCombo.setSelectedItem(AppearanceSettings.MenuStartupMode.CLOSED);
+			widthModeCombo.setSelectedItem(AppearanceSettings.MenuWidthMode.FIXED);
+			widthSpinner.setValue(320);
 		});
 
 		assertEquals("Meu Cabeçalho", settings.get(AppearanceSettings.NAMESPACE,
 				AppearanceSettings.KEY_HEADER_TEXT, ""));
 		assertEquals("closed", settings.get(AppearanceSettings.NAMESPACE,
 				AppearanceSettings.KEY_MENU_STARTUP_MODE, ""));
+		assertEquals("fixed", settings.get(AppearanceSettings.NAMESPACE,
+				AppearanceSettings.KEY_MENU_WIDTH_MODE, ""));
+		assertEquals("320", settings.get(AppearanceSettings.NAMESPACE,
+				AppearanceSettings.KEY_MENU_WIDTH, ""));
+		assertTrue(widthSpinner.isEnabled());
 		controller.onDispose();
 	}
 

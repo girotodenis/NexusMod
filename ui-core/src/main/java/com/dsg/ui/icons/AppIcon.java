@@ -32,6 +32,8 @@ public enum AppIcon {
     FOLDER(AppIcon::drawFolder),
     FILE(AppIcon::drawFile),
     MENU(AppIcon::drawMenu),
+    SIDEBAR_COLLAPSE(AppIcon::drawSidebarCollapse),
+    SIDEBAR_EXPAND(AppIcon::drawSidebarExpand),
     CHEVRON_DOWN(AppIcon::drawChevronDown),
     CHEVRON_UP(AppIcon::drawChevronUp),
     CHEVRON_LEFT(AppIcon::drawChevronLeft),
@@ -273,6 +275,24 @@ public enum AppIcon {
         line(g, s, 0.18f, 0.28f, 0.82f, 0.28f);
         line(g, s, 0.18f, 0.50f, 0.82f, 0.50f);
         line(g, s, 0.18f, 0.72f, 0.82f, 0.72f);
+    }
+
+    private static void drawSidebarFrame(Graphics2D g, float s, Color color) {
+        setup(g, s, color);
+        g.draw(new RoundRectangle2D.Float(0.10f * s, 0.14f * s, 0.80f * s, 0.72f * s, 0.16f * s, 0.16f * s));
+        line(g, s, 0.38f, 0.14f, 0.38f, 0.86f);
+    }
+
+    private static void drawSidebarCollapse(Graphics2D g, float s, Color color) {
+        drawSidebarFrame(g, s, color);
+        line(g, s, 0.78f, 0.36f, 0.58f, 0.50f);
+        line(g, s, 0.58f, 0.50f, 0.78f, 0.64f);
+    }
+
+    private static void drawSidebarExpand(Graphics2D g, float s, Color color) {
+        drawSidebarFrame(g, s, color);
+        line(g, s, 0.54f, 0.36f, 0.74f, 0.50f);
+        line(g, s, 0.74f, 0.50f, 0.54f, 0.64f);
     }
 
     private static void drawChevronDown(Graphics2D g, float s, Color color) {

@@ -116,6 +116,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		}
 		AppearanceSettings appearance = new AppearanceSettings(settingsService);
 		panel.setHeaderText(appearance.headerText());
+		panel.configureSideMenuWidth(appearance.menuWidthAuto(), appearance.menuWidth());
 		panel.setSideMenuExpanded(appearance.initialMenuExpanded());
 		panel.setSideMenuToggleListener(appearance::rememberMenuState);
 	}
