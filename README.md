@@ -49,6 +49,10 @@ NexusMod/
 - `ControllerPlugin` — registra controllers/serviços sem menu.
 - `SettingsContributor` — adiciona uma seção de configurações nas configurações globais.
 - `ThemeContributor` — adiciona um tema (Look & Feel) à seção "Aparência" das configurações.
+- `FooterAction` — adiciona um ícone no rodapé (ação direta ou menu) à
+  esquerda de Configurações globais, com realce `active()`.
+- `SidePanelContributor` — adiciona um painel lateral `DOCKED` (redimensiona o
+  conteúdo central) ou `OVERLAY` (flutua por cima), colapsável e persistido.
 - `ControllerContent` + `OnInit`/`OnChange` — telas com ciclo de vida.
 - `OnHide` — chamado quando a tela deixa de ser exibida (navegação). Libere
   timers, observers e listeners aqui.
@@ -57,6 +61,10 @@ NexusMod/
 - `MenuItem.builder()` — item de menu com grupo, texto, ícone, ordem e controller.
 - `Session` — acesso ao banco (SQLite) com transações e queries.
 - `SettingsService` — persistência de configurações chave/valor por plugin.
+
+Guia completo para autores de plugin (escolha entre tela central e painel
+lateral, `DOCKED` × `OVERLAY`, colapso, largura, rodapé, ciclo de vida e
+exemplos `@Extension`): [`docs/extensoes-ui-plugins.md`](docs/extensoes-ui-plugins.md).
 
 Um plugin é instalado copiando seu `.jar` para a pasta `plugins/`; o sistema
 detecta e inicia o plugin automaticamente (hot deploy).
