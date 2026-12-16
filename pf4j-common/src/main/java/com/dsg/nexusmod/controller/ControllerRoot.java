@@ -71,4 +71,54 @@ public interface ControllerRoot  {
 	
 	public void updateAll(Class lookAndFeel);
 
+	/**
+	 * Atualiza a renderização das ações de rodapé contribuídas por plugins.
+	 */
+	default void refreshFooterActions() {
+	}
+
+	/**
+	 * Abre o painel lateral identificado por {@code id}.
+	 */
+	default void openSidePanel(String id) {
+	}
+
+	/**
+	 * Fecha o painel lateral atualmente aberto.
+	 */
+	default void closeSidePanel() {
+	}
+
+	/**
+	 * Alterna a abertura do painel lateral identificado por {@code id}.
+	 */
+	default void toggleSidePanel(String id) {
+	}
+
+	/**
+	 * Recolhe o painel lateral atual, se for colapsável.
+	 */
+	default void collapseSidePanel() {
+	}
+
+	/**
+	 * Expande o painel lateral recolhido.
+	 */
+	default void expandSidePanel() {
+	}
+
+	/**
+	 * Indica se há um painel lateral aberto.
+	 */
+	default boolean isSidePanelOpen() {
+		return false;
+	}
+
+	/**
+	 * Indica se o painel lateral está recolhido.
+	 */
+	default boolean isSidePanelCollapsed() {
+		return false;
+	}
+
 }
