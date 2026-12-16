@@ -22,9 +22,13 @@ import com.dsg.nexusmod.osgi.OsgiPlugin;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.osgi.PluginContext;
 import com.dsg.nexusmod.osgi.PluginLoader;
+import com.dsg.nexusmod.osgi.PluginManagementService;
+import com.dsg.nexusmod.osgi.PluginTestService;
 import com.dsg.nexusmod.osgi.PluginWorkspaceService;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
+import com.dsg.nexusmod.test.DefaultPluginTestService;
+import com.dsg.nexusmod.updates.DefaultPluginManagementService;
 import com.dsg.nexusmod.updates.DefaultPluginUpdateService;
 import com.dsg.nexusmod.updates.PluginArtifactValidator;
 import com.dsg.nexusmod.updates.PluginBackupStore;
@@ -90,11 +94,21 @@ public class Main {
 
 		app.setAppServices(osgiCore, settingsService, themeRegistry);
 		PluginWorkspaceService pluginWorkspaceService = new DefaultPluginWorkspaceService(hostEnvironment, osgiCore);
-		registerPluginOrder(osgiCore, app, hostEnvironment, pluginWorkspaceService);
+		PluginUpdatePaths updatePaths = new PluginUpdatePaths(APP_HOME.toPath());
+		PluginArtifactValidator artifactValidator = new PluginArtifactValidator();
+		PluginUiHooks uiHooks = createUiHooks();
+		pluginLoader = createPluginLoader(osgiCore, app);
+		PluginManagementService pluginManagementService = new DefaultPluginManagementService(
+				osgiCore, osgiCore, PLUGIN_OPERATION_LOCK, updatePaths, artifactValidator, uiHooks,
+				pluginLoader, settingsService, themeRegistry);
+		PluginTestService pluginTestService = new DefaultPluginTestService(
+				osgiCore, pluginManagementService, PLUGIN_OPERATION_LOCK);
+		registerPluginOrder(osgiCore, app, hostEnvironment, pluginWorkspaceService,
+				pluginManagementService, pluginTestService);
 		
 		runStartupPluginMaintenance();
-		loadPlugin(osgiCore, app, pluginDir);
-		updateService = createUpdateService(osgiCore, pluginLoader);
+		startPluginLoader(pluginLoader, pluginDir);
+		updateService = createUpdateService(osgiCore, pluginLoader, updatePaths, artifactValidator, uiHooks);
 		app.setAppServices(osgiCore, settingsService, themeRegistry, updateService);
 		if (updateService != null) {
 			updateService.start();
@@ -127,16 +141,37 @@ public class Main {
 		}
 	}
 
-	private static PluginUpdateService createUpdateService(OsgiCore osgiCore, PluginLoader loader) {
+	private static PluginUiHooks createUiHooks() {
+		return new PluginUiHooks() {
+			@Override
+			public void beforeReplace(String pluginId) {
+				SwingUtilities.invokeLater(() -> {
+					if (app != null) {
+						app.removeMenuByPlugin(pluginId);
+					}
+				});
+			}
+
+			@Override
+			public void afterReplace(String pluginId) {
+				SwingUtilities.invokeLater(() -> {
+					if (app != null) {
+						app.fireEvent("app.loadMenu", true);
+					}
+				});
+			}
+		};
+	}
+
+	private static PluginUpdateService createUpdateService(OsgiCore osgiCore, PluginLoader loader,
+			PluginUpdatePaths paths, PluginArtifactValidator validator, PluginUiHooks uiHooks) {
 		if (settingsService == null) {
 			log.warn("Serviço de atualização de plugins não iniciado: configurações indisponíveis");
 			return null;
 		}
 		try {
-			PluginUpdatePaths paths = new PluginUpdatePaths(APP_HOME.toPath());
 			PluginUpdateSettings updateSettings = new PluginUpdateSettings(settingsService);
 			PluginBackupStore backupStore = new PluginBackupStore(paths);
-			PluginArtifactValidator validator = new PluginArtifactValidator();
 			PluginCatalogClient catalogClient = new PluginCatalogClient(updateSettings);
 			HttpClient httpClient = HttpClient.newBuilder()
 					.connectTimeout(PluginCatalogClient.DEFAULT_CONNECT_TIMEOUT)
@@ -144,25 +179,6 @@ public class Main {
 					.build();
 			PluginDownloader downloader = new PluginDownloader(paths, httpClient,
 					Math.toIntExact(PluginUpdateSettings.MAX_JAR_BYTES));
-			PluginUiHooks uiHooks = new PluginUiHooks() {
-				@Override
-				public void beforeReplace(String pluginId) {
-					SwingUtilities.invokeLater(() -> {
-						if (app != null) {
-							app.removeMenuByPlugin(pluginId);
-						}
-					});
-				}
-
-				@Override
-				public void afterReplace(String pluginId) {
-					SwingUtilities.invokeLater(() -> {
-						if (app != null) {
-							app.fireEvent("app.loadMenu", true);
-						}
-					});
-				}
-			};
 			PluginInstaller installer = new PluginInstaller(osgiCore, backupStore, PLUGIN_OPERATION_LOCK,
 					paths, validator, uiHooks, loader, updateSettings.backupKeep());
 			return new DefaultPluginUpdateService(osgiCore, settingsService, paths, updateSettings,
@@ -200,26 +216,29 @@ public class Main {
 		}
 	}
 
-	private static void loadPlugin(OsgiCore osgiCore, AppController app, File pluginDir) {
+	private static PluginLoader createPluginLoader(OsgiCore osgiCore, AppController app) {
+		return new PluginLoader(osgiCore, new PluginLoader.Listener() {
+			@Override
+			public void onPluginInstalled(String pluginId) {
+				log.trace("plugin instalado: {}", pluginId);
+				app.getPanel().loadMenu();
+			}
+
+			@Override
+			public void onPluginRemoved(String pluginId) {
+				log.trace("plugin removido: {}", pluginId);
+				app.removeMenuByPlugin(pluginId);
+				app.getPanel().loadMenu();
+			}
+		}, PLUGIN_OPERATION_LOCK);
+	}
+
+	private static void startPluginLoader(PluginLoader loader, File pluginDir) {
 		try {
     		if(!pluginDir.exists()) {
     			pluginDir.mkdirs();
     		}
-    		pluginLoader = new PluginLoader(osgiCore, new PluginLoader.Listener() {
-				@Override
-				public void onPluginInstalled(String pluginId) {
-					log.trace("plugin instalado: {}", pluginId);
-					app.getPanel().loadMenu();
-				}
-
-				@Override
-				public void onPluginRemoved(String pluginId) {
-					log.trace("plugin removido: {}", pluginId);
-					app.removeMenuByPlugin(pluginId);
-					app.getPanel().loadMenu();
-				}
-			}, PLUGIN_OPERATION_LOCK);
-    		pluginLoader.startMonitoring(pluginDir.getCanonicalPath());
+    		loader.startMonitoring(pluginDir.getCanonicalPath());
     		
     		try {
     			Thread.sleep(50);
@@ -253,7 +272,8 @@ public class Main {
 	}
 
 	private static void registerPluginOrder(OsgiCore osgiCore, AppController app, HostEnvironment hostEnvironment,
-			PluginWorkspaceService pluginWorkspaceService) {
+			PluginWorkspaceService pluginWorkspaceService, PluginManagementService pluginManagementService,
+			PluginTestService pluginTestService) {
 		
 		
 		app.registerEvent("app.loadMenu", eventLoadMenu);
@@ -268,7 +288,8 @@ public class Main {
 		osgiCore.registerPlugin(OsgiPlugin.class, (extensionPoint, plugin) -> { 
 			if(extensionPoint!= null) {
 				((OsgiPlugin)extensionPoint).load(new CoreResourses(SESSION, osgiCore, (Plugin)plugin, settingsService,
-						osgiCore, hostEnvironment, pluginWorkspaceService));
+						osgiCore, hostEnvironment, pluginWorkspaceService, null, null, null,
+						pluginManagementService, pluginTestService));
 			}
 		});
 		

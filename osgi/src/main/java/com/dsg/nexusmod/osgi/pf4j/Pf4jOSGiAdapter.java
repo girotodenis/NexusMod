@@ -1029,6 +1029,29 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 	}
 
 	@Override
+	public <T> List<T> getExtensions(Class<T> extensionPoint, String pluginId) {
+		if (extensionPoint == null || pluginId == null || pluginId.isBlank()) {
+			return List.of();
+		}
+		synchronized (installLock) {
+			List<ExtensionPoint> loaded = extensionsByPlugin.get(pluginId);
+			if (loaded != null) {
+				List<T> matching = new ArrayList<>();
+				for (ExtensionPoint extension : loaded) {
+					if (extensionPoint.isInstance(extension)) {
+						matching.add(extensionPoint.cast(extension));
+					}
+				}
+				if (!matching.isEmpty()) {
+					return List.copyOf(matching);
+				}
+			}
+			List<T> extensions = pluginManager.getExtensions(extensionPoint, pluginId);
+			return extensions == null ? List.of() : List.copyOf(extensions);
+		}
+	}
+
+	@Override
 	public List<Plugin> bundles() {
 		// TODO Auto-generated method stub
 		return pluginManager.getPlugins()

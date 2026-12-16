@@ -17,6 +17,8 @@ public class CoreResourses {
 	private ChatToolRegistry chatToolRegistry;
 	private ChatProvider chatProvider;
 	private ToolApprovalHandler toolApprovalHandler;
+	private PluginManagementService pluginManagementService;
+	private PluginTestService pluginTestService;
 	
 	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin) {
 		this(session, osgiService, plugin, null, null, null, null, null, null, null);
@@ -50,6 +52,15 @@ public class CoreResourses {
 			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
 			PluginWorkspaceService pluginWorkspaceService, ChatToolRegistry chatToolRegistry,
 			ChatProvider chatProvider, ToolApprovalHandler toolApprovalHandler) {
+		this(session, osgiService, plugin, settingsService, pluginInstallService, hostEnvironment,
+				pluginWorkspaceService, chatToolRegistry, chatProvider, toolApprovalHandler, null, null);
+	}
+
+	public CoreResourses(Session session, OSGiFramework osgiService, Plugin plugin, SettingsService settingsService,
+			PluginInstallService pluginInstallService, HostEnvironment hostEnvironment,
+			PluginWorkspaceService pluginWorkspaceService, ChatToolRegistry chatToolRegistry,
+			ChatProvider chatProvider, ToolApprovalHandler toolApprovalHandler,
+			PluginManagementService pluginManagementService, PluginTestService pluginTestService) {
 		super();
 		this.session = session;
 		this.osgiService = osgiService;
@@ -61,6 +72,8 @@ public class CoreResourses {
 		this.chatToolRegistry = chatToolRegistry;
 		this.chatProvider = chatProvider;
 		this.toolApprovalHandler = toolApprovalHandler;
+		this.pluginManagementService = pluginManagementService;
+		this.pluginTestService = pluginTestService;
 	}
 
 	public Session getSession() {
@@ -129,6 +142,22 @@ public class CoreResourses {
 	 */
 	public ToolApprovalHandler getToolApprovalHandler() {
 		return toolApprovalHandler;
+	}
+
+	/**
+	 * Serviço de gerenciamento coordenado de plugins (pode ser {@code null} em
+	 * contextos onde o serviço ainda não foi inicializado).
+	 */
+	public PluginManagementService getPluginManagementService() {
+		return pluginManagementService;
+	}
+
+	/**
+	 * Harness de teste de plugins (pode ser {@code null} em contextos onde o
+	 * serviço ainda não foi inicializado).
+	 */
+	public PluginTestService getPluginTestService() {
+		return pluginTestService;
 	}
 	
 }

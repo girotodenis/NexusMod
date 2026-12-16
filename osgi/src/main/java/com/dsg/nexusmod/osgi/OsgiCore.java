@@ -88,6 +88,11 @@ public class OsgiCore implements OSGiFramework, PluginInstallService {
 	}
 
 	@Override
+	public <T> List<T> getExtensions(Class<T> extensionPoint, String pluginId) {
+		return this.osgi.getExtensions(extensionPoint, pluginId);
+	}
+
+	@Override
 	public PluginInspection inspect(Path jarPath) {
 		return installer().inspect(jarPath);
 	}

@@ -32,6 +32,14 @@ public interface SettingsService {
 	void register(SettingsContributor contributor);
 
 	/**
+	 * Remove uma seção de configurações previamente registrada (usado ao
+	 * remover/restaurar plugins).
+	 */
+	default boolean unregister(SettingsContributor contributor) {
+		return false;
+	}
+
+	/**
 	 * Retorna todas as seções de configurações registradas.
 	 */
 	List<SettingsContributor> getContributors();

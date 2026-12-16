@@ -32,13 +32,22 @@ final class InMemorySettingsService implements SettingsService {
         return map == null ? new LinkedHashMap<>() : new LinkedHashMap<>(map);
     }
 
+    private final List<SettingsContributor> contributors = new ArrayList<>();
+
     @Override
     public void register(SettingsContributor contributor) {
-        // não utilizado nos testes
+        if (contributor != null) {
+            contributors.add(contributor);
+        }
+    }
+
+    @Override
+    public boolean unregister(SettingsContributor contributor) {
+        return contributor != null && contributors.remove(contributor);
     }
 
     @Override
     public List<SettingsContributor> getContributors() {
-        return new ArrayList<>();
+        return new ArrayList<>(contributors);
     }
 }

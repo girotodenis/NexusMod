@@ -27,6 +27,60 @@ class CoreResoursesChatTest {
 		assertNull(resources.getChatToolRegistry());
 		assertNull(resources.getChatProvider());
 		assertNull(resources.getToolApprovalHandler());
+		assertNull(resources.getPluginManagementService());
+		assertNull(resources.getPluginTestService());
+	}
+
+	@Test
+	void construtorAditivoExpoeServicosDeGerenciamentoETesteDePlugins() {
+		PluginManagementService management = new PluginManagementService() {
+			@Override
+			public PluginInspection inspect(java.nio.file.Path jarPath) {
+				return PluginInspection.invalid(jarPath);
+			}
+
+			@Override
+			public PluginInstallResult install(java.nio.file.Path jarPath, PluginInstallOptions options) {
+				return PluginInstallResult.failure(jarPath, null, null, null, null, "erro", null);
+			}
+
+			@Override
+			public PluginUninstallResult uninstall(String pluginId) {
+				return PluginUninstallResult.success(pluginId);
+			}
+
+			@Override
+			public java.util.Optional<java.nio.file.Path> findInstalledJar(String pluginId) {
+				return java.util.Optional.empty();
+			}
+		};
+		PluginTestService testService = new PluginTestService() {
+			@Override
+			public PluginTestReport testJar(java.nio.file.Path jarPath) {
+				return null;
+			}
+
+			@Override
+			public PluginTestReport testJar(java.nio.file.Path jarPath, java.time.Duration timeout) {
+				return null;
+			}
+
+			@Override
+			public PluginTestReport testInstalled(String pluginId) {
+				return null;
+			}
+
+			@Override
+			public PluginTestReport testInstalled(String pluginId, java.time.Duration timeout) {
+				return null;
+			}
+		};
+
+		CoreResourses resources = new CoreResourses(null, null, null, null, null, null, null, null, null, null,
+				management, testService);
+
+		assertSame(management, resources.getPluginManagementService());
+		assertSame(testService, resources.getPluginTestService());
 	}
 
 	@Test

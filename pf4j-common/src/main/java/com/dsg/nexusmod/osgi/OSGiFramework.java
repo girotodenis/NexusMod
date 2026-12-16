@@ -94,6 +94,14 @@ public interface OSGiFramework {
 
 	void copyInstallBundle(String canonicalPath);
 
+	/**
+	 * Retorna as instâncias de extensions de um extension point declaradas por
+	 * um plugin.
+	 */
+	default <T> List<T> getExtensions(Class<T> extensionPoint, String pluginId) {
+		return List.of();
+	}
+
 //    /**
 //     * Carrega todos os bundles de um diretório específico.
 //     * @param directoryPath
