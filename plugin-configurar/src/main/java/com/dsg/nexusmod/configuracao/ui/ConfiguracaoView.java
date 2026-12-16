@@ -8,11 +8,11 @@ import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 
-import com.dsg.nexusmod.configuracao.model.ListPluginObsever;
+import com.dsg.nexusmod.configuracao.model.ListPluginObserver;
 import com.dsg.nexusmod.configuracao.model.ListaPluginModel;
 import com.dsg.nexusmod.configuracao.model.PluginModel;
 
-public class ConfiguracaoView extends JPanel implements ListPluginObsever {
+public class ConfiguracaoView extends JPanel implements ListPluginObserver {
 
 	ListaPluginModel model; // Modelo que contém a lista de plugins
 	JPanel listPanel; // Painel que contém os itens da lista

@@ -841,7 +841,7 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 		Plugin dto = new Plugin(
 				wrapper.getPluginId(),
 				wrapper.getDescriptor().getVersion(),
-				wrapper.getPluginState().name(),
+				com.dsg.nexusmod.osgi.PluginState.from(wrapper.getPluginState().name()),
 				wrapper.getDescriptor().getPluginDescription());
 		dto.setHomepage(readHomepage(wrapper.getPluginPath()));
 		return dto;
@@ -1024,8 +1024,10 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
     }
 
 	@Override
-	public void registerPlugin(Class classPlugin, BiConsumer putter ) {
-		pluginPaths.put((Class<ExtensionPoint>)classPlugin, (BiConsumer<ExtensionPoint, Plugin>) putter );
+	@SuppressWarnings("unchecked")
+	public <T> void registerPlugin(Class<T> type, BiConsumer<T, Plugin> handler) {
+		pluginPaths.put((Class<ExtensionPoint>) (Class<?>) type,
+				(BiConsumer<ExtensionPoint, Plugin>) (BiConsumer<?, ?>) handler);
 	}
 
 	@Override
@@ -1053,7 +1055,8 @@ public class Pf4jOSGiAdapter implements OSGiFramework, PluginInstallService {
 					String id = trimToNull(props.getProperty("plugin.id"));
 					if (id != null && !result.containsKey(id)) {
 						String state = isPluginDisabled(id) ? "DISABLED" : "NOT_LOADED";
-						Plugin dto = new Plugin(id, props.getProperty("plugin.version"), state,
+						Plugin dto = new Plugin(id, props.getProperty("plugin.version"),
+								com.dsg.nexusmod.osgi.PluginState.from(state),
 								props.getProperty("plugin.description"));
 						dto.setHomepage(trimToNull(props.getProperty("plugin.homepage")));
 						result.put(id, dto);

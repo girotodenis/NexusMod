@@ -32,11 +32,11 @@ public class PluginModel extends ModelAbstract<Plugin> {
 	}
 
 	public String getVersao() {
-		return plugin.getVersao();
+		return plugin.version();
 	}
 
 	public String getState() {
-		return plugin.getState();
+		return plugin.state().name();
 	}
 
 	public boolean isDisable() {

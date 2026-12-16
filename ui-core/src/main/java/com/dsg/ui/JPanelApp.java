@@ -67,6 +67,7 @@ import javax.swing.text.StyledDocument;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.ui.FooterAction;
 import com.dsg.nexusmod.ui.FooterMenuItem;
@@ -101,6 +102,7 @@ public class JPanelApp extends JPanel {
 	private JPanel footerActionsPanel;
 	private JLabel infoLabel;
 	private ControllerRoot controllerRoot;
+	private EventBus eventBus = new EventBus();
 	private final List<FooterActionEntry> footerActions = new ArrayList<>();
 	private JPopupMenu openFooterPopup;
 	private String openFooterPopupActionId;
@@ -248,6 +250,15 @@ public class JPanelApp extends JPanel {
 
     public void setControllerRoot(ControllerRoot controllerRoot) {
         this.controllerRoot = controllerRoot;
+    }
+
+    public void setEventBus(EventBus eventBus) {
+        if (eventBus != null) {
+            this.eventBus = eventBus;
+            if (sideMenu != null) {
+                sideMenu.setEventBus(eventBus);
+            }
+        }
     }
 
     public void addFooterAction(FooterAction action) {
@@ -1169,7 +1180,7 @@ public class JPanelApp extends JPanel {
     }
 
     private CustomSideMenu createSideMenu() {
-        CustomSideMenu menu = new CustomSideMenu();
+        CustomSideMenu menu = new CustomSideMenu(eventBus);
         menu.setWidthMode(sideMenuAutoWidth, sideMenuWidth);
         menu.setExpanded(sideMenuExpanded);
         menu.setToggleListener(expanded -> {
@@ -1318,7 +1329,11 @@ public class JPanelApp extends JPanel {
         settingsLabel.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                ContextApp.getInstance().fireEvent("app.openSettings", null);
+                if (controllerRoot != null) {
+                    controllerRoot.fireEvent(new OpenSettingsRequested());
+                } else {
+                    eventBus.fireEvent(new OpenSettingsRequested());
+                }
             }
         });
         

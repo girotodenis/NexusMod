@@ -12,6 +12,7 @@ import java.util.List;
  * removidos ou já coletados são descartados automaticamente na próxima
  * notificação.
  */
+@Deprecated
 public abstract class ModelAbstract<T> {
 	
 	private T model;

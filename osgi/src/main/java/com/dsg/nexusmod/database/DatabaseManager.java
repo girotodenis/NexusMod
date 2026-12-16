@@ -7,6 +7,10 @@ import java.sql.SQLException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * @deprecated use {@link SqliteConnectionProvider} and {@link DatabaseSession(Connection)}.
+ */
+@Deprecated
 public class DatabaseManager {
 
 	private static final Logger log = LoggerFactory.getLogger(DatabaseManager.class);

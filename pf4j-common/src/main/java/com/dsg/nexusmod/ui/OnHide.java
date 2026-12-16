@@ -10,6 +10,10 @@ package com.dsg.nexusmod.ui;
  * {@link OnChange} é chamado de novo. Para liberação definitiva (plugin
  * desativado ou removido) use {@link OnDispose}.</p>
  */
+/**
+ * @deprecated use {@link com.dsg.nexusmod.ui.lifecycle.OnHide} on a method instead.
+ */
+@Deprecated
 public interface OnHide {
 
 	void onHide();

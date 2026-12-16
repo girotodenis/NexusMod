@@ -4,7 +4,7 @@ import java.util.List;
 
 import com.dsg.nexusmod.model.ModelObserver;
 
-public interface ListPluginObsever extends ModelObserver<List<PluginModel>> {
+public interface ListPluginObserver extends ModelObserver<List<PluginModel>> {
 
 	
 

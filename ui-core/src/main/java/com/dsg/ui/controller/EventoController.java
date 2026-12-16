@@ -1,6 +1,8 @@
 package com.dsg.ui.controller;
 
-public class EventoController<E extends AbstractController> {
+import com.dsg.nexusmod.controller.Controller;
+
+public class EventoController<E extends Controller> {
 	
 	private E controllerAlvo;
 

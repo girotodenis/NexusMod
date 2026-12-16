@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.Plugin;
+import com.dsg.nexusmod.osgi.PluginState;
 
 /**
  * Executa a troca transacional de JARs de plugins com backup, compensação em
@@ -333,8 +334,8 @@ public class PluginInstaller {
         }
 
         Plugin loaded = findBundle(pluginId);
-        String loadedVersion = loaded == null ? null : loaded.getVersao();
-        boolean wasStarted = loaded != null && STARTED.equalsIgnoreCase(loaded.getState());
+        String loadedVersion = loaded == null ? null : loaded.version();
+        boolean wasStarted = loaded != null && loaded.state() == PluginState.STARTED;
         Candidate chosen = candidates.stream()
                 .filter(candidate -> loadedVersion != null && loadedVersion.equals(candidate.version()))
                 .findFirst()
@@ -402,12 +403,12 @@ public class PluginInstaller {
             throw new IllegalStateException(
                     "Plugin '" + pluginId + "' não aparece em availablePlugins após a instalação");
         }
-        if (!targetVersion.equals(found.getVersao())) {
+        if (!targetVersion.equals(found.version())) {
             throw new IllegalStateException(
-                    "Plugin '" + pluginId + "' carregado na versão " + found.getVersao()
+                    "Plugin '" + pluginId + "' carregado na versão " + found.version()
                             + ", esperado " + targetVersion);
         }
-        String state = found.getState();
+        String state = found.state().name();
         if (expectStarted) {
             if (!STARTED.equalsIgnoreCase(state)) {
                 throw new IllegalStateException(

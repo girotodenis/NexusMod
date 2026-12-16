@@ -68,7 +68,16 @@ public class AppUtilities {
 		private int frameHeight = 400;
 		private JFrame frame = new JFrame(title);
 		private JPanelApp main = new JPanelApp(FlatDarculaLaf.class);
-		private AppController controller = new AppController(main,frame);
+		private EventBus eventBus = new EventBus();
+		private AppController controller;
+
+		public CustomModalBuilder eventBus(EventBus eventBus) {
+			if (eventBus != null) {
+				this.eventBus = eventBus;
+				this.controller = null;
+			}
+			return this;
+		}
 		
 		
 		public CustomModalBuilder lookAndFeel(Class<? extends LookAndFeel> classLook) {
@@ -99,7 +108,9 @@ public class AppUtilities {
 		}
 		
 		public AppUtilities build() {
-//			this.main.loadMenu();
+			if (this.controller == null) {
+				this.controller = new AppController(this.main, this.frame, this.eventBus);
+			}
 			return new AppUtilities(this.title, this.frameWidth,this.frameHeight, this.controller, this.frame);
 		}
 		

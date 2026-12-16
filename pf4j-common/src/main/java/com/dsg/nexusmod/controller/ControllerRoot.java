@@ -21,6 +21,7 @@ public interface ControllerRoot  {
 	 * 
 	 * @param event referÃªncia do evento gerado
 	 */
+	@Deprecated
 	<T> void fireEvent(String event, T date );
 	
 	/**
@@ -47,6 +48,7 @@ public interface ControllerRoot  {
 	 * @param eventClass    tipo do evento
 	 * @param eventListener tratador (<code>listener</code>) do evento
 	 */
+	@Deprecated
 	<T> void registerEvent(String event, AbstractEventListener<T> eventListener);
 	
 	

@@ -33,7 +33,8 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
 
 import com.dsg.nexusmod.controller.AbstractEventListener;
-import com.dsg.ui.ContextApp;
+import com.dsg.nexusmod.events.MenuToggleRequested;
+import com.dsg.ui.EventBus;
 import com.dsg.ui.icons.AppIcon;
 import com.dsg.ui.icons.AppIcons;
 
@@ -76,12 +77,18 @@ public class CustomSideMenu extends JPanel {
     private final Color textColor;
     private final Color mutedTextColor;
     private Consumer<Boolean> toggleListener;
+    private EventBus eventBus;
 
-    private final AbstractEventListener<Object> eventToggleMenu = (date)-> {
+    private final AbstractEventListener<MenuToggleRequested> eventToggleMenu = (date) -> {
     	this.toggleMenu();
     };
 
     public CustomSideMenu() {
+    	this(new EventBus());
+    }
+
+    public CustomSideMenu(EventBus eventBus) {
+    	this.eventBus = eventBus == null ? new EventBus() : eventBus;
     	Color base = safeColor(UIManager.getColor("Panel.background"), new Color(0xF2F2F2));
     	Color foreground = safeColor(UIManager.getColor("Label.foreground"), base.darker());
     	Color accent = UIManager.getColor("Component.accentColor");
@@ -114,7 +121,7 @@ public class CustomSideMenu extends JPanel {
         toggleButton.setOpaque(false);
         toggleButton.setPreferredSize(new Dimension(50, 46));
         toggleButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        toggleButton.addActionListener(e -> ContextApp.getInstance().fireEvent("menu.toggle", null));
+        toggleButton.addActionListener(e -> eventBus.fireEvent(new MenuToggleRequested()));
 
         JPanel topPanel = new JPanel(new BorderLayout());
         topPanel.setBackground(this.sidebarColor);
@@ -137,7 +144,7 @@ public class CustomSideMenu extends JPanel {
 
         add(scrollPane, BorderLayout.CENTER);
 
-        ContextApp.getInstance().registerEvent("menu.toggle", eventToggleMenu);
+        eventBus.registerEvent(MenuToggleRequested.class, eventToggleMenu);
         applyExpandedState();
     }
 
@@ -184,6 +191,24 @@ public class CustomSideMenu extends JPanel {
 
     public boolean isExpanded() {
         return expanded;
+    }
+
+    public void setEventBus(EventBus eventBus) {
+        EventBus next = eventBus == null ? new EventBus() : eventBus;
+        if (this.eventBus == next) {
+            return;
+        }
+        if (this.eventBus != null) {
+            this.eventBus.removeEvent(MenuToggleRequested.class.getName());
+            for (MenuItem item : menuItems) {
+                item.unregisterBusEvents(this.eventBus);
+            }
+        }
+        this.eventBus = next;
+        this.eventBus.registerEvent(MenuToggleRequested.class, eventToggleMenu);
+        for (MenuItem item : menuItems) {
+            item.registerBusEvents(this.eventBus);
+        }
     }
 
     public void setToggleListener(Consumer<Boolean> toggleListener) {
@@ -299,8 +324,8 @@ public class CustomSideMenu extends JPanel {
 				menuItem.setVisible(false);
 				menuItem.setBadgeNumber(0);
 				delete.add(menuItem);
-				ContextApp.getInstance().removeEvent(menuItem.getId()+".badgeNumber" );
-				ContextApp.getInstance().removeEvent(menuItem.getId()+".visible");
+				eventBus.removeEvent(menuItem.getId()+".badgeNumber" );
+				eventBus.removeEvent(menuItem.getId()+".visible");
 			}
 		}
 		delete.forEach(menuItem->{
@@ -337,6 +362,16 @@ public class CustomSideMenu extends JPanel {
         	setItemVisible((boolean)date);
         };
 
+        private void registerBusEvents(EventBus bus) {
+        	bus.registerEvent(this.item.getId()+".badgeNumber", eventBadgeNumber);
+        	bus.registerEvent(this.item.getId()+".visible", eventVisible);
+        }
+
+        private void unregisterBusEvents(EventBus bus) {
+        	bus.removeEvent(this.item.getId()+".badgeNumber");
+        	bus.removeEvent(this.item.getId()+".visible");
+        }
+
         public MenuItem(ItemMenu item) {
         	this.item = item;
 
@@ -368,8 +403,7 @@ public class CustomSideMenu extends JPanel {
             add(label, BorderLayout.CENTER);
             add(chevronLabel, BorderLayout.EAST);
 
-			ContextApp.getInstance().registerEvent(this.item.getId()+".badgeNumber", eventBadgeNumber);
-			ContextApp.getInstance().registerEvent(this.item.getId()+".visible", eventVisible);
+			registerBusEvents(eventBus);
 
             installMouseListeners(this, labelIcon, label, chevronLabel);
             if (this.item.getAction() != null) {

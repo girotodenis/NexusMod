@@ -1,8 +1,11 @@
-package com.dsg.nexusmod.ui;
+package com.dsg.nexusmod.theme;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import com.dsg.nexusmod.ui.ThemeContributor;
+import com.dsg.nexusmod.ui.ThemeRegistry;
 
 /**
  * Implementação padrão e thread-safe de {@link ThemeRegistry}.

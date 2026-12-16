@@ -435,7 +435,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
             for (Plugin plugin : available) {
                 String pluginId = plugin.getPluginId();
                 if (pluginId != null) {
-                    installedVersions.put(pluginId, plugin.getVersao());
+                    installedVersions.put(pluginId, plugin.version());
                 }
             }
         }
@@ -777,7 +777,7 @@ public class DefaultPluginUpdateService implements PluginUpdateService {
         }
         for (Plugin plugin : available) {
             if (pluginId.equals(plugin.getPluginId())) {
-                return plugin.getVersao();
+                return plugin.version();
             }
         }
         return null;

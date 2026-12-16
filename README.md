@@ -58,8 +58,9 @@ Objetivos principais:
   cabeçalho, estado inicial do menu lateral e largura do menu.
 - **Observabilidade**: métricas de JVM (heap, threads, uptime) e visualizador de
   logs com buffer ao vivo e arquivos diários em `logs/`.
-- **Ciclo de vida**: hooks `OnInit`/`OnChange`/`OnHide`/`OnDispose` para
-  controllers e `load`/`start`/`stop`/`dispose` para plugins, com limpeza
+- **Ciclo de vida**: hooks `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` (anotações;
+  interfaces históricas seguem como fallback) para controllers e
+  `load`/`start`/`stop`/`dispose` para plugins, com limpeza
   automática de menus, controllers, painéis e ações ao remover um plugin.
 - **Banco local**: SQLite (`db/app.db`) com `Session` transacional e
   `SettingsService` chave/valor isolado por plugin.
@@ -116,7 +117,9 @@ Principais contratos em `pf4j-common`:
 | `FooterAction` | Ícone no rodapé (ação direta ou menu) com realce via `active()`. |
 | `SettingsContributor` | Seção adicional nas Configurações globais. |
 | `ThemeContributor` | Tema (Look & Feel) adicional em **Aparência**. |
-| `OnInit` / `OnChange` / `OnHide` / `OnDispose` | Hooks de ciclo de vida de controllers e painéis. |
+| `@OnInit` / `@OnChange` / `@OnHide` / `@OnDispose` | Hooks de ciclo de vida de controllers e painéis (anotações em `com.dsg.nexusmod.ui.lifecycle`; interfaces legadas `@Deprecated` como fallback). |
+| `ObservableModel<T>` | Composição para modelos observáveis com observers em `WeakReference`. |
+| `com.dsg.nexusmod.events.*` | Eventos tipados (`LoadMenuRequested`, `OpenSettingsRequested`, `MenuToggleRequested`, `PluginNotificationChanged`). |
 | `Session` / `SettingsService` | Acesso ao banco SQLite e persistência de configurações por plugin. |
 | `PluginInstallService` | Inspeção, instalação e desinstalação programática com resultado tipado. |
 

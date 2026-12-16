@@ -8,23 +8,25 @@ import java.util.ArrayList;
 import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-import org.pf4j.PluginState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.configuracao.model.ListaPluginModel;
 import com.dsg.nexusmod.configuracao.model.PluginModel;
-import com.dsg.nexusmod.configuracao.model.PluginlObserver;
+import com.dsg.nexusmod.configuracao.model.PluginObserver;
 import com.dsg.nexusmod.configuracao.ui.ConfiguracaoView;
 import com.dsg.nexusmod.controller.AbstractEventListener;
+import com.dsg.nexusmod.events.LoadMenuRequested;
+import com.dsg.nexusmod.events.PluginNotificationChanged;
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.Plugin;
+import com.dsg.nexusmod.osgi.PluginState;
 import com.dsg.nexusmod.ui.OnChange;
 import com.dsg.nexusmod.ui.OnInit;
 
-public class ConfiguracaoController implements ControllerContent<ConfiguracaoView>, OnInit,OnChange, PluginlObserver {
+public class ConfiguracaoController implements ControllerContent<ConfiguracaoView>, OnInit,OnChange, PluginObserver {
 
 	private static final Logger log = LoggerFactory.getLogger(ConfiguracaoController.class);
 	
@@ -36,9 +38,9 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 	
 	ListaPluginModel listaPlugin = new ListaPluginModel(new ArrayList<>());
 	
-	final AbstractEventListener<Object> enventNotificacao = (data)->{
+	final AbstractEventListener<PluginNotificationChanged> enventNotificacao = (data) -> {
 		carregarListaPlugins();
-		atualizarBadgeNumber(contextApp, data);
+		atualizarBadgeNumber(contextApp, data.pluginId());
 	};
 	
 	@Override
@@ -60,14 +62,14 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 		}
 		
 		
-		contextApp.registerEvent("ConfiguracaoController.notificacao", enventNotificacao);
+		contextApp.registerEvent(PluginNotificationChanged.class, enventNotificacao);
 	}
 	
 	@Override
 	public void onChage(ControllerRoot contextApp) {
 		createView(contextApp);
 		carregarListaPlugins();
-		atualizarBadgeNumber(contextApp, "");
+		atualizarBadgeNumber(contextApp, null);
 	}
 
 	private void atualizarBadgeNumber(ControllerRoot contextApp, Object data) {
@@ -141,16 +143,16 @@ public class ConfiguracaoController implements ControllerContent<ConfiguracaoVie
 
 	@Override
 	public void update(Plugin plugin) {
-		if(PluginState.STOPPED.name().equals(plugin.getState())) {
+		if (plugin.state() == PluginState.STOPPED) {
 			this.osgiService.stopBundle(plugin.getPluginId());
-		}else if("DELETED".equals(plugin.getState())) {
+		} else if (plugin.state() == PluginState.DELETED) {
 			this.osgiService.deleteBundle(plugin.getPluginId());
-		}else {
+		} else {
 			this.osgiService.restartBundle(plugin.getPluginId());
-			contextApp.fireEvent("app.loadMenu", true);
+			contextApp.fireEvent(new LoadMenuRequested());
 		}
-		
-		contextApp.fireEvent("ConfiguracaoController.notificacao", null);
+
+		contextApp.fireEvent(new PluginNotificationChanged(null));
 	}
 
 	

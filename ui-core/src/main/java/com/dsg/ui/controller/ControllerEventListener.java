@@ -15,7 +15,7 @@ package com.dsg.ui.controller;
  *
  * @param <M> tipo do Evento que deverá ser tratado.
  */
-public interface ControllerEventListener<M extends EventoController> {
+public interface ControllerEventListener<M extends EventoController<?>> {
 
 	 public void handleEvent(M event);
 

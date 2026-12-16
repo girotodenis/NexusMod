@@ -25,11 +25,8 @@ import com.dsg.nexusmod.controller.MenuItem;
 import com.dsg.nexusmod.model.Progress;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.PluginContext;
+import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.ui.FooterAction;
-import com.dsg.nexusmod.ui.OnChange;
-import com.dsg.nexusmod.ui.OnDispose;
-import com.dsg.nexusmod.ui.OnHide;
-import com.dsg.nexusmod.ui.OnInit;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.SidePanelContributor;
 import com.dsg.nexusmod.ui.TaskNotificationType;
@@ -38,6 +35,7 @@ import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
+import com.dsg.ui.lifecycle.LifecycleDispatcher;
 import com.dsg.ui.settings.AppearanceSettings;
 import com.dsg.ui.settings.GlobalSettingsController;
 import com.dsg.ui.theme.ThemeManager;
@@ -80,7 +78,9 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	private final java.util.Set<String> visibleSidePanels = new java.util.HashSet<>();
 	private String lastOpenSidePanelId;
 
-	private final AbstractEventListener<Object> eventOpenSettings = (data) -> openGlobalSettings();
+	private final EventBus eventBus;
+
+	private final AbstractEventListener<OpenSettingsRequested> eventOpenSettings = (data) -> openGlobalSettings();
 	
 	private final AbstractEventListener<Progress> eventProgressBar = (event) -> {
 		panel.updateProgress(event.getValue(), event.getMessage());
@@ -92,9 +92,15 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		}
 	};
 	
-	public AppController(JPanelApp panel,JFrame frame) {
+	public AppController(JPanelApp panel, JFrame frame) {
+		this(panel, frame, ContextApp.defaultBus());
+	}
+
+	public AppController(JPanelApp panel, JFrame frame, EventBus eventBus) {
+		this.eventBus = eventBus == null ? new EventBus() : eventBus;
 		this.panel = panel;
 		this.frame = frame;
+		this.panel.setEventBus(this.eventBus);
 		this.panel.setControllerRoot(this);
 		this.panel.setSidePanelListener(new JPanelApp.SidePanelListener() {
 			@Override
@@ -134,7 +140,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		
 		registerEvent(Progress.class, eventProgressBar);
 		registerEvent(NotificacaoEvent.class, eventTask);
-		registerEvent("app.openSettings", eventOpenSettings);
+		registerEvent(OpenSettingsRequested.class, eventOpenSettings);
 	}
 
 	/**
@@ -239,10 +245,8 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			return;
 		}
 		initializeIfNeeded(controller);
-		if(controller instanceof OnChange) {
-			log.trace("onChange: {}",controller.getClass().getSimpleName());
-			((OnChange)controller).onChage(this);
-		}
+		log.trace("onChange: {}", controller.getClass().getSimpleName());
+		LifecycleDispatcher.change(controller, this);
 		getPanel().showHeader(controller.getPanel());
 	}
 	
@@ -259,11 +263,9 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 
 		hideCurrent(controller);
 		initializeIfNeeded(controller);
-		
-		if(controller instanceof OnChange) {
-			log.trace("onChange: {}",controller.getClass().getSimpleName());
-			((OnChange)controller).onChage(this);
-		}
+
+		log.trace("onChange: {}", controller.getClass().getSimpleName());
+		LifecycleDispatcher.change(controller, this);
 
 		currentContent = controller;
 		if (pluginId != null) {
@@ -276,10 +278,8 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 
 	private void initializeIfNeeded(ControllerContent<? extends JPanel> controller) {
 		if(!initialized.contains(controller)) {
-			if(controller instanceof OnInit) {
-				log.trace("onInit: {}",controller.getClass().getSimpleName());
-				((OnInit)controller).onInit(this);
-			}
+			log.trace("onInit: {}", controller.getClass().getSimpleName());
+			LifecycleDispatcher.init(controller, this);
 			initialized.add(controller);
 		}
 	}
@@ -290,30 +290,26 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		}
 		ControllerContent<?> previous = currentContent;
 		currentContent = null;
-		if (previous instanceof OnHide) {
-			try {
-				log.trace("onHide: {}", previous.getClass().getSimpleName());
-				((OnHide) previous).onHide();
-			} catch (RuntimeException e) {
-				log.error("Erro ao executar onHide de {}", previous.getClass().getSimpleName(), e);
-			}
+		try {
+			log.trace("onHide: {}", previous.getClass().getSimpleName());
+			LifecycleDispatcher.hide(previous, this);
+		} catch (RuntimeException e) {
+			log.error("Erro ao executar onHide de {}", previous.getClass().getSimpleName(), e);
 		}
 	}
 
 	private void disposeController(Controller controller, boolean wasVisible) {
-		if (wasVisible && controller instanceof OnHide) {
+		if (wasVisible) {
 			try {
-				((OnHide) controller).onHide();
+				LifecycleDispatcher.hide(controller, this);
 			} catch (RuntimeException e) {
 				log.error("Erro ao executar onHide de {}", controller.getClass().getSimpleName(), e);
 			}
 		}
-		if (controller instanceof OnDispose) {
-			try {
-				((OnDispose) controller).onDispose();
-			} catch (RuntimeException e) {
-				log.error("Erro ao executar onDispose de {}", controller.getClass().getSimpleName(), e);
-			}
+		try {
+			LifecycleDispatcher.dispose(controller, this);
+		} catch (RuntimeException e) {
+			log.error("Erro ao executar onDispose de {}", controller.getClass().getSimpleName(), e);
 		}
 	}
 
@@ -345,10 +341,8 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		if (pluginId != null) {
 			controllersByPlugin.computeIfAbsent(pluginId, k -> new java.util.HashSet<>()).add(controller);
 		}
-		if (controller instanceof OnInit) {
-			log.trace("onInit: {}", controller.getClass().getSimpleName());
-			((OnInit) controller).onInit(this);
-		}
+		log.trace("onInit: {}", controller.getClass().getSimpleName());
+		LifecycleDispatcher.init(controller, this);
 	}
 
 	@Override
@@ -444,9 +438,9 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			lastOpenSidePanelId = null;
 		}
 		ControllerContent<? extends JPanel> controller = registration.controller;
-		if (controller instanceof OnDispose) {
+		if (controller != null) {
 			try {
-				((OnDispose) controller).onDispose();
+				LifecycleDispatcher.dispose(controller, this);
 			} catch (RuntimeException e) {
 				log.error("Erro ao executar onDispose do painel lateral {}", id, e);
 			}
@@ -526,9 +520,7 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		ControllerContent<? extends JPanel> controller = registration.controller;
 		try {
 			initializeIfNeeded(controller);
-			if (controller instanceof OnChange) {
-				((OnChange) controller).onChage(this);
-			}
+			LifecycleDispatcher.change(controller, this);
 		} catch (RuntimeException e) {
 			log.error("Erro ao executar lifecycle do painel lateral {}", id, e);
 		}
@@ -540,11 +532,11 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 			return;
 		}
 		SidePanelRegistration registration = sidePanels.get(id);
-		if (registration == null || !(registration.controller instanceof OnHide)) {
+		if (registration == null || registration.controller == null) {
 			return;
 		}
 		try {
-			((OnHide) registration.controller).onHide();
+			LifecycleDispatcher.hide(registration.controller, this);
 		} catch (RuntimeException e) {
 			log.error("Erro ao executar onHide do painel lateral {}", id, e);
 		}
@@ -585,9 +577,9 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 	private void disposeSidePanelControllers() {
 		for (String id : new HashSet<>(visibleSidePanels)) {
 			SidePanelRegistration registration = sidePanels.get(id);
-			if (registration != null && registration.controller instanceof OnHide) {
+			if (registration != null && registration.controller != null) {
 				try {
-					((OnHide) registration.controller).onHide();
+					LifecycleDispatcher.hide(registration.controller, this);
 				} catch (RuntimeException e) {
 					log.error("Erro ao executar onHide do painel lateral {}", id, e);
 				}
@@ -596,9 +588,9 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 		visibleSidePanels.clear();
 		for (java.util.Map.Entry<String, SidePanelRegistration> entry : sidePanels.entrySet()) {
 			ControllerContent<? extends JPanel> controller = entry.getValue().controller;
-			if (controller instanceof OnDispose) {
+			if (controller != null) {
 				try {
-					((OnDispose) controller).onDispose();
+					LifecycleDispatcher.dispose(controller, this);
 				} catch (RuntimeException e) {
 					log.error("Erro ao executar onDispose do painel lateral {}", entry.getKey(), e);
 				}
@@ -637,38 +629,34 @@ public class AppController implements ControllerRoot, ControllerContent<JPanelAp
 
 	@Override
 	public <T> void fireEvent(T event) {
-		
-		ContextApp.getInstance().fireEvent(event.getClass().getName(), event);;
+		eventBus.fireEvent(event);
 	}
 
 	@Override
+	@Deprecated
 	public <T> void fireEvent(String event, T date) {
-		
-		ContextApp.getInstance().fireEvent(event, date);
+		eventBus.fireEvent(event, date);
 	}
 
 	@Override
 	public <T> void menuEvent(String menu, String event, T date) {
-		
-		ContextApp.getInstance().fireEvent(String.format("com.dsg.ui.componente.CustomSideMenu$MenuItem.%s.%s", menu, event), date);
+		eventBus.fireEvent(String.format("com.dsg.ui.componente.CustomSideMenu$MenuItem.%s.%s", menu, event), date);
 	}
 
 	@Override
 	public <T> void registerEvent(Class<T> eventClass, AbstractEventListener<T> eventListener) {
-		
-		ContextApp.getInstance().registerEvent(eventClass.getName(), eventListener);;
+		eventBus.registerEvent(eventClass, eventListener);
 	}
 
 	@Override
+	@Deprecated
 	public <T> void registerEvent(String event, AbstractEventListener<T> eventListener) {
-		
-		ContextApp.getInstance().registerEvent(event, eventListener);
+		eventBus.registerEvent(event, eventListener);
 	}
 
 	@Override
 	public void addNotification(String message, TaskNotificationType type) {
-		
-		ContextApp.getInstance().fireEvent(new NotificacaoEvent(message, type));
+		eventBus.fireEvent(new NotificacaoEvent(message, type));
 	}
 
 	@Override

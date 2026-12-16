@@ -58,8 +58,8 @@ public class OsgiCore implements OSGiFramework, PluginInstallService {
 	}
 
 	@Override
-	public void registerPlugin(Class classPlugin, BiConsumer putter) {
-		this.osgi.registerPlugin(classPlugin, putter);
+	public <T> void registerPlugin(Class<T> type, BiConsumer<T, Plugin> handler) {
+		this.osgi.registerPlugin(type, handler);
 	}
 
 	@Override

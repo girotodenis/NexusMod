@@ -369,11 +369,11 @@ import com.dsg.nexusmod.controller.ControllerRoot;
 import com.dsg.nexusmod.controller.MenuItem;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.ui.ItemMenu;
-import com.dsg.nexusmod.ui.OnChange;
-import com.dsg.nexusmod.ui.OnHide;
-import com.dsg.nexusmod.ui.OnInit;
+import com.dsg.nexusmod.ui.lifecycle.OnChange;
+import com.dsg.nexusmod.ui.lifecycle.OnHide;
+import com.dsg.nexusmod.ui.lifecycle.OnInit;
 
-public class MinhaTelaController implements ControllerContent<JPanel>, OnInit, OnChange, OnHide {
+public class MinhaTelaController implements ControllerContent<JPanel> {
 
     private final JPanel panel = new JPanel();
     private final JLabel label = new JLabel("Olá, NexusMod!");
@@ -384,17 +384,17 @@ public class MinhaTelaController implements ControllerContent<JPanel>, OnInit, O
         return panel;
     }
 
-    @Override
+    @OnInit
     public void onInit(ControllerRoot root) {
         // primeira exibição: criar listeners/recursos duradouros
     }
 
-    @Override
+    @OnChange
     public void onChage(ControllerRoot root) {
         // toda exibição: atualizar dados/UI
     }
 
-    @Override
+    @OnHide
     public void onHide() {
         // tela saiu de vista: parar timers, workers e remover listeners
     }
@@ -414,8 +414,12 @@ public class MinhaTelaController implements ControllerContent<JPanel>, OnInit, O
 }
 ```
 
-> O método de `OnChange` chama-se `onChage(ControllerRoot)` na API atual (grafia
-> histórica). Implemente exatamente esse nome.
+> Os hooks de ciclo de vida podem ser declarados com as anotações
+> `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` (pacote
+> `com.dsg.nexusmod.ui.lifecycle`), cujos métodos podem receber um
+> `ControllerRoot` ou nenhum parâmetro. As interfaces históricas `OnInit`,
+> `OnChange`, `OnHide` e `OnDispose` continuam funcionando como fallback
+> (`@Deprecated`).
 
 Passe `() -> new MinhaTelaController()` para telas sem estado: o controller
 deixa de ser referenciado ao sair e pode ser coletado pelo GC.
@@ -552,7 +556,7 @@ public class MeuMenuRodape implements FooterAction {
                     root -> root.collapseSidePanel()),
             FooterMenuItem.separator(),
             new FooterMenuItem("Configurações globais",
-                    root -> root.fireEvent("app.openSettings", Boolean.TRUE))
+                    root -> root.fireEvent(new OpenSettingsRequested()))
         );
     }
 
@@ -700,10 +704,10 @@ Hooks chamados pela base na **EDT** para telas e painéis:
 
 | Hook | Quando é chamado | O que fazer |
 | --- | --- | --- |
-| `OnInit(root)` | Primeira exibição do controller | Guardar `ControllerRoot`; criar listeners/recursos duradouros. |
-| `OnChange(root)` (método `onChage`) | Toda exibição (inclusive reabrir/expandir/trocar de aba) | Atualizar UI e recriar recursos temporários. |
-| `OnHide()` | Tela/painel deixou de estar visível (navegação, fechar, recolher, trocar painel) | Parar timers/workers, remover listeners/observers, liberar recursos temporários. |
-| `OnDispose()` | Descarte definitivo (plugin desativado/removido/troca de janela) | Limpar referências estáticas, conexões e executores. |
+| `@OnInit(root)` | Primeira exibição do controller | Guardar `ControllerRoot`; criar listeners/recursos duradouros. |
+| `@OnChange(root)` | Toda exibição (inclusive reabrir/expandir/trocar de aba) | Atualizar UI e recriar recursos temporários. |
+| `@OnHide()` | Tela/painel deixou de estar visível (navegação, fechar, recolher, trocar painel) | Parar timers/workers, remover listeners/observers, liberar recursos temporários. |
+| `@OnDispose()` | Descarte definitivo (plugin desativado/removido/troca de janela) | Limpar referências estáticas, conexões e executores. |
 
 Regras práticas:
 
@@ -715,11 +719,15 @@ Regras práticas:
   cada clique. Para telas sem estado, retorne uma nova instância
   (`() -> new MinhaTela()`). Se precisar manter estado, guarde a instância e
   reutilize-a, sem acumular controllers em listas estáticas.
-- **Observáveis**: `ModelAbstract` mantém observers por `WeakReference`, mas
-  remova o observer explicitamente em `OnHide`.
-- **Eventos globais**: o barramento (`ContextApp`/`AppController`) usa
+- **Observáveis**: use composição com `ObservableModel<T>` (observers por
+  `WeakReference`); `ModelAbstract` permanece apenas como compatibilidade
+  `@Deprecated`. Remova o observer explicitamente em `@OnHide`.
+- **Eventos globais**: prefira eventos tipados (`LoadMenuRequested`,
+  `OpenSettingsRequested`, `MenuToggleRequested`, `PluginNotificationChanged`)
+  em `com.dsg.nexusmod.events`. O `EventBus` (injetado no `AppController`) usa
   referências fracas; mantenha o listener em um campo do controller/view para
-  não ser coletado por engano.
+  não ser coletado por engano. A façade estática `ContextApp` está
+  `@Deprecated`.
 - **Ciclo de vida do plugin**: encerre threads, executores, timers e conexões em
   `OsgiPlugin.stop()` e finalize em `dispose()`. Evite campos `static` apontando
   para telas, models ou `CoreResourses`.

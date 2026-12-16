@@ -53,18 +53,19 @@ import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-import org.pf4j.PluginState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.ControllerRoot;
+import com.dsg.nexusmod.events.LoadMenuRequested;
 import com.dsg.nexusmod.osgi.OSGiFramework;
 import com.dsg.nexusmod.osgi.Plugin;
-import com.dsg.nexusmod.ui.OnChange;
-import com.dsg.nexusmod.ui.OnDispose;
-import com.dsg.nexusmod.ui.OnHide;
-import com.dsg.nexusmod.ui.OnInit;
+import com.dsg.nexusmod.osgi.PluginState;
+import com.dsg.nexusmod.ui.lifecycle.OnChange;
+import com.dsg.nexusmod.ui.lifecycle.OnDispose;
+import com.dsg.nexusmod.ui.lifecycle.OnHide;
+import com.dsg.nexusmod.ui.lifecycle.OnInit;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.TaskNotificationType;
@@ -81,7 +82,7 @@ import com.dsg.ui.theme.ThemeManager;
  * plugins (instalar, ativar/desativar, remover), temas, observabilidade do
  * sistema e seções de configuração contribuídas por plugins.
  */
-public class GlobalSettingsController implements ControllerContent<JPanel>, OnInit, OnChange, OnHide, OnDispose {
+public class GlobalSettingsController implements ControllerContent<JPanel> {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalSettingsController.class);
 
@@ -205,7 +206,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		cardPanel.add(content, key);
 	}
 
-	@Override
+	@OnInit
 	public void onInit(ControllerRoot contextApp) {
 		getPanel();
 		attachUpdateListener();
@@ -227,7 +228,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		}
 	}
 
-	@Override
+	@OnChange
 	public void onChage(ControllerRoot contextApp) {
 		getPanel();
 		attachUpdateListener();
@@ -240,7 +241,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		}
 	}
 
-	@Override
+	@OnHide
 	public void onHide() {
 		detachUpdateListener();
 		if (systemPanel != null) {
@@ -248,7 +249,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		}
 	}
 
-	@Override
+	@OnDispose
 	public void onDispose() {
 		onHide();
 	}
@@ -283,7 +284,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 	}
 
 	private void reloadMenus() {
-		root.fireEvent("app.loadMenu", true);
+		root.fireEvent(new LoadMenuRequested());
 	}
 
 	private JFrame parentFrame() {
@@ -695,7 +696,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			gbc.insets = new Insets(4, 6, 4, 6);
 
 			JLabel versionLabel = new JLabel(
-					String.format("Versão %s | Estado: %s", plugin.getVersao(), plugin.getState()));
+					String.format("Versão %s | Estado: %s", plugin.version(), plugin.state()));
 			if (status != null) {
 				versionLabel.setToolTipText(model.versionSummaryText());
 			}
@@ -852,7 +853,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 			if (targetVersion == null || targetVersion.isBlank()) {
 				return;
 			}
-			String originVersion = model.currentVersion() != null ? model.currentVersion() : plugin.getVersao();
+			String originVersion = model.currentVersion() != null ? model.currentVersion() : plugin.version();
 			int confirm = JOptionPane.showConfirmDialog(parentFrame(),
 					"Voltar o plugin '" + pluginId + "' da versão " + originVersion
 							+ " para a versão " + targetVersion + "?\n"
@@ -1025,7 +1026,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel>, OnIn
 		}
 
 		private boolean isActive() {
-			return PluginState.STARTED.name().equals(plugin.getState());
+			return plugin.state() == PluginState.STARTED;
 		}
 
 		private void toggle() {

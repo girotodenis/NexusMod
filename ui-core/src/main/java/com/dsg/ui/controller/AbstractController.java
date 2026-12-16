@@ -40,6 +40,7 @@ import javax.swing.JOptionPane;
  * 
  *
  */
+@Deprecated
 public abstract class AbstractController<T> implements ActionListener {
 
 

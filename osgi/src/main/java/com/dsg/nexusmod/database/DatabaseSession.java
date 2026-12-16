@@ -11,11 +11,16 @@ public class DatabaseSession implements Session {
 
     private final Connection connection;
 
+    public DatabaseSession(Connection connection) {
+        this.connection = java.util.Objects.requireNonNull(connection, "connection");
+    }
+
     /**
-     * Construtor que obtém a conexão compartilhada do DatabaseManager.
+     * @deprecated use {@link #DatabaseSession(Connection)}.
      */
+    @Deprecated
     public DatabaseSession() {
-        this.connection = DatabaseManager.getConnection();
+        this(DatabaseManager.getConnection());
     }
 
     /**

@@ -5,7 +5,7 @@ import java.util.List;
 import com.dsg.nexusmod.model.ModelAbstract;
 import com.dsg.nexusmod.osgi.Plugin;
 
-public class ListaPluginModel extends ModelAbstract<List<PluginModel>> implements PluginlObserver {
+public class ListaPluginModel extends ModelAbstract<List<PluginModel>> implements PluginObserver {
 
 
 	List<PluginModel> plugins;

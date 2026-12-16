@@ -13,7 +13,7 @@ import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.ui.ItemMenu;
 import com.dsg.nexusmod.ui.OnInit;
 
-public class ConfiguacaoActivator extends org.pf4j.Plugin {
+public class ConfiguracaoActivator extends org.pf4j.Plugin {
 
 	private static CoreResourses resourses;
 	private static ConfiguracaoController configuracaoController;
@@ -22,13 +22,13 @@ public class ConfiguacaoActivator extends org.pf4j.Plugin {
     public static class OsgiPluginImpl implements OsgiPlugin {
 		@Override
 		public void load(CoreResourses resourses) {
-			ConfiguacaoActivator.resourses = resourses;
+			ConfiguracaoActivator.resourses = resourses;
 			configuracaoController = new ConfiguracaoController(resourses.getOsgiService());
 		}
     }
    
 	
-    public ConfiguacaoActivator(PluginWrapper wrapper) {
+    public ConfiguracaoActivator(PluginWrapper wrapper) {
         super(wrapper);
     }
     
