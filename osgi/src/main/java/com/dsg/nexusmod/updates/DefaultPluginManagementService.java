@@ -121,12 +121,16 @@ public class DefaultPluginManagementService implements PluginManagementService {
         PluginInstallOptions effective = options == null ? PluginInstallOptions.defaults() : options;
         PluginInspection inspection = inspect(jarPath);
         if (!inspection.isValid()) {
-            PluginInspection.Issue primary = inspection.issues().get(0);
-            String message = inspection.issues().stream()
-                    .map(issue -> issue.code() + ": " + issue.message())
-                    .collect(Collectors.joining("; "));
-            return PluginInstallResult.failure(inspection.jarPath(), inspection.pluginId(), inspection.version(),
-                    null, primary.code(), message, null);
+            PluginInspection replaceable = filterReplaceableDuplicate(inspection);
+            if (!replaceable.isValid()) {
+                PluginInspection.Issue primary = replaceable.issues().get(0);
+                String message = replaceable.issues().stream()
+                        .map(issue -> issue.code() + ": " + issue.message())
+                        .collect(Collectors.joining("; "));
+                return PluginInstallResult.failure(replaceable.jarPath(), replaceable.pluginId(),
+                        replaceable.version(), null, primary.code(), message, null);
+            }
+            inspection = replaceable;
         }
 
         String safeId;
@@ -330,6 +334,50 @@ public class DefaultPluginManagementService implements PluginManagementService {
             }
         }
         return Optional.of(jars.get(0));
+    }
+
+    /**
+     * Permite reinstalar a mesma versão a partir de um JAR de staging quando o
+     * plugin já está publicado no alvo determinístico deste serviço (mesmo
+     * caminho em {@code pluginsDir}); a publicação substitui o arquivo com
+     * backup/rollback. Conflitos de mesma versão em caminho diferente são
+     * preservados.
+     */
+    private PluginInspection filterReplaceableDuplicate(PluginInspection inspection) {
+        if (inspection == null || inspection.issues().isEmpty()) {
+            return inspection;
+        }
+        boolean onlyDuplicate = inspection.issues().stream()
+                .allMatch(issue -> issue.code() == PluginInstallErrorCode.DUPLICATE_VERSION);
+        if (!onlyDuplicate) {
+            return inspection;
+        }
+        String safeId;
+        String safeVersion;
+        try {
+            safeId = PluginUpdatePaths.sanitizePluginId(inspection.pluginId());
+            safeVersion = PluginUpdatePaths.sanitizeVersion(inspection.version());
+        } catch (RuntimeException ex) {
+            return inspection;
+        }
+        Path target = paths.pluginsDir().resolve(safeId + "-" + safeVersion + ".jar")
+                .toAbsolutePath().normalize();
+        if (!Files.isRegularFile(target) || !jarsForPlugin(safeId).contains(target)) {
+            return inspection;
+        }
+        Properties props = readPropertiesQuietly(target);
+        if (props == null
+                || !safeId.equals(trimToNull(props.getProperty("plugin.id")))
+                || !safeVersion.equals(trimToNull(props.getProperty("plugin.version")))) {
+            return inspection;
+        }
+        Plugin loaded = findBundle(safeId);
+        if (loaded == null || loaded.getVersao() == null || !safeVersion.equals(loaded.getVersao())) {
+            return inspection;
+        }
+        return new PluginInspection(inspection.jarPath(), inspection.pluginId(), inspection.version(),
+                inspection.pluginClass(), inspection.description(), inspection.provider(),
+                inspection.requires(), inspection.dependencies(), List.of());
     }
 
     private void publishJar(Path source, Path target) throws IOException {

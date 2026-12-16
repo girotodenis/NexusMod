@@ -140,6 +140,43 @@ class DefaultPluginManagementServiceTest {
     }
 
     @Test
+    void reinstallSameVersionFromDifferentSourcePathReplacesDeterministicTarget() throws IOException {
+        Path first = PluginJarFixture.writePluginJar(cacheDir, "build-1.jar", "plugin-reinst", "1.0.0",
+                SelfTestPlugin.class, null, FixtureSettingsContributor.class);
+        assertTrue(management.install(first).success());
+
+        Path second = PluginJarFixture.writePluginJar(cacheDir, "build-2.jar", "plugin-reinst", "1.0.0",
+                SelfTestPlugin.class, null, FixtureSettingsContributor.class, FixtureThemeContributor.class);
+        PluginInstallResult result = management.install(second);
+
+        assertTrue(result.success(), result.message());
+        Path target = pluginsDir.resolve("plugin-reinst-1.0.0.jar").toAbsolutePath().normalize();
+        assertTrue(Files.exists(target));
+        assertBundle("plugin-reinst", "1.0.0", "STARTED");
+        assertEquals(1, settings.getContributors().size());
+        assertEquals(1, themes.getContributors().size());
+    }
+
+    @Test
+    void sameVersionInstalledFromDifferentPathIsRejected() throws IOException {
+        Path manual = PluginJarFixture.writePluginJar(cacheDir, "manual.jar", "plugin-conflito", "1.0.0",
+                SelfTestPlugin.class, null);
+        Path installedPath = pluginsDir.resolve("plugin-conflito.jar");
+        Files.copy(manual, installedPath);
+        assertTrue(adapter.install(installedPath).success());
+
+        Path rebuilt = PluginJarFixture.writePluginJar(cacheDir, "rebuilt.jar", "plugin-conflito", "1.0.0",
+                SelfTestPlugin.class, null, FixtureSettingsContributor.class);
+        PluginInstallResult result = management.install(rebuilt);
+
+        assertFalse(result.success());
+        assertEquals(PluginInstallErrorCode.DUPLICATE_VERSION, result.errorCode());
+        assertBundle("plugin-conflito", "1.0.0", "STARTED");
+        assertTrue(Files.exists(installedPath));
+        assertFalse(Files.exists(pluginsDir.resolve("plugin-conflito-1.0.0.jar")));
+    }
+
+    @Test
     void inspectCombinesArtifactValidatorAndInstallServiceChecks() throws IOException {
         Path missingDescriptor = PluginJarFixture.writeJar(cacheDir, "sem-descriptor.jar", "plugin-x", "1.0.0",
                 PluginJarFixture.DEFAULT_CLASS, null, false, true);

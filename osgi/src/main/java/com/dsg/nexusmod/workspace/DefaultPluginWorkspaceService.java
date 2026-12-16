@@ -21,6 +21,7 @@ import com.dsg.nexusmod.osgi.HostEnvironment;
 import com.dsg.nexusmod.osgi.PluginBuildErrorCode;
 import com.dsg.nexusmod.osgi.PluginBuildResult;
 import com.dsg.nexusmod.osgi.PluginInstallService;
+import com.dsg.nexusmod.osgi.PluginInstallErrorCode;
 import com.dsg.nexusmod.osgi.PluginInspection;
 import com.dsg.nexusmod.osgi.PluginWorkspaceService;
 import com.dsg.nexusmod.updates.PluginArtifactMetadata;
@@ -232,7 +233,10 @@ public final class DefaultPluginWorkspaceService implements PluginWorkspaceServi
 			return PluginBuildResult.failure(PluginBuildErrorCode.INSPECTION_FAILED, execution.exitCode(), output,
 					"Falha ao inspecionar o JAR gerado: " + firstNonBlank(ex.getMessage(), ex.getClass().getSimpleName()));
 		}
-		if (inspection == null || !inspection.isValid()) {
+		boolean replaceableDuplicate = inspection != null && !inspection.issues().isEmpty()
+				&& inspection.issues().stream()
+						.allMatch(issue -> issue.code() == PluginInstallErrorCode.DUPLICATE_VERSION);
+		if (inspection == null || (!inspection.isValid() && !replaceableDuplicate)) {
 			String message = inspection == null
 					? "Inspeção do JAR gerado não retornou resultado"
 					: "JAR gerado reprovado na inspeção: " + inspection.issues().stream()
