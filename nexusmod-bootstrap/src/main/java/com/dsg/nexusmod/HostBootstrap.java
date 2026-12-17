@@ -32,6 +32,7 @@ import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
 import com.dsg.nexusmod.theme.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.FooterActionProvider;
+import com.dsg.nexusmod.ui.HeaderContributionProvider;
 import com.dsg.nexusmod.ui.ScreenProvider;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
@@ -287,8 +288,9 @@ public class HostBootstrap {
 	 *
 	 * <p>Cada handler traduz extensões do plugin em ações concretas do host:
 	 * contribuições de tela ({@link ScreenProvider}) e painéis laterais
-	 * ({@link SidePanelProvider}) e ações de rodapé ({@link FooterActionProvider})
-	 * são adicionadas ao {@link AppController} associadas ao {@code pluginId};
+	 * ({@link SidePanelProvider}), ações de rodapé ({@link FooterActionProvider})
+	 * e contribuições de cabeçalho ({@link HeaderContributionProvider}) são
+	 * adicionadas ao {@link AppController} associadas ao {@code pluginId};
 	 * {@link SettingsContributor} e {@link ThemeContributor} são registrados e
 	 * removidos dos respectivos registros; {@link LoadPlugin} publica
 	 * {@link PluginNotificationChanged} quando o plugin não está iniciado; e
@@ -383,6 +385,18 @@ public class HostBootstrap {
 		registry.registerUnload(FooterActionProvider.class, (provider, plugin) -> {
 			if (plugin != null && app != null) {
 				app.removeFooterActionsByPlugin(pluginId(plugin));
+			}
+		});
+
+		registry.register(HeaderContributionProvider.class, (provider, plugin) -> {
+			if (provider != null && app != null) {
+				String pluginId = pluginId(plugin);
+				provider.headerContributions().forEach(contribution -> app.addHeaderContribution(contribution, pluginId));
+			}
+		});
+		registry.registerUnload(HeaderContributionProvider.class, (provider, plugin) -> {
+			if (plugin != null && app != null) {
+				app.removeHeaderContributionsByPlugin(pluginId(plugin));
 			}
 		});
 	}

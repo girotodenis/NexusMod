@@ -3,9 +3,12 @@ package com.dsg.nexusmod.ui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 
@@ -126,6 +129,44 @@ class UIExtensionContractsTest {
 		SettingsField text = new SettingsField("nome", "Nome", null, null);
 		assertEquals(SettingsField.Type.TEXT, text.type());
 		assertEquals("", text.defaultValue());
+	}
+
+	/**
+	 * Verifica os valores padrão de {@link HeaderContributionDefinition}, a
+	 * obrigatoriedade do id e a preservação de fábrica e disposer.
+	 *
+	 * <p>Cenário: constrói uma definição apenas com id e outra com todos os campos.
+	 * Resultado esperado: ordem padrão {@code 0}, título e disposer nulos na
+	 * primeira; campos preservados na segunda; ausência de id lança exceção.</p>
+	 */
+	@Test
+	void headerContributionDefinitionDefaults() {
+		Supplier<Object> factory = () -> "contribuicao";
+		HeaderContributionDefinition minimal = HeaderContributionDefinition.builder()
+				.id("oauth")
+				.build();
+		assertEquals("oauth", minimal.id());
+		assertNull(minimal.title());
+		assertEquals(0, minimal.order());
+		assertNull(minimal.disposer());
+		assertNull(minimal.factory().get());
+
+		java.util.function.Consumer<Object> disposer = value -> {
+		};
+		HeaderContributionDefinition full = HeaderContributionDefinition.builder()
+				.id("oauth")
+				.title("OAuth")
+				.order(15)
+				.factory(factory)
+				.disposer(disposer)
+				.build();
+		assertEquals("OAuth", full.title());
+		assertEquals(15, full.order());
+		assertSame(factory, full.factory());
+		assertSame(disposer, full.disposer());
+		assertEquals("contribuicao", full.factory().get());
+
+		assertThrows(NullPointerException.class, () -> HeaderContributionDefinition.builder().build());
 	}
 
 	/**

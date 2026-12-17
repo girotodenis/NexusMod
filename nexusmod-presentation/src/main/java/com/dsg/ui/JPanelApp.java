@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,6 +72,7 @@ import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.controller.UiHost;
 import com.dsg.nexusmod.ui.FooterActionDefinition;
+import com.dsg.nexusmod.ui.HeaderContributionDefinition;
 import com.dsg.nexusmod.ui.SidePanelDefinition;
 import com.dsg.nexusmod.ui.SidePanelMode;
 import com.dsg.ui.contract.UiAdapters;
@@ -229,6 +231,17 @@ public class JPanelApp extends JPanel {
 	 */
 	private record FooterActionEntry(String id, String pluginId, FooterActionDefinition action) {
 	}
+
+	/**
+	 * Associação interna entre uma contribuição de cabeçalho adaptada, o plugin
+	 * que a contribuiu e o objeto original criado pela fábrica (para descarte).
+	 */
+	private record HeaderContributionEntry(String id, String pluginId, Component component,
+			int order, Object created, Consumer<Object> disposer) {
+	}
+
+	/** Contribuições de cabeçalho atualmente registradas, com seus disposers. */
+	private final List<HeaderContributionEntry> headerContributions = new ArrayList<>();
 	
 	/** Componente do menu lateral de navegação. */
 	CustomSideMenu sideMenu;
@@ -428,6 +441,127 @@ public class JPanelApp extends JPanel {
     public void removeFooterActionsByPlugin(String pluginId) {
         if (footerBar != null) {
             footerBar.removeFooterActionsByPlugin(pluginId);
+        }
+    }
+
+    /**
+     * Adiciona uma contribuição de plugin ao lado direito do cabeçalho.
+     *
+     * <p>O objeto devolvido pela fábrica da definição é adaptado para Swing:
+     * {@link JPanel} é usado diretamente; outro {@link Component} é embrulhado em
+     * um {@link JPanel} transparente; outros tipos (incluindo {@code null}) são
+     * registrados em log como ignorados. O objeto original e o disposer opcional
+     * são guardados para descarte ao remover a contribuição. Executado na EDT de
+     * forma síncrona.</p>
+     *
+     * @param definition definição da contribuição (ignorada se {@code null})
+     * @param pluginId plugin de origem (pode ser {@code null})
+     */
+    public void addHeaderContribution(HeaderContributionDefinition definition, String pluginId) {
+        if (definition == null) {
+            return;
+        }
+        runOnEdtSync(() -> {
+            Object created;
+            try {
+                created = definition.factory().get();
+            } catch (RuntimeException e) {
+                log.error("Erro ao criar contribuição de cabeçalho '{}' do plugin '{}'", definition.id(),
+                        pluginId, e);
+                return;
+            }
+            Component adapted = adaptHeaderContribution(created, definition.id(), pluginId);
+            if (adapted == null) {
+                return;
+            }
+            HeaderContributionEntry previous = null;
+            for (Iterator<HeaderContributionEntry> iterator = headerContributions.iterator(); iterator.hasNext();) {
+                HeaderContributionEntry entry = iterator.next();
+                if (definition.id().equals(entry.id())) {
+                    previous = entry;
+                    iterator.remove();
+                }
+            }
+            if (previous != null) {
+                disposeHeaderContribution(previous);
+            }
+            headerContributions.add(new HeaderContributionEntry(definition.id(), pluginId, adapted,
+                    definition.order(), created, definition.disposer()));
+            if (headerPanel != null) {
+                headerPanel.addContribution(definition.id(), pluginId, adapted, definition.order());
+            }
+        });
+    }
+
+    /**
+     * Remove do cabeçalho todas as contribuições de um plugin, invocando os
+     * disposers correspondentes (com tratamento de exceções e log). Executado na
+     * EDT de forma síncrona.
+     *
+     * @param pluginId identificador do plugin (ignorado se {@code null})
+     */
+    public void removeHeaderContributionsByPlugin(String pluginId) {
+        if (pluginId == null) {
+            return;
+        }
+        runOnEdtSync(() -> {
+            List<HeaderContributionEntry> removed = new ArrayList<>();
+            for (Iterator<HeaderContributionEntry> iterator = headerContributions.iterator(); iterator.hasNext();) {
+                HeaderContributionEntry entry = iterator.next();
+                if (pluginId.equals(entry.pluginId())) {
+                    removed.add(entry);
+                    iterator.remove();
+                }
+            }
+            if (headerPanel != null) {
+                headerPanel.removeContributionsByPlugin(pluginId);
+            }
+            for (HeaderContributionEntry entry : removed) {
+                disposeHeaderContribution(entry);
+            }
+        });
+    }
+
+    /**
+     * Adapta o objeto criado pela fábrica de uma contribuição de cabeçalho para
+     * um componente Swing.
+     *
+     * @param created objeto devolvido pela fábrica
+     * @param id identificador da contribuição (para log)
+     * @param pluginId plugin de origem (para log)
+     * @return componente adaptado ou {@code null} se o tipo não for suportado
+     */
+    private static Component adaptHeaderContribution(Object created, String id, String pluginId) {
+        if (created instanceof JPanel panel) {
+            return panel;
+        }
+        if (created instanceof Component component) {
+            JPanel holder = new JPanel();
+            holder.setOpaque(false);
+            holder.add(component);
+            return holder;
+        }
+        log.warn("Contribuição de cabeçalho '{}' do plugin '{}' ignorada: tipo não suportado ({})", id, pluginId,
+                created == null ? "null" : created.getClass().getName());
+        return null;
+    }
+
+    /**
+     * Invoca o disposer de uma contribuição de cabeçalho, capturando exceções
+     * para não interromper a remoção das demais.
+     *
+     * @param entry contribuição removida
+     */
+    private void disposeHeaderContribution(HeaderContributionEntry entry) {
+        Consumer<Object> disposer = entry.disposer();
+        if (disposer == null) {
+            return;
+        }
+        try {
+            disposer.accept(entry.created());
+        } catch (RuntimeException e) {
+            log.error("Erro ao descartar contribuição de cabeçalho '{}' do plugin '{}'", entry.id(),
+                    entry.pluginId(), e);
         }
     }
 
@@ -1695,6 +1829,9 @@ public class JPanelApp extends JPanel {
 		headerPanel = new HeaderBar();
 		headerPanel.setText(DEFAULT_HEADER_TEXT);
 		add(headerPanel, BorderLayout.NORTH);
+		for (HeaderContributionEntry entry : headerContributions) {
+			headerPanel.addContribution(entry.id(), entry.pluginId(), entry.component(), entry.order());
+		}
 		
 		// Menu lateral
 		sideMenuPanel = createSideMenuPanel();

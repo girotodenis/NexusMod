@@ -30,6 +30,7 @@ import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.events.PluginUnloaded;
 import com.dsg.nexusmod.model.Progress;
 import com.dsg.nexusmod.ui.FooterActionDefinition;
+import com.dsg.nexusmod.ui.HeaderContributionDefinition;
 import com.dsg.nexusmod.ui.ScreenDefinition;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.SidePanelDefinition;
@@ -687,6 +688,7 @@ public class AppController implements UiHost {
 		}
 		runOnEdtSync(() -> {
 			removeSidePanelsByPlugin(pluginId);
+			panel.removeHeaderContributionsByPlugin(pluginId);
 			panel.removeFooterActionsByPlugin(pluginId);
 			panel.removeMenuByPlugin(pluginId);
 			for (Map.Entry<String, ScreenDefinition> entry : new ArrayList<>(screens.entrySet())) {
@@ -1153,6 +1155,29 @@ public class AppController implements UiHost {
 	 */
 	public void removeFooterActionsByPlugin(String pluginId) {
 		panel.removeFooterActionsByPlugin(pluginId);
+	}
+
+	/**
+	 * Adiciona uma contribuição de plugin ao lado direito do cabeçalho.
+	 *
+	 * @param definition definição da contribuição (ignorada se {@code null})
+	 * @param pluginId plugin de origem (pode ser {@code null})
+	 * @see #removeHeaderContributionsByPlugin(String)
+	 */
+	public void addHeaderContribution(HeaderContributionDefinition definition, String pluginId) {
+		if (definition == null) {
+			return;
+		}
+		panel.addHeaderContribution(definition, pluginId);
+	}
+
+	/**
+	 * Remove do cabeçalho todas as contribuições pertencentes ao plugin informado.
+	 *
+	 * @param pluginId identificador do plugin
+	 */
+	public void removeHeaderContributionsByPlugin(String pluginId) {
+		panel.removeHeaderContributionsByPlugin(pluginId);
 	}
 
 	/**

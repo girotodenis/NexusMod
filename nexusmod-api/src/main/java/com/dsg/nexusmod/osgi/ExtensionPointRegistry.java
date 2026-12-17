@@ -17,6 +17,7 @@ import java.util.function.BiConsumer;
  * {@link com.dsg.nexusmod.ui.ScreenProvider},
  * {@link com.dsg.nexusmod.ui.SidePanelProvider},
  * {@link com.dsg.nexusmod.ui.FooterActionProvider},
+ * {@link com.dsg.nexusmod.ui.HeaderContributionProvider},
  * {@link com.dsg.nexusmod.events.ObserverExtension}), um par de handlers
  * {@code onLoad} e {@code onUnload}. Quando um plugin é carregado, o host
  * chama {@link #load(Class, Object, Plugin)}; no unload/remoção, chama
