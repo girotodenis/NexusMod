@@ -123,7 +123,7 @@ public class JPanelApp extends JPanel {
 	/**
 	 * Texto padrão do cabeçalho reconstruído pelo shell.
 	 */
-	public static final String DEFAULT_HEADER_TEXT = "Cabeçalho do Aplicativo";
+	public static final String DEFAULT_HEADER_TEXT = "NexusMod";
 
 	private static final Logger log = LoggerFactory.getLogger(JPanelApp.class);
 	
@@ -1888,13 +1888,15 @@ public class JPanelApp extends JPanel {
      * @param classLook nome completo da classe do Look &amp; Feel
      */
     public void updateAll(String classLook) {
-    	try {
-    		log.trace("updateAll: "+classLook);
-    		UIManager.setLookAndFeel(classLook);
-    		rebuildShell();
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
+    	runOnEdtSync(() -> {
+    		try {
+    			log.trace("updateAll: "+classLook);
+    			UIManager.setLookAndFeel(classLook);
+    			rebuildShell();
+    		} catch (Exception e) {
+    			e.printStackTrace();
+    		}
+    	});
     }
 
     /**
@@ -1905,13 +1907,15 @@ public class JPanelApp extends JPanel {
      * @param lookAndFeel instância do Look &amp; Feel
      */
     public void updateAll(LookAndFeel lookAndFeel) {
-    	try {
-    		log.trace("updateAll: {}", lookAndFeel.getName());
-    		UIManager.setLookAndFeel(lookAndFeel);
-    		rebuildShell();
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
+    	runOnEdtSync(() -> {
+    		try {
+    			log.trace("updateAll: {}", lookAndFeel.getName());
+    			UIManager.setLookAndFeel(lookAndFeel);
+    			rebuildShell();
+    		} catch (Exception e) {
+    			e.printStackTrace();
+    		}
+    	});
     }
 
     /**

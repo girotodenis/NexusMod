@@ -38,7 +38,7 @@ public class HeaderBar extends JPanel {
 	 * Texto padrão do título do cabeçalho, usado quando nenhuma configuração de
 	 * aparência foi definida ou o texto informado é nulo/vazio.
 	 */
-	public static final String DEFAULT_TEXT = "Cabeçalho do Aplicativo";
+	public static final String DEFAULT_TEXT = "NexusMod";
 
 	/** Associação interna entre uma contribuição do cabeçalho e o plugin de origem. */
 	private record ContributionEntry(String id, String pluginId, Component component, int order) {

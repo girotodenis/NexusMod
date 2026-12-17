@@ -80,10 +80,37 @@ public class PluginLoader implements PluginWatcherSync {
 		void onPluginRemoved(String pluginId);
 	}
 
+	/**
+	 * Listener opcional de progresso da varredura da pasta de plugins, usado
+	 * pela splash screen de inicialização para exibir o avanço do carregamento.
+	 */
+	public interface ScanProgressListener {
+		/**
+		 * Chamado ao iniciar cada varredura.
+		 *
+		 * @param totalJars quantidade de JARs encontrados na pasta
+		 */
+		default void onScanStarted(int totalJars) {
+		}
+
+		/**
+		 * Chamado após o processamento de cada JAR.
+		 *
+		 * @param processed número de JARs processados até o momento (base 1)
+		 * @param totalJars total de JARs encontrados na varredura
+		 * @param pluginId identificador do plugin, quando conhecido; pode ser nulo
+		 * @param installed {@code true} quando o plugin foi instalado com sucesso
+		 */
+		default void onPluginProcessed(int processed, int totalJars, String pluginId, boolean installed) {
+		}
+	}
+
 	/** Runtime de plugins sobre o qual os JARs são instalados e removidos. */
 	private final PluginRuntime pluginManager;
 	/** Listener opcional de eventos de instalação/remoção. */
 	private final Listener listener;
+	/** Listener opcional de progresso da varredura. */
+	private volatile ScanProgressListener scanProgressListener;
 	/** Lock que coordena leituras da pasta com operações transacionais. */
 	private final PluginOperationLock operationLock;
 	/** Mapa de caminho canônico do JAR para identificador do plugin carregado. */
@@ -125,6 +152,15 @@ public class PluginLoader implements PluginWatcherSync {
 		this.pluginManager = pluginManager;
 		this.listener = listener;
 		this.operationLock = operationLock != null ? operationLock : new PluginOperationLock();
+	}
+
+	/**
+	 * Define o listener opcional de progresso das varreduras da pasta.
+	 *
+	 * @param scanProgressListener listener de progresso; {@code null} desativa
+	 */
+	public void setScanProgressListener(ScanProgressListener scanProgressListener) {
+		this.scanProgressListener = scanProgressListener;
 	}
 
 	/**
@@ -262,56 +298,74 @@ public class PluginLoader implements PluginWatcherSync {
 
 		File[] files = pluginsDir.listFiles((dir, name) -> name.endsWith(".jar"));
 		Set<String> findJar = new HashSet<>();
+		ScanProgressListener progress = scanProgressListener;
+		int total = files == null ? 0 : files.length;
+		if (progress != null) {
+			progress.onScanStarted(total);
+		}
+		int processed = 0;
 
 		if (files != null) {
 			for (File file : files) {
-				String canonicalPath;
+				String currentPluginId = null;
+				boolean installed = false;
 				try {
-					canonicalPath = file.getCanonicalPath();
-					findJar.add(canonicalPath);
-				} catch (Exception e) {
-					log.error("Erro ao obter o caminho do arquivo: {}", file.getName());
-					continue;
-				}
-
-				synchronized (loadedPlugins) {
-					if (loadedPlugins.containsKey(canonicalPath)) {
+					String canonicalPath;
+					try {
+						canonicalPath = file.getCanonicalPath();
+						findJar.add(canonicalPath);
+					} catch (Exception e) {
+						log.error("Erro ao obter o caminho do arquivo: {}", file.getName());
 						continue;
-					}
-				}
-
-				// Não instala plugins marcados como desativados nas configurações.
-				String pluginId = readPluginId(canonicalPath);
-				if (pluginId != null && pluginManager.isPluginDisabled(pluginId)) {
-					log.trace("Plugin desativado, ignorando: {}", pluginId);
-					continue;
-				}
-
-				log.trace("install: {}", canonicalPath);
-				try {
-					String id;
-					if (pluginManager instanceof PluginInstallService installer) {
-						PluginInstallResult result = installer.install(Path.of(canonicalPath));
-						if (!result.success()) {
-							log.error("Falha ao instalar o plugin {} [{}]: {}", canonicalPath,
-									result.errorCode(), result.message());
-							continue;
-						}
-						id = result.pluginId();
-					} else {
-						id = pluginManager.installBundle(canonicalPath, true);
 					}
 
 					synchronized (loadedPlugins) {
-						loadedPlugins.entrySet().removeIf(entry ->
-								entry.getValue().equals(id) && !entry.getKey().equals(canonicalPath));
-						loadedPlugins.put(canonicalPath, id);
+						if (loadedPlugins.containsKey(canonicalPath)) {
+							continue;
+						}
 					}
-					if (listener != null) {
-						listener.onPluginInstalled(id);
+
+					// Não instala plugins marcados como desativados nas configurações.
+					String pluginId = readPluginId(canonicalPath);
+					currentPluginId = pluginId;
+					if (pluginId != null && pluginManager.isPluginDisabled(pluginId)) {
+						log.trace("Plugin desativado, ignorando: {}", pluginId);
+						continue;
 					}
-				} catch (RuntimeException e) {
-					log.error("Falha ao instalar o plugin: {}", canonicalPath, e);
+
+					log.trace("install: {}", canonicalPath);
+					try {
+						String id;
+						if (pluginManager instanceof PluginInstallService installer) {
+							PluginInstallResult result = installer.install(Path.of(canonicalPath));
+							if (!result.success()) {
+								log.error("Falha ao instalar o plugin {} [{}]: {}", canonicalPath,
+										result.errorCode(), result.message());
+								continue;
+							}
+							id = result.pluginId();
+						} else {
+							id = pluginManager.installBundle(canonicalPath, true);
+						}
+
+						currentPluginId = id;
+						synchronized (loadedPlugins) {
+							loadedPlugins.entrySet().removeIf(entry ->
+									entry.getValue().equals(id) && !entry.getKey().equals(canonicalPath));
+							loadedPlugins.put(canonicalPath, id);
+						}
+						installed = true;
+						if (listener != null) {
+							listener.onPluginInstalled(id);
+						}
+					} catch (RuntimeException e) {
+						log.error("Falha ao instalar o plugin: {}", canonicalPath, e);
+					}
+				} finally {
+					processed++;
+					if (progress != null) {
+						progress.onPluginProcessed(processed, total, currentPluginId, installed);
+					}
 				}
 			}
 		}

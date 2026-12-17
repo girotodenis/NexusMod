@@ -46,6 +46,10 @@ Objetivos principais:
 
 - **Arquitetura modular**: base construída com PF4J, permitindo adicionar,
   substituir, desativar e remover módulos em tempo de execução.
+- **Inicialização com splash screen**: carrega banco, interface, recuperação,
+  plugins, tema e pré-carregamentos antes de exibir a janela principal, com
+  progresso ao vivo; gancho de pré-carregamento via `HostBootstrap.addStartupPreloadTask`
+  e ponto de extensão `StartupPreloadProvider` para plugins.
 - **Configurações globais**: painel lateral flutuante mais largo (engrenagem no
   rodapé) com seções **Plugins**, **Aparência** e seções contribuídas por
   plugins.
@@ -130,6 +134,7 @@ Principais contratos em `nexusmod-api` (1.0.0):
 | `FooterActionProvider` + `FooterActionDefinition` | Ícone no rodapé (ação direta ou menu) com realce via `active()`; itens recalculados sob demanda. |
 | `SettingsContributor` + `SettingsField` | Seção adicional nas Configurações globais descrita por campos `TEXT`/`BOOLEAN`. |
 | `ThemeContributor` | Tema (Look & Feel) adicional em **Aparência**, declarado pelo nome da classe. |
+| `StartupPreloadProvider` + `StartupPreloadTask` | Tarefas de pré-carregamento executadas durante a splash screen, antes de exibir a janela principal, com `StartupProgress` (0–100). |
 | `@OnInit` / `@OnChange` / `@OnHide` / `@OnDispose` | Hooks de ciclo de vida de controllers e painéis (`com.dsg.nexusmod.ui.lifecycle`); extensões recebem `@OnInit`/`@OnDispose` via `ApplicationComposer`. |
 | `@Service` / `@Inject` / `@Provides` + `ApplicationComposer` | Injeção de dependências leve sem framework externo, usada no composition root e nas extensões. |
 | `ObservableModel<T>` | Composição para modelos observáveis com observers em `WeakReference`. |

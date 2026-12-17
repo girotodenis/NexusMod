@@ -3,6 +3,7 @@ package com.dsg.ui;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
+import java.lang.reflect.InvocationTargetException;
 import java.util.function.Consumer;
 
 import javax.swing.Icon;
@@ -62,43 +63,87 @@ public class AppUtilities {
 	private JFrame frame;
 	
 	/**
-	 * Construtor privado que configura e exibe a janela na EDT.
+	 * Construtor privado que configura a janela na EDT e, opcionalmente, a exibe.
 	 *
-	 * <p>Registra o painel do {@link AppController} como content pane,
-	 * posiciona a janela no centro do monitor principal e a torna visível.
-	 * A configuração roda dentro de {@link SwingUtilities#invokeLater(Runnable)}
-	 * para respeitar a regra de acesso à UI apenas na EDT.</p>
+	 * <p>Registra o painel do {@link AppController} como content pane e posiciona
+	 * a janela no centro do monitor principal. A configuração é sempre executada de
+	 * forma síncrona na EDT; quando {@code showOnBuild} é {@code true} a janela já é
+	 * exibida ao retornar.</p>
 	 *
 	 * @param title título exibido na barra da janela
 	 * @param width largura inicial em pixels
 	 * @param height altura inicial em pixels
 	 * @param mainPanel controller principal cujo painel será exibido
 	 * @param frame janela previamente criada pelo builder
+	 * @param showOnBuild se {@code true}, exibe a janela imediatamente
 	 */
-	private AppUtilities(String title, int width, int height, AppController mainPanel, JFrame frame ) {
-		
+	private AppUtilities(String title, int width, int height, AppController mainPanel, JFrame frame,
+			boolean showOnBuild) {
 		this.main = mainPanel;
-		
-		SwingUtilities.invokeLater(() -> {
-			frame.setTitle(title);
-            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(width, height);
-            frame.setLocationRelativeTo(null);
-            frame.setContentPane(mainPanel.getPanel());
-            
-         // Obtém o monitor principal
-            GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
-            GraphicsDevice gd = ge.getDefaultScreenDevice(); // Monitor principal
-            Rectangle bounds = gd.getDefaultConfiguration().getBounds(); // Coordenadas do monitor principal
+		this.frame = frame;
 
-            // Centraliza o JFrame no monitor principal
-            int x = bounds.x + (bounds.width - frame.getWidth()) / 2;
-            int y = bounds.y + (bounds.height - frame.getHeight()) / 2;
-            frame.setLocation(x, y);
-            
-            
-            frame.setVisible(true);
-        });
+		runOnEdtSync(() -> {
+			frame.setTitle(title);
+			frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+			frame.setSize(width, height);
+			frame.setContentPane(mainPanel.getPanel());
+			center(frame);
+			if (showOnBuild) {
+				frame.setVisible(true);
+			}
+		});
+	}
+
+	/**
+	 * Torna a janela principal visível na EDT.
+	 *
+	 * <p>Usado pelo bootstrap para exibir a janela somente após o término da
+	 * inicialização (splash screen e carregamento de plugins).</p>
+	 */
+	public void show() {
+		if (frame == null) {
+			return;
+		}
+		runOnEdtSync(() -> {
+			frame.setVisible(true);
+			frame.toFront();
+			frame.requestFocus();
+		});
+	}
+
+	private static void center(JFrame frame) {
+		try {
+			GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
+			GraphicsDevice gd = ge.getDefaultScreenDevice();
+			Rectangle bounds = gd.getDefaultConfiguration().getBounds();
+			int x = bounds.x + (bounds.width - frame.getWidth()) / 2;
+			int y = bounds.y + (bounds.height - frame.getHeight()) / 2;
+			frame.setLocation(x, y);
+		} catch (RuntimeException e) {
+			frame.setLocationRelativeTo(null);
+		}
+	}
+
+	private static void runOnEdtSync(Runnable task) {
+		if (SwingUtilities.isEventDispatchThread()) {
+			task.run();
+			return;
+		}
+		try {
+			SwingUtilities.invokeAndWait(task);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrompido aguardando a EDT", e);
+		} catch (InvocationTargetException e) {
+			Throwable cause = e.getCause();
+			if (cause instanceof RuntimeException runtime) {
+				throw runtime;
+			}
+			if (cause instanceof Error error) {
+				throw error;
+			}
+			throw new IllegalStateException(cause);
+		}
 	}
 
 	/**
@@ -148,14 +193,20 @@ public class AppUtilities {
 		private int frameWidth = 600; 
 		/** Altura inicial padrão da janela em pixels. */
 		private int frameHeight = 400;
-		/** Janela Swing que será exibida ao final do build. */
-		private JFrame frame = new JFrame(title);
-		/** Painel raiz Swing com menu lateral e área de conteúdo. */
-		private JPanelApp main = new JPanelApp(FlatDarculaLaf.class);
+		/** Look &amp; Feel aplicado ao painel principal. */
+		private Class<? extends LookAndFeel> lookAndFeelClass = FlatDarculaLaf.class;
+		/** Indica se a janela deve ser exibida já em {@link #build()}. */
+		private boolean showOnBuild = true;
+		/** Janela Swing, criada na EDT durante o build. */
+		private JFrame frame;
+		/** Painel raiz Swing, criado na EDT sob demanda. */
+		private JPanelApp main;
 		/** Barramento de eventos do host; padrão é {@link HostEventBus}. */
 		private EventBus eventBus = new HostEventBus();
 		/** Controller criado sob demanda em {@link #build()}. */
 		private AppController controller;
+		/** Instância construída em {@link #build()}. */
+		private AppUtilities built;
 
 		/**
 		 * Define um barramento de eventos personalizado para o controller.
@@ -171,6 +222,7 @@ public class AppUtilities {
 			if (eventBus != null) {
 				this.eventBus = eventBus;
 				this.controller = null;
+				this.built = null;
 			}
 			return this;
 		}
@@ -184,7 +236,25 @@ public class AppUtilities {
 		 */
 		public CustomModalBuilder lookAndFeel(Class<? extends LookAndFeel> classLook) {
 			log.trace("lookAndFeel");
-			main.updateAll(classLook);
+			if (classLook != null) {
+				this.lookAndFeelClass = classLook;
+				if (main != null) {
+					runOnEdtSync(() -> main.updateAll(classLook));
+				}
+			}
+			return this;
+		}
+
+		/**
+		 * Define se a janela deve ser exibida automaticamente ao final de
+		 * {@link #build()}. O padrão é {@code true}; o bootstrap usa
+		 * {@code false} para exibir a janela somente após a splash screen.
+		 *
+		 * @param showOnBuild {@code true} para exibir no build
+		 * @return este builder para encadeamento
+		 */
+		public CustomModalBuilder showOnBuild(boolean showOnBuild) {
+			this.showOnBuild = showOnBuild;
 			return this;
 		}
 		
@@ -222,7 +292,7 @@ public class AppUtilities {
 		 * @see JPanelApp#addMenuItem(String, Icon, java.util.function.Consumer)
 		 */
 		public CustomModalBuilder addMenuItem(String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
-			main.addMenuItem(text, icon, action);
+			mainPanel().addMenuItem(text, icon, action);
 			return this;
 		}
 		
@@ -237,7 +307,7 @@ public class AppUtilities {
 		 * @see JPanelApp#addMenuItem(String, String, Icon, java.util.function.Consumer)
 		 */
 		public CustomModalBuilder addMenuItem(String group, String text, Icon icon, Consumer<CustomSideMenu.MenuItem> action) {
-			main.addMenuItem(group, text, icon, action);
+			mainPanel().addMenuItem(group, text, icon, action);
 			return this;
 		}
 		
@@ -250,10 +320,31 @@ public class AppUtilities {
 		 *         janela configurados
 		 */
 		public AppUtilities build() {
-			if (this.controller == null) {
-				this.controller = new AppController(this.main, this.frame, this.eventBus);
+			runOnEdtSync(() -> {
+				if (built != null) {
+					return;
+				}
+				JPanelApp panel = mainPanel();
+				if (frame == null) {
+					frame = new JFrame(title);
+				}
+				if (controller == null) {
+					controller = new AppController(panel, frame, eventBus);
+				}
+				built = new AppUtilities(title, frameWidth, frameHeight, controller, frame, showOnBuild);
+			});
+			return built;
+		}
+
+		private JPanelApp mainPanel() {
+			if (main == null) {
+				runOnEdtSync(() -> {
+					if (main == null) {
+						main = new JPanelApp(lookAndFeelClass);
+					}
+				});
 			}
-			return new AppUtilities(this.title, this.frameWidth,this.frameHeight, this.controller, this.frame);
+			return main;
 		}
 		
 	}

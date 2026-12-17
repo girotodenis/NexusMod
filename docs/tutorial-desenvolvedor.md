@@ -511,6 +511,7 @@ Copie o JAR gerado para `dist/target/NexusMod-app/plugins/` (ou instale por
 | Atalho global no rodapé | `FooterActionProvider` + `FooterActionDefinition` | Ícone à esquerda de Configurações globais; ação direta ou menu. |
 | Seção nas Configurações globais | `SettingsContributor` + `SettingsField` | Seção extra em **Configurações**, com campos texto/booleano renderizados pelo host. |
 | Look & Feel adicional | `ThemeContributor` | Tema exibido em **Aparência** (classe informada por nome). |
+| Carregamento prévio na inicialização | `StartupPreloadProvider` + `StartupPreloadTask` | Tarefa executada durante a splash screen, antes de exibir a janela principal; reporta progresso via `StartupProgress`. |
 
 ### 6.2 Painel lateral (`SidePanelProvider`)
 

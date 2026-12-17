@@ -148,7 +148,11 @@ public class AppController implements UiHost {
 	private final AbstractEventListener<OpenObservabilityRequested> eventOpenObservability = (data) ->
 			toggleObservabilityPanel();
 	private final AbstractEventListener<Progress> eventProgressBar = (event) -> {
-		panel.updateProgress(event.getValue(), event.getMessage());
+		if (SwingUtilities.isEventDispatchThread()) {
+			panel.updateProgress(event.getValue(), event.getMessage());
+		} else {
+			SwingUtilities.invokeLater(() -> panel.updateProgress(event.getValue(), event.getMessage()));
+		}
 	};
 	private final AbstractEventListener<NotificacaoEvent> eventTask = (data) -> {
 		if (notificationManager != null) {
@@ -400,8 +404,9 @@ public class AppController implements UiHost {
 		if (settingsService == null) {
 			return;
 		}
-		new ThemeManager(this, settingsService, themeRegistry).apply(
-				settingsService.get(ThemeManager.THEME_NS, ThemeManager.THEME_KEY, ThemeManager.DEFAULT_THEME));
+		String themeId = settingsService.get(ThemeManager.THEME_NS, ThemeManager.THEME_KEY,
+				ThemeManager.DEFAULT_THEME);
+		runOnEdtSync(() -> new ThemeManager(this, settingsService, themeRegistry).apply(themeId));
 		applySavedAppearance();
 	}
 

@@ -129,11 +129,13 @@ flowchart TB
 ### 3.1 Sequência de inicialização
 
 O `Main` apenas delega para `HostBootstrap` (composition root). O bootstrap
-resolve o diretório da aplicação (`app.home`), abre o banco e cria os serviços,
-monta a janela Swing e o `ApplicationComposer`, registra os handlers de pontos
-de extensão, executa recuperação/manutenção de atualizações, inicia o
-monitoramento da pasta de plugins, liga o serviço de atualização e só então
-aplica o tema salvo.
+exibe uma splash screen (`StartupSplashScreen`) e, antes de tornar a janela
+principal visível, resolve o diretório da aplicação (`app.home`), abre o banco e
+cria os serviços, monta a interface Swing na EDT e o `ApplicationComposer`,
+registra os handlers de pontos de extensão, executa recuperação/manutenção de
+atualizações, inicia o monitoramento e o scan inicial da pasta de plugins,
+liga o serviço de atualização, aplica o tema salvo e executa as tarefas de
+pré-carregamento (host + `StartupPreloadProvider`).
 
 ```mermaid
 sequenceDiagram
@@ -148,19 +150,22 @@ sequenceDiagram
     participant Upd as DefaultPluginUpdateService
 
     Main->>FS: resolve app.home (system property > dist/target > target)
+    Main->>UI: StartupSplashScreen.show() (progresso 0–100%)
     Main->>DB: SessionFactory.openSession() + SqliteSettingsService + DefaultThemeRegistry
     Main->>Composer: cria composer, HostEventBus, HostEnvironment e ExtensionPointRegistry
     Main->>Osgi: Pf4jOSGiAdapter + OsgiCore + DecoratorChain (Retrying > Logging > real)
     Main->>Composer: registra sessão, settings, themes, env, install, adapter, use-case e app
-    Main->>UI: AppUtilities.builder().eventBus(...).size(1124, 768).title("NexusMod").build()
-    Main->>Composer: configureExtensionPoints (ScreenProvider, SidePanelProvider, FooterActionProvider, SettingsContributor, ThemeContributor, LoadPlugin, ObserverExtension)
+    Main->>UI: AppUtilities.builder().showOnBuild(false)...build() (interface criada na EDT)
+    Main->>Composer: configureExtensionPoints (ScreenProvider, SidePanelProvider, FooterActionProvider, SettingsContributor, ThemeContributor, StartupPreloadProvider, LoadPlugin, ObserverExtension)
     Main->>FS: StartupRecovery.run() (PluginUpdateRecovery + PluginUpdateMaintenance)
     Main->>Loader: PluginLoaderFactory.create(lock) + startMonitoring(plugins/)
     Loader->>Osgi: scan inicial instala JARs (e repete a cada 2s)
     Osgi-->>UI: handlers de extensão registram telas/painéis/rodapé/temas/settings
     Main->>Upd: UpdateServiceFactory.create() + DecoratorChain + setPluginUpdateService
     Main->>Upd: start() (verificação inicial em ~2s e periódica)
-    Main->>UI: applySavedTheme() após plugins carregarem
+    Main->>UI: applySavedTheme() na EDT após plugins carregarem
+    Main->>Main: executa StartupPreloadTask (host + plugins)
+    Main->>UI: AppUtilities.show() + StartupSplashScreen.close()
 ```
 
 ### 3.2 Resolução de `app.home`
@@ -306,6 +311,7 @@ com `@Extension`; o host resolve ícones, componentes e persistência.
 | `FooterActionProvider` | Contribui ações/ícones no rodapé. | `footerActions()` -> `List<FooterActionDefinition>` com `Item` (ação direta ou menu). |
 | `SettingsContributor` | Adiciona uma seção nas Configurações globais. | `id()`, `title()`, `iconDescription()`, `fields()` -> `List<SettingsField>` (`text`/`bool`). |
 | `ThemeContributor` | Adiciona um Look & Feel em Aparência. | `id()`, `name()`, `lookAndFeelClassName()`. |
+| `StartupPreloadProvider` | Contribui tarefas de pré-carregamento executadas na splash screen. | `preloadTasks()` -> `List<StartupPreloadTask>` (`run(StartupProgress)`). |
 | `@Observer` / `ObserverExtension` | Recebe eventos do `EventBus` em métodos de extensão. | Método não estático com 1 parâmetro (o evento); `ObserverExtension` é marcador opcional de índice. |
 
 As extensões recebem `@Inject PluginServices` e hooks `@OnInit`/`@OnDispose`

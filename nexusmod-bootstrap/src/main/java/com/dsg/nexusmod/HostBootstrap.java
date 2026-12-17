@@ -1,6 +1,12 @@
 package com.dsg.nexusmod;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +36,9 @@ import com.dsg.nexusmod.osgi.PluginState;
 import com.dsg.nexusmod.osgi.SqlSession;
 import com.dsg.nexusmod.osgi.pf4j.Pf4jOSGiAdapter;
 import com.dsg.nexusmod.settings.SqliteSettingsService;
+import com.dsg.nexusmod.startup.StartupPreloadProvider;
+import com.dsg.nexusmod.startup.StartupPreloadTask;
+import com.dsg.nexusmod.startup.StartupProgress;
 import com.dsg.nexusmod.theme.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.FooterActionProvider;
 import com.dsg.nexusmod.ui.HeaderContributionProvider;
@@ -44,6 +53,7 @@ import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.ui.AppController;
 import com.dsg.ui.AppUtilities;
 import com.dsg.ui.HostEventBus;
+import com.dsg.ui.StartupSplashScreen;
 
 /**
  * Composition root da aplicação NexusMod.
@@ -65,11 +75,11 @@ import com.dsg.ui.HostEventBus;
  * permanecem em campos de instância para uso pelos hooks e callbacks.</p>
  *
  * <p><strong>Threads:</strong> a inicialização roda na thread principal
- * (main) e cria a UI Swing; o watcher de plugins e o serviço de atualização
- * operam em threads próprias/virtuais e são coordenados pelo
- * {@link PluginOperationLock}. A publicação de {@link Progress} inicial ocorre
- * na thread de bootstrap depois de um breve atraso para dar tempo ao primeiro
- * scan do watcher.</p>
+ * (main) enquanto a splash screen é atualizada na EDT; toda manipulação Swing
+ * (construção da janela, menus, tema) é despachada para a EDT. O watcher de
+ * plugins e o serviço de atualização operam em threads próprias/virtuais e são
+ * coordenados pelo {@link PluginOperationLock}. A janela principal só é exibida
+ * ao final, depois de plugins, tema e pré-carregamentos.</p>
  *
  * <p><strong>Tratamento de erros:</strong> a inicialização do banco e o
  * carregamento de plugins registram falhas em log sem propagar exceção,
@@ -100,6 +110,27 @@ public class HostBootstrap {
 	private PluginUpdateService updateService;
 	private AppController app;
 
+	/** Tarefas de pré-carregamento registradas diretamente pelo host. */
+	private final List<StartupPreloadTask> startupPreloadTasks = new CopyOnWriteArrayList<>();
+
+	/** Tarefas de pré-carregamento contribuídas por plugins via extensão. */
+	private final Map<StartupPreloadProvider, List<StartupPreloadTask>> providerPreloadTasks =
+			Collections.synchronizedMap(new LinkedHashMap<>());
+
+	/**
+	 * Registra uma tarefa de pré-carregamento executada durante a splash screen,
+	 * antes da exibição da janela principal.
+	 *
+	 * @param task tarefa a executar; {@code null} é ignorado
+	 * @return esta instância, para encadeamento
+	 */
+	public HostBootstrap addStartupPreloadTask(StartupPreloadTask task) {
+		if (task != null) {
+			startupPreloadTasks.add(task);
+		}
+		return this;
+	}
+
 	/**
 	 * Inicializa e conecta todos os componentes da aplicação.
 	 *
@@ -117,65 +148,157 @@ public class HostBootstrap {
 	 *             utilizados diretamente.
 	 */
 	public void start(String[] args) {
-		if (System.getProperty("app.home") == null) {
-			System.setProperty("app.home", appHome.getAbsolutePath());
+		StartupSplashScreen splash = new StartupSplashScreen();
+		splash.show("Iniciando NexusMod...");
+		AppUtilities appWindow = null;
+		try {
+			if (System.getProperty("app.home") == null) {
+				System.setProperty("app.home", appHome.getAbsolutePath());
+			}
+			File pluginDir = new File(appHome, "plugins");
+			File dbDir = new File(appHome, "db");
+
+			progress(splash, 5, "Inicializando banco de dados...");
+			initServices(dbDir);
+
+			HostEnvironment hostEnvironment = new HostEnvironment(appHome.toPath(), pluginDir.toPath(),
+					new File(appHome, "staging").toPath());
+			ExtensionPointRegistry extensionRegistry = new ExtensionPointRegistry();
+			HostPluginServicesFactory servicesFactory = new HostPluginServicesFactory();
+
+			Pf4jOSGiAdapter adapter = new Pf4jOSGiAdapter(settingsService, hostEnvironment, eventBus,
+					extensionRegistry, servicesFactory);
+			OsgiCore osgiCore = new OsgiCore(adapter);
+			PluginInstallService realInstall = osgiCore;
+			PluginInstallService pluginInstallService = DecoratorChain.wrap(realInstall);
+			servicesFactory.configure(session, settingsService, pluginInstallService, hostEnvironment, eventBus);
+			servicesFactory.setComposer(composer);
+
+			progress(splash, 15, "Montando interface...");
+			appWindow = AppUtilities.builder()
+					.eventBus(eventBus)
+					.size(1440, 900).title("NexusMod")
+					.showOnBuild(false)
+					.build();
+			app = appWindow.getMain();
+
+			composer.register(eventBus)
+					.register(settingsService)
+					.register(themeRegistry)
+					.register(hostEnvironment)
+					.register(pluginInstallService)
+					.register(adapter)
+					.register(osgiCore)
+					.registerService(DefaultPluginManagementUseCase.class)
+					.register(app);
+			PluginManagementUseCase pluginManagement = composer.get(PluginManagementUseCase.class);
+
+			app.setAppServices(pluginManagement, settingsService, themeRegistry);
+			configureExtensionPoints(extensionRegistry, osgiCore, settingsService, themeRegistry);
+
+			progress(splash, 25, "Recuperando estado dos plugins...");
+			StartupRecovery.run(appHome.toPath(), settingsService);
+
+			pluginLoader = PluginLoaderFactory.create(osgiCore, app, pluginOperationLock);
+			composer.register(pluginLoader).register(pluginOperationLock);
+			updateService = UpdateServiceFactory.create(appHome.toPath(), osgiCore, settingsService,
+					pluginLoader, pluginOperationLock, app, eventBus);
+			if (updateService != null) {
+				updateService = DecoratorChain.wrap(updateService);
+			}
+			servicesFactory.setPluginUpdateService(updateService);
+			app.setAppServices(pluginManagement, settingsService, themeRegistry, updateService);
+
+			progress(splash, 35, "Carregando plugins...");
+			loadPlugins(osgiCore, pluginDir, splash);
+			if (updateService != null) {
+				updateService.start();
+				Runtime.getRuntime().addShutdownHook(new Thread(this::closeUpdateService, "plugin-update-shutdown"));
+			}
+
+			progress(splash, 85, "Aplicando tema e aparência...");
+			app.applySavedTheme();
+
+			progress(splash, 90, "Executando pré-carregamento...");
+			runStartupPreloadTasks(splash);
+
+			progress(splash, 100, "Pronto!");
+			appWindow.show();
+			splash.close();
+		} catch (RuntimeException | Error e) {
+			log.error("Falha fatal na inicialização da aplicação", e);
+			splash.close();
+			if (appWindow != null && app != null) {
+				appWindow.show();
+			}
+			throw e;
+		} finally {
+			splash.close();
 		}
-		File pluginDir = new File(appHome, "plugins");
-		File dbDir = new File(appHome, "db");
+	}
 
-		initServices(dbDir);
+	/**
+	 * Atualiza o progresso da splash screen, ignorando mensagens nulas.
+	 *
+	 * @param splash  splash screen ativa
+	 * @param percent percentual geral de inicialização
+	 * @param message mensagem de status
+	 */
+	private static void progress(StartupSplashScreen splash, int percent, String message) {
+		splash.update(percent, message);
+	}
 
-		HostEnvironment hostEnvironment = new HostEnvironment(appHome.toPath(), pluginDir.toPath(),
-				new File(appHome, "staging").toPath());
-		ExtensionPointRegistry extensionRegistry = new ExtensionPointRegistry();
-		HostPluginServicesFactory servicesFactory = new HostPluginServicesFactory();
-
-		Pf4jOSGiAdapter adapter = new Pf4jOSGiAdapter(settingsService, hostEnvironment, eventBus,
-				extensionRegistry, servicesFactory);
-		OsgiCore osgiCore = new OsgiCore(adapter);
-		PluginInstallService realInstall = osgiCore;
-		PluginInstallService pluginInstallService = DecoratorChain.wrap(realInstall);
-		servicesFactory.configure(session, settingsService, pluginInstallService, hostEnvironment, eventBus);
-		servicesFactory.setComposer(composer);
-
-		app = AppUtilities.builder()
-				.eventBus(eventBus)
-				.size(1440, 900).title("NexusMod").build()
-				.getMain();
-
-		composer.register(eventBus)
-				.register(settingsService)
-				.register(themeRegistry)
-				.register(hostEnvironment)
-				.register(pluginInstallService)
-				.register(adapter)
-				.register(osgiCore)
-				.registerService(DefaultPluginManagementUseCase.class)
-				.register(app);
-		PluginManagementUseCase pluginManagement = composer.get(PluginManagementUseCase.class);
-
-		app.setAppServices(pluginManagement, settingsService, themeRegistry);
-		configureExtensionPoints(extensionRegistry, osgiCore, settingsService, themeRegistry);
-
-		StartupRecovery.run(appHome.toPath(), settingsService);
-
-		pluginLoader = PluginLoaderFactory.create(osgiCore, app, pluginOperationLock);
-		composer.register(pluginLoader).register(pluginOperationLock);
-		updateService = UpdateServiceFactory.create(appHome.toPath(), osgiCore, settingsService,
-				pluginLoader, pluginOperationLock, app, eventBus);
-		if (updateService != null) {
-			updateService = DecoratorChain.wrap(updateService);
+	/**
+	 * Executa as tarefas de pré-carregamento do host e dos plugins durante a
+	 * splash screen, mapeando o progresso individual de cada tarefa para o
+	 * intervalo final do progresso geral.
+	 *
+	 * @param splash splash screen ativa
+	 */
+	private void runStartupPreloadTasks(StartupSplashScreen splash) {
+		List<StartupPreloadTask> tasks = snapshotStartupPreloadTasks();
+		if (tasks.isEmpty()) {
+			return;
 		}
-		servicesFactory.setPluginUpdateService(updateService);
-		app.setAppServices(pluginManagement, settingsService, themeRegistry, updateService);
-
-		loadPlugins(osgiCore, pluginDir);
-		if (updateService != null) {
-			updateService.start();
-			Runtime.getRuntime().addShutdownHook(new Thread(this::closeUpdateService, "plugin-update-shutdown"));
+		int total = tasks.size();
+		for (int i = 0; i < total; i++) {
+			StartupPreloadTask task = tasks.get(i);
+			String description;
+			try {
+				description = task.description();
+			} catch (RuntimeException e) {
+				description = null;
+			}
+			String label = description == null || description.isBlank() ? "Pré-carregando..." : description;
+			int sliceStart = 90 + (int) Math.round(i * 10.0 / total);
+			int sliceEnd = 90 + (int) Math.round((i + 1) * 10.0 / total);
+			splash.update(sliceStart, label);
+			StartupProgress taskProgress = (percent, message) -> {
+				int mapped = percent < 0 ? sliceStart
+						: sliceStart + (int) Math.round(Math.min(100, Math.max(0, percent))
+								* (sliceEnd - sliceStart) / 100.0);
+				splash.update(mapped, message == null || message.isBlank() ? label : message);
+			};
+			try {
+				task.run(taskProgress);
+			} catch (Exception | LinkageError e) {
+				log.warn("Falha na tarefa de pré-carregamento '{}'", label, e);
+			}
 		}
+	}
 
-		app.applySavedTheme();
+	/**
+	 * Monta a lista ordenada de tarefas de pré-carregamento: primeiro as
+	 * registradas pelo host, depois as contribuídas por plugins.
+	 *
+	 * @return snapshot das tarefas a executar
+	 */
+	private List<StartupPreloadTask> snapshotStartupPreloadTasks() {
+		List<StartupPreloadTask> tasks = new ArrayList<>(startupPreloadTasks);
+		synchronized (providerPreloadTasks) {
+			providerPreloadTasks.values().forEach(tasks::addAll);
+		}
+		return tasks;
 	}
 
 	/**
@@ -224,32 +347,53 @@ public class HostBootstrap {
 	 * Garante a existência da pasta de plugins, inicia o monitoramento e emite
 	 * o evento inicial de progresso para a UI.
 	 *
-	 * <p>O {@link PluginLoader} faz um scan imediato e agenda novas varreduras
-	 * a cada 2 segundos em thread virtual. Antes de publicar
-	 * {@link Progress}, a thread de bootstrap dorme brevemente
-	 * ({@code 50 ms}) para dar chance à primeira varredura. Se a thread for
-	 * interrompida, a flag de interrupção é restaurada; outras falhas são
-	 * registradas em log.</p>
+	 * <p>O {@link PluginLoader} faz um scan imediato (síncrono na thread de
+	 * bootstrap) e agenda novas varreduras a cada 2 segundos em thread virtual.
+	 * O avanço do scan é reportado à splash screen por meio de um
+	 * {@link PluginLoader.ScanProgressListener}; ao final o menu é recarregado e
+	 * o evento inicial de {@link Progress} é publicado. Falhas são registradas
+	 * em log.</p>
 	 *
 	 * @param osgiCore  fachada do runtime de plugins; mantido na assinatura por
 	 *                  contexto histórico, pois o carregamento é iniciado via
 	 *                  {@code pluginLoader}.
 	 * @param pluginDir diretório monitorado de plugins.
+	 * @param splash    splash screen usada para reportar o avanço do carregamento.
 	 */
-	private void loadPlugins(OsgiCore osgiCore, File pluginDir) {
+	private void loadPlugins(OsgiCore osgiCore, File pluginDir, StartupSplashScreen splash) {
 		try {
 			if (!pluginDir.exists()) {
 				pluginDir.mkdirs();
 			}
+			pluginLoader.setScanProgressListener(new PluginLoader.ScanProgressListener() {
+				@Override
+				public void onScanStarted(int totalJars) {
+					splash.update(35, totalJars <= 0 ? "Nenhum plugin encontrado"
+							: "Carregando plugins (" + totalJars + ")...");
+				}
+
+				@Override
+				public void onPluginProcessed(int processed, int totalJars, String pluginId, boolean installed) {
+					int percent = 35 + (totalJars <= 0 ? 0
+							: (int) Math.round(processed * 45.0 / totalJars));
+					String label = pluginId == null || pluginId.isBlank()
+							? "Carregando plugins..."
+							: (installed ? "Plugin carregado: " : "Processando plugin: ") + pluginId;
+					splash.update(percent, label);
+				}
+			});
 			pluginLoader.startMonitoring(pluginDir.getCanonicalPath());
-			try {
-				Thread.sleep(50);
-				app.fireEvent(new Progress(0, "Bem vindo! "));
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
+			pluginLoader.setScanProgressListener(null);
+			if (app != null && app.getPanel() != null) {
+				app.getPanel().loadMenu();
 			}
+			app.fireEvent(new Progress(0, "Bem vindo! "));
 		} catch (Exception e) {
 			log.error("Erro ao carregar plugins", e);
+		} finally {
+			if (pluginLoader != null) {
+				pluginLoader.setScanProgressListener(null);
+			}
 		}
 	}
 
@@ -328,6 +472,32 @@ public class HostBootstrap {
 
 		// Observadores são descobertos por @Observer em qualquer extensão carregada.
 		registry.register(ObserverExtension.class, (extension, plugin) -> {
+		});
+
+		registry.register(StartupPreloadProvider.class, (provider, plugin) -> {
+			if (provider == null) {
+				return;
+			}
+			List<StartupPreloadTask> tasks = new ArrayList<>();
+			try {
+				List<StartupPreloadTask> contributed = provider.preloadTasks();
+				if (contributed != null) {
+					contributed.stream().filter(java.util.Objects::nonNull).forEach(tasks::add);
+				}
+			} catch (RuntimeException e) {
+				log.warn("Falha ao coletar pré-carregamento do plugin '{}'",
+						plugin == null ? null : plugin.getPluginId(), e);
+			}
+			synchronized (providerPreloadTasks) {
+				providerPreloadTasks.put(provider, tasks);
+			}
+		});
+		registry.registerUnload(StartupPreloadProvider.class, (provider, plugin) -> {
+			if (provider != null) {
+				synchronized (providerPreloadTasks) {
+					providerPreloadTasks.remove(provider);
+				}
+			}
 		});
 
 		registry.register(SettingsContributor.class, (extensionPoint, plugin) -> {

@@ -66,7 +66,7 @@ public final class AppearanceSettings {
 	/** Chave do identificador do painel lateral ativo. */
 	public static final String KEY_SIDE_PANEL_ACTIVE = "sidePanel.active";
 	/** Texto de cabeçalho padrão quando nenhum valor válido está salvo. */
-	public static final String DEFAULT_HEADER_TEXT = "Cabeçalho do Aplicativo";
+	public static final String DEFAULT_HEADER_TEXT = "NexusMod";
 	/** Modo de abertura padrão do menu lateral. */
 	public static final MenuStartupMode DEFAULT_MENU_STARTUP_MODE = MenuStartupMode.OPEN;
 	/** Modo de largura padrão do menu lateral. */
