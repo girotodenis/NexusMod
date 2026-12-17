@@ -140,7 +140,7 @@ public class HostBootstrap {
 
 		app = AppUtilities.builder()
 				.eventBus(eventBus)
-				.size(1124, 768).title("NexusMod").build()
+				.size(1440, 900).title("NexusMod").build()
 				.getMain();
 
 		composer.register(eventBus)

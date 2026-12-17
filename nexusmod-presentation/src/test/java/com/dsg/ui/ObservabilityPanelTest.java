@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.application.PluginManagementUseCase;
 import com.dsg.nexusmod.events.OpenObservabilityRequested;
+import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.osgi.PluginInstallService;
 import com.dsg.nexusmod.ui.SettingsContributor;
@@ -54,6 +55,33 @@ class ObservabilityPanelTest {
 			assertEquals(SidePanelMode.OVERLAY, app.getActiveSidePanelMode());
 
 			bus.publish(new OpenObservabilityRequested());
+			assertFalse(app.isSidePanelOpen());
+		});
+	}
+
+	/**
+	 * Verifica que o evento de configurações abre e fecha o painel overlay mais
+	 * largo que o de observabilidade.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void eventoAbreEFechaPainelDeConfiguracoesMaisLargo() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			HostEventBus bus = new HostEventBus();
+			AppController root = new AppController(app, null, bus);
+			root.setAppServices(new FakePluginManagement(), new FakeSettings());
+
+			assertTrue(app.hasSidePanel(AppController.SETTINGS_SIDE_PANEL_ID));
+			assertFalse(app.isSidePanelOpen());
+
+			bus.publish(new OpenSettingsRequested());
+			assertTrue(app.isSidePanelOpen());
+			assertEquals(AppController.SETTINGS_SIDE_PANEL_ID, app.getActiveSidePanelId());
+			assertEquals(SidePanelMode.OVERLAY, app.getActiveSidePanelMode());
+			assertEquals(900, app.getSidePanelWidth(AppController.SETTINGS_SIDE_PANEL_ID));
+
+			bus.publish(new OpenSettingsRequested());
 			assertFalse(app.isSidePanelOpen());
 		});
 	}

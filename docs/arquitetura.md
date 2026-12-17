@@ -529,9 +529,10 @@ flowchart LR
   exibe o menu recalculado a cada abertura (itens definidos por
   `FooterActionDefinition.Item`). `active()` controla o realce e deve ser
   atualizado com `refreshFooterActions()`.
-- `GlobalSettingsController` monta uma lista lateral com as seções fixas
-  **Plugins** e **Aparência**, acrescidas dinamicamente das seções de todos os
-  `SettingsContributor` registrados. O host renderiza
+- `GlobalSettingsController` é exibido no painel lateral flutuante `OVERLAY`
+  `settings` (mais largo que o de observabilidade) e monta uma lista lateral
+  com as seções fixas **Plugins** e **Aparência**, acrescidas dinamicamente das
+  seções de todos os `SettingsContributor` registrados. O host renderiza
   `SettingsContributor.fields()` (`SettingsField.text`/`bool`) e persiste os
   valores no namespace igual a `contributor.id()` do `SettingsService`.
   - **Plugins**: URL do catálogo, verificação de atualizações, plugins

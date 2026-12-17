@@ -46,8 +46,9 @@ Objetivos principais:
 
 - **Arquitetura modular**: base construída com PF4J, permitindo adicionar,
   substituir, desativar e remover módulos em tempo de execução.
-- **Configurações globais**: tela central (engrenagem no rodapé) com seções
-  **Plugins**, **Aparência** e seções contribuídas por plugins.
+- **Configurações globais**: painel lateral flutuante mais largo (engrenagem no
+  rodapé) com seções **Plugins**, **Aparência** e seções contribuídas por
+  plugins.
 - **Gerenciamento de plugins**: instalar por upload ou catálogo,
   ativar/desativar (estado persistido) e remover.
 - **UI extensível**: telas centrais (`ScreenProvider`/`ScreenDefinition`),

@@ -42,7 +42,7 @@ public class MainApp {
     	
     	AppUtilities.builder()
     		.title("teste")
-    		.size(1024, 768)
+    		.size(1440, 900)
     		.lookAndFeel(FlatDarculaLaf.class)
 //    		.addMenuItem("Menu 1 Tela Icons", UIManager.getIcon("FileView.directoryIcon"), (itemMenu) -> mainPanel.showContent(createSubItemPanel("Menu 1")))
 //	    	.addMenuItem("Menu 2 BadgeNumber ", UIManager.getIcon("FileView.directoryIcon"), (itemMenu) -> itemMenu.setBadgeNumber(2))

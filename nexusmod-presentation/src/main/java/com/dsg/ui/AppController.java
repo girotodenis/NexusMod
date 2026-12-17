@@ -86,6 +86,8 @@ public class AppController implements UiHost {
 
 	/** Identificador do painel lateral flutuante de observabilidade. */
 	public static final String OBSERVABILITY_SIDE_PANEL_ID = "observability";
+	/** Identificador do painel lateral flutuante de configurações globais. */
+	public static final String SETTINGS_SIDE_PANEL_ID = "settings";
 
 	private static final Logger log = LoggerFactory.getLogger(AppController.class);
 
@@ -334,6 +336,7 @@ public class AppController implements UiHost {
 		this.themeRegistry = themeRegistry;
 		this.pluginUpdateService = pluginUpdateService;
 		registerObservabilitySidePanel();
+		registerSettingsSidePanel();
 		applySavedAppearance();
 	}
 
@@ -357,6 +360,31 @@ public class AppController implements UiHost {
 				.preferredWidth(360)
 				.minWidth(280)
 				.factory(() -> new ObservabilityPanelController(pluginManagement))
+				.build(), null);
+	}
+
+	/**
+	 * Registra o painel lateral flutuante de configurações globais, uma única vez.
+	 *
+	 * <p>Usa o modo {@link SidePanelMode#OVERLAY} como o de observabilidade, porém
+	 * mais largo para acomodar a lista de seções e os formulários. É ignorado
+	 * quando o serviço de plugins ou o de configurações ainda não foram injetados.</p>
+	 */
+	private void registerSettingsSidePanel() {
+		if (pluginManagement == null || settingsService == null
+				|| sidePanels.containsKey(SETTINGS_SIDE_PANEL_ID)) {
+			return;
+		}
+		addSidePanel(SidePanelDefinition.builder()
+				.id(SETTINGS_SIDE_PANEL_ID)
+				.title("Configurações")
+				.iconDescription("app:SETTINGS")
+				.mode(SidePanelMode.OVERLAY)
+				.preferredWidth(900)
+				.minWidth(520)
+				.maxWidth(900)
+				.factory(() -> new GlobalSettingsController(this, pluginManagement, settingsService,
+						new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService))
 				.build(), null);
 	}
 
@@ -401,8 +429,8 @@ public class AppController implements UiHost {
 	}
 
 	/**
-	 * Abre a tela de configurações globais ({@link GlobalSettingsController}) na
-	 * área central, recolhendo antes o menu lateral.
+	 * Alterna o painel lateral flutuante de configurações globais
+	 * ({@link GlobalSettingsController}).
 	 *
 	 * <p>Requer que {@code pluginManagement} e {@code settingsService} já tenham
 	 * sido injetados; caso contrário registra um aviso e retorna. A execução ocorre
@@ -414,13 +442,7 @@ public class AppController implements UiHost {
 			log.warn("Serviços da base ainda não inicializados");
 			return;
 		}
-		runOnEdtSync(() -> {
-			if (panel != null) {
-				panel.setSideMenuExpanded(false);
-			}
-			showContent(new GlobalSettingsController(this, pluginManagement, settingsService,
-					new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService));
-		});
+		runOnEdtSync(() -> panel.toggleSidePanel(SETTINGS_SIDE_PANEL_ID));
 	}
 
 	/**
