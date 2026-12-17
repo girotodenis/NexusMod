@@ -364,6 +364,48 @@ class SidePanelTest {
 	}
 
 	/**
+	 * Verifica que o painel overlay projeta sombra na faixa à esquerda dele.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void overlayDesenhaSombraNaBordaEsquerda() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			layout(app, 1000, 700);
+			com.dsg.ui.componente.SidePanelWorkspace workspace = app.getWorkspace();
+			int x = workspace.getWidth() - 300 - 2;
+			int y = workspace.getHeight() / 2;
+			java.awt.image.BufferedImage before = new java.awt.image.BufferedImage(
+					workspace.getWidth(), workspace.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D beforeGraphics = before.createGraphics();
+			workspace.paint(beforeGraphics);
+			beforeGraphics.dispose();
+
+			app.addSidePanel(SidePanelDefinition.builder()
+					.id("over-shadow").title("Overlay").mode(SidePanelMode.OVERLAY)
+					.preferredWidth(300).minWidth(200).build(), "plugin", new JPanel());
+			app.openSidePanel("over-shadow");
+			layout(app, 1000, 700);
+			java.awt.image.BufferedImage after = new java.awt.image.BufferedImage(
+					workspace.getWidth(), workspace.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D afterGraphics = after.createGraphics();
+			workspace.paint(afterGraphics);
+			afterGraphics.dispose();
+
+			assertTrue(brightness(after.getRGB(x, y)) < brightness(before.getRGB(x, y)));
+		});
+	}
+
+	/**
+	 * Calcula a soma dos canais RGB de um pixel.
+	 * @param rgb valor ARGB do pixel
+	 * @return soma dos canais vermelho, verde e azul
+	 */
+	private static int brightness(int rgb) {
+		return ((rgb >> 16) & 0xff) + ((rgb >> 8) & 0xff) + (rgb & 0xff);
+	}
+
+	/**
 	 * Localiza recursivamente um componente pelo nome.
 	 * @param root componente raiz
 	 * @param name nome procurado

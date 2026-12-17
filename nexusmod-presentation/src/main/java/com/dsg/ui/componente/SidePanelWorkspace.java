@@ -1,6 +1,9 @@
 package com.dsg.ui.componente;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
@@ -24,6 +27,11 @@ import javax.swing.JPanel;
 public class SidePanelWorkspace extends JLayeredPane {
 
 	private static final long serialVersionUID = 4308104028631876217L;
+
+	/** Largura em pixels da sombra projetada à esquerda do painel overlay. */
+	private static final int OVERLAY_SHADOW_WIDTH = 16;
+	/** Alfa máximo (0-255) da sombra junto à borda do painel overlay. */
+	private static final int OVERLAY_SHADOW_MAX_ALPHA = 90;
 
 	/**
 	 * Camada base com o conteúdo central e eventual painel DOCKED.
@@ -92,6 +100,43 @@ public class SidePanelWorkspace extends JLayeredPane {
 	 */
 	public int getOverlayWidth() {
 		return overlayWidth;
+	}
+
+	/**
+	 * Desenha a sombra do painel overlay na faixa imediatamente à esquerda dele,
+	 * sobre a camada de conteúdo. A sombra é composta por linhas verticais com
+	 * alfa decrescente conforme se afasta da borda do painel.
+	 *
+	 * @param g contexto gráfico do workspace
+	 */
+	@Override
+	public void paint(Graphics g) {
+		super.paint(g);
+		if (overlayLayer == null || !overlayLayer.isVisible() || overlayWidth <= 0 || getWidth() <= 0) {
+			return;
+		}
+		int visibleWidth = Math.min(overlayWidth, getWidth());
+		int overlayLeft = getWidth() - visibleWidth;
+		int shadowWidth = Math.min(OVERLAY_SHADOW_WIDTH, overlayLeft);
+		if (shadowWidth <= 0) {
+			return;
+		}
+		Graphics2D g2 = (Graphics2D) g.create();
+		try {
+			int height = getHeight();
+			for (int i = 0; i < shadowWidth; i++) {
+				int distanceFromPanel = shadowWidth - i;
+				double fade = 1.0 - (double) (distanceFromPanel - 1) / shadowWidth;
+				int alpha = (int) Math.round(OVERLAY_SHADOW_MAX_ALPHA * fade * fade);
+				if (alpha <= 0) {
+					continue;
+				}
+				g2.setColor(new Color(0, 0, 0, alpha));
+				g2.fillRect(overlayLeft - shadowWidth + i, 0, 1, height);
+			}
+		} finally {
+			g2.dispose();
+		}
 	}
 
 	/**
