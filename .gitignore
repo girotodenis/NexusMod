@@ -12,3 +12,5 @@ target/
 *.db
 logs/
 
+
+docs/plano-plugin-oauth/
