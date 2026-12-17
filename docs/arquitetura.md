@@ -110,9 +110,9 @@ flowchart TB
 | Módulo | Responsabilidade | Principais pacotes/classes |
 | --- | --- | --- |
 | `nexusmod-domain` | Entidades e regras puras, sem dependências de framework/UI/banco. | `com.dsg.nexusmod.osgi` (`PluginState`), `com.dsg.nexusmod.updates` (`PluginVersion`, `PluginRelease`) |
-| `nexusmod-api` | Contratos públicos e puros da plataforma: SPI de plugins/UI, ciclo de vida, eventos, DI, banco abstrato, atualizações e DTOs. É a única dependência permitida aos plugins. | `osgi` (`PluginServices`, `PluginScope`, `UnitOfWork`, `PluginInstallService`, `HostEnvironment`, `PluginSettingsRepository`), `ui` (`ScreenProvider`/`ScreenDefinition`, `SidePanelProvider`/`SidePanelDefinition`, `FooterActionProvider`/`FooterActionDefinition`, `SettingsContributor`, `ThemeContributor`, `ui.lifecycle.*`), `controller` (`UiHost`, `MenuHost`, `SidePanelHost`, `NotificationService`, `ControllerContent`), `di` (`@Service`, `@Inject`, `@Provides`), `events`, `model`, `updates` |
-| `nexusmod-application` | Use-cases e ports da aplicação; container de DI leve. | `application` (`PluginManagementUseCase`, `DefaultPluginManagementUseCase`), `di` (`ApplicationComposer`) |
-| `nexusmod-infrastructure` | Implementações de infraestrutura: PF4J, banco SQLite, configurações, temas e todo o subsistema de atualização online. | `osgi` (`OsgiCore`, `PluginLoader`, `PluginRuntime`, `DecoratorChain`, `SqlSession`), `osgi.pf4j` (`Pf4jOSGiAdapter`, `Pf4jLifecycleAdapter`, `PluginInstallCoordinator`, `ObserverRegistrar`), `bootstrap` (`HostPluginServicesFactory`), `database`, `settings`, `theme`, `updates` |
+| `nexusmod-api` | Contratos públicos e puros da plataforma: SPI de plugins/UI, ciclo de vida, eventos, DI, banco abstrato, atualizações, telemetria e DTOs. É a única dependência permitida aos plugins. | `osgi` (`PluginServices`, `PluginScope`, `UnitOfWork`, `PluginInstallService`, `HostEnvironment`, `PluginSettingsRepository`), `ui` (`ScreenProvider`/`ScreenDefinition`, `SidePanelProvider`/`SidePanelDefinition`, `FooterActionProvider`/`FooterActionDefinition`, `SettingsContributor`, `ThemeContributor`, `ui.lifecycle.*`), `controller` (`UiHost`, `MenuHost`, `SidePanelHost`, `NotificationService`, `ControllerContent`), `di` (`@Service`, `@Inject`, `@Provides`), `events`, `model`, `updates`, `telemetry` (`TelemetryPort`, `AuditRecord`, `MetricsSnapshot`, `TelemetryExporterProvider`, `TelemetryExporter`, `TelemetrySubscription`) |
+| `nexusmod-application` | Use-cases e ports da aplicação; container de DI leve; hub de telemetria em memória. | `application` (`PluginManagementUseCase`, `DefaultPluginManagementUseCase`), `di` (`ApplicationComposer`), `telemetry` (`TelemetryHub`, `TelemetryService`, `TelemetryConfig`, `TelemetryRedactor`, `TelemetryStatus`) |
+| `nexusmod-infrastructure` | Implementações de infraestrutura: PF4J, banco SQLite, configurações, temas, todo o subsistema de atualização online e coleta/instrumentação de telemetria. | `osgi` (`OsgiCore`, `PluginLoader`, `PluginRuntime`, `DecoratorChain`, `SqlSession`), `osgi.pf4j` (`Pf4jOSGiAdapter`, `Pf4jLifecycleAdapter`, `PluginInstallCoordinator`, `ObserverRegistrar`), `bootstrap` (`HostPluginServicesFactory`), `database`, `settings`, `theme`, `updates`, `telemetry` (`HostTelemetryMetricsSource`, `PeriodicMetricsPublisher`, `TelemetryPluginInstallService`, `TelemetryPluginUpdateService`, `TelemetrySettingsService`) |
 | `nexusmod-presentation` | Casca da interface: janela, cabeçalho, menu lateral, rodapé, área central, painéis laterais, barramento de eventos, configurações globais, temas, logs e notificações. | `com.dsg.ui` (`AppController`, `AppUtilities`, `JPanelApp`, `HostEventBus`), `lifecycle` (`LifecycleDispatcher`), `contract` (`UiAdapters`), `componente`, `settings`, `theme`, `icons` |
 | `nexusmod-bootstrap` | Composition root e entrypoint: `Main`, `HostBootstrap`, factories de plugin loader/update/UI hooks e recuperação de inicialização. | `com.dsg.nexusmod` (`Main`, `HostBootstrap`), `bootstrap` (`PluginLoaderFactory`, `UpdateServiceFactory`, `UiHooksFactory`, `StartupRecovery`) |
 | `dist` | Módulo de empacotamento (Maven Assembly): monta a pasta executável `NexusMod-app`. | `dist/src/main/assembly/assembly.xml`, `dist/executar.sh` |
@@ -313,6 +313,7 @@ com `@Extension`; o host resolve ícones, componentes e persistência.
 | `ThemeContributor` | Adiciona um Look & Feel em Aparência. | `id()`, `name()`, `lookAndFeelClassName()`. |
 | `StartupPreloadProvider` | Contribui tarefas de pré-carregamento executadas na splash screen. | `preloadTasks()` -> `List<StartupPreloadTask>` (`run(StartupProgress)`). |
 | `@Observer` / `ObserverExtension` | Recebe eventos do `EventBus` em métodos de extensão. | Método não estático com 1 parâmetro (o evento); `ObserverExtension` é marcador opcional de índice. |
+| `TelemetryExporterProvider` | Fornece um consumidor de métricas/auditoria do host (APM, SIEM, dashboard). | `exporter()` -> `TelemetryExporter` com `subscription()`, `onAudit(List<AuditRecord>)`, `onMetrics(MetricsSnapshot)`, `flush()` e `close()`. |
 
 As extensões recebem `@Inject PluginServices` e hooks `@OnInit`/`@OnDispose`
 (executados pelo `ApplicationComposer`). Controllers e painéis usam as anotações
@@ -340,7 +341,7 @@ sequenceDiagram
     participant Ext as Extensões do plugin
     participant UI as AppController / handlers
 
-    Boot->>Boot: ExtensionPointRegistry.register(ScreenProvider, SidePanelProvider, FooterActionProvider, SettingsContributor, ThemeContributor, ObserverExtension, LoadPlugin)
+    Boot->>Boot: ExtensionPointRegistry.register(ScreenProvider, SidePanelProvider, FooterActionProvider, SettingsContributor, ThemeContributor, StartupPreloadProvider, TelemetryExporterProvider, ObserverExtension, LoadPlugin)
     Loader->>Adapter: install(jar) (via PluginInstallService)
     Adapter->>Coord: install(path, options)
     Coord->>PF4J: loadPlugin / startPlugin
@@ -549,10 +550,56 @@ flowchart LR
 - O rodapé também exibe um ícone de ferramentas (ao lado de **Configurações
   globais**) que publica `OpenObservabilityRequested`; o host alterna o painel
   lateral flutuante `OVERLAY` de observabilidade com métricas da JVM (heap,
-  threads, uptime) e plugins carregados.
+  threads, uptime), plugins carregados e o status do hub de telemetria
+  (exportadores ativos, publicados, descartados, falhas e quarentena).
 - `ThemeManager` resolve o Look & Feel pelo nome de classe
   (`ThemeContributor.lookAndFeelClassName()`); o tema salvo é reaplicado depois
   do carregamento dos plugins para permitir temas contribuídos.
+
+### 5.5 Telemetria e auditoria
+
+O host é **produtor e distribuidor** de sinais de telemetria, não armazenador:
+plugins especializados (APM, auditoria/SIEM, dashboard) consomem os sinais e
+decidem persistência, retenção e envio. O núcleo não cria tabelas SQLite,
+não persiste séries temporais e não envia dados pela rede.
+
+- **Contratos (`nexusmod-api`, pacote `telemetry`)**: `TelemetryPort` (produção,
+  exposta via `PluginServices.telemetry()` com implementação no-op padrão),
+  `TelemetryExporterProvider`/`TelemetryExporter`/`TelemetrySubscription`
+  (ponto de extensão PF4J de consumo), `AuditRecord`, `MetricsSnapshot`
+  (`JvmMetrics`, `ProcessMetrics`, `PluginMetrics`, `TimerStats`),
+  `TelemetryKind`, `Outcome` e `Severity`.
+- **Distribuição (`TelemetryHub` em `nexusmod-application`)**: fan-out
+  assíncrono com fila limitada por assinante, batching, preservação de ordem,
+  filtros por espécie/categoria/plugin/severidade, redação de metadados
+  sensíveis (chaves como `token`, `password`, `secret`, `authorization`,
+  `cookie`, `apikey`, `credential`; remoção de userinfo/query de URLs),
+  limites de tamanho, quota por plugin produtor, contadores de descarte,
+  isolamento de exceções e quarentena após falhas consecutivas. Não usa o
+  `HostEventBus` (que é síncrono e sem backpressure).
+- **Coleta (`nexusmod-infrastructure`)**: `HostTelemetryMetricsSource` lê JVM,
+  processo/SO (incluindo `db/app.db` e disco de `app.home`), plugins e métricas
+  de operações; `PeriodicMetricsPublisher` agenda em thread virtual dedicada
+  (padrão 30 s) e só monta o snapshot quando há assinante de métricas.
+- **Instrumentação**: decorators `TelemetryPluginInstallService` e
+  `TelemetryPluginUpdateService` (camada mais externa da `DecoratorChain`, sem
+  duplicar eventos em retry), `TelemetrySettingsService` (ignora chaves
+  `telemetry.*` para evitar laço), auditoria de ciclo de vida de plugins no
+  `Pf4jLifecycleAdapter` e eventos `APP_STARTED`/`APP_STOPPING` no bootstrap.
+- **Configuração (namespace `system`)**: `telemetry.enabled`,
+  `telemetry.metrics.intervalSeconds`, `telemetry.metrics.sources`,
+  `telemetry.audit.categories`, `telemetry.exporters.enabled`,
+  `telemetry.queue.maxRecords`, `telemetry.message.maxLength`,
+  `telemetry.metadata.maxBytes`, `telemetry.plugin.eventsPerSecond` e
+  `telemetry.closeTimeoutMillis`. A seção **Telemetria** nas configurações
+  expõe apenas `enabled`, intervalo e allowlist de exportadores.
+- **Ciclo de vida**: no load do `TelemetryExporterProvider` o exportador é
+  registrado; no unload é removido e recebe `flush()`/`close()` com timeout, sem
+  propagar exceções e sem manter referência forte ao classloader do plugin.
+- **Modelo de confiança**: plugins executam no mesmo processo/JVM; o hub
+  restringe o que entrega (allowlist, redação, limites), não constitui sandbox
+  contra plugin hostil. Sem exportador registrado não há persistência de
+  auditoria — decisão explícita desta fase.
 
 ---
 
@@ -835,6 +882,7 @@ flowchart TB
     Q2 --> D5["ADR-05: ciclo de vida, PluginScope e referências fracas"]
     Q1 --> D10["ADR-10: dist via Maven Assembly + app.home"]
     Q2 --> D11["ADR-11: camadas + DI por annotations"]
+    Q4 --> D12["ADR-12: telemetria por portas e hub em memória"]
 ```
 
 ### ADR-01 — PF4J encapsulado por `PluginRuntime`/`OsgiCore`
@@ -972,6 +1020,24 @@ flowchart TB
   no `.vscode/launch.json`) ou `-Dapp.home`; o layout fica isolado do
   classloader de plugins.
 
+### ADR-12 — Telemetria e auditoria por portas e hub em memória
+
+- **Contexto**: plugins especializados precisam consumir métricas e auditoria
+  do host (APM, SIEM, dashboard) sem que o núcleo embuta persistência, retenção,
+  formato de APM ou envio para rede.
+- **Decisão**: o host produz e distribui sinais; plugins consomem por
+  `TelemetryExporterProvider` e produzem por `PluginServices.telemetry()`. O
+  transporte é um `TelemetryHub` próprio (não o `HostEventBus`) com entrega
+  assíncrona em lote, fila limitada por assinante, redação, quotas e
+  quarentena. Métricas são snapshot periódico + push somente quando há
+  assinante; auditoria é push orientado a eventos. Contratos novos vivem em
+  `nexusmod-api` (`telemetry`) com `default` em `PluginServices`, mantendo
+  compatibilidade binária 1.0.0.
+- **Consequências**: núcleo leve, sem dependências externas, sem migração de
+  banco; exportador lento/falho não bloqueia o produtor nem outros plugins. Em
+  troca, sem exportador registrado não há persistência de auditoria, e o
+  isolamento é de entrega/filtragem (não sandbox na JVM).
+
 ### ADR-11 — Arquitetura em camadas e DI por annotations
 
 - **Contexto**: a base cresceu com service locator (`CoreResourses`), classes
@@ -998,7 +1064,7 @@ flowchart TB
 | Confiabilidade | `PluginOperationLock`, backup/rollback, marcador de transação, recovery e maintenance. |
 | Segurança | HTTPS + allowlist, parser XML endurecido, limites de tamanho, SHA-256 e validação de JAR. |
 | Desempenho/UI | EDT livre, threads virtuais para I/O, operações assíncronas com progresso, referências fracas. |
-| Observabilidade | Logs diários em `logs/`, painel lateral flutuante de observabilidade (ícone de ferramentas no rodapé) com métricas da JVM e visualizador de logs. |
+| Observabilidade | Logs diários em `logs/`, painel lateral flutuante de observabilidade (ícone de ferramentas no rodapé) com métricas da JVM, status do hub de telemetria e visualizador de logs; contratos de telemetria/auditoria para plugins exportadores. |
 | Testabilidade | `nexusmod-domain`/`nexusmod-api` sem UI/Swing; `ApplicationComposer` com implementações em memória; JUnit 5 nos módulos, testes headless com `HttpServer` local e diretórios temporários; probes de lifecycle/memória. |
 
 Limitações conhecidas:
@@ -1010,6 +1076,7 @@ Limitações conhecidas:
 - A conexão SQLite é única e compartilhada; escritas longas devem ser evitadas
   para não serializar a aplicação.
 - A propagação de novos artefatos no GitHub Pages depende do cache de CDN.
+- O núcleo não persiste auditoria nem métricas: persistência, retenção e exportação ficam a cargo de plugins consumidores.
 
 ---
 
@@ -1026,6 +1093,7 @@ Limitações conhecidas:
 | Adaptador e ciclo de vida PF4J | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/osgi/pf4j/` |
 | Watcher de plugins | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/osgi/PluginLoader.java` |
 | Serviços por plugin | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/bootstrap/HostPluginServicesFactory.java` |
+| Telemetria (contratos/hub/coleta) | `nexusmod-api/src/main/java/com/dsg/nexusmod/telemetry/`, `nexusmod-application/src/main/java/com/dsg/nexusmod/telemetry/`, `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/telemetry/` |
 | Banco e configurações | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/database/`, `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/settings/` |
 | Atualização online | `nexusmod-infrastructure/src/main/java/com/dsg/nexusmod/updates/` e `nexusmod-api/src/main/java/com/dsg/nexusmod/updates/` |
 | Shell e telas base | `nexusmod-presentation/src/main/java/com/dsg/ui/` |

@@ -1,5 +1,8 @@
 package com.dsg.nexusmod.osgi;
 
+import com.dsg.nexusmod.telemetry.TelemetryPluginInstallService;
+import com.dsg.nexusmod.telemetry.TelemetryPluginUpdateService;
+import com.dsg.nexusmod.telemetry.TelemetryPort;
 import com.dsg.nexusmod.updates.LoggingPluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 import com.dsg.nexusmod.updates.RetryingPluginUpdateService;
@@ -44,7 +47,26 @@ public final class DecoratorChain {
 	 * @see LoggingPluginInstallService
 	 */
 	public static PluginInstallService wrap(PluginInstallService real) {
-		return new RetryingPluginInstallService(new LoggingPluginInstallService(real));
+		return wrap(real, null);
+	}
+
+	/**
+	 * Envolve um {@link PluginInstallService} real com telemetria, log e retry,
+	 * na ordem {@code Telemetry -> Retrying -> Logging -> real}. A telemetria
+	 * fica na camada mais externa para não duplicar eventos em retentativas.
+	 *
+	 * @param real      serviço de instalação concreto a ser decorado; não deve
+	 *                  ser {@code null}
+	 * @param telemetry porta de telemetria do host; {@code null} mantém a cadeia
+	 *                  sem telemetria
+	 * @return serviço decorado
+	 */
+	public static PluginInstallService wrap(PluginInstallService real, TelemetryPort telemetry) {
+		PluginInstallService base = new RetryingPluginInstallService(new LoggingPluginInstallService(real));
+		if (telemetry == null || telemetry == TelemetryPort.noop()) {
+			return base;
+		}
+		return new TelemetryPluginInstallService(base, telemetry);
 	}
 
 	/**
@@ -59,6 +81,24 @@ public final class DecoratorChain {
 	 * @see LoggingPluginUpdateService
 	 */
 	public static PluginUpdateService wrap(PluginUpdateService real) {
-		return new RetryingPluginUpdateService(new LoggingPluginUpdateService(real));
+		return wrap(real, null);
+	}
+
+	/**
+	 * Envolve um {@link PluginUpdateService} real com telemetria, log e retry,
+	 * na ordem {@code Telemetry -> Retrying -> Logging -> real}.
+	 *
+	 * @param real      serviço de atualização concreto a ser decorado; não deve
+	 *                  ser {@code null}
+	 * @param telemetry porta de telemetria do host; {@code null} mantém a cadeia
+	 *                  sem telemetria
+	 * @return serviço decorado
+	 */
+	public static PluginUpdateService wrap(PluginUpdateService real, TelemetryPort telemetry) {
+		PluginUpdateService base = new RetryingPluginUpdateService(new LoggingPluginUpdateService(real));
+		if (telemetry == null || telemetry == TelemetryPort.noop()) {
+			return base;
+		}
+		return new TelemetryPluginUpdateService(base, telemetry);
 	}
 }

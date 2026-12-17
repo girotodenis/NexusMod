@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.osgi.PluginServices;
+import com.dsg.nexusmod.telemetry.TelemetryPort;
 import com.dsg.nexusmod.ui.lifecycle.OnDispose;
 import com.dsg.nexusmod.ui.lifecycle.OnInit;
 
@@ -78,6 +79,30 @@ class ApplicationComposerTest {
 		composer.disposeExtension(extension);
 		composer.disposeExtension(extension);
 		assertEquals(1, extension.disposes);
+	}
+
+	/**
+	 * Verifica que o compositor reconhece a porta de telemetria exposta por
+	 * {@link PluginServices#telemetry()} ao injetar extensões.
+	 */
+	@Test
+	void injetaTelemetriaAPartirDePluginServices() {
+		ApplicationComposer composer = new ApplicationComposer();
+		TelemetryPort port = TelemetryPort.noop();
+		PluginServices services = (PluginServices) java.lang.reflect.Proxy.newProxyInstance(
+				getClass().getClassLoader(), new Class<?>[] { PluginServices.class },
+				(p, m, a) -> "telemetry".equals(m.getName()) ? port : null);
+		TelemetryExtension extension = new TelemetryExtension();
+		composer.configureExtension(extension, services);
+		assertSame(port, extension.port);
+	}
+
+	/**
+	 * Extensão auxiliar que recebe a porta de telemetria injetada.
+	 */
+	static class TelemetryExtension {
+		@Inject
+		TelemetryPort port;
 	}
 
 	/**

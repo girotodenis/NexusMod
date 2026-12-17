@@ -13,6 +13,8 @@ import javax.swing.JPanel;
 import javax.swing.Timer;
 
 import com.dsg.nexusmod.application.PluginManagementUseCase;
+import com.dsg.nexusmod.telemetry.TelemetryStatus;
+import com.dsg.nexusmod.telemetry.TelemetryStatusProvider;
 
 /**
  * Painel de observabilidade da aplicação.
@@ -36,6 +38,8 @@ public class ObservabilityPanel extends JPanel {
 
 	/** Caso de uso consultado para contar os bundles carregados. */
 	private final PluginManagementUseCase osgiService;
+	/** Provedor opcional de status do hub de telemetria. */
+	private final TelemetryStatusProvider telemetryStatusProvider;
 	/** Rótulo da memória heap usada/máxima. */
 	private final JLabel heapLabel = new JLabel();
 	/** Rótulo da memória não-heap usada/máxima. */
@@ -48,6 +52,8 @@ public class ObservabilityPanel extends JPanel {
 	private final JLabel cpusLabel = new JLabel();
 	/** Rótulo da quantidade de plugins carregados. */
 	private final JLabel pluginsLabel = new JLabel();
+	/** Rótulo do status do subsistema de telemetria. */
+	private final JLabel telemetryLabel = new JLabel();
 	/** Timer Swing que atualiza as métricas; {@code null} enquanto parado. */
 	private Timer timer;
 
@@ -59,7 +65,19 @@ public class ObservabilityPanel extends JPanel {
 	 * @param osgiService caso de uso de gerenciamento de plugins
 	 */
 	public ObservabilityPanel(PluginManagementUseCase osgiService) {
+		this(osgiService, null);
+	}
+
+	/**
+	 * Cria o painel de observabilidade com acesso opcional ao status de
+	 * telemetria.
+	 *
+	 * @param osgiService            caso de uso de gerenciamento de plugins
+	 * @param telemetryStatusProvider provedor de status de telemetria; pode ser {@code null}
+	 */
+	public ObservabilityPanel(PluginManagementUseCase osgiService, TelemetryStatusProvider telemetryStatusProvider) {
 		this.osgiService = osgiService;
+		this.telemetryStatusProvider = telemetryStatusProvider;
 		setLayout(new GridBagLayout());
 		setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 		GridBagConstraints gbc = new GridBagConstraints();
@@ -73,6 +91,7 @@ public class ObservabilityPanel extends JPanel {
 		addRow(gbc, 3, "Uptime:", uptimeLabel);
 		addRow(gbc, 4, "Processadores:", cpusLabel);
 		addRow(gbc, 5, "Plugins carregados:", pluginsLabel);
+		addRow(gbc, 6, "Telemetria:", telemetryLabel);
 	}
 
 	/**
@@ -148,6 +167,37 @@ public class ObservabilityPanel extends JPanel {
 		uptimeLabel.setText(formatUptime(runtime.getUptime()));
 		cpusLabel.setText(String.valueOf(Runtime.getRuntime().availableProcessors()));
 		pluginsLabel.setText(String.valueOf(osgiService.bundles().size()));
+		telemetryLabel.setText(formatTelemetryStatus());
+	}
+
+	/**
+	 * Formata o status de telemetria para exibição. Tolera ausência do provedor
+	 * ou falhas na consulta.
+	 *
+	 * @return texto do rótulo de telemetria
+	 */
+	private String formatTelemetryStatus() {
+		if (telemetryStatusProvider == null) {
+			return "não configurada";
+		}
+		try {
+			TelemetryStatus status = telemetryStatusProvider.status();
+			if (status == null) {
+				return "indisponível";
+			}
+			long published = status.publishedAudit() + status.publishedMetrics();
+			StringBuilder text = new StringBuilder()
+					.append(status.activeExporters()).append(" exportador(es)")
+					.append(" · ").append(published).append(" publicados")
+					.append(" · ").append(status.dropped()).append(" descartados")
+					.append(" · ").append(status.failures()).append(" falhas");
+			if (status.quarantinedExporters() > 0) {
+				text.append(" · ").append(status.quarantinedExporters()).append(" em quarentena");
+			}
+			return text.toString();
+		} catch (RuntimeException e) {
+			return "indisponível";
+		}
 	}
 
 	/**

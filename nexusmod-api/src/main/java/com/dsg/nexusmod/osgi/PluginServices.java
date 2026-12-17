@@ -2,6 +2,7 @@ package com.dsg.nexusmod.osgi;
 
 import com.dsg.nexusmod.events.EventBus;
 import com.dsg.nexusmod.ui.SettingsService;
+import com.dsg.nexusmod.telemetry.TelemetryPort;
 import com.dsg.nexusmod.updates.PluginUpdateService;
 
 /**
@@ -89,4 +90,15 @@ public interface PluginServices {
 	 * @return escopo do plugin; nunca {@code null}
 	 */
 	PluginScope scope();
+
+	/**
+	 * Retorna a porta de produção de telemetria do plugin. A implementação padrão
+	 * devolve uma porta no-op, preservando compatibilidade com implementações
+	 * existentes e cenários sem hub configurado.
+	 *
+	 * @return porta de telemetria; nunca {@code null}
+	 */
+	default TelemetryPort telemetry() {
+		return TelemetryPort.noop();
+	}
 }

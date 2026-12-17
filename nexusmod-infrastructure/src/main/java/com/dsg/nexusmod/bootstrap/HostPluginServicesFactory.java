@@ -19,6 +19,8 @@ import com.dsg.nexusmod.osgi.SimplePluginScope;
 import com.dsg.nexusmod.osgi.UnitOfWork;
 import com.dsg.nexusmod.settings.SqliteAppSettingsRepository;
 import com.dsg.nexusmod.settings.SqlitePluginSettingsRepository;
+import com.dsg.nexusmod.telemetry.TelemetryHub;
+import com.dsg.nexusmod.telemetry.TelemetryPort;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.updates.DisabledPluginUpdateService;
 import com.dsg.nexusmod.updates.PluginUpdateService;
@@ -90,6 +92,8 @@ public class HostPluginServicesFactory implements PluginServicesProvider {
 	private UnitOfWork unitOfWork;
 	/** Serviço de atualização exposto aos plugins; nunca nulo. */
 	private volatile PluginUpdateService pluginUpdateService = new DisabledPluginUpdateService();
+	/** Hub de telemetria do host; quando nulo, plugins recebem porta no-op. */
+	private volatile TelemetryHub telemetryHub;
 
 	/**
 	 * Define as dependências do host que serão expostas aos plugins.
@@ -129,6 +133,16 @@ public class HostPluginServicesFactory implements PluginServicesProvider {
 	 */
 	public void setPluginUpdateService(PluginUpdateService pluginUpdateService) {
 		this.pluginUpdateService = pluginUpdateService != null ? pluginUpdateService : new DisabledPluginUpdateService();
+	}
+
+	/**
+	 * Define o hub de telemetria usado para criar a porta de produção de cada
+	 * plugin.
+	 *
+	 * @param telemetryHub hub de telemetria; {@code null} devolve porta no-op
+	 */
+	public void setTelemetryHub(TelemetryHub telemetryHub) {
+		this.telemetryHub = telemetryHub;
 	}
 
 	/**
@@ -265,6 +279,8 @@ public class HostPluginServicesFactory implements PluginServicesProvider {
 
 		/** Escopo de vida do plugin ao qual esta visão está vinculada. */
 		private final PluginScope scope;
+		/** Porta de telemetria criada sob demanda para este escopo. */
+		private volatile TelemetryPort telemetry;
 
 		/**
 		 * Cria a visão de serviços para o escopo informado.
@@ -366,6 +382,28 @@ public class HostPluginServicesFactory implements PluginServicesProvider {
 		@Override
 		public PluginScope scope() {
 			return scope;
+		}
+
+		/**
+		 * Retorna a porta de telemetria vinculada ao plugin/sessão deste escopo, ou
+		 * uma porta no-op quando o hub não foi configurado.
+		 *
+		 * @return porta de telemetria; nunca {@code null}
+		 */
+		@Override
+		public TelemetryPort telemetry() {
+			TelemetryPort current = telemetry;
+			if (current != null) {
+				return current;
+			}
+			TelemetryHub hub = HostPluginServicesFactory.this.telemetryHub;
+			if (hub == null) {
+				return TelemetryPort.noop();
+			}
+			String sessionId = scope.session() == null ? "" : scope.session().pluginId();
+			current = hub.producerPort(sessionId, sessionId);
+			telemetry = current;
+			return current;
 		}
 	}
 
