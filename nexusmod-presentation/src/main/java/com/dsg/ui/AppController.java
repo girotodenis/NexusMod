@@ -29,6 +29,7 @@ import com.dsg.nexusmod.events.OpenObservabilityRequested;
 import com.dsg.nexusmod.events.OpenSettingsRequested;
 import com.dsg.nexusmod.events.PluginUnloaded;
 import com.dsg.nexusmod.model.Progress;
+import com.dsg.nexusmod.telemetry.TelemetryStatusProvider;
 import com.dsg.nexusmod.ui.FooterActionDefinition;
 import com.dsg.nexusmod.ui.HeaderContributionDefinition;
 import com.dsg.nexusmod.ui.ScreenDefinition;
@@ -106,6 +107,7 @@ public class AppController implements UiHost {
 	private SettingsService settingsService;
 	private ThemeRegistry themeRegistry;
 	private PluginUpdateService pluginUpdateService;
+	private TelemetryStatusProvider telemetryStatusProvider;
 
 	private final Map<String, ScreenDefinition> screens = new LinkedHashMap<>();
 	private final Map<String, String> screenPluginIds = new HashMap<>();
@@ -335,10 +337,27 @@ public class AppController implements UiHost {
 	 */
 	public void setAppServices(PluginManagementUseCase pluginManagement, SettingsService settingsService,
 			ThemeRegistry themeRegistry, PluginUpdateService pluginUpdateService) {
+		setAppServices(pluginManagement, settingsService, themeRegistry, pluginUpdateService, null);
+	}
+
+	/**
+	 * Injeta todos os serviços da aplicação incluindo provedor de status de
+	 * telemetria.
+	 *
+	 * @param pluginManagement         caso de uso de gerenciamento de plugins
+	 * @param settingsService          serviço de persistência de configurações
+	 * @param themeRegistry            registro de temas (pode ser {@code null})
+	 * @param pluginUpdateService      serviço de atualização (pode ser {@code null})
+	 * @param telemetryStatusProvider  provedor de status de telemetria (pode ser {@code null})
+	 */
+	public void setAppServices(PluginManagementUseCase pluginManagement, SettingsService settingsService,
+			ThemeRegistry themeRegistry, PluginUpdateService pluginUpdateService,
+			TelemetryStatusProvider telemetryStatusProvider) {
 		this.pluginManagement = pluginManagement;
 		this.settingsService = settingsService;
 		this.themeRegistry = themeRegistry;
 		this.pluginUpdateService = pluginUpdateService;
+		this.telemetryStatusProvider = telemetryStatusProvider;
 		registerObservabilitySidePanel();
 		registerSettingsSidePanel();
 		applySavedAppearance();
@@ -363,7 +382,7 @@ public class AppController implements UiHost {
 				.mode(SidePanelMode.OVERLAY)
 				.preferredWidth(360)
 				.minWidth(280)
-				.factory(() -> new ObservabilityPanelController(pluginManagement))
+				.factory(() -> new ObservabilityPanelController(pluginManagement, telemetryStatusProvider))
 				.build(), null);
 	}
 

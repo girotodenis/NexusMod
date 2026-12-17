@@ -5,6 +5,7 @@ import javax.swing.JPanel;
 import com.dsg.nexusmod.application.PluginManagementUseCase;
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.UiHost;
+import com.dsg.nexusmod.telemetry.TelemetryStatusProvider;
 import com.dsg.nexusmod.ui.lifecycle.OnChange;
 import com.dsg.nexusmod.ui.lifecycle.OnDispose;
 import com.dsg.nexusmod.ui.lifecycle.OnHide;
@@ -21,6 +22,8 @@ public class ObservabilityPanelController implements ControllerContent<JPanel> {
 
 	/** Caso de uso de gerenciamento de plugins usado pelas métricas. */
 	private final PluginManagementUseCase osgiService;
+	/** Provedor opcional de status de telemetria. */
+	private final TelemetryStatusProvider telemetryStatusProvider;
 	/** Painel de métricas criado sob demanda. */
 	private ObservabilityPanel panel;
 
@@ -30,7 +33,19 @@ public class ObservabilityPanelController implements ControllerContent<JPanel> {
 	 * @param osgiService caso de uso de gerenciamento de plugins
 	 */
 	public ObservabilityPanelController(PluginManagementUseCase osgiService) {
+		this(osgiService, null);
+	}
+
+	/**
+	 * Cria o controller do painel de observabilidade com status de telemetria.
+	 *
+	 * @param osgiService             caso de uso de gerenciamento de plugins
+	 * @param telemetryStatusProvider provedor de status de telemetria; pode ser {@code null}
+	 */
+	public ObservabilityPanelController(PluginManagementUseCase osgiService,
+			TelemetryStatusProvider telemetryStatusProvider) {
 		this.osgiService = osgiService;
+		this.telemetryStatusProvider = telemetryStatusProvider;
 	}
 
 	/**
@@ -41,7 +56,7 @@ public class ObservabilityPanelController implements ControllerContent<JPanel> {
 	@Override
 	public JPanel getPanel() {
 		if (panel == null) {
-			panel = new ObservabilityPanel(osgiService);
+			panel = new ObservabilityPanel(osgiService, telemetryStatusProvider);
 		}
 		return panel;
 	}

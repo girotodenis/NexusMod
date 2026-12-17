@@ -355,7 +355,7 @@ public final class ApplicationComposer {
 	 * <p>Verifica primeiro o próprio objeto {@code services} e depois cada
 	 * sub-serviço exposto (eventos, configurações, instalação, ambiente,
 	 * atualizações, escopo, configurações do plugin, configurações da
-	 * aplicação e unidade de trabalho).</p>
+	 * aplicação, unidade de trabalho e telemetria).</p>
 	 *
 	 * @param type     tipo desejado do campo/parâmetro.
 	 * @param services serviços do plugin; se {@code null}, não há resultado.
@@ -394,6 +394,9 @@ public final class ApplicationComposer {
 		}
 		if (type.isInstance(services.unitOfWork())) {
 			return services.unitOfWork();
+		}
+		if (type.isInstance(services.telemetry())) {
+			return services.telemetry();
 		}
 		return null;
 	}

@@ -1,6 +1,7 @@
 package com.dsg.nexusmod;
 
 import java.io.File;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -39,6 +40,18 @@ import com.dsg.nexusmod.settings.SqliteSettingsService;
 import com.dsg.nexusmod.startup.StartupPreloadProvider;
 import com.dsg.nexusmod.startup.StartupPreloadTask;
 import com.dsg.nexusmod.startup.StartupProgress;
+import com.dsg.nexusmod.telemetry.AuditEvents;
+import com.dsg.nexusmod.telemetry.HostTelemetryMetricsSource;
+import com.dsg.nexusmod.telemetry.Outcome;
+import com.dsg.nexusmod.telemetry.PeriodicMetricsPublisher;
+import com.dsg.nexusmod.telemetry.Severity;
+import com.dsg.nexusmod.telemetry.TelemetryConfig;
+import com.dsg.nexusmod.telemetry.TelemetryExporter;
+import com.dsg.nexusmod.telemetry.TelemetryExporterProvider;
+import com.dsg.nexusmod.telemetry.TelemetryHub;
+import com.dsg.nexusmod.telemetry.TelemetryService;
+import com.dsg.nexusmod.telemetry.TelemetrySettingsContributor;
+import com.dsg.nexusmod.telemetry.TelemetrySettingsService;
 import com.dsg.nexusmod.theme.DefaultThemeRegistry;
 import com.dsg.nexusmod.ui.FooterActionProvider;
 import com.dsg.nexusmod.ui.HeaderContributionProvider;
@@ -108,6 +121,9 @@ public class HostBootstrap {
 	private ThemeRegistry themeRegistry;
 	private PluginLoader pluginLoader;
 	private PluginUpdateService updateService;
+	private TelemetryHub telemetryHub;
+	private TelemetryService telemetryService;
+	private PeriodicMetricsPublisher metricsPublisher;
 	private AppController app;
 
 	/** Tarefas de pré-carregamento registradas diretamente pelo host. */
@@ -160,6 +176,7 @@ public class HostBootstrap {
 
 			progress(splash, 5, "Inicializando banco de dados...");
 			initServices(dbDir);
+			initTelemetry();
 
 			HostEnvironment hostEnvironment = new HostEnvironment(appHome.toPath(), pluginDir.toPath(),
 					new File(appHome, "staging").toPath());
@@ -168,11 +185,16 @@ public class HostBootstrap {
 
 			Pf4jOSGiAdapter adapter = new Pf4jOSGiAdapter(settingsService, hostEnvironment, eventBus,
 					extensionRegistry, servicesFactory);
+			if (telemetryService != null) {
+				adapter.setTelemetryPort(telemetryService.hostPort());
+			}
 			OsgiCore osgiCore = new OsgiCore(adapter);
 			PluginInstallService realInstall = osgiCore;
-			PluginInstallService pluginInstallService = DecoratorChain.wrap(realInstall);
+			PluginInstallService pluginInstallService = DecoratorChain.wrap(realInstall,
+					telemetryService == null ? null : telemetryService.hostPort());
 			servicesFactory.configure(session, settingsService, pluginInstallService, hostEnvironment, eventBus);
 			servicesFactory.setComposer(composer);
+			servicesFactory.setTelemetryHub(telemetryHub);
 
 			progress(splash, 15, "Montando interface...");
 			appWindow = AppUtilities.builder()
@@ -191,10 +213,19 @@ public class HostBootstrap {
 					.register(osgiCore)
 					.registerService(DefaultPluginManagementUseCase.class)
 					.register(app);
+			if (telemetryHub != null) {
+				composer.register(telemetryHub);
+			}
+			if (telemetryService != null) {
+				composer.register(telemetryService);
+			}
 			PluginManagementUseCase pluginManagement = composer.get(PluginManagementUseCase.class);
 
-			app.setAppServices(pluginManagement, settingsService, themeRegistry);
+			app.setAppServices(pluginManagement, settingsService, themeRegistry, null, telemetryService);
 			configureExtensionPoints(extensionRegistry, osgiCore, settingsService, themeRegistry);
+			if (telemetryHub != null) {
+				telemetryHub.start();
+			}
 
 			progress(splash, 25, "Recuperando estado dos plugins...");
 			StartupRecovery.run(appHome.toPath(), settingsService);
@@ -204,17 +235,26 @@ public class HostBootstrap {
 			updateService = UpdateServiceFactory.create(appHome.toPath(), osgiCore, settingsService,
 					pluginLoader, pluginOperationLock, app, eventBus);
 			if (updateService != null) {
-				updateService = DecoratorChain.wrap(updateService);
+				updateService = DecoratorChain.wrap(updateService,
+						telemetryService == null ? null : telemetryService.hostPort());
 			}
 			servicesFactory.setPluginUpdateService(updateService);
-			app.setAppServices(pluginManagement, settingsService, themeRegistry, updateService);
+			app.setAppServices(pluginManagement, settingsService, themeRegistry, updateService, telemetryService);
 
 			progress(splash, 35, "Carregando plugins...");
 			loadPlugins(osgiCore, pluginDir, splash);
+			if (telemetryHub != null) {
+				metricsPublisher = new PeriodicMetricsPublisher(telemetryHub,
+						new HostTelemetryMetricsSource(telemetryHub, pluginManagement, hostEnvironment,
+								Clock.systemUTC()),
+						telemetryHub::config);
+				metricsPublisher.start();
+				emitAppAudit("APP_STARTED", "Aplicação iniciada", Outcome.SUCCESS, Severity.INFO);
+			}
 			if (updateService != null) {
 				updateService.start();
-				Runtime.getRuntime().addShutdownHook(new Thread(this::closeUpdateService, "plugin-update-shutdown"));
 			}
+			Runtime.getRuntime().addShutdownHook(new Thread(this::closeHost, "nexusmod-shutdown"));
 
 			progress(splash, 85, "Aplicando tema e aparência...");
 			app.applySavedTheme();
@@ -340,6 +380,74 @@ public class HostBootstrap {
 			composer.register(session);
 		} catch (Exception e) {
 			log.error("Erro ao inicializar o banco de dados", e);
+		}
+	}
+
+	/**
+	 * Monta o hub/fachada de telemetria, envolve o serviço de configurações para
+	 * auditoria e registra a seção mínima de configurações do host.
+	 */
+	private void initTelemetry() {
+		try {
+			telemetryHub = new TelemetryHub(TelemetryConfig.load(settingsService), Clock.systemUTC());
+			telemetryService = new TelemetryService(telemetryHub, settingsService);
+			if (settingsService != null) {
+				settingsService = new TelemetrySettingsService(settingsService, telemetryService.hostPort(),
+						Clock.systemUTC(), telemetryService::reloadConfig);
+				settingsService.register(new TelemetrySettingsContributor());
+			}
+		} catch (RuntimeException e) {
+			log.warn("Falha ao inicializar a telemetria; subsistema seguirá desabilitado", e);
+			telemetryHub = null;
+			telemetryService = null;
+		}
+	}
+
+	/**
+	 * Publica um evento de auditoria do ciclo de vida da aplicação.
+	 *
+	 * @param action   ação (APP_STARTED, APP_STOPPING)
+	 * @param message  mensagem descritiva
+	 * @param outcome  desfecho
+	 * @param severity severidade
+	 */
+	private void emitAppAudit(String action, String message, Outcome outcome, Severity severity) {
+		if (telemetryService == null) {
+			return;
+		}
+		try {
+			AuditEvents.emit(telemetryService.hostPort(), AuditEvents.record(Clock.systemUTC(),
+					AuditEvents.CATEGORY_APP, action, "app", "host", outcome, severity,
+					AuditEvents.newCorrelationId(), message, Map.of()));
+		} catch (Throwable t) {
+			log.debug("Falha ao emitir auditoria de aplicação {}", action, t);
+		}
+	}
+
+	/**
+	 * Encerra os subsistemas do host de forma idempotente: serviço de atualização,
+	 * coletor de métricas e hub de telemetria.
+	 */
+	private void closeHost() {
+		closeUpdateService();
+		PeriodicMetricsPublisher publisher = metricsPublisher;
+		metricsPublisher = null;
+		if (publisher != null) {
+			try {
+				publisher.close();
+			} catch (RuntimeException e) {
+				log.warn("Erro ao encerrar o coletor de métricas", e);
+			}
+		}
+		emitAppAudit("APP_STOPPING", "Aplicação encerrando", Outcome.SUCCESS, Severity.INFO);
+		TelemetryHub hub = telemetryHub;
+		telemetryHub = null;
+		if (hub != null) {
+			try {
+				hub.close();
+			} catch (RuntimeException e) {
+				log.warn("Erro ao encerrar o hub de telemetria", e);
+			}
 		}
 	}
 
@@ -567,6 +675,26 @@ public class HostBootstrap {
 		registry.registerUnload(HeaderContributionProvider.class, (provider, plugin) -> {
 			if (plugin != null && app != null) {
 				app.removeHeaderContributionsByPlugin(pluginId(plugin));
+			}
+		});
+
+		registry.register(TelemetryExporterProvider.class, (provider, plugin) -> {
+			if (provider == null || telemetryHub == null) {
+				return;
+			}
+			String pid = pluginId(plugin);
+			try {
+				TelemetryExporter exporter = provider.exporter();
+				if (exporter != null) {
+					telemetryHub.registerExporter(pid, exporter);
+				}
+			} catch (Throwable e) {
+				log.warn("Falha ao registrar exportador de telemetria do plugin '{}'", pid, e);
+			}
+		});
+		registry.registerUnload(TelemetryExporterProvider.class, (provider, plugin) -> {
+			if (telemetryHub != null) {
+				telemetryHub.unregisterExporter(pluginId(plugin));
 			}
 		});
 	}

@@ -21,6 +21,7 @@ import com.dsg.nexusmod.osgi.PluginInstallResult;
 import com.dsg.nexusmod.osgi.PluginInstallService;
 import com.dsg.nexusmod.osgi.PluginServicesProvider;
 import com.dsg.nexusmod.osgi.PluginUninstallResult;
+import com.dsg.nexusmod.telemetry.TelemetryPort;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.ui.HostEventBus;
 
@@ -159,6 +160,15 @@ public class Pf4jOSGiAdapter implements PluginRuntime, PluginInstallService {
 	 * Inicia o runtime delegando ao {@link Pf4jLifecycleAdapter}, que carrega e inicia os
 	 * plugins e impede o início dos marcados como desativados.
 	 */
+	/**
+	 * Define a porta de telemetria usada para auditar o ciclo de vida dos plugins.
+	 *
+	 * @param telemetry porta do host; {@code null} usa porta no-op
+	 */
+	public void setTelemetryPort(TelemetryPort telemetry) {
+		lifecycle.setTelemetryPort(telemetry);
+	}
+
 	@Override
 	public void start() {
 		lifecycle.start();
@@ -276,6 +286,7 @@ public class Pf4jOSGiAdapter implements PluginRuntime, PluginInstallService {
 		} else if (plugin.getPluginState() != PluginState.STARTED) {
 			lifecycle.restartBundle(pluginId);
 		}
+		lifecycle.auditLifecycleEvent("ENABLE", pluginId, "Plugin reativado");
 	}
 
 	/**

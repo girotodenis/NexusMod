@@ -33,6 +33,10 @@ import com.dsg.nexusmod.osgi.PluginRepository;
 import com.dsg.nexusmod.osgi.PluginServicesProvider;
 import com.dsg.nexusmod.osgi.PluginServices;
 import com.dsg.nexusmod.osgi.PluginStateStore;
+import com.dsg.nexusmod.telemetry.AuditEvents;
+import com.dsg.nexusmod.telemetry.Outcome;
+import com.dsg.nexusmod.telemetry.Severity;
+import com.dsg.nexusmod.telemetry.TelemetryPort;
 
 import static com.dsg.nexusmod.osgi.pf4j.PluginDescriptorReader.readPluginProperties;
 import static com.dsg.nexusmod.osgi.pf4j.PluginDescriptorReader.trimToNull;
@@ -138,6 +142,9 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 	/** Plugins cujas extensões já foram descarregadas neste ciclo. */
 	private final Set<String> unloadedPlugins = new LinkedHashSet<>();
 
+	/** Porta de telemetria para auditoria de ciclo de vida; no-op por padrão. */
+	private volatile TelemetryPort telemetry = TelemetryPort.noop();
+
 	/**
 	 * Cria o adapter de ciclo de vida com todas as dependências injetadas.
 	 *
@@ -168,6 +175,32 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 	}
 
 	/**
+	 * Define a porta de telemetria usada para auditar transições de ciclo de vida.
+	 *
+	 * @param telemetry porta do host; {@code null} usa porta no-op
+	 */
+	public void setTelemetryPort(TelemetryPort telemetry) {
+		this.telemetry = telemetry == null ? TelemetryPort.noop() : telemetry;
+	}
+
+	/**
+	 * Emite um evento de auditoria de ciclo de vida ignorando falhas.
+	 *
+	 * @param action  ação (START, STOP, ENABLE, ...)
+	 * @param pluginId identificador do plugin
+	 * @param message mensagem descritiva
+	 */
+	void auditLifecycleEvent(String action, String pluginId, String message) {
+		try {
+			AuditEvents.emit(telemetry, AuditEvents.record(java.time.Clock.systemUTC(),
+					AuditEvents.CATEGORY_LIFECYCLE, action, "plugin", pluginId, Outcome.SUCCESS, Severity.INFO,
+					AuditEvents.newCorrelationId(), message, Map.of()));
+		} catch (Throwable ignored) {
+			// telemetria nunca interfere no ciclo de vida
+		}
+	}
+
+	/**
 	 * Inicializa o runtime: carrega e inicia todos os plugins via {@link PluginManager} e,
 	 * em seguida, interrompe os que estão marcados como desativados no
 	 * {@link PluginStateStore}.
@@ -187,6 +220,11 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 				} catch (Throwable e) {
 					log.warn("Falha ao impedir início do plugin desativado {}", wrapper.getPluginId(), e);
 				}
+			}
+		}
+		for (PluginWrapper wrapper : pluginManager.getPlugins()) {
+			if (wrapper.getPluginState() == PluginState.STARTED) {
+				auditLifecycleEvent("START", wrapper.getPluginId(), "Plugin iniciado");
 			}
 		}
 	}
@@ -210,6 +248,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 			fireStop(pluginId);
 			fireDispose(pluginId);
 			unloadExtensions(pluginId, true);
+			auditLifecycleEvent("STOP", pluginId, "Plugin interrompido");
 		}
 		observerRegistrar.unregisterAll();
 	}
@@ -240,6 +279,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 		fireStop(pluginId);
 		fireDispose(pluginId);
 		unloadExtensions(pluginId, true);
+		auditLifecycleEvent("STOP", pluginId, "Plugin interrompido");
 	}
 
 	/**
@@ -273,6 +313,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 				loadPluginExtensions(pluginId, started, true);
 			}
 		}
+		auditLifecycleEvent("RESTART", pluginId, "Plugin reiniciado");
 	}
 
 	/**
@@ -328,6 +369,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 			stopBundle(pluginId);
 		}
 		stateStore.disablePlugin(pluginId);
+		auditLifecycleEvent("DISABLE", pluginId, "Plugin desativado");
 		log.info("Plugin desativado: {}", pluginId);
 	}
 
@@ -538,6 +580,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 			}
 			registerObservers(pluginId, loaded);
 		}
+		auditLifecycleEvent("LOAD", pluginId, "Plugin carregado");
 	}
 
 	/**
@@ -647,6 +690,7 @@ public class Pf4jLifecycleAdapter implements PluginLifecycle, PluginRepository {
 		if (notify && eventBus != null) {
 			eventBus.publish(new PluginUnloaded(pluginId));
 		}
+		auditLifecycleEvent("UNLOAD", pluginId, "Plugin descarregado");
 	}
 
 	/**

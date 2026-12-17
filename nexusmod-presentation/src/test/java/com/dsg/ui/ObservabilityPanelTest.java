@@ -22,6 +22,9 @@ import com.dsg.nexusmod.osgi.PluginInstallService;
 import com.dsg.nexusmod.ui.SettingsContributor;
 import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.ui.SidePanelMode;
+import com.dsg.nexusmod.telemetry.TelemetryStatus;
+import com.dsg.nexusmod.telemetry.TelemetryStatusProvider;
+import com.dsg.ui.observability.ObservabilityPanel;
 import com.dsg.ui.observability.ObservabilityPanelController;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
@@ -178,6 +181,58 @@ class ObservabilityPanelTest {
 			controller.onHide();
 			controller.onDispose();
 		});
+	}
+
+	/**
+	 * Verifica que o painel de observabilidade exibe exportadores, publicados,
+	 * descartados, falhas e quarentena a partir do provedor de status.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void painelExibeStatusDeTelemetria() throws Exception {
+		onEdt(() -> {
+			TelemetryStatus status = new TelemetryStatus(2, 1, 5, 3, 7, 1, 4);
+			ObservabilityPanel panel = new ObservabilityPanel(new FakePluginManagement(),
+					(TelemetryStatusProvider) () -> status);
+			panel.start();
+			try {
+				java.awt.Component label = findLabelContaining(panel, "exportador");
+				assertNotNull(label);
+				String text = ((javax.swing.JLabel) label).getText();
+				assertTrue(text.contains("2 exportador(es)"), text);
+				assertTrue(text.contains("8 publicados"), text);
+				assertTrue(text.contains("7 descartados"), text);
+				assertTrue(text.contains("1 falhas"), text);
+				assertTrue(text.contains("1 em quarentena"), text);
+			} finally {
+				panel.stop();
+			}
+			ObservabilityPanelController controller = new ObservabilityPanelController(new FakePluginManagement(),
+					() -> status);
+			assertNotNull(controller.getPanel());
+		});
+	}
+
+	/**
+	 * Localiza recursivamente um rótulo cujo texto contenha o trecho informado.
+	 * @param root componente raiz
+	 * @param fragment trecho procurado
+	 * @return componente encontrado ou {@code null}
+	 */
+	private static java.awt.Component findLabelContaining(java.awt.Component root, String fragment) {
+		if (root instanceof javax.swing.JLabel label && label.getText() != null
+				&& label.getText().contains(fragment)) {
+			return label;
+		}
+		if (root instanceof java.awt.Container container) {
+			for (java.awt.Component child : container.getComponents()) {
+				java.awt.Component found = findLabelContaining(child, fragment);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
 	}
 
 	/**

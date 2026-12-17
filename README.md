@@ -67,8 +67,14 @@ Objetivos principais:
 - **Aparência**: seleção e persistência de Look & Feel (FlatLaf), texto do
   cabeçalho, estado inicial do menu lateral e largura do menu.
 - **Observabilidade**: ícone de ferramentas no rodapé abre um painel lateral
-  flutuante com métricas de JVM (heap, threads, uptime) e visualizador de logs
-  com buffer ao vivo e arquivos diários em `logs/`.
+  flutuante com métricas de JVM (heap, threads, uptime), status do hub de
+  telemetria (exportadores, publicados, descartados, falhas) e visualizador de
+  logs com buffer ao vivo e arquivos diários em `logs/`.
+- **Telemetria e auditoria extensíveis**: o host produz e distribui sinais
+  (métricas e auditoria) por um hub assíncrono com fila limitada, redação e
+  quotas; plugins especializados consomem por `TelemetryExporterProvider` e
+  produzem por `PluginServices.telemetry()` (o núcleo não persiste nem envia
+  dados pela rede).
 - **Ciclo de vida**: hooks `@OnInit`/`@OnChange`/`@OnHide`/`@OnDispose` para
   controllers e painéis, `@OnInit`/`@OnDispose` e `@Inject PluginServices` nas
   extensões, e `load`/`start`/`stop`/`dispose` da classe `Plugin` do PF4J, com
@@ -127,7 +133,8 @@ Principais contratos em `nexusmod-api` (1.0.0):
 | Contrato | Uso |
 | --- | --- |
 | `org.pf4j.Plugin` + `@Extension` | Ciclo de vida nativo do PF4J (`load`/`start`/`stop`/`dispose`) e extensões descobertas pelo processador `@Extension`. |
-| `@Inject PluginServices` | Serviços tipados e não nulos do host: `pluginSettings()`, `appSettings()`, `unitOfWork()`, `settings()`, `install()`, `environment()`, `events()`, `updates()` e `scope()`. |
+| `@Inject PluginServices` | Serviços tipados e não nulos do host: `pluginSettings()`, `appSettings()`, `unitOfWork()`, `settings()`, `install()`, `environment()`, `events()`, `updates()`, `scope()` e `telemetry()`. |
+| `@Telemetria` / `@Auditoria` / `@AuditoriaInput` + `TelemetryPort.envolver(...)` | Produção declarativa de métricas e auditoria: anote métodos de uma implementação, exponha por interface e envolva o serviço no proxy do aspecto. |
 | `ScreenProvider` + `ScreenDefinition` | Telas centrais declarativas (id, título, grupo, ordem, ícone, fábrica e disposer); o host adapta o objeto criado (controller, `JPanel` ou `Component`) para Swing. |
 | `ControllerContent<T>` | Contrato mínimo opcional para controllers de telas/painéis (`getPanel()`), com hooks de ciclo de vida. |
 | `SidePanelProvider` + `SidePanelDefinition` | Painel lateral `DOCKED` (redimensiona a área central) ou `OVERLAY` (flutua por cima), colapsável e persistido. |
@@ -143,6 +150,7 @@ Principais contratos em `nexusmod-api` (1.0.0):
 | `PluginScope` / `PluginSession` | Estado opcional por plugin carregado; o host fecha e limpa no unload. |
 | `PluginInstallService` | Inspeção, instalação e desinstalação programática com resultado tipado e rollback. |
 | `PluginUpdateService` | Catálogo, verificação, atualização, instalação e rollback assíncronos (`CompletableFuture`). |
+| `TelemetryPort` / `TelemetryExporterProvider` | Produção (`audit`, `counter`, `gauge`, `timer`) e consumo (`onAudit`, `onMetrics`, `subscription`) de telemetria e auditoria com fila limitada, redação e quotas (`com.dsg.nexusmod.telemetry`). |
 | `UiHost` | Agregação de `MenuHost`, `SidePanelHost` e `NotificationService` entregue aos controllers. |
 
 Plugins devem depender apenas de `com.dsg.nexusmod:nexusmod-api:1.0.0`.

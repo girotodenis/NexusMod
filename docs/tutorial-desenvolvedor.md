@@ -385,7 +385,10 @@ public class MeuPlugin extends Plugin {
 - `events()` — `EventBus` tipado;
 - `updates()` — `PluginUpdateService`;
 - `scope()` — `PluginScope` (`session()` para estado que vive enquanto o plugin
-  estiver carregado; o host fecha no unload).
+  estiver carregado; o host fecha no unload);
+- `telemetry()` — `TelemetryPort` para produzir auditoria e métricas próprias
+  (`audit`, `counter`, `gauge`, `timer`) com `pluginId`, sessão, correlação,
+  namespace e quota atribuídos pelo host (no-op quando não há hub).
 
 ### 5.4 Tela central com `ScreenProvider` + controller
 
@@ -667,6 +670,111 @@ public class MeuTemaContributor implements ThemeContributor {
 - `ThemeContributor.lookAndFeelClassName()` deve apontar para uma classe
   `LookAndFeel` com construtor público sem argumentos (o host carrega pelo
   classloader do plugin).
+
+### 6.4.1 Telemetria: consumir e produzir
+
+**Consumir sinais do host** — implemente `TelemetryExporterProvider` (PF4J
+`ExtensionPoint`) com uma classe `@Extension`. O host registra o exportador no
+load e o remove com `flush()`/`close()` no unload/hot reload; `subscription()`
+é lida no registro.
+
+```java
+@Extension
+public class MeuExportadorProvider implements TelemetryExporterProvider {
+    private final MeuExportador exporter = new MeuExportador();
+
+    @Override
+    public TelemetryExporter exporter() {
+        return exporter;
+    }
+}
+
+final class MeuExportador implements TelemetryExporter {
+    @Override
+    public TelemetrySubscription subscription() {
+        return new TelemetrySubscription(
+                Set.of(TelemetryKind.AUDIT, TelemetryKind.METRICS),
+                Set.of("PLUGIN", "SETTINGS"), null, Severity.INFO, 100, 500);
+    }
+
+    @Override
+    public void onAudit(List<AuditRecord> batch) {
+        // não bloqueie: grave/exporte em buffer próprio ou thread de fundo
+    }
+
+    @Override
+    public void onMetrics(MetricsSnapshot snapshot) {
+        // snapshot contém JVM, processo, plugins, counters, timers e gauges
+    }
+
+    @Override public void flush() { }
+    @Override public void close() { }
+}
+```
+
+**Produzir a partir do plugin** — use `services.telemetry()`:
+
+```java
+TelemetryPort telemetry = services.telemetry();
+telemetry.counter("operacoes", Map.of("operation", "sync")).increment();
+Timer timer = telemetry.timer("sync.duration");
+timer.record(() -> executarSync());
+Gauge gauge = telemetry.gauge("fila.pendentes", () -> fila.size());
+telemetry.audit(AuditRecord.of(System.currentTimeMillis(), "plugin", services.scope().session().pluginId(),
+        "MEU_PLUGIN", "SYNC", Outcome.SUCCESS, Severity.INFO, "sincronização concluída"));
+```
+
+**Produção declarativa com anotações** — declare uma interface para o serviço,
+anote os métodos da implementação e envolva o objeto com
+`services.telemetry().envolver(...)`:
+
+```java
+public interface InvestimentoOperacoes {
+    Investimento salvar(Investimento investimento);
+}
+
+public class InvestimentoService implements InvestimentoOperacoes {
+    @Override
+    @Telemetria(value = "investimento", operacao = "salvar") // ou @Telemetria("investimento")
+    @Auditoria(value = "salvarInvestimento", categoria = "MEU_PLUGIN")
+    public Investimento salvar(@AuditoriaInput Investimento investimento) {
+        /* ... */
+    }
+}
+
+InvestimentoOperacoes servico = services.telemetry().envolver(
+        InvestimentoOperacoes.class,
+        new InvestimentoService(/* deps */),
+        "MEU_PLUGIN"); // categoria padrão quando @Auditoria não informa
+```
+
+- `@Telemetria` mede `<recurso>.operacao` e conta sucesso/falha em
+  `<recurso>.operacoes` (operação padrão = nome do método).
+- `@Auditoria` registra `Outcome`/`Severity` de sucesso e falha
+  configuráveis, inclui parâmetros `@AuditoriaInput` e o valor de retorno em
+  `metadata.resultado`, e usa o `id` do resultado como alvo do registro.
+- No Maven do plugin, habilite `<parameters>true</parameters>` no
+  `maven-compiler-plugin` para que os nomes dos parâmetros `@AuditoriaInput` sem
+  chave explícita sejam preservados em runtime.
+
+- Nomes de métricas são normalizados para `plugin.<pluginId>.<nome>`; tentar
+  usar namespace de outro plugin resulta em no-op. Tags aceitam chaves com
+  prefixos `plugin.`, `operation.`, `source.`, `error.`, `result.`, `host.`,
+  `telemetry.` ou chaves simples como `operation`/`result`/`status`.
+- Nenhum método de `TelemetryPort` lança exceção: quota excedida, tags
+  inválidas e payloads grandes são descartados/limitados e contabilizados no
+  hub.
+- Chaves de configuração (namespace `system`): `telemetry.enabled`,
+  `telemetry.metrics.intervalSeconds`, `telemetry.metrics.sources`,
+  `telemetry.audit.categories`, `telemetry.exporters.enabled`,
+  `telemetry.queue.maxRecords`, `telemetry.message.maxLength`,
+  `telemetry.metadata.maxBytes`, `telemetry.plugin.eventsPerSecond` e
+  `telemetry.closeTimeoutMillis`. A seção **Telemetria** das configurações
+  expõe `enabled`, intervalo e exportadores habilitados.
+- **Persistência/exportação são responsabilidade do plugin consumidor**; o
+  núcleo não grava auditoria/métricas em SQLite nem envia para rede.
+- O status do hub aparece no painel de observabilidade (exportadores ativos,
+  publicados, descartados, falhas e quarentena).
 
 ### 6.5 `UiHost`, eventos e notificações
 
