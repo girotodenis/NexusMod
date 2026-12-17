@@ -103,7 +103,9 @@ public class PluginsSettingsSection extends JPanel {
 
 		listPanel = new JPanel();
 		listPanel.setLayout(new javax.swing.BoxLayout(listPanel, javax.swing.BoxLayout.Y_AXIS));
-		add(new JScrollPane(listPanel), BorderLayout.CENTER);
+		JScrollPane scroll = new JScrollPane(listPanel);
+		scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		add(scroll, BorderLayout.CENTER);
 	}
 
 	/**
@@ -210,31 +212,25 @@ public class PluginsSettingsSection extends JPanel {
 
 			setLayout(new GridBagLayout());
 			setBorder(BorderFactory.createTitledBorder(plugin.getPluginId()));
-			setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
+			setMaximumSize(new Dimension(Integer.MAX_VALUE, 180));
 			setAlignmentX(LEFT_ALIGNMENT);
 
 			GridBagConstraints gbc = new GridBagConstraints();
 			gbc.insets = new Insets(4, 6, 4, 6);
+			gbc.gridx = 0;
+			gbc.weightx = 1.0;
+			gbc.anchor = GridBagConstraints.WEST;
+			gbc.fill = GridBagConstraints.HORIZONTAL;
 
 			JLabel versionLabel = new JLabel(
 					String.format("Versão %s | Estado: %s", plugin.version(), plugin.state()));
 			if (status != null) {
 				versionLabel.setToolTipText(model.versionSummaryText());
 			}
-			gbc.gridx = 0;
 			gbc.gridy = 0;
-			gbc.weightx = 1.0;
-			gbc.anchor = GridBagConstraints.WEST;
-			gbc.fill = GridBagConstraints.HORIZONTAL;
 			add(versionLabel, gbc);
 
-			gbc.gridx = 1;
-			gbc.gridy = 0;
-			gbc.weightx = 0;
-			gbc.anchor = GridBagConstraints.EAST;
-			gbc.fill = GridBagConstraints.NONE;
-
-			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
 			JComboBox<String> rollbackBox = null;
 			JButton rollbackBtn = null;
 			if (updates.hasService() && model.hasRollbackCandidates()) {
@@ -275,14 +271,10 @@ public class PluginsSettingsSection extends JPanel {
 			deleteButton.addActionListener(e -> delete());
 			buttons.add(toggleButton);
 			buttons.add(deleteButton);
+			gbc.gridy = 1;
 			add(buttons, gbc);
 
-			gbc.gridx = 0;
-			gbc.gridy = 1;
-			gbc.gridwidth = 2;
-			gbc.weightx = 1.0;
-			gbc.anchor = GridBagConstraints.WEST;
-			gbc.fill = GridBagConstraints.HORIZONTAL;
+			gbc.gridy = 2;
 			add(new JLabel(plugin.getDescription() == null ? "" : plugin.getDescription()), gbc);
 
 			if (model.hasBadge() || model.hasError()) {
@@ -298,7 +290,7 @@ public class PluginsSettingsSection extends JPanel {
 					error.setForeground(new Color(180, 40, 40));
 					statusPanel.add(error);
 				}
-				gbc.gridy = 2;
+				gbc.gridy = 3;
 				add(statusPanel, gbc);
 			}
 		}

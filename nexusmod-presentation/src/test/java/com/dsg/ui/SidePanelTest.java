@@ -322,6 +322,90 @@ class SidePanelTest {
 	}
 
 	/**
+	 * Verifica que o puxador da borda esquerda redimensiona um painel overlay e
+	 * notifica a nova largura.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void overlayPodeSerRedimensionadoPeloUsuario() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			layout(app, 1400, 700);
+			AtomicReference<Integer> notified = new AtomicReference<>();
+			app.setSidePanelListener(new JPanelApp.SidePanelListener() {
+				/**
+				 * Captura a largura notificada.
+				 * @param id identificador do painel
+				 * @param width nova largura
+				 */
+				@Override
+				public void onSidePanelWidthChanged(String id, int width) {
+					notified.set(width);
+				}
+			});
+			app.addSidePanel(SidePanelDefinition.builder()
+					.id("over-resize").title("Overlay").mode(SidePanelMode.OVERLAY)
+					.preferredWidth(400).minWidth(200).maxWidth(800).build(), "plugin", new JPanel());
+			app.openSidePanel("over-resize");
+			layout(app, 1400, 700);
+
+			JPanel handle = (JPanel) findComponentByName(
+					app.getWorkspace().getOverlayLayer(), "sidePanelResizeHandle");
+			assertNotNull(handle);
+			handle.dispatchEvent(mouseAt(handle, MouseEvent.MOUSE_PRESSED, 1000));
+			handle.dispatchEvent(mouseAt(handle, MouseEvent.MOUSE_DRAGGED, 800));
+			handle.dispatchEvent(mouseAt(handle, MouseEvent.MOUSE_RELEASED, 800));
+			layout(app, 1400, 700);
+
+			assertEquals(600, app.getSidePanelWidth("over-resize"));
+			assertEquals(600, notified.get());
+			assertEquals(600, app.getWorkspace().getOverlayWidth());
+		});
+	}
+
+	/**
+	 * Localiza recursivamente um componente pelo nome.
+	 * @param root componente raiz
+	 * @param name nome procurado
+	 * @return componente encontrado ou {@code null}
+	 */
+	private static Component findComponentByName(Component root, String name) {
+		if (name.equals(root.getName())) {
+			return root;
+		}
+		if (root instanceof Container container) {
+			for (Component child : container.getComponents()) {
+				Component found = findComponentByName(child, name);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Cria um evento de mouse com coordenada absoluta simulada.
+	 * @param source componente alvo
+	 * @param id tipo do evento
+	 * @param screenX coordenada X absoluta
+	 * @return evento de mouse
+	 */
+	private static MouseEvent mouseAt(Component source, int id, int screenX) {
+		return new MouseEvent(source, id, System.currentTimeMillis(), MouseEvent.BUTTON1_DOWN_MASK,
+				2, 10, 1, false, MouseEvent.BUTTON1) {
+			/**
+			 * Retorna a coordenada X absoluta simulada.
+			 * @return coordenada X
+			 */
+			@Override
+			public int getXOnScreen() {
+				return screenX;
+			}
+		};
+	}
+
+	/**
 	 * Controller de teste que contabiliza a execução dos hooks de ciclo de vida.
 	 * <p>
 	 * Usado para verificar quando controllers de painéis laterais são inicializados,

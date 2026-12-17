@@ -1157,11 +1157,14 @@ public class JPanelApp extends JPanel {
             }
         } else {
             baseLayer.add(contentPanel, BorderLayout.CENTER);
-            JPanel overlay = active.collapsed ? createSidePanelStrip(active) : createSidePanelDock(active);
+            JPanel overlay;
             if (active.collapsed) {
+                overlay = createSidePanelStrip(active);
                 sidePanelStripContainer = overlay;
             } else {
-                sidePanelDockContainer = overlay;
+                JPanel dock = createSidePanelDock(active);
+                sidePanelDockContainer = dock;
+                overlay = createOverlayWithResizeHandle(active, dock);
             }
             overlayLayer.add(overlay, BorderLayout.CENTER);
             workspace.setOverlayWidth(active.collapsed ? SIDE_PANEL_STRIP_WIDTH
@@ -1174,6 +1177,101 @@ public class JPanelApp extends JPanel {
         overlayLayer.repaint();
         workspace.revalidate();
         workspace.repaint();
+    }
+
+    /**
+     * Envolve o painel OVERLAY com um puxador na borda esquerda que permite
+     * redimensioná-lo arrastando com o mouse.
+     *
+     * @param entry registro do painel lateral ativo
+     * @param dock painel visual já montado
+     * @return contêiner do overlay com o puxador à esquerda
+     */
+    private JPanel createOverlayWithResizeHandle(SidePanelHost.Entry entry, JPanel dock) {
+        JPanel overlay = new JPanel(new BorderLayout());
+        overlay.setOpaque(false);
+
+        JPanel handle = new JPanel();
+        handle.setName("sidePanelResizeHandle");
+        handle.setOpaque(true);
+        handle.setBackground(sidePanelBorderColor());
+        handle.setPreferredSize(new Dimension(SIDE_PANEL_DIVIDER_SIZE, 0));
+        handle.setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
+        handle.setToolTipText("Arraste para redimensionar o painel");
+
+        MouseAdapter resizeHandler = new MouseAdapter() {
+            private int startX;
+            private int startWidth;
+            private boolean dragging;
+
+            /**
+             * Inicia o redimensionamento ao pressionar o botão esquerdo no puxador.
+             *
+             * @param e evento de mouse
+             */
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) {
+                    return;
+                }
+                SidePanelHost.Entry active = activeSidePanelEntry();
+                if (active == null || !entry.id.equals(active.id) || active.collapsed) {
+                    return;
+                }
+                startX = e.getXOnScreen();
+                startWidth = clampSidePanelWidth(active, active.width);
+                dragging = true;
+            }
+
+            /**
+             * Atualiza a largura do overlay durante o arraste.
+             *
+             * @param e evento de mouse
+             */
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (!dragging) {
+                    return;
+                }
+                SidePanelHost.Entry active = activeSidePanelEntry();
+                if (active == null || !entry.id.equals(active.id) || active.collapsed) {
+                    dragging = false;
+                    return;
+                }
+                int delta = startX - e.getXOnScreen();
+                int newWidth = clampSidePanelWidth(active, startWidth + delta);
+                if (newWidth != active.width) {
+                    active.width = newWidth;
+                    if (sidePanelDockContainer != null) {
+                        sidePanelDockContainer.setPreferredSize(new Dimension(newWidth, 0));
+                    }
+                    workspace.setOverlayWidth(newWidth);
+                }
+            }
+
+            /**
+             * Conclui o redimensionamento e notifica a nova largura para persistência.
+             *
+             * @param e evento de mouse
+             */
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (!dragging) {
+                    return;
+                }
+                dragging = false;
+                SidePanelHost.Entry active = activeSidePanelEntry();
+                if (active != null && entry.id.equals(active.id) && active.width != startWidth) {
+                    fireSidePanelWidthChanged(active.id, active.width);
+                }
+            }
+        };
+        handle.addMouseListener(resizeHandler);
+        handle.addMouseMotionListener(resizeHandler);
+
+        overlay.add(handle, BorderLayout.WEST);
+        overlay.add(dock, BorderLayout.CENTER);
+        return overlay;
     }
 
     /**

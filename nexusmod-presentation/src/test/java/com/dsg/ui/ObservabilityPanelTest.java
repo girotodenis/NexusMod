@@ -87,6 +87,83 @@ class ObservabilityPanelTest {
 	}
 
 	/**
+	 * Verifica que a largura escolhida pelo usuário para as configurações é
+	 * persistida e restaurada em uma nova sessão.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void larguraDasConfiguracoesEhPersistidaERestaurada() throws Exception {
+		onEdt(() -> {
+			FakeSettings settings = new FakeSettings();
+			JPanelApp firstApp = new JPanelApp(FlatDarculaLaf.class);
+			HostEventBus firstBus = new HostEventBus();
+			AppController firstRoot = new AppController(firstApp, null, firstBus);
+			firstRoot.setAppServices(new FakePluginManagement(), settings);
+			firstBus.publish(new OpenSettingsRequested());
+			assertEquals(900, firstApp.getSidePanelWidth(AppController.SETTINGS_SIDE_PANEL_ID));
+
+			java.awt.Component handle = findComponentByName(
+					firstApp.getWorkspace().getOverlayLayer(), "sidePanelResizeHandle");
+			assertNotNull(handle);
+			handle.dispatchEvent(mouseAt(handle, java.awt.event.MouseEvent.MOUSE_PRESSED, 1000));
+			handle.dispatchEvent(mouseAt(handle, java.awt.event.MouseEvent.MOUSE_DRAGGED, 1200));
+			handle.dispatchEvent(mouseAt(handle, java.awt.event.MouseEvent.MOUSE_RELEASED, 1200));
+			assertEquals(700, firstApp.getSidePanelWidth(AppController.SETTINGS_SIDE_PANEL_ID));
+			assertEquals("700", settings.get("system", "sidePanel.settings.width", ""));
+
+			JPanelApp secondApp = new JPanelApp(FlatDarculaLaf.class);
+			HostEventBus secondBus = new HostEventBus();
+			AppController secondRoot = new AppController(secondApp, null, secondBus);
+			secondRoot.setAppServices(new FakePluginManagement(), settings);
+			secondBus.publish(new OpenSettingsRequested());
+			assertEquals(700, secondApp.getSidePanelWidth(AppController.SETTINGS_SIDE_PANEL_ID));
+		});
+	}
+
+	/**
+	 * Localiza recursivamente um componente pelo nome.
+	 * @param root componente raiz
+	 * @param name nome procurado
+	 * @return componente encontrado ou {@code null}
+	 */
+	private static java.awt.Component findComponentByName(java.awt.Component root, String name) {
+		if (name.equals(root.getName())) {
+			return root;
+		}
+		if (root instanceof java.awt.Container container) {
+			for (java.awt.Component child : container.getComponents()) {
+				java.awt.Component found = findComponentByName(child, name);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Cria um evento de mouse com coordenada absoluta simulada.
+	 * @param source componente alvo
+	 * @param id tipo do evento
+	 * @param screenX coordenada X absoluta
+	 * @return evento de mouse
+	 */
+	private static java.awt.event.MouseEvent mouseAt(java.awt.Component source, int id, int screenX) {
+		return new java.awt.event.MouseEvent(source, id, System.currentTimeMillis(),
+				java.awt.event.MouseEvent.BUTTON1_DOWN_MASK, 2, 10, 1, false,
+				java.awt.event.MouseEvent.BUTTON1) {
+			/**
+			 * Retorna a coordenada X absoluta simulada.
+			 * @return coordenada X
+			 */
+			@Override
+			public int getXOnScreen() {
+				return screenX;
+			}
+		};
+	}
+
+	/**
 	 * Verifica que o controller do painel expõe o painel e aceita os hooks de
 	 * ciclo de vida.
 	 * @throws Exception se a execução na EDT for interrompida
@@ -208,15 +285,19 @@ class ObservabilityPanelTest {
 	 */
 	private static final class FakeSettings implements SettingsService {
 
+		/** Valores armazenados por namespace e chave. */
+		private final Map<String, Map<String, String>> values = new java.util.HashMap<>();
+
 		/**
 		 * @param pluginId namespace
 		 * @param key chave
 		 * @param defaultValue valor padrão
-		 * @return valor padrão
+		 * @return valor armazenado ou padrão
 		 */
 		@Override
 		public String get(String pluginId, String key, String defaultValue) {
-			return defaultValue;
+			Map<String, String> map = values.get(pluginId);
+			return map == null ? defaultValue : map.getOrDefault(key, defaultValue);
 		}
 
 		/**
@@ -226,15 +307,17 @@ class ObservabilityPanelTest {
 		 */
 		@Override
 		public void set(String pluginId, String key, String value) {
+			values.computeIfAbsent(pluginId, k -> new java.util.HashMap<>()).put(key, value);
 		}
 
 		/**
 		 * @param pluginId namespace
-		 * @return mapa vazio
+		 * @return valores armazenados no namespace
 		 */
 		@Override
 		public Map<String, String> getAll(String pluginId) {
-			return Map.of();
+			Map<String, String> map = values.get(pluginId);
+			return map == null ? Map.of() : Map.copyOf(map);
 		}
 
 		/**

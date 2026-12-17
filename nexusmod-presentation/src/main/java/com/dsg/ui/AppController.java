@@ -382,7 +382,7 @@ public class AppController implements UiHost {
 				.mode(SidePanelMode.OVERLAY)
 				.preferredWidth(900)
 				.minWidth(520)
-				.maxWidth(900)
+				.maxWidth(1600)
 				.factory(() -> new GlobalSettingsController(this, pluginManagement, settingsService,
 						new ThemeManager(this, settingsService, themeRegistry), pluginUpdateService))
 				.build(), null);
