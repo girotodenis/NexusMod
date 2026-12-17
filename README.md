@@ -1,5 +1,11 @@
 # NexusMod
 
+> **Onde cada módulo se conecta.** *Nexus* (latim *nectere*, "ligar, conectar")
+> é o ponto central que une tudo; *Mod* são os módulos. O host é o **nexus** —
+> janela, navegação, banco, configurações, telemetria, ciclo de vida e
+> atualizações — e os plugins são os **mods** que entram, saem e se integram em
+> tempo de execução, sem recompilar a base.
+
 Base modular em Java para aplicações desktop com **PF4J** (Plugin Framework for
 Java), interface **Swing + FlatLaf** e persistência local em **SQLite**. O
 projeto explora a construção de aplicativos extensíveis, nos quais plugins são
@@ -11,6 +17,7 @@ JARs instalados, atualizados e removidos em tempo de execução.
 | --- | --- |
 | [Arquitetura](docs/arquitetura.md) | Componentes, fluxos, diagramas Mermaid e decisões arquiteturais (ADRs). |
 | [Tutorial do desenvolvedor](docs/tutorial-desenvolvedor.md) | Como preparar o ambiente, compilar, executar, criar plugins, testar, gerar o Javadoc e publicar atualizações. |
+| [Skills de plugins](docs/skills/README.md) | Receitas passo a passo para agentes de IA criarem plugins (tela, painel, rodapé, configurações, telemetria, dados, publicação). |
 | [Exemplos de publicação](exemplos/github-plugins/README.md) | Templates de repositório de plugin e de catálogo XML para GitHub Pages. |
 
 ## Índice
