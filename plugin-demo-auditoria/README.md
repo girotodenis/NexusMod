@@ -7,7 +7,7 @@ Plugin de demonstração das capacidades de auditoria do NexusMod.
 - Consumo filtrado de auditoria via `TelemetryExporterProvider` / `TelemetryExporter`:
   - assinatura apenas de `TelemetryKind.AUDIT`;
   - allowlist de categorias (`PLUGIN`, `PLUGIN_LIFECYCLE`, `SETTINGS`, `UPDATE`,
-    `APP`, `DEMO_AUDITORIA`, `DEMO_TELEMETRIA`, `RENDA`);
+    `APP`, `DEMO_AUDITORIA`, `DEMO_TELEMETRIA`, `RENDA`, `NEGOCIO`);
   - lotes assíncronos com atraso e tamanho definidos na assinatura.
 - Persistência pelo plugin consumidor em JSON Lines (`logs/demo-auditoria.jsonl`).
 - Produção de eventos próprios via `PluginServices.telemetry()` com

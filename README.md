@@ -134,6 +134,7 @@ Principais contratos em `nexusmod-api` (1.0.0):
 | --- | --- |
 | `org.pf4j.Plugin` + `@Extension` | Ciclo de vida nativo do PF4J (`load`/`start`/`stop`/`dispose`) e extensões descobertas pelo processador `@Extension`. |
 | `@Inject PluginServices` | Serviços tipados e não nulos do host: `pluginSettings()`, `appSettings()`, `unitOfWork()`, `settings()`, `install()`, `environment()`, `events()`, `updates()`, `scope()` e `telemetry()`. |
+| `@Telemetria` / `@Auditoria` / `@AuditoriaInput` + `TelemetryPort.envolver(...)` | Produção declarativa de métricas e auditoria: anote métodos de uma implementação, exponha por interface e envolva o serviço no proxy do aspecto. |
 | `ScreenProvider` + `ScreenDefinition` | Telas centrais declarativas (id, título, grupo, ordem, ícone, fábrica e disposer); o host adapta o objeto criado (controller, `JPanel` ou `Component`) para Swing. |
 | `ControllerContent<T>` | Contrato mínimo opcional para controllers de telas/painéis (`getPanel()`), com hooks de ciclo de vida. |
 | `SidePanelProvider` + `SidePanelDefinition` | Painel lateral `DOCKED` (redimensiona a área central) ou `OVERLAY` (flutua por cima), colapsável e persistido. |

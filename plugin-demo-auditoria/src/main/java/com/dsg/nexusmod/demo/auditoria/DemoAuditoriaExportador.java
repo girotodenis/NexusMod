@@ -12,7 +12,7 @@ import com.dsg.nexusmod.telemetry.TelemetrySubscription;
 final class DemoAuditoriaExportador implements TelemetryExporter {
 
 	private static final Set<String> CATEGORIAS = Set.of("PLUGIN", "PLUGIN_LIFECYCLE", "SETTINGS", "UPDATE", "APP",
-			"DEMO_AUDITORIA", "DEMO_TELEMETRIA", "RENDA");
+			"DEMO_AUDITORIA", "DEMO_TELEMETRIA", "RENDA", "NEGOCIO");
 
 	private final DemoAuditoriaAmbiente ambiente;
 

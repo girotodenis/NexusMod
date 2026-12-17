@@ -724,6 +724,39 @@ telemetry.audit(AuditRecord.of(System.currentTimeMillis(), "plugin", services.sc
         "MEU_PLUGIN", "SYNC", Outcome.SUCCESS, Severity.INFO, "sincronização concluída"));
 ```
 
+**Produção declarativa com anotações** — declare uma interface para o serviço,
+anote os métodos da implementação e envolva o objeto com
+`services.telemetry().envolver(...)`:
+
+```java
+public interface InvestimentoOperacoes {
+    Investimento salvar(Investimento investimento);
+}
+
+public class InvestimentoService implements InvestimentoOperacoes {
+    @Override
+    @Telemetria(value = "investimento", operacao = "salvar") // ou @Telemetria("investimento")
+    @Auditoria(value = "salvarInvestimento", categoria = "MEU_PLUGIN")
+    public Investimento salvar(@AuditoriaInput Investimento investimento) {
+        /* ... */
+    }
+}
+
+InvestimentoOperacoes servico = services.telemetry().envolver(
+        InvestimentoOperacoes.class,
+        new InvestimentoService(/* deps */),
+        "MEU_PLUGIN"); // categoria padrão quando @Auditoria não informa
+```
+
+- `@Telemetria` mede `<recurso>.operacao` e conta sucesso/falha em
+  `<recurso>.operacoes` (operação padrão = nome do método).
+- `@Auditoria` registra `Outcome`/`Severity` de sucesso e falha
+  configuráveis, inclui parâmetros `@AuditoriaInput` e o valor de retorno em
+  `metadata.resultado`, e usa o `id` do resultado como alvo do registro.
+- No Maven do plugin, habilite `<parameters>true</parameters>` no
+  `maven-compiler-plugin` para que os nomes dos parâmetros `@AuditoriaInput` sem
+  chave explícita sejam preservados em runtime.
+
 - Nomes de métricas são normalizados para `plugin.<pluginId>.<nome>`; tentar
   usar namespace de outro plugin resulta em no-op. Tags aceitam chaves com
   prefixos `plugin.`, `operation.`, `source.`, `error.`, `result.`, `host.`,

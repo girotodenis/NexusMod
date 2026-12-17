@@ -81,6 +81,36 @@ public interface TelemetryPort {
 	}
 
 	/**
+	 * Envolve uma implementação em um proxy que aplica as anotações
+	 * {@link Telemetria}, {@link Auditoria} e {@link AuditoriaInput}.
+	 *
+	 * @param contrato interface pública do serviço instrumentado
+	 * @param alvo     implementação com os métodos anotados
+	 * @param <T>      tipo do contrato
+	 * @return proxy instrumentado
+	 * @see TelemetriaAspecto#envolver(Class, Object, TelemetryPort)
+	 */
+	default <T> T envolver(Class<T> contrato, T alvo) {
+		return TelemetriaAspecto.envolver(contrato, alvo, this);
+	}
+
+	/**
+	 * Envolve uma implementação em um proxy instrumentado com categoria padrão
+	 * de auditoria.
+	 *
+	 * @param contrato        interface pública do serviço instrumentado
+	 * @param alvo            implementação com os métodos anotados
+	 * @param categoriaPadrao categoria usada quando {@link Auditoria#categoria()}
+	 *                        está vazia
+	 * @param <T>             tipo do contrato
+	 * @return proxy instrumentado
+	 * @see TelemetriaAspecto#envolver(Class, Object, TelemetryPort, String)
+	 */
+	default <T> T envolver(Class<T> contrato, T alvo, String categoriaPadrao) {
+		return TelemetriaAspecto.envolver(contrato, alvo, this, categoriaPadrao);
+	}
+
+	/**
 	 * Retorna uma implementação no-op da porta.
 	 *
 	 * @return porta no-op compartilhada
