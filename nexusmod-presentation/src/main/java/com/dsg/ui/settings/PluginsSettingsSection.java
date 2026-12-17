@@ -8,6 +8,8 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.io.File;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -101,8 +103,7 @@ public class PluginsSettingsSection extends JPanel {
 		top.add(refreshButton);
 		add(top, BorderLayout.NORTH);
 
-		listPanel = new JPanel();
-		listPanel.setLayout(new javax.swing.BoxLayout(listPanel, javax.swing.BoxLayout.Y_AXIS));
+		listPanel = new SettingsListPanel();
 		JScrollPane scroll = new JScrollPane(listPanel);
 		scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 		add(scroll, BorderLayout.CENTER);
@@ -212,7 +213,6 @@ public class PluginsSettingsSection extends JPanel {
 
 			setLayout(new GridBagLayout());
 			setBorder(BorderFactory.createTitledBorder(plugin.getPluginId()));
-			setMaximumSize(new Dimension(Integer.MAX_VALUE, 180));
 			setAlignmentX(LEFT_ALIGNMENT);
 
 			GridBagConstraints gbc = new GridBagConstraints();
@@ -230,7 +230,23 @@ public class PluginsSettingsSection extends JPanel {
 			gbc.gridy = 0;
 			add(versionLabel, gbc);
 
-			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+			WrappingDescriptionLabel descriptionLabel = new WrappingDescriptionLabel(plugin.getDescription());
+			gbc.gridy = 1;
+			add(descriptionLabel, gbc);
+			addComponentListener(new ComponentAdapter() {
+				/**
+				 * Recalcula a largura de quebra da descrição conforme o card é
+				 * redimensionado.
+				 *
+				 * @param e evento de redimensionamento
+				 */
+				@Override
+				public void componentResized(ComponentEvent e) {
+					descriptionLabel.setAvailableWidth(getWidth() - getInsets().left - getInsets().right - 24);
+				}
+			});
+
+			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
 			JComboBox<String> rollbackBox = null;
 			JButton rollbackBtn = null;
 			if (updates.hasService() && model.hasRollbackCandidates()) {
@@ -271,12 +287,8 @@ public class PluginsSettingsSection extends JPanel {
 			deleteButton.addActionListener(e -> delete());
 			buttons.add(toggleButton);
 			buttons.add(deleteButton);
-			gbc.gridy = 1;
-			add(buttons, gbc);
 
-			gbc.gridy = 2;
-			add(new JLabel(plugin.getDescription() == null ? "" : plugin.getDescription()), gbc);
-
+			int actionRow = 2;
 			if (model.hasBadge() || model.hasError()) {
 				JPanel statusPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
 				if (model.hasBadge()) {
@@ -290,9 +302,22 @@ public class PluginsSettingsSection extends JPanel {
 					error.setForeground(new Color(180, 40, 40));
 					statusPanel.add(error);
 				}
-				gbc.gridy = 3;
+				gbc.gridy = actionRow++;
 				add(statusPanel, gbc);
 			}
+			gbc.gridy = actionRow;
+			add(buttons, gbc);
+		}
+
+		/**
+		 * Limita a altura máxima do card à altura preferida, impedindo que ele
+		 * estique verticalmente quando há poucos plugins na lista.
+		 *
+		 * @return dimensão máxima do card
+		 */
+		@Override
+		public Dimension getMaximumSize() {
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
 		}
 
 		/**

@@ -7,6 +7,8 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -114,9 +116,10 @@ public class CatalogSettingsSection extends JPanel {
 			add(top, BorderLayout.NORTH);
 		}
 
-		listPanel = new JPanel();
-		listPanel.setLayout(new javax.swing.BoxLayout(listPanel, javax.swing.BoxLayout.Y_AXIS));
-		add(new JScrollPane(listPanel), BorderLayout.CENTER);
+		listPanel = new SettingsListPanel();
+		JScrollPane scroll = new JScrollPane(listPanel);
+		scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		add(scroll, BorderLayout.CENTER);
 	}
 
 	/**
@@ -418,11 +421,14 @@ public class CatalogSettingsSection extends JPanel {
 			this.release = release;
 			setLayout(new GridBagLayout());
 			setBorder(BorderFactory.createTitledBorder(release.pluginId()));
-			setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
 			setAlignmentX(LEFT_ALIGNMENT);
 
 			GridBagConstraints gbc = new GridBagConstraints();
 			gbc.insets = new Insets(4, 6, 4, 6);
+			gbc.gridx = 0;
+			gbc.weightx = 1.0;
+			gbc.anchor = GridBagConstraints.WEST;
+			gbc.fill = GridBagConstraints.HORIZONTAL;
 
 			String displayName = release.name() == null || release.name().isBlank()
 					|| release.name().equals(release.pluginId())
@@ -432,35 +438,46 @@ public class CatalogSettingsSection extends JPanel {
 					? String.format("Versão %s | Não instalado", release.version())
 					: String.format("%s | Versão %s | Não instalado", displayName, release.version());
 			JLabel versionLabel = new JLabel(versionText);
-			gbc.gridx = 0;
 			gbc.gridy = 0;
-			gbc.weightx = 1.0;
-			gbc.anchor = GridBagConstraints.WEST;
-			gbc.fill = GridBagConstraints.HORIZONTAL;
 			add(versionLabel, gbc);
 
-			gbc.gridx = 1;
-			gbc.gridy = 0;
-			gbc.weightx = 0;
-			gbc.anchor = GridBagConstraints.EAST;
-			gbc.fill = GridBagConstraints.NONE;
+			String descriptionText = release.description() == null || release.description().isBlank()
+					? (release.notes() == null ? "" : release.notes())
+					: release.description();
+			WrappingDescriptionLabel descriptionLabel = new WrappingDescriptionLabel(descriptionText);
+			gbc.gridy = 1;
+			add(descriptionLabel, gbc);
+			addComponentListener(new ComponentAdapter() {
+				/**
+				 * Recalcula a largura de quebra da descrição conforme o card é
+				 * redimensionado.
+				 *
+				 * @param e evento de redimensionamento
+				 */
+				@Override
+				public void componentResized(ComponentEvent e) {
+					descriptionLabel.setAvailableWidth(getWidth() - getInsets().left - getInsets().right - 24);
+				}
+			});
+
 			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
 			installButton = new JButton("Instalar");
 			installButton.setEnabled(!updates.anyOperationInProgress());
 			installButton.addActionListener(e -> install());
 			buttons.add(installButton);
+			gbc.gridy = 2;
 			add(buttons, gbc);
+		}
 
-			String descriptionText = release.description() == null || release.description().isBlank()
-					? (release.notes() == null ? "" : release.notes())
-					: release.description();
-			gbc.gridx = 0;
-			gbc.gridy = 1;
-			gbc.gridwidth = 2;
-			gbc.weightx = 1.0;
-			gbc.anchor = GridBagConstraints.WEST;
-			gbc.fill = GridBagConstraints.HORIZONTAL;
-			add(new JLabel(descriptionText), gbc);
+		/**
+		 * Limita a altura máxima do card à altura preferida, impedindo que ele
+		 * estique verticalmente quando há poucos itens na lista.
+		 *
+		 * @return dimensão máxima do card
+		 */
+		@Override
+		public Dimension getMaximumSize() {
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
 		}
 
 		/**

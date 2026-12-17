@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.FlowLayout;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -217,6 +219,36 @@ class GlobalSettingsControllerTest {
 	}
 
 	/**
+	 * Verifica que descrições longas usam quebra de linha, a lista não habilita
+	 * rolagem horizontal e os botões de ação ficam alinhados à direita.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void descricaoLongaQuebraLinhaSemScrollHorizontal() throws Exception {
+		String description = "Descrição muito longa do plugin para testar quebra ".repeat(20);
+		Plugin plugin = new Plugin("plugin-desc", "1.0.0", "STARTED", description);
+		JPanel panel = buildPluginsPanel(plugin, new PluginUpdateStatus("plugin-desc", "1.0.0", "1.0.0",
+				false, false, List.of(), null, null, null));
+		JPanel row = findPluginRow(panel, "plugin-desc");
+		assertNotNull(row);
+
+		JLabel descriptionLabel = findComponents(row, JLabel.class).stream()
+				.filter(label -> label.getText() != null && label.getText().startsWith("<html>")
+						&& label.getText().contains("Descrição muito longa"))
+				.findFirst().orElse(null);
+		assertNotNull(descriptionLabel);
+		assertTrue(descriptionLabel.getText().contains("width:"));
+
+		boolean noHorizontalScroll = findComponents(panel, JScrollPane.class).stream()
+				.anyMatch(scroll -> scroll.getHorizontalScrollBarPolicy() == JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		assertTrue(noHorizontalScroll);
+
+		JButton removeButton = findButton(row, "Remover");
+		assertNotNull(removeButton);
+		assertEquals(FlowLayout.RIGHT, ((FlowLayout) removeButton.getParent().getLayout()).getAlignment());
+	}
+
+	/**
 	 * Verifica a listagem de plugin disponível apenas no catálogo.
 	 * <p>
 	 * Cenário: serviço de atualizações retorna um status de plugin ainda não
@@ -246,9 +278,19 @@ class GlobalSettingsControllerTest {
 		JPanel catalogRow = findPluginRow(panel, "plugin-catalogo");
 
 		assertNotNull(catalogRow);
-		assertNotNull(findButton(catalogRow, "Instalar"));
-		assertTrue(findButton(catalogRow, "Instalar").isEnabled());
-		assertNotNull(findLabel(catalogRow, "Plugin para validação e gráficos"));
+		JButton installButton = findButton(catalogRow, "Instalar");
+		assertNotNull(installButton);
+		assertTrue(installButton.isEnabled());
+		assertEquals(FlowLayout.RIGHT, ((FlowLayout) installButton.getParent().getLayout()).getAlignment());
+		JLabel descriptionLabel = findComponents(catalogRow, JLabel.class).stream()
+				.filter(label -> label.getText() != null && label.getText().startsWith("<html>")
+						&& label.getText().contains("Plugin para validação"))
+				.findFirst().orElse(null);
+		assertNotNull(descriptionLabel);
+		assertTrue(descriptionLabel.getText().contains("width:"));
+		boolean noHorizontalScroll = findComponents(panel, JScrollPane.class).stream()
+				.anyMatch(scroll -> scroll.getHorizontalScrollBarPolicy() == JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		assertTrue(noHorizontalScroll);
 		assertNull(findButton(catalogRow, "Origem"));
 	}
 
