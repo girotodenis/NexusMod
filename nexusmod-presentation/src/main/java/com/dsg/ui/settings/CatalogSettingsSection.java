@@ -1,14 +1,12 @@
 package com.dsg.ui.settings;
 
 import java.awt.BorderLayout;
-import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -44,7 +42,7 @@ import com.dsg.nexusmod.updates.PluginUpdateStatus;
  * <p>Exibe a URL do catálogo de plugins (com ações para salvar e restaurar o
  * padrão), o botão <b>Verificar atualizações</b> e a lista de plugins
  * disponíveis no catálogo que ainda não estão instalados, cada um com botão
- * <b>Instalar</b> (e, quando houver, <b>Origem</b>). A seção colabora com
+ * <b>Instalar</b>. A seção colabora com
  * {@link PluginUpdateSection}, que encapsula o serviço de atualização
  * ({@code PluginUpdateService}), o estado das operações e as notificações/diálogos
  * da shell.</p>
@@ -393,8 +391,8 @@ public class CatalogSettingsSection extends JPanel {
 	/**
 	 * Linha visual de um plugin disponível no catálogo.
 	 *
-	 * <p>Exibe identificador, nome/versão, descrição e botões <b>Origem</b> e
-	 * <b>Instalar</b>. Os botões são habilitados conforme haja ou não operação em
+	 * <p>Exibe identificador, nome/versão, descrição e o botão
+	 * <b>Instalar</b>, habilitado conforme haja ou não operação em
 	 * andamento ({@link PluginUpdateSection#anyOperationInProgress()}) e o clique de
 	 * instalação abre confirmação, diálogo modal de progresso e acompanha a
 	 * operação assíncrona na EDT.</p>
@@ -407,8 +405,6 @@ public class CatalogSettingsSection extends JPanel {
 		private final PluginRelease release;
 		/** Botão que inicia a instalação do plugin na versão do release. */
 		private final JButton installButton;
-		/** Botão para abrir a página de origem; {@code null} se não houver URL. */
-		private final JButton originButton;
 
 		/**
 		 * Cria a linha de catálogo para um release específico.
@@ -449,14 +445,6 @@ public class CatalogSettingsSection extends JPanel {
 			gbc.anchor = GridBagConstraints.EAST;
 			gbc.fill = GridBagConstraints.NONE;
 			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-			JButton originBtn = null;
-			if (release.pageUrl() != null && !release.pageUrl().isBlank()) {
-				originBtn = new JButton("Origem");
-				originBtn.setToolTipText(release.pageUrl());
-				originBtn.addActionListener(e -> openOrigin());
-				buttons.add(originBtn);
-			}
-			originButton = originBtn;
 			installButton = new JButton("Instalar");
 			installButton.setEnabled(!updates.anyOperationInProgress());
 			installButton.addActionListener(e -> install());
@@ -589,31 +577,5 @@ public class CatalogSettingsSection extends JPanel {
 			refreshAll.run();
 		}
 
-		/**
-		 * Abre a página de origem do plugin no navegador padrão do sistema.
-		 *
-		 * <p>Usa {@link Desktop#browse(URI)}. Quando a área de trabalho não suporta
-		 * navegação ou a URI é inválida, registra aviso e exibe diálogo de erro na
-		 * EDT.</p>
-		 */
-		private void openOrigin() {
-			if (release.pageUrl() == null || release.pageUrl().isBlank()) {
-				return;
-			}
-			try {
-				if (!Desktop.isDesktopSupported()) {
-					throw new UnsupportedOperationException("A área de trabalho não suporta abertura de navegador");
-				}
-				Desktop desktop = Desktop.getDesktop();
-				if (!desktop.isSupported(Desktop.Action.BROWSE)) {
-					throw new UnsupportedOperationException("A área de trabalho não suporta abertura de navegador");
-				}
-				desktop.browse(URI.create(release.pageUrl()));
-			} catch (Exception ex) {
-				log.warn("Não foi possível abrir a origem do plugin {}: {}", release.pluginId(), ex.getMessage());
-				updates.showErrorDialog("Não foi possível abrir a página do plugin",
-						ex.getMessage() == null ? "Erro desconhecido" : ex.getMessage());
-			}
-		}
 	}
 }

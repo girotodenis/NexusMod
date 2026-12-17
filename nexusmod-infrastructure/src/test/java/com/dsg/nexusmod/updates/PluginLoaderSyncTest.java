@@ -120,6 +120,26 @@ class PluginLoaderSyncTest {
     }
 
     /**
+     * Verifica que apagar o JAR de um plugin carregado diretamente na pasta faz o
+     * watcher desinstalá-lo do runtime e notificar a remoção.
+     *
+     * @throws Exception se o monitoramento ou a espera falhar
+     */
+    @Test
+    void removingJarExternallyUninstallsLoadedPlugin() throws Exception {
+        PluginJarFixture.writeInstallableJar(paths.pluginsDir(), "plugin-teste-1.0.0.jar",
+                PLUGIN_ID, "1.0.0", HOMEPAGE);
+        loader.startMonitoring(paths.pluginsDir().toString());
+        waitUntil(() -> findBundle(PLUGIN_ID) != null, Duration.ofSeconds(4));
+
+        Files.delete(paths.pluginsDir().resolve("plugin-teste-1.0.0.jar"));
+
+        waitUntil(() -> findBundle(PLUGIN_ID) == null && listener.removed.contains(PLUGIN_ID),
+                Duration.ofSeconds(4));
+        assertTrue(listener.removed.contains(PLUGIN_ID));
+    }
+
+    /**
      * Procura o bundle carregado do plugin informado no adaptador.
      *
      * @param pluginId identificador do plugin

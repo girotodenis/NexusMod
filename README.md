@@ -152,6 +152,10 @@ Plugins são atualizados a partir de um catálogo XML publicado no GitHub Pages
 
 - **Descoberta**: o catálogo central (`plugins.xml`, `schemaVersion="2"`)
   contém `id`, nome, descrição e URL de cada plugin.
+  A codificação dos bytes deve corresponder à declaração XML; recomenda-se UTF-8.
+  Para compatibilidade, XMLs declarados como ISO-8859-1 cujos bytes não ASCII
+  sejam UTF-8 válido são interpretados como UTF-8. Esses bytes são ambíguos:
+  um XML ISO-8859-1 com a mesma sequência também será interpretado como UTF-8.
 - **Metadados da versão**: cada repositório de plugin publica seu
   `plugin.xml` com `version`, `downloadUrl`, `sha256`, `sizeBytes`,
   `minAppVersion`, `notes` e `publishedAt`; um novo deploy já publica a

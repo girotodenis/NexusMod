@@ -471,13 +471,14 @@ public class PluginInstallCoordinator implements PluginInstallService {
 	 * Executa a desinstalação completa de um plugin. Deve ser chamado com o monitor
 	 * {@code installLock} adquirido.
 	 *
-	 * <p>Validações iniciais: ID nulo/branco ou plugin não instalado retornam falha com
-	 * {@link PluginInstallErrorCode#NOT_INSTALLED}. Para um plugin existente, interrompe-o se
+	 * <p>Validações iniciais: ID nulo/branco retorna falha com
+	 * {@link PluginInstallErrorCode#NOT_INSTALLED}. Para um plugin carregado, interrompe-o se
 	 * estiver {@code STARTED} (falhas de stop são apenas registradas como aviso),
 	 * dispara stop/dispose, descarrega extensões com notificação, remove o plugin do
 	 * {@link PluginManager} com {@code deletePlugin} e, se necessário, {@code unloadPlugin},
-	 * apaga o backup associado e remove a entrada de {@code installedJars}. Se o plugin ainda
-	 * permanecer carregado após essas tentativas, retorna
+	 * apaga o backup associado e remove a entrada de {@code installedJars}. Para um JAR ainda
+	 * não carregado presente na pasta de plugins, apaga o arquivo e o backup associado. Se o
+	 * plugin ainda permanecer carregado após essas tentativas, retorna
 	 * {@link PluginInstallErrorCode#UNINSTALL_FAILED}. Qualquer exceção inesperada é
 	 * registrada em nível de erro e convertida em falha {@code UNINSTALL_FAILED}.</p>
 	 *
@@ -491,8 +492,7 @@ public class PluginInstallCoordinator implements PluginInstallService {
 		}
 		PluginWrapper existing = pluginManager.getPlugin(pluginId);
 		if (existing == null) {
-			return PluginUninstallResult.failure(pluginId, PluginInstallErrorCode.NOT_INSTALLED,
-					"Plugin '" + pluginId + "' não está instalado.", null);
+			return uninstallDiscoveredJar(pluginId);
 		}
 		try {
 			if (existing.getPluginState() == PluginState.STARTED) {
@@ -519,6 +519,32 @@ public class PluginInstallCoordinator implements PluginInstallService {
 			log.error("Falha ao desinstalar o plugin {}", pluginId, t);
 			return PluginUninstallResult.failure(pluginId, PluginInstallErrorCode.UNINSTALL_FAILED,
 					describeFailure(t), t);
+		}
+	}
+
+	/**
+	 * Remove um plugin presente na pasta de plugins que ainda não foi carregado
+	 * no {@link PluginManager} (por exemplo, um JAR desativado ou aguardando o
+	 * watcher).
+	 *
+	 * @param pluginId identificador do plugin
+	 * @return resultado da remoção do JAR, ou {@code NOT_INSTALLED} quando nenhum
+	 *         arquivo correspondente existe
+	 */
+	private PluginUninstallResult uninstallDiscoveredJar(String pluginId) {
+		String jar = lifecycle.findJarByPluginId(pluginId);
+		if (jar == null) {
+			return PluginUninstallResult.failure(pluginId, PluginInstallErrorCode.NOT_INSTALLED,
+					"Plugin '" + pluginId + "' não está instalado.", null);
+		}
+		try {
+			Files.deleteIfExists(Path.of(jar));
+			deleteBackup(installedJars.remove(pluginId));
+			return PluginUninstallResult.success(pluginId);
+		} catch (IOException e) {
+			log.error("Falha ao remover o JAR do plugin {}", pluginId, e);
+			return PluginUninstallResult.failure(pluginId, PluginInstallErrorCode.UNINSTALL_FAILED,
+					describeFailure(e), e);
 		}
 	}
 

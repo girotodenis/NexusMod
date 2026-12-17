@@ -76,4 +76,28 @@ public interface SettingsService {
 	 * @return lista de contribuidores ativos; vazia se nenhum
 	 */
 	List<SettingsContributor> getContributors();
+
+	/**
+	 * Registra um listener notificado quando contribuidores de seções de
+	 * configuração são adicionados ou removidos.
+	 *
+	 * <p>A implementação padrão não faz nada, preservando compatibilidade com
+	 * implementações que não suportam atualização dinâmica da tela.</p>
+	 *
+	 * @param listener callback executado após alterações na lista de
+	 *                 contribuidores
+	 */
+	default void addContributorsListener(Runnable listener) {
+	}
+
+	/**
+	 * Remove um listener previamente registrado por
+	 * {@link #addContributorsListener(Runnable)}.
+	 *
+	 * <p>A implementação padrão não faz nada.</p>
+	 *
+	 * @param listener callback a remover
+	 */
+	default void removeContributorsListener(Runnable listener) {
+	}
 }

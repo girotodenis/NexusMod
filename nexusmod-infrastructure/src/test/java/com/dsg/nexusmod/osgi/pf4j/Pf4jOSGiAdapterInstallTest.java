@@ -361,6 +361,48 @@ class Pf4jOSGiAdapterInstallTest {
 	}
 
 	/**
+	 * Cenário: plugin carregado instalado na pasta de plugins.<br>
+	 * Ação: chama o legado {@code deleteBundle("demo")}.<br>
+	 * Resultado esperado: o plugin é descarregado do runtime, some das listas de bundles e
+	 * plugins disponíveis e o JAR é apagado do disco.
+	 *
+	 * @throws IOException se a criação do JAR falhar
+	 */
+	@Test
+	void deleteBundleRemovesLoadedPluginAndJar() throws IOException {
+		Path jar = createPluginJar(pluginsDir.resolve("demo-1.0.0.jar"), "demo", "1.0.0",
+				FixturePlugin.class.getName(), Map.of());
+		assertTrue(adapter.install(jar).success());
+
+		adapter.deleteBundle("demo");
+
+		assertTrue(adapter.bundles().stream().noneMatch(plugin -> "demo".equals(plugin.getPluginId())));
+		assertTrue(adapter.availablePlugins().stream().noneMatch(plugin -> "demo".equals(plugin.getPluginId())));
+		assertFalse(Files.exists(jar));
+	}
+
+	/**
+	 * Cenário: JAR válido na pasta de plugins que ainda não foi carregado no gerenciador.<br>
+	 * Ação: chama {@code deleteBundle("aguardando")}.<br>
+	 * Resultado esperado: o JAR é apagado do disco e uma nova tentativa retorna
+	 * {@code NOT_INSTALLED}.
+	 *
+	 * @throws IOException se a criação do JAR falhar
+	 */
+	@Test
+	void deleteBundleRemovesDiscoveredJarNotLoaded() throws IOException {
+		Path jar = createPluginJar(pluginsDir.resolve("aguardando-1.0.0.jar"), "aguardando", "1.0.0",
+				FixturePlugin.class.getName(), Map.of());
+
+		adapter.deleteBundle("aguardando");
+
+		assertFalse(Files.exists(jar));
+		PluginUninstallResult again = adapter.uninstall("aguardando");
+		assertFalse(again.success());
+		assertEquals(PluginInstallErrorCode.NOT_INSTALLED, again.errorCode());
+	}
+
+	/**
 	 * Verifica que o plugin está carregado no adaptador com a versão e o estado esperados.
 	 *
 	 * @param pluginId identificador do plugin

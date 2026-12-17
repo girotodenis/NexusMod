@@ -336,7 +336,7 @@ public class PluginLoader implements PluginWatcherSync {
 
 	/**
 	 * Detecta os plugins presentes em {@code loadedPlugins} que não estão mais
-	 * entre os JARs encontrados, desinstalando aqueles que não estejam mais
+	 * entre os JARs encontrados, desinstalando aqueles que ainda estejam
 	 * carregados no runtime e notificando o {@link Listener}.
 	 *
 	 * @param findJar conjunto de caminhos canônicos dos JARs atualmente presentes
@@ -350,12 +350,12 @@ public class PluginLoader implements PluginWatcherSync {
 					rm.add(path);
 					boolean stillLoaded = pluginManager.bundles().stream()
 							.anyMatch(p -> pluginId.equals(p.getPluginId()));
-					if (!stillLoaded) {
+					if (stillLoaded) {
 						log.trace("remover: {}", pluginId);
 						pluginManager.uninstallBundle(pluginId);
-						if (listener != null) {
-							listener.onPluginRemoved(pluginId);
-						}
+					}
+					if (listener != null) {
+						listener.onPluginRemoved(pluginId);
 					}
 				}
 			});

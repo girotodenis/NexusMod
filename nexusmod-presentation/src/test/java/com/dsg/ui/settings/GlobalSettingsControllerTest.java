@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
@@ -221,7 +222,7 @@ class GlobalSettingsControllerTest {
 	 * Cenário: serviço de atualizações retorna um status de plugin ainda não
 	 * instalado, com release do catálogo. Ação: inicializa o controller e abre o
 	 * painel. Resultado esperado: a linha do plugin contém os botões
-	 * {@code "Instalar"} (habilitado) e {@code "Origem"}.
+	 * {@code "Instalar"} (habilitado), sem botão {@code "Origem"}.
 	 * @throws Exception se a execução na EDT for interrompida
 	 */
 	@Test
@@ -231,7 +232,7 @@ class GlobalSettingsControllerTest {
 				"https://example.github.io/plugin-catalogo/releases/plugin-catalogo-1.2.0.jar",
 				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1024L,
 				"Notas", Instant.parse("2026-12-15T12:00:00Z"), "Plugin Catálogo",
-				"Plugin publicado no catálogo");
+				"Plugin para validação e gráficos");
 		PluginUpdateStatus catalogOnly = new PluginUpdateStatus("plugin-catalogo", null, "1.2.0", false,
 				false, List.of(), release, Instant.parse("2026-12-15T12:00:00Z"), null);
 		SettingsService settings = new InMemorySettings();
@@ -247,7 +248,18 @@ class GlobalSettingsControllerTest {
 		assertNotNull(catalogRow);
 		assertNotNull(findButton(catalogRow, "Instalar"));
 		assertTrue(findButton(catalogRow, "Instalar").isEnabled());
-		assertNotNull(findButton(catalogRow, "Origem"));
+		assertNotNull(findLabel(catalogRow, "Plugin para validação e gráficos"));
+		assertNull(findButton(catalogRow, "Origem"));
+	}
+
+	@Test
+	void pluginInstaladoNaoExibeBotaoOrigem() throws Exception {
+		Plugin plugin = new Plugin("plugin-demo", "1.0.0", "STARTED", "Demo");
+		plugin.setHomepage("https://example.com/plugin");
+		JPanel row = findPluginRow(buildPluginsPanel(plugin, null), "plugin-demo");
+		assertNotNull(row);
+		assertNull(findButton(row, "Origem"));
+		assertNotNull(findButton(row, "Remover"));
 	}
 
 	/**
@@ -331,6 +343,61 @@ class GlobalSettingsControllerTest {
 	}
 
 	/**
+	 * Verifica que uma seção contribuída por um plugin aparece e desaparece da
+	 * tela aberta sem precisar sair e reabrir as configurações.
+	 * <p>
+	 * Cenário: tela de configurações inicializada sem contribuidores. Ação:
+	 * registra um {@link SettingsContributor} a partir de outra thread, aguarda a
+	 * atualização na EDT e depois o remove, aguardando novamente. Resultado
+	 * esperado: o rótulo do campo contribuído aparece após o registro e some após
+	 * a remoção.
+	 * @throws Exception se a execução na EDT ou a thread auxiliar for interrompida
+	 */
+	@Test
+	void contribuicaoDePluginApareceESomeComTelaAberta() throws Exception {
+		InMemorySettings settings = new InMemorySettings();
+		GlobalSettingsController controller = new GlobalSettingsController(null, new FakeOsgi(), settings,
+				new ThemeManager(null, settings), new FakeUpdateService());
+		SwingUtilities.invokeAndWait(() -> controller.onInit(null));
+		JPanel panel = controller.getPanel();
+
+		assertNull(findLabel(panel, "Opção do plugin"));
+		SettingsContributor contributor = new SettingsContributor() {
+			@Override
+			public String id() {
+				return "plugin-config";
+			}
+
+			@Override
+			public String title() {
+				return "Plugin Config";
+			}
+
+			@Override
+			public List<com.dsg.nexusmod.ui.SettingsField> fields() {
+				return List.of(com.dsg.nexusmod.ui.SettingsField.bool("ativo", "Opção do plugin", false));
+			}
+		};
+
+		Thread registrar = new Thread(() -> settings.register(contributor));
+		registrar.start();
+		registrar.join();
+		SwingUtilities.invokeAndWait(() -> {
+		});
+
+		assertNotNull(findLabel(panel, "Opção do plugin"));
+
+		Thread remover = new Thread(() -> settings.unregister(contributor));
+		remover.start();
+		remover.join();
+		SwingUtilities.invokeAndWait(() -> {
+		});
+
+		assertNull(findLabel(panel, "Opção do plugin"));
+		controller.onDispose();
+	}
+
+	/**
 	 * Monta o painel de plugins com um plugin instalado e um status controlado.
 	 * @param plugin plugin que será exibido pelo {@link FakeOsgi}
 	 * @param status status de atualização retornado pelo {@link FakeUpdateService}
@@ -359,6 +426,21 @@ class GlobalSettingsControllerTest {
 		for (JButton button : findComponents(root, JButton.class)) {
 			if (text.equals(button.getText())) {
 				return button;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Localiza um rótulo com o texto exato informado em uma árvore de componentes.
+	 * @param root componente raiz da busca
+	 * @param text texto procurado
+	 * @return o primeiro rótulo encontrado, ou {@code null} se não houver
+	 */
+	private static JLabel findLabel(Container root, String text) {
+		for (JLabel label : findComponents(root, JLabel.class)) {
+			if (text.equals(label.getText())) {
+				return label;
 			}
 		}
 		return null;
@@ -409,6 +491,10 @@ class GlobalSettingsControllerTest {
 		private final Map<String, Map<String, String>> values = new java.util.LinkedHashMap<>();
 		/** Contador de chamadas ao método {@link #set(String, String, String)}. */
 		private int setCalls;
+		/** Contribuidores de configurações registrados pelo teste. */
+		private final List<SettingsContributor> contributors = new CopyOnWriteArrayList<>();
+		/** Listeners notificados quando os contribuidores mudam. */
+		private final List<Runnable> contributorListeners = new CopyOnWriteArrayList<>();
 
 		/**
 		 * Obtém um valor armazenado ou o padrão informado.
@@ -450,20 +536,57 @@ class GlobalSettingsControllerTest {
 		}
 
 		/**
-		 * Ignora o registro de contribuidores de configurações.
+		 * Registra um contribuidor e notifica os listeners.
 		 * @param contributor contribuidor de configurações
 		 */
 		@Override
 		public void register(SettingsContributor contributor) {
+			if (contributor != null) {
+				contributors.add(contributor);
+				contributorListeners.forEach(Runnable::run);
+			}
 		}
 
 		/**
-		 * Retorna uma lista vazia de contribuidores.
-		 * @return lista vazia
+		 * Remove um contribuidor e notifica os listeners.
+		 * @param contributor contribuidor a remover
+		 */
+		@Override
+		public void unregister(SettingsContributor contributor) {
+			if (contributor != null && contributors.remove(contributor)) {
+				contributorListeners.forEach(Runnable::run);
+			}
+		}
+
+		/**
+		 * Retorna os contribuidores registrados.
+		 * @return nova lista com os contribuidores ativos
 		 */
 		@Override
 		public List<SettingsContributor> getContributors() {
-			return List.of();
+			return new ArrayList<>(contributors);
+		}
+
+		/**
+		 * Registra um listener de mudanças nos contribuidores.
+		 * @param listener callback a registrar
+		 */
+		@Override
+		public void addContributorsListener(Runnable listener) {
+			if (listener != null) {
+				contributorListeners.add(listener);
+			}
+		}
+
+		/**
+		 * Remove um listener de mudanças nos contribuidores.
+		 * @param listener callback a remover
+		 */
+		@Override
+		public void removeContributorsListener(Runnable listener) {
+			if (listener != null) {
+				contributorListeners.remove(listener);
+			}
 		}
 	}
 

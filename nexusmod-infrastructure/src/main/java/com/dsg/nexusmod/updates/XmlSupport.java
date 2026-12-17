@@ -1,16 +1,23 @@
 package com.dsg.nexusmod.updates;
 
 import java.io.ByteArrayInputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.ErrorHandler;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
@@ -33,6 +40,11 @@ import org.xml.sax.SAXParseException;
  * ambiguidades em XMLs aninhados.</p>
  */
 final class XmlSupport {
+
+    private static final Logger log = LoggerFactory.getLogger(XmlSupport.class);
+    private static final Pattern LATIN1_DECLARATION = Pattern.compile(
+            "^<\\?xml\\s+[^?]*\\bencoding\\s*=\\s*['\"]ISO-8859-1['\"]",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * Construtor privado: a classe é utilitária e expõe apenas métodos
@@ -67,7 +79,12 @@ final class XmlSupport {
                 throw new SAXException("Entidades externas não são permitidas");
             });
             builder.setErrorHandler(new SilentErrorHandler());
-            return builder.parse(new ByteArrayInputStream(xml));
+            InputSource source = new InputSource(new ByteArrayInputStream(xml));
+            if (isUtf8MisdeclaredAsLatin1(xml)) {
+                log.warn("{} declara ISO-8859-1, mas contém UTF-8; interpretando como UTF-8", documentLabel);
+                source.setEncoding(StandardCharsets.UTF_8.name());
+            }
+            return builder.parse(source);
         } catch (SAXParseException ex) {
             throw new PluginUpdateException(
                     PluginUpdateErrorCode.CATALOG_INVALID,
@@ -81,6 +98,32 @@ final class XmlSupport {
                     PluginUpdateErrorCode.CATALOG_INVALID,
                     documentLabel + " inválido: não foi possível interpretar o XML",
                     ex);
+        }
+    }
+
+    // UTF-8 válido também pode representar texto ISO-8859-1; a preferência é
+    // intencional para compatibilidade com catálogos publicados incorretamente.
+    private static boolean isUtf8MisdeclaredAsLatin1(byte[] xml) {
+        int prefixLength = Math.min(xml.length, 512);
+        String prefix = new String(xml, 0, prefixLength, StandardCharsets.ISO_8859_1);
+        if (!LATIN1_DECLARATION.matcher(prefix).find()) {
+            return false;
+        }
+        boolean nonAscii = false;
+        for (byte value : xml) {
+            if (value < 0) {
+                nonAscii = true;
+                break;
+            }
+        }
+        if (!nonAscii) {
+            return false;
+        }
+        try {
+            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(xml));
+            return true;
+        } catch (CharacterCodingException ex) {
+            return false;
         }
     }
 

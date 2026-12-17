@@ -788,6 +788,50 @@ class PluginCatalogClientTest {
         assertEquals(List.of("/plugins.xml", "/plugin-renda/plugin.xml"), paths);
     }
 
+    @Test
+    void catalogoLatin1DeclaradoAceitaBytesUtf8OuLatin1() throws IOException {
+        String catalog = """
+                <?xml version="1.0" encoding="ISO-8859-1"?>
+                <plugins schemaVersion="2">
+                  <plugin id="renda-plugin">
+                    <name>Gestão</name>
+                    <description>Validação e gráficos</description>
+                    <url>%s/plugin-renda/</url>
+                  </plugin>
+                </plugins>
+                """;
+        String metadata = """
+                <?xml version="1.0" encoding="ISO-8859-1"?>
+                <plugin id="renda-plugin">
+                  <release version="1.2.0">
+                    <sha256>%s</sha256>
+                    <sizeBytes>1024</sizeBytes>
+                    <notes>Correções</notes>
+                  </release>
+                </plugin>
+                """.formatted(VALID_SHA);
+        AtomicInteger encoding = new AtomicInteger();
+        startServer(exchange -> {
+            String xml = exchange.getRequestURI().getPath().equals("/plugins.xml")
+                    ? catalog.formatted(baseUrl) : metadata;
+            byte[] bytes = xml.getBytes(encoding.get() == 0
+                    ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1);
+            exchange.getResponseHeaders().add("Content-Type", "application/xml");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+
+        for (int i = 0; i < 2; i++) {
+            encoding.set(i);
+            PluginRelease release = newClient().fetch().releases().get(0);
+            assertEquals("Gestão", release.name());
+            assertEquals("Validação e gráficos", release.description());
+            assertEquals("Correções", release.notes());
+        }
+    }
+
     /**
      * Verifica que, mesmo quando o catálogo v2 responde 304, os {@code plugin.xml}
      * são revalidados, enviando {@code If-None-Match} e atualizando o catálogo em

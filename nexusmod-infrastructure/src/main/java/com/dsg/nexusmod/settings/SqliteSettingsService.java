@@ -57,6 +57,8 @@ public class SqliteSettingsService implements SettingsService {
 	private final SqlSession session;
 	/** Contribuintes de seções de configuração, seguros para iteração concorrente. */
 	private final List<SettingsContributor> contributors = new CopyOnWriteArrayList<>();
+	/** Listeners notificados quando a lista de contribuintes muda. */
+	private final List<Runnable> contributorsListeners = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Cria o serviço sobre a sessão informada e garante a existência da tabela
@@ -164,6 +166,7 @@ public class SqliteSettingsService implements SettingsService {
 	public void register(SettingsContributor contributor) {
 		if (contributor != null) {
 			contributors.add(contributor);
+			notifyContributorsChanged();
 		}
 	}
 
@@ -176,8 +179,9 @@ public class SqliteSettingsService implements SettingsService {
 	 */
 	@Override
 	public void unregister(SettingsContributor contributor) {
-		if (contributor != null) {
-			contributors.removeIf(current -> current == contributor || current.id().equals(contributor.id()));
+		if (contributor != null
+				&& contributors.removeIf(current -> current == contributor || current.id().equals(contributor.id()))) {
+			notifyContributorsChanged();
 		}
 	}
 
@@ -190,5 +194,44 @@ public class SqliteSettingsService implements SettingsService {
 	@Override
 	public List<SettingsContributor> getContributors() {
 		return new ArrayList<>(contributors);
+	}
+
+	/**
+	 * Registra um listener de mudanças na lista de contribuintes, ignorando
+	 * valores nulos.
+	 *
+	 * @param listener callback a registrar
+	 */
+	@Override
+	public void addContributorsListener(Runnable listener) {
+		if (listener != null) {
+			contributorsListeners.add(listener);
+		}
+	}
+
+	/**
+	 * Remove um listener previamente registrado.
+	 *
+	 * @param listener callback a remover
+	 */
+	@Override
+	public void removeContributorsListener(Runnable listener) {
+		if (listener != null) {
+			contributorsListeners.remove(listener);
+		}
+	}
+
+	/**
+	 * Notifica todos os listeners de mudanças na lista de contribuintes,
+	 * isolando falhas individuais para não interromper o registro do plugin.
+	 */
+	private void notifyContributorsChanged() {
+		for (Runnable listener : contributorsListeners) {
+			try {
+				listener.run();
+			} catch (RuntimeException e) {
+				log.warn("Listener de contribuintes de configuração lançou exceção", e);
+			}
+		}
 	}
 }

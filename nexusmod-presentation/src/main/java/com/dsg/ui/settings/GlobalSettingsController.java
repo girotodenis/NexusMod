@@ -4,7 +4,9 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.swing.BorderFactory;
@@ -13,6 +15,10 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.UiHost;
@@ -53,6 +59,9 @@ import com.dsg.ui.theme.ThemeManager;
  */
 public class GlobalSettingsController implements ControllerContent<JPanel> {
 
+	/** Logger para falhas ao registrar listeners de contribuintes. */
+	private static final Logger log = LoggerFactory.getLogger(GlobalSettingsController.class);
+
 	/** Shell principal usada pelas seções para aplicar mudanças e notificar. */
 	private final AppController root;
 	/** Serviço de configurações e registro de contribuições de seções. */
@@ -74,6 +83,16 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	private JList<String> sectionList;
 	/** Mapa do título exibido na lista para a chave do cartão correspondente. */
 	private final Map<String, String> titleToCardKey = new LinkedHashMap<>();
+	/** Mapa da chave do cartão para o título correspondente. */
+	private final Map<String, String> cardKeyToTitle = new LinkedHashMap<>();
+	/** Mapa da chave do cartão para o componente da seção. */
+	private final Map<String, JPanel> sectionPanels = new LinkedHashMap<>();
+	/** Chaves das seções contribuídas por plugins atualmente exibidas. */
+	private final List<String> contributedSectionKeys = new ArrayList<>();
+	/** Callback registrado no serviço de configurações para atualizar contribuições. */
+	private final Runnable contributorsListener = this::onContributorsChanged;
+	/** Indica se o listener de contribuições está registrado no serviço. */
+	private boolean contributorsListenerRegistered;
 
 	/** Seção de plugins instalados (ativação, remoção, update, rollback). */
 	private PluginsSettingsSection pluginsSection;
@@ -180,12 +199,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		appearanceSection = new AppearanceSettingsSection(root, settingsService, themeManager);
 		addSection("appearance", "Aparência", appearanceSection);
 
-		if (settingsService != null) {
-			for (SettingsContributor contributor : settingsService.getContributors()) {
-				addSection("contrib-" + contributor.id(), contributor.title(),
-						renderContribution(contributor));
-			}
-		}
+		refreshContributionSections();
 
 		sectionList.addListSelectionListener(e -> {
 			if (!e.getValueIsAdjusting()) {
@@ -198,6 +212,10 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		});
 
 		sectionList.setSelectedIndex(0);
+		String initialKey = titleToCardKey.get(sectionList.getSelectedValue());
+		if (initialKey != null) {
+			cardLayout.show(cardPanel, initialKey);
+		}
 
 		panel.add(listScroll, BorderLayout.WEST);
 		panel.add(cardPanel, BorderLayout.CENTER);
@@ -272,7 +290,133 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	private void addSection(String key, String title, JPanel content) {
 		sectionModel.addElement(title);
 		titleToCardKey.put(title, key);
+		cardKeyToTitle.put(key, title);
+		sectionPanels.put(key, content);
 		cardPanel.add(content, key);
+	}
+
+	/**
+	 * Remove uma seção da lista lateral e do {@link CardLayout}.
+	 *
+	 * @param key chave do cartão a remover
+	 */
+	private void removeSection(String key) {
+		String title = cardKeyToTitle.remove(key);
+		if (title != null) {
+			titleToCardKey.remove(title);
+			sectionModel.removeElement(title);
+		}
+		JPanel content = sectionPanels.remove(key);
+		if (content != null) {
+			cardPanel.remove(content);
+		}
+	}
+
+	/**
+	 * Ressincroniza as seções contribuídas por plugins com o
+	 * {@link SettingsService}, preservando a seção selecionada quando possível.
+	 *
+	 * <p>Deve executar na EDT. Remove os cartões de contribuições anteriores e
+	 * recria um cartão para cada contribuidor atual, permitindo que plugins
+	 * instalados ou descarregados com a tela aberta atualizem a lista sem exigir
+	 * sair e reabrir as configurações.</p>
+	 */
+	private void refreshContributionSections() {
+		if (cardPanel == null || sectionList == null || sectionModel == null) {
+			return;
+		}
+		String selectedTitle = sectionList.getSelectedValue();
+		for (String key : new ArrayList<>(contributedSectionKeys)) {
+			removeSection(key);
+		}
+		contributedSectionKeys.clear();
+		if (settingsService != null) {
+			int collisionIndex = 0;
+			for (SettingsContributor contributor : settingsService.getContributors()) {
+				if (contributor == null) {
+					continue;
+				}
+				String baseKey = "contrib-" + contributor.id();
+				String key = baseKey;
+				while (cardKeyToTitle.containsKey(key)) {
+					key = baseKey + "-" + (++collisionIndex);
+				}
+				addSection(key, contributor.title(), renderContribution(contributor));
+				contributedSectionKeys.add(key);
+			}
+		}
+		if (!sectionModel.isEmpty()) {
+			int restoreIndex = selectedTitle == null ? 0 : sectionModel.indexOf(selectedTitle);
+			if (restoreIndex < 0) {
+				restoreIndex = 0;
+			}
+			if (sectionList.getSelectedIndex() != restoreIndex) {
+				sectionList.setSelectedIndex(restoreIndex);
+			} else {
+				String key = titleToCardKey.get(sectionList.getSelectedValue());
+				if (key != null) {
+					cardLayout.show(cardPanel, key);
+				}
+			}
+		}
+		cardPanel.revalidate();
+		cardPanel.repaint();
+	}
+
+	/**
+	 * Reage a alterações na lista de contribuidores do {@link SettingsService},
+	 * agendando a reconstrução das seções na EDT.
+	 */
+	private void onContributorsChanged() {
+		if (!contributorsListenerRegistered) {
+			return;
+		}
+		Runnable refreshTask = () -> {
+			if (contributorsListenerRegistered) {
+				refreshContributionSections();
+			}
+		};
+		if (SwingUtilities.isEventDispatchThread()) {
+			refreshTask.run();
+		} else {
+			try {
+				SwingUtilities.invokeLater(refreshTask);
+			} catch (RuntimeException ex) {
+				log.warn("Erro ao agendar atualização das seções contribuídas", ex);
+			}
+		}
+	}
+
+	/**
+	 * Registra de forma idempotente o listener de contribuições no serviço de
+	 * configurações.
+	 */
+	private void attachContributorsListener() {
+		if (settingsService == null || contributorsListenerRegistered) {
+			return;
+		}
+		try {
+			settingsService.addContributorsListener(contributorsListener);
+			contributorsListenerRegistered = true;
+		} catch (RuntimeException ex) {
+			log.warn("Não foi possível registrar o listener de contribuições de configuração", ex);
+		}
+	}
+
+	/**
+	 * Remove o listener de contribuições, se estiver registrado.
+	 */
+	private void detachContributorsListener() {
+		if (settingsService == null || !contributorsListenerRegistered) {
+			return;
+		}
+		try {
+			settingsService.removeContributorsListener(contributorsListener);
+		} catch (RuntimeException ex) {
+			log.warn("Não foi possível remover o listener de contribuições de configuração", ex);
+		} finally {
+			contributorsListenerRegistered = false;
+		}
 	}
 
 	/**
@@ -304,6 +448,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	public void onInit(UiHost contextApp) {
 		getPanel();
 		updateSection.activate();
+		attachContributorsListener();
 		refresh();
 	}
 
@@ -320,6 +465,8 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	public void onChage(UiHost contextApp) {
 		getPanel();
 		updateSection.attachUpdateListener();
+		attachContributorsListener();
+		refreshContributionSections();
 		refresh();
 	}
 
@@ -331,6 +478,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	@OnHide
 	public void onHide() {
 		updateSection.deactivate();
+		detachContributorsListener();
 	}
 
 	/**

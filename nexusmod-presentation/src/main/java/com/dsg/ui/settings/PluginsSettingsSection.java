@@ -2,7 +2,6 @@ package com.dsg.ui.settings;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -10,10 +9,8 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.io.File;
-import java.net.URI;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -36,7 +33,6 @@ import org.slf4j.LoggerFactory;
 import com.dsg.nexusmod.events.LoadMenuRequested;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.osgi.PluginState;
-import com.dsg.nexusmod.updates.PluginRelease;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
 import com.dsg.ui.AppController;
 
@@ -48,7 +44,7 @@ import com.dsg.ui.AppController;
  * um arquivo {@code .jar} local, ativar/desativar
  * ({@code PluginState.STARTED}), remover do disco, atualizar para a nova versão
  * disponível e voltar (rollback) para versões anteriores. Também mostra a
- * origem do plugin, uma badge de nova versão e mensagens de erro de atualização
+ * uma badge de nova versão e mensagens de erro de atualização
  * derivadas de {@link com.dsg.nexusmod.updates.PluginUpdateStatus}.</p>
  *
  * <p>A renderização e todos os handlers rodam na EDT do Swing. Operações de
@@ -183,16 +179,12 @@ public class PluginsSettingsSection extends JPanel {
 		private final PluginUpdateStatus status;
 		/** Modelo puro de UI derivado do status e do estado de operações. */
 		private final PluginUpdateUiModel model;
-		/** URL da página de origem/homepage do plugin, ou {@code null}. */
-		private final String originUrl;
 		/** Botão de ativar/desativar o plugin. */
 		private final JToggleButton toggleButton;
 		/** Botão de remover o plugin do disco. */
 		private final JButton deleteButton;
 		/** Botão de atualizar o plugin; {@code null} sem serviço de updates. */
 		private final JButton updateButton;
-		/** Botão de abrir a origem; {@code null} se não há URL. */
-		private final JButton originButton;
 		/** Seletor de versões de rollback; {@code null} se não aplicável. */
 		private final JComboBox<String> rollbackCombo;
 		/** Botão de rollback; {@code null} se não aplicável. */
@@ -215,7 +207,6 @@ public class PluginsSettingsSection extends JPanel {
 			boolean anyOperation = updates.anyOperationInProgress();
 			this.model = new PluginUpdateUiModel(status, updates.checkingUpdates.get(), updating, rollbacking,
 					anyOperation);
-			this.originUrl = resolveOriginUrl();
 
 			setLayout(new GridBagLayout());
 			setBorder(BorderFactory.createTitledBorder(plugin.getPluginId()));
@@ -244,15 +235,6 @@ public class PluginsSettingsSection extends JPanel {
 			gbc.fill = GridBagConstraints.NONE;
 
 			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-			JButton originBtn = null;
-			if (originUrl != null) {
-				originBtn = new JButton("Origem");
-				originBtn.setToolTipText(originUrl);
-				originBtn.addActionListener(e -> openOrigin());
-				buttons.add(originBtn);
-			}
-			originButton = originBtn;
-
 			JComboBox<String> rollbackBox = null;
 			JButton rollbackBtn = null;
 			if (updates.hasService() && model.hasRollbackCandidates()) {
@@ -322,53 +304,6 @@ public class PluginsSettingsSection extends JPanel {
 		}
 
 		/**
-		 * Resolve a URL de origem do plugin, priorizando o campo homepage.
-		 *
-		 * @return homepage do plugin, ou {@code release().pageUrl()} quando a
-		 *         homepage estiver ausente, ou {@code null} se nenhuma URL existir
-		 */
-		private String resolveOriginUrl() {
-			String homepage = plugin.getHomepage();
-			if (homepage != null && !homepage.isBlank()) {
-				return homepage.trim();
-			}
-			if (status != null && status.release() != null) {
-				String pageUrl = status.release().pageUrl();
-				if (pageUrl != null && !pageUrl.isBlank()) {
-					return pageUrl.trim();
-				}
-			}
-			return null;
-		}
-
-		/**
-		 * Abre no navegador padrão a página de origem do plugin.
-		 *
-		 * <p>Usa {@link Desktop#browse(URI)}. Se a área de trabalho não suportar
-		 * navegação ou a URI for inválida, registra aviso e exibe diálogo de erro
-		 * na EDT.</p>
-		 */
-		private void openOrigin() {
-			if (originUrl == null) {
-				return;
-			}
-			try {
-				if (!Desktop.isDesktopSupported()) {
-					throw new UnsupportedOperationException("A área de trabalho não suporta abertura de navegador");
-				}
-				Desktop desktop = Desktop.getDesktop();
-				if (!desktop.isSupported(Desktop.Action.BROWSE)) {
-					throw new UnsupportedOperationException("A área de trabalho não suporta abertura de navegador");
-				}
-				desktop.browse(URI.create(originUrl));
-			} catch (Exception ex) {
-				log.warn("Não foi possível abrir a origem do plugin {}: {}", plugin.getPluginId(), ex.getMessage());
-				updates.showErrorDialog("Não foi possível abrir a página do plugin",
-						ex.getMessage() == null ? "Erro desconhecido" : ex.getMessage());
-			}
-		}
-
-		/**
 		 * Habilita ou desabilita os botões de ação da linha.
 		 *
 		 * <p>Update e rollback respeitam também o modelo
@@ -382,9 +317,6 @@ public class PluginsSettingsSection extends JPanel {
 			deleteButton.setEnabled(enabled);
 			if (updateButton != null) {
 				updateButton.setEnabled(enabled && model.isUpdateButtonEnabled());
-			}
-			if (originButton != null) {
-				originButton.setEnabled(enabled);
 			}
 			if (rollbackButton != null) {
 				rollbackButton.setEnabled(enabled && model.isRollbackButtonEnabled());
@@ -656,23 +588,34 @@ public class PluginsSettingsSection extends JPanel {
 		}
 
 		/**
-		 * Confirma e remove o JAR do plugin do disco.
+		 * Confirma e desinstala o plugin, removendo-o do runtime e do disco.
 		 *
-		 * <p>Após confirmação, chama {@code deleteBundle(id)}, remove o menu do
-		 * plugin da shell, recarrega os menus e atualiza a tela.</p>
+		 * <p>Após confirmação, chama {@code deleteBundle(id)} (que descarrega o
+		 * plugin e apaga o JAR), remove o menu do plugin da shell, recarrega os menus
+		 * e atualiza a tela. Falhas são registradas e exibidas ao usuário.</p>
 		 */
 		private void delete() {
 			String id = plugin.getPluginId();
 			int confirm = JOptionPane.showConfirmDialog(updates.parentFrame(),
 					"Remover o plugin '" + id + "' do disco?", "Remover plugin", JOptionPane.YES_NO_OPTION);
-			if (confirm == JOptionPane.YES_OPTION) {
-				updates.osgiService().deleteBundle(id);
-				if (root != null) {
-					root.removeMenuByPlugin(id);
-				}
-				reloadMenus();
-				refreshAll.run();
+			if (confirm != JOptionPane.YES_OPTION) {
+				return;
 			}
+			try {
+				updates.osgiService().deleteBundle(id);
+			} catch (RuntimeException ex) {
+				log.warn("Erro ao remover o plugin {}", id, ex);
+				String message = PluginUpdateSection.formatErrorMessage(ex);
+				updates.showErrorDialog("Erro ao remover plugin",
+						"Falha ao remover o plugin '" + id + "': " + message);
+				updates.notifyError("Erro ao remover o plugin '" + id + "': " + message);
+				return;
+			}
+			if (root != null) {
+				root.removeMenuByPlugin(id);
+			}
+			reloadMenus();
+			refreshAll.run();
 		}
 	}
 }

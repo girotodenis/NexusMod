@@ -336,14 +336,22 @@ public class Pf4jOSGiAdapter implements PluginRuntime, PluginInstallService {
 	}
 
 	/**
-	 * Remove o JAR do plugin do disco e limpa sua marcação de desativado, delegando ao
-	 * {@link Pf4jLifecycleAdapter}.
+	 * Desinstala completamente o plugin (parando-o, liberando extensões/observers/serviços,
+	 * removendo-o do {@link PluginManager} e apagando o JAR do disco), delegando ao
+	 * {@link PluginInstallCoordinator#uninstall(String)}. Quando a desinstalação falha,
+	 * apenas registra um aviso, pois o contrato legado não retorna resultado.
 	 *
 	 * @param pluginId identificador do plugin
 	 */
 	@Override
 	public void deleteBundle(String pluginId) {
-		lifecycle.deleteBundle(pluginId);
+		PluginUninstallResult result = coordinator.uninstall(pluginId);
+		if (result.success()) {
+			lifecycle.removeDisabled(pluginId);
+		} else {
+			org.slf4j.LoggerFactory.getLogger(Pf4jOSGiAdapter.class)
+					.warn("Falha ao remover o plugin {} [{}]: {}", pluginId, result.errorCode(), result.message());
+		}
 	}
 
 	/**
