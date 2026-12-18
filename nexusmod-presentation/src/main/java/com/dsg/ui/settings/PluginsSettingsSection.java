@@ -11,8 +11,14 @@ import java.awt.Insets;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -24,8 +30,10 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
@@ -35,11 +43,14 @@ import org.slf4j.LoggerFactory;
 import com.dsg.nexusmod.events.LoadMenuRequested;
 import com.dsg.nexusmod.osgi.Plugin;
 import com.dsg.nexusmod.osgi.PluginState;
+import com.dsg.nexusmod.updates.PluginRelease;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
 import com.dsg.ui.AppController;
 
 /**
- * Painel da seção <b>Plugins instalados</b> das configurações globais.
+ * Painel da seção <b>Plugins</b> das configurações globais: uma única lista
+ * com os plugins instalados no topo (marcados como instalados) e, abaixo,
+ * os plugins disponíveis no catálogo.
  *
  * <p>Lista os plugins conhecidos pelo {@link com.dsg.nexusmod.application.PluginManagementUseCase} (via
  * {@link PluginUpdateSection}) e oferece ações por linha: instalar a partir de
@@ -76,9 +87,13 @@ public class PluginsSettingsSection extends JPanel {
 	private final Runnable refreshAll;
 	/** Container vertical com uma linha {@link PluginRow} por plugin. */
 	private final JPanel listPanel;
+	/** Campo de edição da URL do catálogo; {@code null} se não houver serviço. */
+	private JTextField catalogUrlField;
+	/** Botão de verificação manual de atualizações; {@code null} sem serviço. */
+	private JButton checkUpdatesButton;
 
 	/**
-	 * Cria a seção de plugins instalados na EDT.
+	 * Cria a seção de plugins na EDT.
 	 *
 	 * @param root shell principal; pode ser {@code null}, caso em que não há
 	 *        remoção de menu nem disparo de recarga
@@ -93,14 +108,36 @@ public class PluginsSettingsSection extends JPanel {
 		};
 		setLayout(new BorderLayout());
 
+		JPanel top = new JPanel(new BorderLayout(0, 6));
+		if (updates.hasService()) {
+			JPanel catalogRow = new JPanel(new BorderLayout(6, 0));
+			catalogRow.add(new JLabel("URL do catálogo:"), BorderLayout.WEST);
+			catalogUrlField = new JTextField(currentCatalogUrl());
+			catalogRow.add(catalogUrlField, BorderLayout.CENTER);
+			JPanel catalogButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+			JButton saveUrlButton = new JButton("Salvar URL");
+			saveUrlButton.addActionListener(e -> saveCatalogUrl(catalogUrlField.getText()));
+			JButton restoreDefaultButton = new JButton("Restaurar padrão");
+			restoreDefaultButton.addActionListener(e -> restoreDefaultCatalogUrl());
+			catalogButtons.add(saveUrlButton);
+			catalogButtons.add(restoreDefaultButton);
+			catalogRow.add(catalogButtons, BorderLayout.EAST);
+			top.add(catalogRow, BorderLayout.NORTH);
+		}
+
+		JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
 		JButton installButton = new JButton("Instalar plugin...");
 		installButton.addActionListener(e -> installPlugin());
 		JButton refreshButton = new JButton("Atualizar");
 		refreshButton.addActionListener(e -> refreshAll.run());
-
-		JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-		top.add(installButton);
-		top.add(refreshButton);
+		actions.add(installButton);
+		actions.add(refreshButton);
+		if (updates.hasService()) {
+			checkUpdatesButton = new JButton("Verificar atualizações");
+			checkUpdatesButton.addActionListener(e -> checkForUpdates());
+			actions.add(checkUpdatesButton);
+		}
+		top.add(actions, BorderLayout.CENTER);
 		add(top, BorderLayout.NORTH);
 
 		listPanel = new SettingsListPanel();
@@ -135,22 +172,275 @@ public class PluginsSettingsSection extends JPanel {
 	}
 
 	/**
-	 * Reconstrói a lista de plugins instalados na EDT.
+	 * Reconstrói a lista única de plugins na EDT.
 	 *
-	 * <p>Remove todas as linhas e recria uma {@link PluginRow} para cada item de
-	 * {@code updates.osgiService().availablePlugins()}; ao final revalida e
-	 * repinta o painel.</p>
+	 * <p>Os plugins instalados aparecem primeiro, marcados como instalados; na
+	 * sequência vêm os plugins disponíveis apenas no catálogo. Um plugin
+	 * instalado manualmente que também exista no catálogo aparece uma única vez,
+	 * como instalado.</p>
 	 */
 	public void refresh() {
 		listPanel.removeAll();
+		Set<String> installedIds = new HashSet<>();
+		List<Plugin> installed = new ArrayList<>();
 		List<Plugin> plugins = updates.osgiService().availablePlugins();
 		if (plugins != null) {
 			for (Plugin plugin : plugins) {
-				listPanel.add(new PluginRow(plugin));
+				if (plugin == null) {
+					continue;
+				}
+				installed.add(plugin);
+				if (plugin.getPluginId() != null) {
+					installedIds.add(plugin.getPluginId());
+				}
 			}
+		}
+		installed.sort(Comparator.comparing(plugin -> plugin.getPluginId() == null ? "" : plugin.getPluginId()));
+
+		List<PluginUpdateStatus> catalogItems = new ArrayList<>();
+		if (updates.hasService()) {
+			try {
+				Map<String, PluginUpdateStatus> statuses = updates.service().statuses();
+				if (statuses != null) {
+					for (PluginUpdateStatus status : statuses.values()) {
+						if (status != null && status.release() != null
+								&& !installedIds.contains(status.pluginId())) {
+							catalogItems.add(status);
+						}
+					}
+				}
+			} catch (RuntimeException ex) {
+				log.warn("Não foi possível listar os plugins disponíveis no catálogo", ex);
+			}
+			catalogItems.sort(Comparator.comparing(PluginUpdateStatus::pluginId,
+					Comparator.nullsLast(String::compareTo)));
+		}
+
+		for (Plugin plugin : installed) {
+			listPanel.add(new PluginRow(plugin));
+		}
+		for (PluginUpdateStatus status : catalogItems) {
+			listPanel.add(new CatalogRow(status.release()));
 		}
 		listPanel.revalidate();
 		listPanel.repaint();
+	}
+
+	/**
+	 * Ressincroniza o campo de URL com o valor atual do serviço.
+	 *
+	 * <p>Deve ser chamado na EDT; é usado após salvar/rejeitar a URL para
+	 * descartar texto digitado que não foi persistido.</p>
+	 */
+	void syncCatalogUrlField() {
+		if (catalogUrlField != null && updates.hasService()) {
+			catalogUrlField.setText(currentCatalogUrl());
+		}
+	}
+
+	/**
+	 * Lê a URL do catálogo do serviço de atualização.
+	 *
+	 * @return URL configurada, string vazia quando não definida ou nula, ou
+	 *         string vazia quando a leitura lança {@link RuntimeException}
+	 */
+	private String currentCatalogUrl() {
+		if (!updates.hasService()) {
+			return "";
+		}
+		try {
+			String url = updates.service().getCatalogUrl();
+			return url == null ? "" : url;
+		} catch (RuntimeException ex) {
+			log.warn("Não foi possível ler a URL do catálogo", ex);
+			return "";
+		}
+	}
+
+	/**
+	 * Persiste a URL do catálogo fora da EDT e reporta o resultado.
+	 *
+	 * <p>A gravação é feita por um {@link SwingWorker} porque pode acionar
+	 * validação e verificação do catálogo. No término ({@code done}, executado na
+	 * EDT), restaura o campo, exibe diálogo de erro em caso de
+	 * {@link IllegalArgumentException} ou outras exceções e, em caso de sucesso,
+	 * notifica e invoca {@code refreshAll}.</p>
+	 *
+	 * @param url URL digitada pelo usuário
+	 */
+	private void saveCatalogUrl(String url) {
+		if (!updates.hasService()) {
+			return;
+		}
+		SwingWorker<Void, Void> worker = new SwingWorker<>() {
+			/**
+			 * Executa a persistência da URL na thread de trabalho do
+			 * {@link SwingWorker}.
+			 *
+			 * @return {@code null} sempre; exceções propagam pelo {@code get()}
+			 *         em {@code done()}
+			 */
+			@Override
+			protected Void doInBackground() {
+				updates.service().setCatalogUrl(url);
+				return null;
+			}
+
+			/**
+			 * Conclui o salvamento na EDT, tratando interrupção, validação inválida
+			 * e erros inesperados, ou notificando sucesso e atualizando a tela.
+			 */
+			@Override
+			protected void done() {
+				try {
+					get();
+				} catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+					syncCatalogUrlField();
+					updates.notifyError("Salvamento da URL do catálogo interrompido.");
+					return;
+				} catch (ExecutionException ex) {
+					syncCatalogUrlField();
+					Throwable cause = PluginUpdateSection.unwrap(ex);
+					if (cause instanceof IllegalArgumentException) {
+						String message = cause.getMessage();
+						updates.showErrorDialog("URL do catálogo inválida",
+								message == null || message.isBlank() ? "Informe uma URL HTTPS válida." : message);
+					} else {
+						updates.showErrorDialog("Erro ao salvar URL do catálogo",
+								PluginUpdateSection.formatErrorMessage(cause));
+					}
+					return;
+				}
+				syncCatalogUrlField();
+				updates.notifySuccess("URL do catálogo salva. Verificando atualizações...");
+				refreshAll.run();
+			}
+		};
+		worker.execute();
+	}
+
+	/**
+	 * Obtém a URL padrão do catálogo e delega o salvamento a
+	 * {@link #saveCatalogUrl(String)}.
+	 *
+	 * <p>Se a consulta ao padrão falhar, exibe um diálogo de erro na EDT e não
+	 * altera a configuração.</p>
+	 */
+	private void restoreDefaultCatalogUrl() {
+		if (!updates.hasService()) {
+			return;
+		}
+		String defaultUrl;
+		try {
+			defaultUrl = updates.service().defaultCatalogUrl();
+		} catch (RuntimeException ex) {
+			updates.showErrorDialog("Erro ao restaurar URL padrão",
+					PluginUpdateSection.formatErrorMessage(ex));
+			return;
+		}
+		saveCatalogUrl(defaultUrl);
+	}
+
+	/**
+	 * Dispara uma verificação manual (forçada) de atualizações do catálogo.
+	 *
+	 * <p>Usa {@code updates.checkingUpdates} como trava atômica para evitar
+	 * verificações simultâneas, desabilita o botão, delega ao serviço e agenda
+	 * {@link #finishCheck(Throwable)} na EDT quando o {@link CompletableFuture}
+	 * termina. Exceções síncronas e retorno nulo do serviço são tratados como
+	 * término imediato.</p>
+	 */
+	private void checkForUpdates() {
+		if (!updates.hasService() || !updates.checkingUpdates.compareAndSet(false, true)) {
+			return;
+		}
+		setCheckButtonState(true);
+		refreshAll.run();
+		CompletableFuture<Void> future;
+		try {
+			future = updates.service().checkForUpdates(true);
+		} catch (RuntimeException ex) {
+			finishCheck(ex);
+			return;
+		}
+		if (future == null) {
+			finishCheck(null);
+			return;
+		}
+		future.whenComplete((ignored, error) -> {
+			try {
+				SwingUtilities.invokeLater(() -> finishCheck(error));
+			} catch (RuntimeException ex) {
+				log.warn("Erro ao agendar o término da verificação de atualizações", ex);
+			}
+		});
+	}
+
+	/**
+	 * Finaliza a verificação de atualizações na EDT.
+	 *
+	 * <p>Libera a trava, restaura o botão, apresenta diálogo/notificação de erro
+	 * ou informa quantas atualizações foram encontradas, e recarrega as seções
+	 * via {@code refreshAll}.</p>
+	 *
+	 * @param error exceção ocorrida durante a verificação, ou {@code null} se
+	 *        concluída com sucesso
+	 */
+	private void finishCheck(Throwable error) {
+		updates.checkingUpdates.set(false);
+		setCheckButtonState(false);
+		if (error != null) {
+			String message = PluginUpdateSection.formatErrorMessage(error);
+			updates.showErrorDialog("Erro ao verificar atualizações", message);
+			updates.notifyError("Erro ao verificar atualizações: " + message);
+		} else {
+			int count = countAvailableUpdates();
+			if (count == 0) {
+				updates.notifyInfo("Nenhuma atualização encontrada.");
+			} else {
+				updates.notifyInfo("Verificação concluída: " + count + " atualização(ões) encontrada(s).");
+			}
+		}
+		refreshAll.run();
+	}
+
+	/**
+	 * Ajusta texto e habilitação do botão de verificação na EDT.
+	 *
+	 * @param checking {@code true} durante uma verificação em andamento
+	 */
+	private void setCheckButtonState(boolean checking) {
+		if (checkUpdatesButton == null) {
+			return;
+		}
+		checkUpdatesButton.setEnabled(!checking);
+		checkUpdatesButton.setText(checking ? "Verificando..." : "Verificar atualizações");
+	}
+
+	/**
+	 * Conta os plugins com atualização disponível segundo o serviço.
+	 *
+	 * @return quantidade de status com {@code updateAvailable()}, ou {@code 0}
+	 *         quando não há serviço, o mapa é nulo ou ocorre
+	 *         {@link RuntimeException}
+	 */
+	private int countAvailableUpdates() {
+		if (!updates.hasService()) {
+			return 0;
+		}
+		try {
+			Map<String, PluginUpdateStatus> statuses = updates.service().statuses();
+			if (statuses == null) {
+				return 0;
+			}
+			return (int) statuses.values().stream()
+					.filter(status -> status != null && status.updateAvailable())
+					.count();
+		} catch (RuntimeException ex) {
+			log.warn("Não foi possível contar as atualizações disponíveis", ex);
+			return 0;
+		}
 	}
 
 	/**
@@ -223,7 +513,7 @@ public class PluginsSettingsSection extends JPanel {
 			gbc.fill = GridBagConstraints.HORIZONTAL;
 
 			JLabel versionLabel = new JLabel(
-					String.format("Versão %s | Estado: %s", plugin.version(), plugin.state()));
+					String.format("Versão %s | Estado: %s | Instalado", plugin.version(), plugin.state()));
 			if (status != null) {
 				versionLabel.setToolTipText(model.versionSummaryText());
 			}
@@ -632,6 +922,210 @@ public class PluginsSettingsSection extends JPanel {
 				root.removeMenuByPlugin(id);
 			}
 			reloadMenus();
+			refreshAll.run();
+		}
+	}
+
+	/**
+	 * Linha visual de um plugin disponível no catálogo (ainda não instalado).
+	 *
+	 * <p>Exibe identificador, nome/versão, descrição e o botão
+	 * <b>Instalar</b>, habilitado conforme haja ou não operação em andamento
+	 * ({@link PluginUpdateSection#anyOperationInProgress()}); o clique de
+	 * instalação abre confirmação, diálogo modal de progresso e acompanha a
+	 * operação assíncrona na EDT.</p>
+	 */
+	private class CatalogRow extends JPanel {
+
+		/** Identificador de versão para serialização Swing. */
+		private static final long serialVersionUID = 1L;
+		/** Metadados da versão publicada do plugin no catálogo. */
+		private final PluginRelease release;
+		/** Botão que inicia a instalação do plugin na versão do release. */
+		private final JButton installButton;
+
+		/**
+		 * Cria a linha de catálogo para um release específico.
+		 *
+		 * <p>Monta os rótulos e botões na EDT. O botão <b>Instalar</b> já nasce
+		 * desabilitado quando há qualquer operação em andamento.</p>
+		 *
+		 * @param release metadados da versão publicada no catálogo
+		 */
+		CatalogRow(PluginRelease release) {
+			this.release = release;
+			setLayout(new GridBagLayout());
+			setBorder(BorderFactory.createTitledBorder(release.pluginId()));
+			setAlignmentX(LEFT_ALIGNMENT);
+
+			GridBagConstraints gbc = new GridBagConstraints();
+			gbc.insets = new Insets(4, 6, 4, 6);
+			gbc.gridx = 0;
+			gbc.weightx = 1.0;
+			gbc.anchor = GridBagConstraints.WEST;
+			gbc.fill = GridBagConstraints.HORIZONTAL;
+
+			String displayName = release.name() == null || release.name().isBlank()
+					|| release.name().equals(release.pluginId())
+							? null
+							: release.name();
+			String versionText = displayName == null
+					? String.format("Versão %s | Não instalado", release.version())
+					: String.format("%s | Versão %s | Não instalado", displayName, release.version());
+			JLabel versionLabel = new JLabel(versionText);
+			gbc.gridy = 0;
+			add(versionLabel, gbc);
+
+			String descriptionText = release.description() == null || release.description().isBlank()
+					? (release.notes() == null ? "" : release.notes())
+					: release.description();
+			WrappingDescriptionLabel descriptionLabel = new WrappingDescriptionLabel(descriptionText);
+			gbc.gridy = 1;
+			add(descriptionLabel, gbc);
+			addComponentListener(new ComponentAdapter() {
+				/**
+				 * Recalcula a largura de quebra da descrição conforme o card é
+				 * redimensionado.
+				 *
+				 * @param e evento de redimensionamento
+				 */
+				@Override
+				public void componentResized(ComponentEvent e) {
+					descriptionLabel.setAvailableWidth(getWidth() - getInsets().left - getInsets().right - 24);
+				}
+			});
+
+			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+			installButton = new JButton("Instalar");
+			installButton.setEnabled(!updates.anyOperationInProgress());
+			installButton.addActionListener(e -> install());
+			buttons.add(installButton);
+			gbc.gridy = 2;
+			add(buttons, gbc);
+		}
+
+		/**
+		 * Limita a altura máxima do card à altura preferida, impedindo que ele
+		 * estique verticalmente quando há poucos itens na lista.
+		 *
+		 * @return dimensão máxima do card
+		 */
+		@Override
+		public Dimension getMaximumSize() {
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+		}
+
+		/**
+		 * Confirma com o usuário e inicia a instalação assíncrona deste plugin.
+		 *
+		 * <p>Reserva {@code updates.installingPluginId} com
+		 * {@code compareAndSet(null, pluginId)} para impedir operações
+		 * concorrentes, desabilita o botão, abre um diálogo modal indeterminado e
+		 * chama {@code service().install(...)} fornecendo um callback de progresso
+		 * que agenda {@link PluginUpdateSection#applyProgress} na EDT. O término da
+		 * {@link CompletableFuture} agenda {@link #finishInstall} na EDT.</p>
+		 */
+		private void install() {
+			if (!updates.hasService()) {
+				return;
+			}
+			String pluginId = release.pluginId();
+			String version = release.version();
+			int confirm = JOptionPane.showConfirmDialog(updates.parentFrame(),
+					"Instalar o plugin '" + pluginId + "' na versão " + version + "?",
+					"Instalar plugin", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+			if (confirm != JOptionPane.YES_OPTION) {
+				return;
+			}
+			if (!updates.installingPluginId.compareAndSet(null, pluginId)) {
+				updates.notifyWarning("Já existe uma operação em andamento.");
+				return;
+			}
+			installButton.setEnabled(false);
+			installButton.setText("Instalando...");
+
+			JProgressBar progressBar = new JProgressBar(0, 100);
+			progressBar.setIndeterminate(true);
+			progressBar.setStringPainted(true);
+			progressBar.setString("Preparando...");
+			JDialog dialog = createInstallProgressDialog(pluginId, version, progressBar);
+
+			CompletableFuture<Void> future;
+			try {
+				future = updates.service().install(pluginId, progress -> {
+					try {
+						SwingUtilities.invokeLater(() -> updates.applyProgress(progressBar, progress));
+					} catch (RuntimeException ex) {
+						log.warn("Erro ao agendar progresso da instalação do plugin {}", pluginId, ex);
+					}
+				});
+			} catch (RuntimeException ex) {
+				finishInstall(pluginId, version, dialog, ex);
+				return;
+			}
+			if (future == null) {
+				finishInstall(pluginId, version, dialog, null);
+				return;
+			}
+			future.whenComplete((ignored, error) -> {
+				try {
+					SwingUtilities.invokeLater(() -> finishInstall(pluginId, version, dialog, error));
+				} catch (RuntimeException ex) {
+					log.warn("Erro ao agendar o término da instalação do plugin {}", pluginId, ex);
+				}
+			});
+			dialog.setVisible(true);
+		}
+
+		/**
+		 * Cria o diálogo modal de progresso da instalação.
+		 *
+		 * <p>O fechamento pelo usuário é bloqueado
+		 * ({@link WindowConstants#DO_NOTHING_ON_CLOSE}); o diálogo é descartado por
+		 * {@link #finishInstall}.</p>
+		 *
+		 * @param pluginId identificador do plugin sendo instalado
+		 * @param version versão alvo da instalação
+		 * @param progressBar barra de progresso que receberá atualizações na EDT
+		 * @return diálogo modal posicionado sobre a janela principal
+		 */
+		private JDialog createInstallProgressDialog(String pluginId, String version, JProgressBar progressBar) {
+			JDialog dialog = new JDialog(updates.parentFrame(), "Instalando plugin", true);
+			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+			JPanel content = new JPanel(new BorderLayout(0, 10));
+			content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+			content.add(new JLabel("Instalando o plugin '" + pluginId + "' na versão " + version + "..."),
+					BorderLayout.NORTH);
+			content.add(progressBar, BorderLayout.CENTER);
+			dialog.setContentPane(content);
+			dialog.setSize(380, 120);
+			dialog.setLocationRelativeTo(updates.parentFrame());
+			return dialog;
+		}
+
+		/**
+		 * Finaliza a instalação na EDT: fecha o diálogo, libera a trava, notifica
+		 * sucesso/erro e recarrega a tela.
+		 *
+		 * @param pluginId identificador do plugin instalado
+		 * @param targetVersion versão alvo usada nas mensagens de sucesso
+		 * @param dialog diálogo de progresso a descartar; pode ser {@code null}
+		 * @param error exceção retornada pela operação, ou {@code null} em caso de
+		 *        sucesso
+		 */
+		private void finishInstall(String pluginId, String targetVersion, JDialog dialog, Throwable error) {
+			if (dialog != null) {
+				dialog.dispose();
+			}
+			updates.installingPluginId.compareAndSet(pluginId, null);
+			if (error != null) {
+				String message = PluginUpdateSection.formatErrorMessage(error);
+				updates.showErrorDialog("Erro ao instalar plugin",
+						"Falha ao instalar o plugin '" + pluginId + "': " + message);
+				updates.notifyError("Erro ao instalar o plugin '" + pluginId + "': " + message);
+			} else {
+				updates.notifySuccess("Plugin '" + pluginId + "' instalado na versão " + targetVersion + ".");
+			}
 			refreshAll.run();
 		}
 	}

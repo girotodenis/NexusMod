@@ -28,8 +28,8 @@ import com.dsg.ui.AppController;
  * seções da tela de configurações.
  *
  * <p>Atua como uma camada de apresentação/{@code use-case} leve entre a UI
- * ({@link CatalogSettingsSection}, {@link PluginsSettingsSection} e
- * {@link GlobalSettingsController}) e o {@code PluginUpdateService}, oferecendo:</p>
+ * ({@link PluginsSettingsSection} e {@link GlobalSettingsController}) e o
+ * {@code PluginUpdateService}, oferecendo:</p>
  * <ul>
  *   <li>registro/remoção idempotente de um listener de
  *       {@link PluginUpdateStatus} que agenda a atualização da UI na EDT;</li>

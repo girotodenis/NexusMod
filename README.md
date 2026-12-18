@@ -187,8 +187,9 @@ Plugins são atualizados a partir de um catálogo XML publicado no GitHub Pages
 - **Verificação**: automática na inicialização e periódica, ou manual pelo
   botão **Verificar atualizações**; plugins desatualizados mostram badge e
   botão **Atualizar**.
-- **Catálogo de disponíveis**: plugins ainda não instalados aparecem em
-  **Plugins disponíveis no catálogo**, com instalação e resolução automática de
+- **Lista única de plugins**: em **Configurações → Plugins**, os plugins
+  instalados aparecem no topo da lista (marcados como instalados) e os demais
+  plugins do catálogo logo abaixo, com instalação e resolução automática de
   dependências obrigatórias.
 - **Segurança**: HTTPS obrigatório, allowlist de hosts, parser XML sem
   DOCTYPE/entidades externas, limites de tamanho (XML 256 KB, JAR 50 MB),

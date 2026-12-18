@@ -38,8 +38,8 @@ import com.dsg.ui.theme.ThemeManager;
  *
  * <p>Implementa {@link ControllerContent} devolvendo um {@link JPanel} composto
  * por uma lista lateral de seções ({@link JList}) e um painel central com
- * {@link CardLayout}. As seções fixas são <b>Plugins</b> (que reúne
- * {@link CatalogSettingsSection} e {@link PluginsSettingsSection}) e
+ * {@link CardLayout}. As seções fixas são <b>Plugins</b>
+ * ({@link PluginsSettingsSection}, com uma lista única de plugins) e
  * <b>Aparência</b> ({@link AppearanceSettingsSection}); depois são acrescentadas
  * dinamicamente as seções declaradas por cada
  * {@link com.dsg.nexusmod.ui.SettingsContributor} registrado no
@@ -94,10 +94,8 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	/** Indica se o listener de contribuições está registrado no serviço. */
 	private boolean contributorsListenerRegistered;
 
-	/** Seção de plugins instalados (ativação, remoção, update, rollback). */
+	/** Seção de plugins (lista única: instalados no topo e catálogo). */
 	private PluginsSettingsSection pluginsSection;
-	/** Seção de catálogo (URL e plugins disponíveis). */
-	private CatalogSettingsSection catalogSection;
 	/** Seção de aparência (tema, cabeçalho, menu, janela). */
 	private AppearanceSettingsSection appearanceSection;
 
@@ -189,12 +187,8 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		cardPanel = new JPanel(cardLayout);
 
 		updateSection.setOnStatusChanged(this::refresh);
-		JPanel pluginsPage = new JPanel(new BorderLayout(0, 8));
-		catalogSection = new CatalogSettingsSection(updateSection, this::refresh);
 		pluginsSection = new PluginsSettingsSection(root, updateSection, this::refresh);
-		pluginsPage.add(catalogSection, BorderLayout.NORTH);
-		pluginsPage.add(pluginsSection, BorderLayout.CENTER);
-		addSection("plugins", "Plugins", pluginsPage);
+		addSection("plugins", "Plugins", pluginsSection);
 
 		appearanceSection = new AppearanceSettingsSection(root, settingsService, themeManager);
 		addSection("appearance", "Aparência", appearanceSection);
@@ -427,11 +421,8 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	 */
 	private void refresh() {
 		if (pluginsSection != null) {
+			pluginsSection.syncCatalogUrlField();
 			pluginsSection.refresh();
-		}
-		if (catalogSection != null) {
-			catalogSection.syncCatalogUrlField();
-			catalogSection.refresh();
 		}
 	}
 

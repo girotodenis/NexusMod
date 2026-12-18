@@ -1170,11 +1170,12 @@ Em **Configurações → Plugins**:
 - **Verificar atualizações**: manual; também roda automaticamente ~2 s após o
   boot e a cada `plugins.update.intervalHours` (padrão 24 h), conforme
   `plugins.update.autoCheck`.
-- **Plugins instalados**: ativar/desativar, remover, ver origem, **Atualizar**
-  (com progresso e confirmação), **Voltar para X** (rollback pelos backups
-  locais), badge `Nova versão X disponível`.
-- **Plugins disponíveis no catálogo**: instalar plugins ainda não instalados,
-  incluindo dependências obrigatórias ausentes.
+- **Lista única de plugins**: os plugins instalados aparecem no topo da lista,
+  marcados como instalados, com ações de ativar/desativar, remover, **Atualizar**
+  (com progresso e confirmação) e **Voltar para X** (rollback pelos backups
+  locais), além do badge `Nova versão X disponível`; logo abaixo ficam os
+  plugins disponíveis no catálogo, com instalação e resolução automática de
+  dependências obrigatórias ausentes.
 - **Backups**: últimas `plugins.backup.keep` versões por plugin (padrão 3,
   mínimo 1, máximo 20) em `plugin-backups/<id>/<versao>/`.
 

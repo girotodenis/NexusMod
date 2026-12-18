@@ -305,6 +305,65 @@ class GlobalSettingsControllerTest {
 	}
 
 	/**
+	 * Verifica a lista única de plugins: o plugin instalado que também existe no
+	 * catálogo aparece uma única vez, marcado como instalado e antes dos plugins
+	 * disponíveis apenas no catálogo.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void listaUnicaInstaladosNoTopoEDesduplicados() throws Exception {
+		PluginRelease releaseInstalado = new PluginRelease("plugin-demo", "1.0.0", "0.0.1",
+				"https://example.github.io/plugin-demo/",
+				"https://example.github.io/plugin-demo/plugin-demo-1.0.0.jar",
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1024L,
+				"Notas", Instant.parse("2026-12-15T12:00:00Z"), "Plugin Demo", "Demo instalado");
+		PluginRelease releaseCatalogo = new PluginRelease("plugin-catalogo", "1.2.0", "0.0.1",
+				"https://example.github.io/plugin-catalogo/",
+				"https://example.github.io/plugin-catalogo/releases/plugin-catalogo-1.2.0.jar",
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1024L,
+				"Notas", Instant.parse("2026-12-15T12:00:00Z"), "Plugin Catálogo",
+				"Plugin para validação e gráficos");
+		PluginUpdateStatus statusInstalado = new PluginUpdateStatus("plugin-demo", "1.0.0", "1.0.0",
+				false, false, List.of(), releaseInstalado, Instant.parse("2026-12-15T12:00:00Z"), null);
+		PluginUpdateStatus statusCatalogo = new PluginUpdateStatus("plugin-catalogo", null, "1.2.0",
+				false, false, List.of(), releaseCatalogo, Instant.parse("2026-12-15T12:00:00Z"), null);
+
+		SettingsService settings = new InMemorySettings();
+		FakeOsgi osgi = new FakeOsgi();
+		osgi.plugins = List.of(new Plugin("plugin-demo", "1.0.0", "STARTED", "Demo"));
+		FakeUpdateService service = new FakeUpdateService();
+		service.statuses = Map.of("plugin-demo", statusInstalado, "plugin-catalogo", statusCatalogo);
+		GlobalSettingsController controller = new GlobalSettingsController(null, osgi, settings,
+				new ThemeManager(null, settings), service);
+
+		SwingUtilities.invokeAndWait(() -> controller.onInit(null));
+		JPanel panel = controller.getPanel();
+
+		List<JPanel> rows = findComponents(panel, JPanel.class).stream()
+				.filter(row -> row.getBorder() instanceof TitledBorder)
+				.toList();
+		long pluginDemoRows = rows.stream()
+				.filter(row -> "plugin-demo".equals(((TitledBorder) row.getBorder()).getTitle()))
+				.count();
+		assertEquals(1, pluginDemoRows);
+
+		JPanel installedRow = findPluginRow(panel, "plugin-demo");
+		assertNotNull(installedRow);
+		assertNull(findButton(installedRow, "Instalar"));
+		assertNotNull(findButton(installedRow, "Remover"));
+
+		JPanel catalogRow = findPluginRow(panel, "plugin-catalogo");
+		assertNotNull(catalogRow);
+		assertNotNull(findButton(catalogRow, "Instalar"));
+
+		int installedIndex = rows.indexOf(installedRow);
+		int catalogIndex = rows.indexOf(catalogRow);
+		assertTrue(installedIndex >= 0);
+		assertTrue(catalogIndex >= 0);
+		assertTrue(installedIndex < catalogIndex);
+	}
+
+	/**
 	 * Verifica os campos e a persistência da seção de aparência.
 	 * <p>
 	 * Cenário: painel de configurações globais inicializado. Ação: localiza campo
