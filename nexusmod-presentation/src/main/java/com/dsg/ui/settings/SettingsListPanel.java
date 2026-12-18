@@ -1,6 +1,7 @@
 package com.dsg.ui.settings;
 
 import java.awt.Dimension;
+import java.awt.LayoutManager;
 import java.awt.Rectangle;
 
 import javax.swing.BoxLayout;
@@ -8,7 +9,7 @@ import javax.swing.JPanel;
 import javax.swing.Scrollable;
 
 /**
- * Painel vertical usado nas listas das configurações que acompanha a largura do
+ * Painel vertical usado nas seções de configurações que acompanha a largura do
  * viewport do {@link javax.swing.JScrollPane}, evitando rolagem horizontal.
  */
 final class SettingsListPanel extends JPanel implements Scrollable {
@@ -18,6 +19,10 @@ final class SettingsListPanel extends JPanel implements Scrollable {
 
 	SettingsListPanel() {
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+	}
+
+	SettingsListPanel(LayoutManager layout) {
+		super(layout);
 	}
 
 	@Override

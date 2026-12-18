@@ -229,7 +229,7 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 	 * @return painel Swing com os campos da contribuição
 	 */
 	private JPanel renderContribution(SettingsContributor contributor) {
-		JPanel content = new JPanel(new java.awt.GridBagLayout());
+		JPanel content = new SettingsListPanel(new java.awt.GridBagLayout());
 		content.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 16, 16, 16));
 		java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
 		gbc.gridx = 0;
@@ -271,7 +271,14 @@ public class GlobalSettingsController implements ControllerContent<JPanel> {
 		if (contributor.fields().isEmpty()) {
 			content.add(new javax.swing.JLabel("Nenhuma configuração disponível."), gbc);
 		}
-		return content;
+		JScrollPane scroll = new JScrollPane(content);
+		scroll.setBorder(null);
+		scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+		scroll.getVerticalScrollBar().setUnitIncrement(16);
+		JPanel wrapper = new JPanel(new BorderLayout());
+		wrapper.add(scroll, BorderLayout.CENTER);
+		return wrapper;
 	}
 
 	/**

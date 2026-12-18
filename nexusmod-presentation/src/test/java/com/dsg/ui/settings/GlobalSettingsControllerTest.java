@@ -22,7 +22,9 @@ import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
@@ -499,6 +501,59 @@ class GlobalSettingsControllerTest {
 	}
 
 	/**
+	 * Verifica que uma seção contribuída com muitas opções ganha rolagem vertical
+	 * em vez de ser cortada pela altura disponível.
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void contribuicaoGrandeFicaDentroDeScrollVertical() throws Exception {
+		InMemorySettings settings = new InMemorySettings();
+		List<com.dsg.nexusmod.ui.SettingsField> fields = new ArrayList<>();
+		for (int i = 0; i < 30; i++) {
+			fields.add(com.dsg.nexusmod.ui.SettingsField.text("opcao" + i, "Opção " + i, ""));
+		}
+		SettingsContributor contributor = new SettingsContributor() {
+			@Override
+			public String id() {
+				return "plugin-grande";
+			}
+
+			@Override
+			public String title() {
+				return "Plugin Grande";
+			}
+
+			@Override
+			public List<com.dsg.nexusmod.ui.SettingsField> fields() {
+				return fields;
+			}
+		};
+		settings.register(contributor);
+		GlobalSettingsController controller = new GlobalSettingsController(null, new FakeOsgi(), settings,
+				new ThemeManager(null, settings), new FakeUpdateService());
+		SwingUtilities.invokeAndWait(() -> controller.onInit(null));
+		JPanel panel = controller.getPanel();
+
+		JLabel primeiraOpcao = findLabel(panel, "Opção 0");
+		assertNotNull(primeiraOpcao);
+		JScrollPane scroll = findAncestorScrollPane(primeiraOpcao);
+		assertNotNull(scroll);
+		assertEquals(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, scroll.getVerticalScrollBarPolicy());
+		assertEquals(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER, scroll.getHorizontalScrollBarPolicy());
+
+		SwingUtilities.invokeAndWait(() -> {
+			JList<?> sections = findComponents(panel, JList.class).get(0);
+			sections.setSelectedIndex(sections.getModel().getSize() - 1);
+			panel.setSize(700, 360);
+			layoutTree(panel);
+		});
+
+		JScrollBar vertical = scroll.getVerticalScrollBar();
+		assertTrue(vertical.getModel().getMaximum() > vertical.getModel().getExtent());
+		controller.onDispose();
+	}
+
+	/**
 	 * Monta o painel de plugins com um plugin instalado e um status controlado.
 	 * @param plugin plugin que será exibido pelo {@link FakeOsgi}
 	 * @param status status de atualização retornado pelo {@link FakeUpdateService}
@@ -560,6 +615,35 @@ class GlobalSettingsControllerTest {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Procura o {@link JScrollPane} ancestral mais próximo de um componente.
+	 * @param component componente de origem
+	 * @return o scroll pane ancestral, ou {@code null} se não houver
+	 */
+	private static JScrollPane findAncestorScrollPane(Component component) {
+		Container parent = component.getParent();
+		while (parent != null) {
+			if (parent instanceof JScrollPane scroll) {
+				return scroll;
+			}
+			parent = parent.getParent();
+		}
+		return null;
+	}
+
+	/**
+	 * Executa o layout manualmente na árvore de componentes visíveis.
+	 * @param container contêiner raiz
+	 */
+	private static void layoutTree(Container container) {
+		container.doLayout();
+		for (Component child : container.getComponents()) {
+			if (child instanceof Container nested && child.isVisible()) {
+				layoutTree(nested);
+			}
+		}
 	}
 
 	/**
