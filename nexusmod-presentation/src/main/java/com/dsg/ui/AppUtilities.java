@@ -18,6 +18,7 @@ import com.dsg.nexusmod.events.EventBus;
 import com.dsg.ui.componente.CustomSideMenu;
 import com.dsg.ui.componente.NotificacaoEvent;
 import com.dsg.ui.componente.TaskNotificationManager;
+import com.dsg.ui.icons.AppLogo;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
 /**
@@ -35,8 +36,8 @@ import com.formdev.flatlaf.FlatDarculaLaf;
  * <ul>
  *   <li>Criar a janela e associar a ela o painel raiz fornecido por
  *       {@link AppController#getPanel()};</li>
- *   <li>Configurar título, tamanho, operação de fechamento e centralização no
- *       monitor principal;</li>
+ *   <li>Configurar título, tamanho, logo/ícone da janela, operação de
+ *       fechamento e centralização no monitor principal;</li>
  *   <li>Garantir que toda manipulação de componentes Swing aconteça na EDT
  *       (<i>Event Dispatch Thread</i>) por meio de
  *       {@link SwingUtilities#invokeLater(Runnable)};</li>
@@ -86,6 +87,7 @@ public class AppUtilities {
 			frame.setTitle(title);
 			frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 			frame.setSize(width, height);
+			AppLogo.applyTo(frame);
 			frame.setContentPane(mainPanel.getPanel());
 			center(frame);
 			if (showOnBuild) {

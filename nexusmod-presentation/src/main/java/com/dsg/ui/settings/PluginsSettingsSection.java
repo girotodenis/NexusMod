@@ -46,6 +46,7 @@ import com.dsg.nexusmod.osgi.PluginState;
 import com.dsg.nexusmod.updates.PluginRelease;
 import com.dsg.nexusmod.updates.PluginUpdateStatus;
 import com.dsg.ui.AppController;
+import com.dsg.ui.icons.AppLogo;
 
 /**
  * Painel da seção <b>Plugins</b> das configurações globais: uma única lista
@@ -714,6 +715,7 @@ public class PluginsSettingsSection extends JPanel {
 		private JDialog createRollbackProgressDialog(String pluginId, String targetVersion,
 				JProgressBar progressBar) {
 			JDialog dialog = new JDialog(updates.parentFrame(), "Voltando plugin", true);
+			AppLogo.applyTo(dialog);
 			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 			JPanel content = new JPanel(new BorderLayout(0, 10));
 			content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -826,6 +828,7 @@ public class PluginsSettingsSection extends JPanel {
 		 */
 		private JDialog createProgressDialog(String pluginId, JProgressBar progressBar) {
 			JDialog dialog = new JDialog(updates.parentFrame(), "Atualizando plugin", true);
+			AppLogo.applyTo(dialog);
 			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 			JPanel content = new JPanel(new BorderLayout(0, 10));
 			content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -1091,6 +1094,7 @@ public class PluginsSettingsSection extends JPanel {
 		 */
 		private JDialog createInstallProgressDialog(String pluginId, String version, JProgressBar progressBar) {
 			JDialog dialog = new JDialog(updates.parentFrame(), "Instalando plugin", true);
+			AppLogo.applyTo(dialog);
 			dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 			JPanel content = new JPanel(new BorderLayout(0, 10));
 			content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));

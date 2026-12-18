@@ -429,7 +429,7 @@ para estado que precisa viver enquanto o plugin estiver carregado.
 flowchart TB
     Frame["JFrame (AppUtilities)"]
     subgraph Shell["AppController (UiHost)"]
-        Header["Cabeçalho / título"]
+        Header["Cabeçalho (logo + título)"]
         Menu["CustomSideMenu<br/>itens de menu por plugin"]
         Workspace["SidePanelWorkspace (JLayeredPane)"]
         subgraph Base["baseLayer"]
@@ -454,6 +454,12 @@ flowchart TB
     Shell --> Notif
     Settings --> Shell
 ```
+
+O logo do NexusMod (`AppLogo`) é definido pelo recurso `icons/nexusmod-logo.png`
+do módulo `nexusmod-presentation`. A janela principal e seus diálogos recebem as
+imagens derivadas de 16 a 256 px via `Window.setIconImages` — e também na
+`Taskbar` quando a plataforma suporta —; o `HeaderBar` exibe o logo ao lado do
+título e a `StartupSplashScreen` o exibe ao lado do nome.
 
 ### 5.2 Navegação e ciclo de vida dos controllers
 

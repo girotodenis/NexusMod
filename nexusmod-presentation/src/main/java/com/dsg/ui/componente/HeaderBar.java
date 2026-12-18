@@ -13,10 +13,12 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
+import com.dsg.ui.icons.AppLogo;
+
 /**
- * Cabeçalho da janela principal, responsável por exibir o título padrão do
- * aplicativo ou um conteúdo customizado fornecido por um controller (por meio
- * de {@link #showContent(JPanel)}) na área central e contribuições de plugins
+ * Cabeçalho da janela principal, responsável por exibir o logo e o título
+ * padrão do aplicativo ou um conteúdo customizado fornecido por um controller
+ * (por meio de {@link #showContent(JPanel)}) na área central e contribuições de plugins
  * ({@link #addContribution(String, String, Component, int)}) no lado direito.
  *
  * <p>O texto padrão é configurável via {@link #setText(String)} — normalmente
@@ -68,6 +70,9 @@ public class HeaderBar extends JPanel {
 
 		centerPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
 		centerPanel.setOpaque(false);
+		JLabel logoLabel = new JLabel(AppLogo.icon());
+		logoLabel.setToolTipText("NexusMod");
+		centerPanel.add(logoLabel);
 		titleLabel = new JLabel(text);
 		titleLabel.setFont(new Font("Arial", Font.BOLD, 16));
 		centerPanel.add(titleLabel);

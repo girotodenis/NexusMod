@@ -57,6 +57,9 @@ Objetivos principais:
   plugins, tema e pré-carregamentos antes de exibir a janela principal, com
   progresso ao vivo; gancho de pré-carregamento via `HostBootstrap.addStartupPreloadTask`
   e ponto de extensão `StartupPreloadProvider` para plugins.
+- **Identidade visual**: logo do NexusMod (`AppLogo`) exibido na barra de
+  tarefas e na moldura das janelas, ao lado do título no cabeçalho e na splash
+  screen.
 - **Configurações globais**: painel lateral flutuante mais largo (engrenagem no
   rodapé) com seções **Plugins**, **Aparência** e seções contribuídas por
   plugins.

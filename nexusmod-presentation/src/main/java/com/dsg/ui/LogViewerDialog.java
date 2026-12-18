@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.stream.Stream;
 import javax.swing.text.StyleConstants;
 
+import com.dsg.ui.icons.AppLogo;
+
 /**
  * Diálogo não modal de visualização de logs da aplicação.
  *
@@ -87,6 +89,7 @@ public class LogViewerDialog extends JDialog implements SwingLogAppender.LogList
      */
     private LogViewerDialog(Frame parent) {
         super(parent, "Visualizador de Logs", false); // não-modal
+        AppLogo.applyTo(this);
         setSize(900, 600);
         setLocationRelativeTo(parent);
         setLayout(new BorderLayout());

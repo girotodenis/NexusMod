@@ -49,6 +49,7 @@ import com.dsg.ui.contract.UiAdapters;
 import com.dsg.ui.LogViewerDialog;
 import com.dsg.ui.icons.AppIcon;
 import com.dsg.ui.icons.AppIcons;
+import com.dsg.ui.icons.AppLogo;
 
 /**
  * Rodapé da aplicação: barra de progresso, mensagens, ações contribuídas por
@@ -677,6 +678,7 @@ public class FooterBar extends JPanel {
 	private void showVersionModal() {
 		JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(this);
 		JDialog modal = new JDialog(parentFrame, "Informações da Versão", true);
+		AppLogo.applyTo(modal);
 		modal.setSize(800, 600);
 		modal.setLocationRelativeTo(parentFrame);
 		modal.setLayout(new BorderLayout());

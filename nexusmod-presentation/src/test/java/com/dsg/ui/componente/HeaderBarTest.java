@@ -2,6 +2,7 @@ package com.dsg.ui.componente;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,6 +38,17 @@ class HeaderBarTest {
 			bar.setText("   ");
 			assertEquals(HeaderBar.DEFAULT_TEXT, bar.getText());
 			assertTrue(containsLabel(centerPanel(bar), HeaderBar.DEFAULT_TEXT));
+		});
+	}
+
+	@Test
+	void cabecalhoExibeLogoAntesDoTitulo() throws Exception {
+		onEdt(() -> {
+			HeaderBar bar = new HeaderBar();
+			JPanel center = centerPanel(bar);
+			assertEquals(2, center.getComponentCount());
+			assertNotNull(((JLabel) center.getComponent(0)).getIcon());
+			assertEquals(HeaderBar.DEFAULT_TEXT, ((JLabel) center.getComponent(1)).getText());
 		});
 	}
 

@@ -22,6 +22,7 @@ import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.ui.icons.AppLogo;
 import com.formdev.flatlaf.FlatDarculaLaf;
 
 /**
@@ -82,10 +83,19 @@ public final class StartupSplashScreen {
 			subtitle.setForeground(MUTED);
 			subtitle.setFont(subtitle.getFont().deriveFont(Font.PLAIN, 12f));
 
+			JLabel logo = new JLabel(AppLogo.icon(60));
+
 			JPanel header = new JPanel(new GridBagLayout());
 			header.setOpaque(false);
+			GridBagConstraints logoGbc = new GridBagConstraints();
+			logoGbc.gridx = 0;
+			logoGbc.gridy = 0;
+			logoGbc.gridheight = 2;
+			logoGbc.anchor = GridBagConstraints.WEST;
+			logoGbc.insets = new Insets(0, 0, 0, 16);
+			header.add(logo, logoGbc);
 			GridBagConstraints hgbc = new GridBagConstraints();
-			hgbc.gridx = 0;
+			hgbc.gridx = 1;
 			hgbc.gridy = 0;
 			hgbc.anchor = GridBagConstraints.WEST;
 			header.add(title, hgbc);
