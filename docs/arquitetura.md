@@ -214,6 +214,16 @@ Atualmente `nexusmod-api`, `nexusmod-application` e `nexusmod-domain` usam
 versão `1.0.0`, enquanto `nexusmod-presentation`, `nexusmod-infrastructure` e
 `nexusmod-bootstrap` herdam `0.0.1` do POM raiz.
 
+### 3.4 AppImage (Linux)
+
+`dist/pack-appimage.sh` empacota esse layout em um AppImage com runtime Java
+mínimo gerado por `jlink` (`dist/target/appimage/NexusMod-<versao>-<arch>.AppImage`).
+Como o AppImage é montado somente-leitura, o `AppRun` (`dist/appimage/AppRun`)
+define `-Dapp.home` para um diretório gravável por usuário
+(`${XDG_DATA_HOME:-$HOME/.local/share}/nexusmod`, sobrescrito por
+`NEXUSMOD_HOME`), onde banco, logs, plugins e backups passam a viver; na
+primeira execução os plugins empacotados são copiados para lá.
+
 ---
 
 ## 4. Núcleo de plugins (PF4J)

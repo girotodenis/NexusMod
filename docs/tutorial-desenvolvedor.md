@@ -198,6 +198,39 @@ Para instalar um plugin manualmente, copie o `.jar` para
 `dist/target/NexusMod-app/plugins/`. O watcher detecta e inicia o plugin em até
 ~2 segundos.
 
+### 3.4 Empacotar como AppImage (Linux)
+
+O AppImage é montado por [`dist/pack-appimage.sh`](../dist/pack-appimage.sh),
+que executa o build Maven, gera um runtime Java mínimo com `jlink`, copia o
+conteúdo de `dist/target/NexusMod-app` (`bin/`, `lib/` e `plugins/`) e chama o
+`appimagetool` (baixado automaticamente se não estiver no `PATH` ou em
+`APPIMAGETOOL`):
+
+```bash
+./dist/pack-appimage.sh
+# saída: dist/target/appimage/NexusMod-<versao>-<arch>.AppImage
+```
+
+O template fica em [`dist/appimage/`](../dist/appimage): `AppRun` (launcher),
+`nexusmod.desktop` e o ícone `nexusmod.png` (copiado de
+`nexusmod-presentation/src/main/resources/icons/nexusmod-logo.png`). Requisitos
+do build: JDK 25+, Maven e `curl`.
+
+Como o AppImage é somente-leitura, o `AppRun` cria e usa um diretório de dados
+gravável:
+
+- padrão: `${XDG_DATA_HOME:-$HOME/.local/share}/nexusmod` (subpastas `db/`,
+  `logs/`, `plugins/`, `staging/`, `plugin-cache/` e `plugin-backups/`);
+- sobrescrito por `NEXUSMOD_HOME` (útil para apontar para um `NexusMod-app`
+  existente e preservar banco/plugins);
+- na primeira execução, os JARs de `plugins/` empacotados são copiados para
+  `<data-home>/plugins/` (marcador `.seeded`); depois o diretório do usuário é
+  a fonte da verdade;
+- `NEXUSMOD_JAVA_OPTS` permite passar opções extras à JVM.
+
+Em sistemas sem FUSE 2, rode com `APPIMAGE_EXTRACT_AND_RUN=1` ou
+`./NexusMod-*.AppImage --appimage-extract-and-run`.
+
 ---
 
 ## 4. Estrutura do projeto

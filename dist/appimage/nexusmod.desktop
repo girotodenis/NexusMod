@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NexusMod
+Comment=Plataforma desktop modular com plugins
+Exec=AppRun
+Icon=nexusmod
+Terminal=false
+Categories=Development;
+StartupNotify=true

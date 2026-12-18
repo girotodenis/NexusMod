@@ -213,7 +213,35 @@ mvn clean install                         # compila, testa e monta dist/target/N
 mvn -DskipTests package                   # compila e empacota sem testes
 mvn -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 cd dist && ./executar.sh                  # executa a aplicação montada
+./dist/pack-appimage.sh                   # gera o AppImage do Linux em dist/target/appimage/
 ```
+
+### Empacotar como AppImage (Linux)
+
+O script [`dist/pack-appimage.sh`](dist/pack-appimage.sh) monta um AppImage
+autocontido (com runtime Java mínimo gerado por `jlink`, então a máquina de
+destino não precisa ter Java instalado):
+
+```bash
+./dist/pack-appimage.sh
+# gera dist/target/appimage/NexusMod-0.0.1-x86_64.AppImage
+
+./dist/pack-appimage.sh --skip-build   # reaproveita dist/target/NexusMod-app
+chmod +x dist/target/appimage/NexusMod-*-x86_64.AppImage
+./dist/target/appimage/NexusMod-*-x86_64.AppImage
+```
+
+Requisitos do build: JDK 25+ (`jlink`), Maven, `curl` e rede para baixar o
+`appimagetool` na primeira execução (ou defina `APPIMAGETOOL=/caminho/do/tool`).
+Plugins presentes em `dist/target/NexusMod-app/plugins/` são incluídos no pacote.
+
+O AppImage é montado somente-leitura; por isso o `AppRun` grava banco, logs e
+plugins em `~/.local/share/nexusmod` (ou em `${XDG_DATA_HOME}/nexusmod`). Para
+usar outro diretório, defina `NEXUSMOD_HOME`; para opções extras da JVM, defina
+`NEXUSMOD_JAVA_OPTS`. Na primeira execução os plugins empacotados são copiados
+para esse diretório; depois disso vale o conteúdo do diretório do usuário.
+Em sistemas sem FUSE 2 (ex.: Ubuntu 22.04+), execute com
+`--appimage-extract-and-run`.
 
 Ao contribuir:
 

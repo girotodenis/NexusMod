@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+APPDIR="${APPDIR:-$HERE}"
+APP_DIR="$APPDIR/app"
+
+# O AppImage é montado somente-leitura; banco, logs e plugins ficam no diretório do usuário.
+DATA_HOME="${NEXUSMOD_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/nexusmod}"
+mkdir -p "$DATA_HOME/db" "$DATA_HOME/logs" "$DATA_HOME/plugins" \
+         "$DATA_HOME/staging" "$DATA_HOME/plugin-cache" "$DATA_HOME/plugin-backups"
+
+# Copia plugins empacotados apenas na primeira execução; depois disso o diretório do usuário manda.
+if [ ! -f "$DATA_HOME/.seeded" ]; then
+    if [ -d "$APP_DIR/plugins" ]; then
+        for jar in "$APP_DIR"/plugins/*.jar; do
+            [ -f "$jar" ] && cp -f "$jar" "$DATA_HOME/plugins/"
+        done
+    fi
+    : > "$DATA_HOME/.seeded"
+fi
+
+APP_JAR="$(ls "$APP_DIR"/bin/nexusmod-bootstrap-*.jar 2>/dev/null | head -n 1)"
+if [ -z "$APP_JAR" ]; then
+    echo "JAR principal não encontrado em $APP_DIR/bin" >&2
+    exit 1
+fi
+
+cd "$DATA_HOME"
+exec "$APPDIR/runtime/bin/java" \
+    --enable-native-access=ALL-UNNAMED \
+    -Dapp.home="$DATA_HOME" \
+    -Dfile.encoding=UTF-8 \
+    ${NEXUSMOD_JAVA_OPTS:-} \
+    -jar "$APP_JAR" "$@"
