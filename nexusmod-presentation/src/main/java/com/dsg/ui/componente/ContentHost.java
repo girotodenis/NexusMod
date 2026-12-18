@@ -28,6 +28,8 @@ public class ContentHost extends JPanel {
 
 	private static final long serialVersionUID = 1L;
 
+	private static final int VERTICAL_SCROLL_UNIT_INCREMENT = 32;
+
 	/**
 	 * Construtor padrão. Cria o painel com o layout definido por
 	 * {@link #showContent(JPanel)} e aplica uma borda superior e inferior sutil
@@ -75,6 +77,7 @@ public class ContentHost extends JPanel {
 		scrollPane.setBorder(null);
 		scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 		scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+		scrollPane.getVerticalScrollBar().setUnitIncrement(VERTICAL_SCROLL_UNIT_INCREMENT);
 		add(scrollPane, BorderLayout.CENTER);
 		revalidate();
 		repaint();
