@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
@@ -163,9 +164,9 @@ public class TabuleiroPanel extends JPanel {
 	private static final List<String> PORTOS_PADRAO = List.of(
 			"P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08",
 			"P09", "P10", "P11", "P12", "P13", "P14", "P15", "P16");
+	// Cores das embarcações na mesma ordem das linhas de mermar/arte/barcos.jpeg.
 	private static final Color[] CORES_JOGADORES = {
-			new Color(0xE0B45C), new Color(0x6FC3DF), new Color(0xB58BE0), new Color(0xE27D7D),
-			new Color(0x7DD99A), new Color(0xE0D06F) };
+			new Color(0xE27D7D), new Color(0x6FC3DF), new Color(0xE0B45C), new Color(0x7DD99A) };
 
 	private final Timer timer;
 	private final List<SegmentoRota> segmentosRota;
@@ -173,6 +174,7 @@ public class TabuleiroPanel extends JPanel {
 	private final List<ZonaRender> zonasRender = new ArrayList<>();
 	private final List<PortoRender> portosRender = new ArrayList<>();
 	private final List<NavioRender> naviosRender = new ArrayList<>();
+	private List<String> jogadoresOrdem = List.of();
 
 	private double distanciaPercorrida;
 	private BufferedImage cacheMapa;
@@ -345,6 +347,20 @@ public class TabuleiroPanel extends JPanel {
 		final JsonObject mesa = visaoPublica.getObject("tabuleiro").orElse(visaoPublica);
 		mapaPlaceholder = mesa.getBoolean("mapaPlaceholder").orElse(true);
 		avisoMapa = mesa.getString("avisoMapa").orElse(Tabuleiro.AVISO_MAPA_PLACEHOLDER);
+		List<String> ordemJogadores = new ArrayList<>();
+		visaoPublica.getArray("jogadores").ifPresent(array -> {
+			for (JsonValue valor : array.values()) {
+				if (valor instanceof JsonString texto && !texto.value().isBlank()) {
+					ordemJogadores.add(texto.value());
+				} else if (valor != null) {
+					String id = String.valueOf(valor.toJavaObject());
+					if (!id.isBlank() && !"null".equals(id)) {
+						ordemJogadores.add(id);
+					}
+				}
+			}
+		});
+		jogadoresOrdem = List.copyOf(ordemJogadores);
 
 		List<ZonaRender> novasZonas = new ArrayList<>();
 		mesa.getArray("zonas").ifPresent(array -> {
@@ -427,6 +443,7 @@ public class TabuleiroPanel extends JPanel {
 	}
 
 	public void limparVisao() {
+		jogadoresOrdem = List.of();
 		inicializarMapaPadrao();
 		repaint();
 	}
@@ -677,7 +694,9 @@ public class TabuleiroPanel extends JPanel {
 		int pendentes = 0;
 		for (int i = 0; i < naviosRender.size(); i++) {
 			NavioRender navio = naviosRender.get(i);
-			Color cor = CORES_JOGADORES[i % CORES_JOGADORES.length];
+			int indiceCor = indiceCorJogador(navio.jogador(), i);
+			Color cor = CORES_JOGADORES[indiceCor];
+			BufferedImage spriteNavio = ArtesMermar.navio(indiceCor, navio.tipo());
 			double px;
 			double py;
 			boolean emPorto = !"MAR".equalsIgnoreCase(navio.local());
@@ -725,7 +744,7 @@ public class TabuleiroPanel extends JPanel {
 				g2.drawString(navio.jogador() + " (" + (emPorto ? "porto" : "mar") + " pendente)",
 						(float) (px - s), (float) (py + s * 2.2f));
 			}
-			desenharNavioToken(g2, px, py, s, cor, navio.proprio(), emPorto);
+			desenharNavioToken(g2, px, py, s, cor, navio.proprio(), emPorto, spriteNavio);
 			g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, (int) Math.round(base * 0.016))));
 			g2.setColor(cor);
 			String rotulo = navio.jogador() + (emPorto ? " [porto]" : " [mar]");
@@ -733,8 +752,16 @@ public class TabuleiroPanel extends JPanel {
 		}
 	}
 
+	private int indiceCorJogador(String jogador, int fallback) {
+		int indice = jogador == null ? -1 : jogadoresOrdem.indexOf(jogador);
+		if (indice < 0) {
+			indice = fallback;
+		}
+		return Math.floorMod(indice, CORES_JOGADORES.length);
+	}
+
 	private void desenharNavioToken(Graphics2D g2, double px, double py, double s, Color cor, boolean proprio,
-			boolean emPorto) {
+			boolean emPorto, BufferedImage sprite) {
 		Graphics2D tg = (Graphics2D) g2.create();
 		try {
 			if (emPorto) {
@@ -757,6 +784,17 @@ public class TabuleiroPanel extends JPanel {
 				tg.setColor(new Color(0xFFFFFF));
 				tg.setStroke(new BasicStroke(1.6f));
 				tg.draw(new Ellipse2D.Double(px - s * 1.7, py - s * 1.7, s * 3.4, s * 3.4));
+			}
+			if (sprite != null) {
+				tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				double larguraMax = s * 3.0;
+				double alturaMax = s * 2.5;
+				double escala = Math.min(larguraMax / sprite.getWidth(), alturaMax / sprite.getHeight());
+				int largura = (int) Math.round(sprite.getWidth() * escala);
+				int altura = (int) Math.round(sprite.getHeight() * escala);
+				tg.drawImage(sprite, (int) Math.round(px - largura / 2.0), (int) Math.round(py - altura / 2.0),
+						largura, altura, null);
+				return;
 			}
 			tg.translate(px, py);
 			Path2D.Double casco = new Path2D.Double();
@@ -895,7 +933,24 @@ public class TabuleiroPanel extends JPanel {
 		try {
 			tg.setColor(new Color(255, 255, 255, 40));
 			tg.fill(new Ellipse2D.Double(px - s * 1.5, py - s * 1.5, s * 3, s * 3));
-
+			BufferedImage sprite = ArtesMermar.navio(2, "Escuna");
+			if (sprite != null) {
+				tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				double larguraMax = s * 3.0;
+				double alturaMax = s * 2.5;
+				double escala = Math.min(larguraMax / sprite.getWidth(), alturaMax / sprite.getHeight());
+				int larguraSprite = (int) Math.round(sprite.getWidth() * escala);
+				int alturaSprite = (int) Math.round(sprite.getHeight() * escala);
+				if (Math.cos(angulo) < 0) {
+					tg.translate(px, py);
+					tg.scale(-1, 1);
+					tg.drawImage(sprite, -larguraSprite / 2, -alturaSprite / 2, larguraSprite, alturaSprite, null);
+				} else {
+					tg.drawImage(sprite, (int) Math.round(px - larguraSprite / 2.0),
+							(int) Math.round(py - alturaSprite / 2.0), larguraSprite, alturaSprite, null);
+				}
+				return;
+			}
 			tg.translate(px, py);
 			tg.rotate(angulo);
 

@@ -129,15 +129,19 @@ O plugin Mermar possui duas telas no grupo `Mermar`:
   - tabuleiro Java2D sobre a arte `mermar/arte/arte_tabuleiro.jpeg`, com as 17
     zonas e 16 portos do mapa conferido (`mapa.xml`), nomes das zonas, adjacências
     desenhadas pelos vizinhos, posições públicas, demandas/modificações viradas
-    para baixo, navios e HUD; posição (`x`, `y`, `porto-x`, `porto-y`) e
-    transparência da bola com o nome da zona (`transparencia` por zona e
-    `transparencia-padrao` na raiz) são configuráveis no `mapa.xml`;
+    para baixo, navios desenhados com sprites recortados de
+    `mermar/arte/barcos.jpeg` (cor do jogador × tipo do navio) e HUD; posição
+    (`x`, `y`, `porto-x`, `porto-y`) e transparência da bola com o nome da zona
+    (`transparencia` por zona e `transparencia-padrao` na raiz) são
+    configuráveis no `mapa.xml`;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável, dois cartões privados acima das abas e as abas:
-    - **Seu capitão:** nome, porto de origem, habilidade especial, perícias
-      (Navegação, Rastrear, Liderança e Influência), glória pública e ouro
-      enterrado privado;
-    - **Sua embarcação:** tipo do navio atual, locais de impacto (Casco,
+    - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,
+      nome, porto de origem, habilidade especial, perícias (Navegação,
+      Rastrear, Liderança e Influência), glória pública e ouro enterrado
+      privado;
+    - **Sua embarcação:** imagem recortada de `mermar/arte/barcos.jpeg`
+      conforme a cor do jogador e o tipo do navio, locais de impacto (Casco,
       Mastros, Carga, Tripulação e Canhões) com barras atuais/máximas,
       indicação de danos, manobrabilidade e ouro a bordo; contém o cartão
       **A bordo** com abas **Carga**, **Cartas de glória**, **Missão** e
@@ -220,7 +224,10 @@ base.
 - O tabuleiro usa como pano de fundo a arte fornecida em
   `src/main/resources/mermar/arte/arte_tabuleiro.jpeg`, alinhada às 17 zonas e
   16 portos do `mapa.xml` conferido (nomes e vizinhos de `zonas-e-vizinhos.md`);
-  as demais famílias do catálogo continuam em placeholder.
+  os retratos dos capitães são recortados de `mermar/arte/capitaes.jpeg` e as
+  embarcações do tabuleiro e do cartão **Sua embarcação** de
+  `mermar/arte/barcos.jpeg`; as demais famílias do catálogo continuam em
+  placeholder.
 - Fixtures determinísticas existem somente em `src/test` e são marcadas como
   conteúdo de teste (`fixture-teste-*`), sem valor de regra oficial.
 - Não há licença que autorize distribuir conteúdo do jogo base; qualquer

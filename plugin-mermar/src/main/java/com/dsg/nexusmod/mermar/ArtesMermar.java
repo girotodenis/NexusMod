@@ -1,0 +1,387 @@
+package com.dsg.nexusmod.mermar;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import javax.imageio.ImageIO;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonString;
+import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.Capitao;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+
+/**
+ * Recorta retratos e embarcações das folhas de arte do plugin
+ * ({@code capitaes.jpeg} e {@code barcos.jpeg}). Os recortes são cacheados por
+ * posição da grade; se a arte não estiver disponível, os chamadores usam seus
+ * desenhos vetoriais de reserva.
+ */
+final class ArtesMermar {
+
+	private static final Logger LOG = LoggerFactory.getLogger(ArtesMermar.class);
+
+	private static final String RECURSO_CAPITAES = "mermar/arte/capitaes.jpeg";
+	private static final String RECURSO_BARCOS = "mermar/arte/barcos.jpeg";
+
+	// capitaes.jpeg: grade 4x4; colunas por nação (Inglaterra/Pirata, Espanha,
+	// França, Holanda) e linhas por ordem dos capitães da mesma nação.
+	private static final int[] CAP_CENTROS_X = { 108, 324, 540, 756 };
+	private static final int[] CAP_CENTROS_Y = { 314, 546, 778, 1010 };
+	private static final int CAP_RAIO = 52;
+
+	// barcos.jpeg: linhas por cor (Vermelho, Azul, Amarelo, Verde) e colunas por
+	// tipo (Escuna, Caravela, Fragata, Galeão).
+	private static final int[][] BARCOS_X = { { 60, 215 }, { 235, 400 }, { 415, 610 }, { 615, 815 } };
+	private static final int[][] BARCOS_Y0 = {
+			{ 205, 205, 190, 165 },
+			{ 450, 450, 425, 405 },
+			{ 695, 695, 670, 650 },
+			{ 935, 935, 910, 892 } };
+	private static final int[] BARCOS_Y1 = { 352, 596, 840, 1083 };
+	private static final int COMPONENTE_MINIMO = 40;
+
+	/** Cores das embarcações na ordem das linhas de {@code barcos.jpeg}. */
+	private static final Color[] CORES_BARCOS = {
+			new Color(0xE27D7D), new Color(0x6FC3DF), new Color(0xE0B45C), new Color(0x7DD99A) };
+
+	private static final Map<String, BufferedImage> CACHE_RETRATOS = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_NAVIOS = new ConcurrentHashMap<>();
+
+	private static volatile BufferedImage folhaCapitaes;
+	private static volatile boolean folhaCapitaesCarregada;
+	private static volatile BufferedImage folhaBarcos;
+	private static volatile boolean folhaBarcosCarregada;
+
+	private ArtesMermar() {
+	}
+
+	static BufferedImage retratoCapitao(Catalogo catalogo, String capitaoId, String nome, String nacionalidade) {
+		int[] posicao = posicaoRetrato(catalogo, capitaoId, nome, nacionalidade);
+		return retratoCapitao(posicao[0], posicao[1]);
+	}
+
+	static BufferedImage retratoCapitao(int linha, int coluna) {
+		int linhaEfetiva = Math.floorMod(linha, CAP_CENTROS_Y.length);
+		int colunaEfetiva = Math.floorMod(coluna, CAP_CENTROS_X.length);
+		String chave = linhaEfetiva + ":" + colunaEfetiva;
+		BufferedImage cache = CACHE_RETRATOS.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaCapitaes();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage retrato = recortarRetrato(folha, linhaEfetiva, colunaEfetiva);
+		CACHE_RETRATOS.put(chave, retrato);
+		return retrato;
+	}
+
+	static int[] posicaoRetrato(Catalogo catalogo, String capitaoId, String nome, String nacionalidade) {
+		String id = capitaoId == null ? "" : capitaoId.trim();
+		String nomeNormalizado = normalizar(nome);
+		if (catalogo != null) {
+			Capitao alvo = null;
+			for (Capitao capitao : catalogo.capitaes()) {
+				if (!id.isBlank() && capitao.id().equalsIgnoreCase(id)) {
+					alvo = capitao;
+					break;
+				}
+			}
+			if (alvo == null && !nomeNormalizado.isBlank()) {
+				for (Capitao capitao : catalogo.capitaes()) {
+					if (normalizar(capitao.nome()).equals(nomeNormalizado)) {
+						alvo = capitao;
+						break;
+					}
+				}
+			}
+			if (alvo != null) {
+				int coluna = colunaNacionalidade(alvo.nacionalidade().name());
+				int linha = 0;
+				for (Capitao capitao : catalogo.capitaes()) {
+					if (colunaNacionalidade(capitao.nacionalidade().name()) != coluna) {
+						continue;
+					}
+					if (capitao.id().equalsIgnoreCase(alvo.id())) {
+						break;
+					}
+					linha++;
+				}
+				return new int[] { linha % CAP_CENTROS_Y.length, coluna };
+			}
+		}
+		int coluna = colunaNacionalidade(nacionalidade);
+		int linha = Math.floorMod(numeroId(id) - 1, CAP_CENTROS_Y.length);
+		return new int[] { linha, coluna };
+	}
+
+	/** Retorna o sprite do navio (linha de cor e coluna de tipo) ou {@code null}. */
+	static BufferedImage navio(int corJogador, String tipo) {
+		int coluna = colunaNavio(tipo);
+		if (coluna < 0) {
+			return null;
+		}
+		int cor = Math.floorMod(corJogador, CORES_BARCOS.length);
+		String chave = cor + ":" + coluna;
+		BufferedImage cache = CACHE_NAVIOS.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaBarcos();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage sprite = recortarNavio(folha, cor, coluna);
+		if (sprite != null) {
+			CACHE_NAVIOS.put(chave, sprite);
+		}
+		return sprite;
+	}
+
+	static Color corNavio(int corJogador) {
+		return CORES_BARCOS[Math.floorMod(corJogador, CORES_BARCOS.length)];
+	}
+
+	/** Índice de cor (linha de {@code barcos.jpeg}) do jogador na visão pública. */
+	static int corJogador(JsonObject visaoPublica, String jogadorId) {
+		if (visaoPublica != null && jogadorId != null && !jogadorId.isBlank()) {
+			JsonArray jogadores = visaoPublica.getArray("jogadores").orElse(JsonArray.empty());
+			for (int i = 0; i < jogadores.size(); i++) {
+				JsonValue valor = jogadores.get(i);
+				String id = valor instanceof JsonString texto ? texto.value()
+						: valor == null ? "" : String.valueOf(valor.toJavaObject());
+				if (jogadorId.equals(id)) {
+					return i % CORES_BARCOS.length;
+				}
+			}
+		}
+		return Math.floorMod(numeroId(jogadorId) - 1, CORES_BARCOS.length);
+	}
+
+	static int colunaNavio(String tipo) {
+		String normalizado = normalizar(tipo);
+		if (normalizado.contains("escuna")) {
+			return 0;
+		}
+		if (normalizado.contains("caravela")) {
+			return 1;
+		}
+		if (normalizado.contains("fragata")) {
+			return 2;
+		}
+		if (normalizado.contains("galeao")) {
+			return 3;
+		}
+		return -1;
+	}
+
+	private static int colunaNacionalidade(String nacionalidade) {
+		String normalizado = normalizar(nacionalidade).toUpperCase(Locale.ROOT);
+		return switch (normalizado) {
+			case "INGLATERRA", "PIRATA" -> 0;
+			case "ESPANHA" -> 1;
+			case "FRANCA" -> 2;
+			case "HOLANDA" -> 3;
+			default -> 0;
+		};
+	}
+
+	private static BufferedImage recortarRetrato(BufferedImage folha, int linha, int coluna) {
+		int cx = CAP_CENTROS_X[coluna];
+		int cy = CAP_CENTROS_Y[linha];
+		int r = CAP_RAIO;
+		int tamanho = r * 2;
+		BufferedImage retrato = new BufferedImage(tamanho, tamanho, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < tamanho; y++) {
+			for (int x = 0; x < tamanho; x++) {
+				double dx = x + 0.5 - r;
+				double dy = y + 0.5 - r;
+				double distancia = Math.sqrt(dx * dx + dy * dy);
+				if (distancia > r + 0.5) {
+					continue;
+				}
+				double alpha = distancia <= r - 0.5 ? 255.0 : (r + 0.5 - distancia) * 255.0;
+				int a = (int) Math.round(Math.max(0, Math.min(255, alpha)));
+				int px = Math.max(0, Math.min(folha.getWidth() - 1, cx - r + x));
+				int py = Math.max(0, Math.min(folha.getHeight() - 1, cy - r + y));
+				int rgb = folha.getRGB(px, py) & 0xFFFFFF;
+				retrato.setRGB(x, y, (a << 24) | rgb);
+			}
+		}
+		return retrato;
+	}
+
+	private static BufferedImage recortarNavio(BufferedImage folha, int cor, int coluna) {
+		int x0 = BARCOS_X[coluna][0];
+		int x1 = BARCOS_X[coluna][1];
+		int y0 = BARCOS_Y0[cor][coluna];
+		int y1 = BARCOS_Y1[cor];
+		int largura = x1 - x0;
+		int altura = y1 - y0;
+		if (largura <= 0 || altura <= 0) {
+			return null;
+		}
+		int[] pixels = folha.getRGB(x0, y0, largura, altura, null, 0, largura);
+		boolean[] mascara = new boolean[pixels.length];
+		for (int i = 0; i < pixels.length; i++) {
+			int rgb = pixels[i];
+			int r = (rgb >> 16) & 0xFF;
+			int g = (rgb >> 8) & 0xFF;
+			int b = rgb & 0xFF;
+			int maximo = Math.max(r, Math.max(g, b));
+			int minimo = Math.min(r, Math.min(g, b));
+			mascara[i] = ((maximo - minimo) > 55 && maximo > 70) || minimo < 120;
+		}
+		boolean[] manter = new boolean[pixels.length];
+		boolean[] visitado = new boolean[pixels.length];
+		int[] fila = new int[pixels.length];
+		for (int inicio = 0; inicio < mascara.length; inicio++) {
+			if (!mascara[inicio] || visitado[inicio]) {
+				continue;
+			}
+			int cabeca = 0;
+			int cauda = 0;
+			fila[cauda++] = inicio;
+			visitado[inicio] = true;
+			while (cabeca < cauda) {
+				int atual = fila[cabeca++];
+				int y = atual / largura;
+				int x = atual % largura;
+				if (x > 0) {
+					int vizinho = atual - 1;
+					if (mascara[vizinho] && !visitado[vizinho]) {
+						visitado[vizinho] = true;
+						fila[cauda++] = vizinho;
+					}
+				}
+				if (x < largura - 1) {
+					int vizinho = atual + 1;
+					if (mascara[vizinho] && !visitado[vizinho]) {
+						visitado[vizinho] = true;
+						fila[cauda++] = vizinho;
+					}
+				}
+				if (y > 0) {
+					int vizinho = atual - largura;
+					if (mascara[vizinho] && !visitado[vizinho]) {
+						visitado[vizinho] = true;
+						fila[cauda++] = vizinho;
+					}
+				}
+				if (y < altura - 1) {
+					int vizinho = atual + largura;
+					if (mascara[vizinho] && !visitado[vizinho]) {
+						visitado[vizinho] = true;
+						fila[cauda++] = vizinho;
+					}
+				}
+			}
+			if (cauda >= COMPONENTE_MINIMO) {
+				for (int k = 0; k < cauda; k++) {
+					manter[fila[k]] = true;
+				}
+			}
+		}
+		int minX = largura;
+		int minY = altura;
+		int maxX = -1;
+		int maxY = -1;
+		for (int i = 0; i < manter.length; i++) {
+			if (!manter[i]) {
+				continue;
+			}
+			int y = i / largura;
+			int x = i % largura;
+			if (x < minX) {
+				minX = x;
+			}
+			if (x > maxX) {
+				maxX = x;
+			}
+			if (y < minY) {
+				minY = y;
+			}
+			if (y > maxY) {
+				maxY = y;
+			}
+		}
+		if (maxX < minX || maxY < minY) {
+			return null;
+		}
+		int larguraSprite = maxX - minX + 1;
+		int alturaSprite = maxY - minY + 1;
+		BufferedImage sprite = new BufferedImage(larguraSprite, alturaSprite, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < alturaSprite; y++) {
+			for (int x = 0; x < larguraSprite; x++) {
+				int indice = (y + minY) * largura + (x + minX);
+				if (manter[indice]) {
+					sprite.setRGB(x, y, 0xFF000000 | (pixels[indice] & 0xFFFFFF));
+				}
+			}
+		}
+		return sprite;
+	}
+
+	private static BufferedImage obterFolhaCapitaes() {
+		if (!folhaCapitaesCarregada) {
+			folhaCapitaes = carregarFolha(RECURSO_CAPITAES);
+			folhaCapitaesCarregada = true;
+		}
+		return folhaCapitaes;
+	}
+
+	private static BufferedImage obterFolhaBarcos() {
+		if (!folhaBarcosCarregada) {
+			folhaBarcos = carregarFolha(RECURSO_BARCOS);
+			folhaBarcosCarregada = true;
+		}
+		return folhaBarcos;
+	}
+
+	private static BufferedImage carregarFolha(String recurso) {
+		try (InputStream entrada = ArtesMermar.class.getClassLoader().getResourceAsStream(recurso)) {
+			if (entrada != null) {
+				return ImageIO.read(entrada);
+			}
+		} catch (IOException e) {
+			LOG.debug("Arte indisponível: {}", recurso, e);
+		}
+		return null;
+	}
+
+	private static int numeroId(String id) {
+		if (id == null) {
+			return 1;
+		}
+		int valor = 0;
+		boolean achou = false;
+		for (int i = 0; i < id.length(); i++) {
+			char caractere = id.charAt(i);
+			if (Character.isDigit(caractere)) {
+				valor = valor * 10 + (caractere - '0');
+				achou = true;
+			}
+		}
+		return achou ? Math.max(1, valor) : 1;
+	}
+
+	private static String normalizar(String valor) {
+		if (valor == null) {
+			return "";
+		}
+		String semAcento = Normalizer.normalize(valor, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+		return semAcento.trim().toLowerCase(Locale.ROOT);
+	}
+}

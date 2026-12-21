@@ -15,6 +15,7 @@ import java.awt.font.LineBreakMeasurer;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.text.AttributedString;
 import java.util.ArrayList;
@@ -244,7 +245,7 @@ final class CartasJogadorPanel extends JPanel {
 				habilidadeTexto.definir(habilidade, fonteBase(Font.PLAIN, 11.5f), p.suave());
 				nomeLabel.setText("Aguardando capitão");
 				origemLabel.setText("Porto de origem · —");
-				avatar.definirNome("");
+				avatar.definirRetrato("", null);
 				pericias = new int[] { 0, 0, 0, 0 };
 				habilidades.definir(pericias);
 				gloriaValor.setText("0/" + metaGloria(publica, prepPublica));
@@ -257,7 +258,9 @@ final class CartasJogadorPanel extends JPanel {
 			habilidadeTexto.definir(habilidade, fonteBase(Font.PLAIN, 11.5f), p.texto());
 			nomeLabel.setText(nome);
 			origemLabel.setText("Porto de origem · " + origem);
-			avatar.definirNome(nome);
+			BufferedImage retrato = ArtesMermar.retratoCapitao(catalogo, capitao.getString("id").orElse(""), nome,
+					capitao.getString("nacionalidade").orElse(""));
+			avatar.definirRetrato(nome, retrato);
 			JsonObject periciasJson = capitao.getObject("pericias").orElse(JsonObject.empty());
 			pericias = new int[4];
 			for (int i = 0; i < PERICIAS_CHAVES.length; i++) {
@@ -285,6 +288,7 @@ final class CartasJogadorPanel extends JPanel {
 		private final Cabecalho cabecalho = new Cabecalho("SUA EMBARCAÇÃO", "Sem danos", false);
 		private final JLabel tipoLabel = new JLabel("Aguardando embarcação");
 		private final JLabel subtituloLabel = new JLabel("Seu navio atual");
+		private final IconeNavio iconeNavio = new IconeNavio();
 		private final BarrasNavio barras = new BarrasNavio();
 		private final CartaoABordo aBordo = new CartaoABordo();
 		private final JLabel manobrabilidadeValor = new JLabel("—");
@@ -305,9 +309,8 @@ final class CartasJogadorPanel extends JPanel {
 			corpo.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
 
 			JPanel identidade = painelEsticavelX();
-			IconeNavio icone = new IconeNavio();
-			icone.setAlignmentY(Component.CENTER_ALIGNMENT);
-			identidade.add(icone);
+			iconeNavio.setAlignmentY(Component.CENTER_ALIGNMENT);
+			identidade.add(iconeNavio);
 			identidade.add(Box.createHorizontalStrut(10));
 
 			JPanel textos = new JPanel();
@@ -381,11 +384,13 @@ final class CartasJogadorPanel extends JPanel {
 						Math.min(dano, Math.max(0, BarrasNavio.TOTAL_SLOTS - atual))));
 			}
 			barras.definir(linhas);
+			int corJogador = ArtesMermar.corJogador(publica, jogadorId);
 			if (navio == null || navio.isEmpty()) {
 				tipo = "—";
 				status = "Sem dados";
 				tipoLabel.setText("Aguardando embarcação");
 				manobrabilidadeValor.setText("—");
+				iconeNavio.definirSprite(null);
 			} else {
 				tipo = navio.getString("tipoRotulo").orElse("");
 				if (tipo.isBlank()) {
@@ -394,6 +399,7 @@ final class CartasJogadorPanel extends JPanel {
 				status = totalDanos == 0 ? "Sem danos" : "Com danos (" + totalDanos + ")";
 				tipoLabel.setText(tipo);
 				manobrabilidadeValor.setText(String.valueOf(inteiro(navio, "manobrabilidade")));
+				iconeNavio.definirSprite(ArtesMermar.navio(corJogador, tipo));
 			}
 			cabecalho.definirDireita(status);
 			ouroValor.setText(String.valueOf(inteiro(recursos, "ouro")));
@@ -655,17 +661,19 @@ final class CartasJogadorPanel extends JPanel {
 		private static final long serialVersionUID = 1L;
 
 		private String inicial = "?";
+		private BufferedImage retrato;
 
 		Avatar() {
-			setPreferredSize(new Dimension(44, 44));
-			setMinimumSize(new Dimension(44, 44));
-			setMaximumSize(new Dimension(44, 44));
+			setPreferredSize(new Dimension(52, 52));
+			setMinimumSize(new Dimension(52, 52));
+			setMaximumSize(new Dimension(52, 52));
 		}
 
-		void definirNome(String nome) {
+		void definirRetrato(String nome, BufferedImage novoRetrato) {
 			String limpo = nome == null ? "" : nome.trim();
 			inicial = limpo.isEmpty() ? "?"
 					: new String(Character.toChars(Character.toUpperCase(limpo.codePointAt(0))));
+			retrato = novoRetrato;
 			repaint();
 		}
 
@@ -675,17 +683,22 @@ final class CartasJogadorPanel extends JPanel {
 			Graphics2D g2 = (Graphics2D) g.create();
 			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			int d = Math.min(getWidth(), getHeight());
-			g2.setColor(p.cartaoInterno());
-			g2.fillOval(0, 0, d - 1, d - 1);
+			if (retrato != null) {
+				g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				g2.drawImage(retrato, 0, 0, d, d, null);
+			} else {
+				g2.setColor(p.cartaoInterno());
+				g2.fillOval(0, 0, d - 1, d - 1);
+				g2.setFont(new Font(Font.SERIF, Font.PLAIN, 22));
+				g2.setColor(p.texto());
+				FontMetrics fm = g2.getFontMetrics();
+				int x = (d - fm.stringWidth(inicial)) / 2;
+				int y = (d - fm.getHeight()) / 2 + fm.getAscent();
+				g2.drawString(inicial, x, y);
+			}
 			g2.setColor(p.ouro());
-			g2.setStroke(new BasicStroke(1.1f));
+			g2.setStroke(new BasicStroke(1.4f));
 			g2.drawOval(0, 0, d - 1, d - 1);
-			g2.setFont(new Font(Font.SERIF, Font.PLAIN, 22));
-			g2.setColor(p.texto());
-			FontMetrics fm = g2.getFontMetrics();
-			int x = (d - fm.stringWidth(inicial)) / 2;
-			int y = (d - fm.getHeight()) / 2 + fm.getAscent();
-			g2.drawString(inicial, x, y);
 			g2.dispose();
 		}
 	}
@@ -824,10 +837,17 @@ final class CartasJogadorPanel extends JPanel {
 
 		private static final long serialVersionUID = 1L;
 
+		private BufferedImage sprite;
+
 		IconeNavio() {
-			setPreferredSize(new Dimension(42, 42));
-			setMinimumSize(new Dimension(42, 42));
-			setMaximumSize(new Dimension(42, 42));
+			setPreferredSize(new Dimension(68, 56));
+			setMinimumSize(new Dimension(68, 56));
+			setMaximumSize(new Dimension(68, 56));
+		}
+
+		void definirSprite(BufferedImage novoSprite) {
+			sprite = novoSprite;
+			repaint();
 		}
 
 		@Override
@@ -841,28 +861,39 @@ final class CartasJogadorPanel extends JPanel {
 			g2.fillRoundRect(0, 0, w - 1, h - 1, 10, 10);
 			g2.setColor(p.borda());
 			g2.drawRoundRect(0, 0, w - 1, h - 1, 10, 10);
-			g2.setColor(p.ouro());
-			g2.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			Path2D casco = new Path2D.Double();
-			casco.moveTo(w * 0.24, h * 0.62);
-			casco.lineTo(w * 0.78, h * 0.62);
-			casco.lineTo(w * 0.68, h * 0.74);
-			casco.lineTo(w * 0.34, h * 0.74);
-			casco.closePath();
-			g2.draw(casco);
-			g2.drawLine((int) (w * 0.51), (int) (h * 0.20), (int) (w * 0.51), (int) (h * 0.62));
-			Path2D velaEsquerda = new Path2D.Double();
-			velaEsquerda.moveTo(w * 0.51, h * 0.24);
-			velaEsquerda.lineTo(w * 0.51, h * 0.55);
-			velaEsquerda.lineTo(w * 0.32, h * 0.55);
-			velaEsquerda.closePath();
-			g2.fill(velaEsquerda);
-			Path2D velaDireita = new Path2D.Double();
-			velaDireita.moveTo(w * 0.53, h * 0.30);
-			velaDireita.lineTo(w * 0.53, h * 0.55);
-			velaDireita.lineTo(w * 0.70, h * 0.55);
-			velaDireita.closePath();
-			g2.fill(velaDireita);
+			if (sprite != null) {
+				g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				int margem = 4;
+				double larguraDisponivel = w - margem * 2.0;
+				double alturaDisponivel = h - margem * 2.0;
+				double escala = Math.min(larguraDisponivel / sprite.getWidth(), alturaDisponivel / sprite.getHeight());
+				int largura = (int) Math.round(sprite.getWidth() * escala);
+				int altura = (int) Math.round(sprite.getHeight() * escala);
+				g2.drawImage(sprite, (w - largura) / 2, (h - altura) / 2, largura, altura, null);
+			} else {
+				g2.setColor(p.ouro());
+				g2.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+				Path2D casco = new Path2D.Double();
+				casco.moveTo(w * 0.24, h * 0.62);
+				casco.lineTo(w * 0.78, h * 0.62);
+				casco.lineTo(w * 0.68, h * 0.74);
+				casco.lineTo(w * 0.34, h * 0.74);
+				casco.closePath();
+				g2.draw(casco);
+				g2.drawLine((int) (w * 0.51), (int) (h * 0.20), (int) (w * 0.51), (int) (h * 0.62));
+				Path2D velaEsquerda = new Path2D.Double();
+				velaEsquerda.moveTo(w * 0.51, h * 0.24);
+				velaEsquerda.lineTo(w * 0.51, h * 0.55);
+				velaEsquerda.lineTo(w * 0.32, h * 0.55);
+				velaEsquerda.closePath();
+				g2.fill(velaEsquerda);
+				Path2D velaDireita = new Path2D.Double();
+				velaDireita.moveTo(w * 0.53, h * 0.30);
+				velaDireita.lineTo(w * 0.53, h * 0.55);
+				velaDireita.lineTo(w * 0.70, h * 0.55);
+				velaDireita.closePath();
+				g2.fill(velaDireita);
+			}
 			g2.dispose();
 		}
 	}
