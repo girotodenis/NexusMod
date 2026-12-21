@@ -46,4 +46,19 @@ cacau - 3 - tripulação
 cacau - 3 - fuga
 cacau - 4 - fuga
 cacau - 5 - carga
-
+madeira - 1 - fuga
+madeira - 2 - fuga
+madeira - 3 - fuga
+madeira - 3 - fuga
+madeira - 3 - canhões
+madeira - 3 - carga
+madeira - 4 - carga
+madeira - 5 - casco
+açucar - 1 - canhões
+açucar - 2 - tripulação
+açucar - 3 - fuga
+açucar - 3 - fuga
+açucar - 3 - casco
+açucar - 3 - fuga
+açucar - 4 - mastros
+açucar - 5 - fuga
