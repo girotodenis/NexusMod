@@ -173,3 +173,60 @@ duplicar a família.
   sem repetir efeitos/rolagens; decisões reativas podem ser resolvidas por
   jogador fora do turno. A infraestrutura comporta uma decisão pendente por vez
   e servirá às fases 09–11.
+
+## Comércio e portos (fase 07)
+
+- **Preço de compra (seção 19):** a divergência de tradução ficou flagada em
+  `InterpretacaoPrecoCompra` (`OFERTA`, padrão do manual principal; `COMPRA`,
+  tradução alternativa), ajustável por
+  `Partida.definirInterpretacaoPrecoCompra`. Os testes distinguem as duas
+  leituras (por exemplo, comprar 1 de uma oferta de 3 custa 1 em `OFERTA` e 3
+  em `COMPRA`). Confirmar a interpretação oficial antes de fixar o valor.
+- **Mercadorias de carga e demanda:** o catálogo oficial ainda não classifica
+  as 64 cartas de carga nem as fichas de demanda. O `Catalogo` aceita os
+  elementos opcionais `<mercadoria>` em `cartas.xml` (CARGA) e `fichas.xml`
+  (DEMANDA); sem essa classificação (placeholders atuais), nenhuma carga casa
+  com a demanda e o preço normal de 3 ouros prevalece. Os testes da fase usam
+  fixture própria com mercadorias artificiais.
+- **Modificações de porto:** os tipos vêm do elemento opcional `<modificacao>`
+  nas cartas de `MODIFICACAO` e aplicam os efeitos gerais da tabela 8.4
+  (`Dormitórios extras` +1 tripulação, `Velas e amarrações avançadas` +1
+  manobrabilidade, `Porão estendido` +1 carga, `Abertura para canhão extra` +1
+  canhões, respeitando o limite de 5). Sem classificação confirmada no
+  catálogo, a compra é recusada com `MODIFICACAO_PENDENTE`. A redistribuição
+  ao vender/afundar/abandonar coloca cada modificação no primeiro porto sem
+  ficha disponível (ou guarda para o próximo porto liberado); exceções locais e
+  critérios oficiais de elegibilidade continuam pendentes.
+- **Armas especiais:** sem inventário oficial de tipos, o id da carta de
+  `ARMA_ESPECIAL` funciona provisoriamente como tipo (permitida uma por id),
+  com compra a 3 ouros, venda a 1 ouro e retirada/devolução ao baralho.
+- **Navios:** a tabela 8.3 do estaleiro (escuna/caravela 10/5; fragata/galeão
+  35/10; Man-o-War não comprável nem vendável) está aplicada. Os atributos de
+  fragata, galeão e Man-o-War vêm de `navios.md` via
+  `NaviosIniciais.criarDoTipo` e continuam marcados como placeholder. A venda
+  ajusta +1 por modificação e −1 por ponto de dano (excluindo tripulação) e a
+  compra de outro navio vende/abandona o anterior na mesma operação; a
+  tripulação transferida é limitada à capacidade do novo navio. Confirmar a
+  regra para excedente de tripulação e eventuais exceções de valor.
+- **Carga e demanda:** a compra consulta 6 cartas em segredo (3 no turno
+  subsequente do mesmo jogador no mesmo porto), descarta e substitui cartas da
+  mercadoria em demanda na oferta, e só revela oferta e preços na visão
+  privada/resultado do comprador. A venda em demanda troca a ficha pela
+  reserva e bloqueia novas vendas no turno; quando a reserva esgota, o porto
+  fica sem demanda (regra de esgotamento pendente). Ao abrir a ação de porto,
+  demanda e modificação do porto são reveladas publicamente; confirmar se a
+  demanda deve permanecer oculta até a venda. Cargas vendidas e não compradas
+  vão para o descarte; o descarte de carga é embaralhado quando o baralho
+  acaba.
+- **Recrutamento:** o teste de Liderança completa a tripulação até a capacidade
+  sem custo no sucesso; na falha permite contratar por 2 ouros por tripulante
+  (padrão: vagas restantes), limitado ao ouro disponível e sem exceder a
+  capacidade. Confirmar detalhes de tripulantes perdidos ao trocar por navio
+  menor.
+- **Danos:** a visão privada passou a registrar `danos` como pontos de dano por
+  local (0 = intacto); reparos restauram dano não relacionado à tripulação a 2
+  ouros por ponto. As regras individuais de dano em combate ficam para a fase
+  11.
+- As transações são anunciadas na visão pública com resumo (porto, quantidade
+  e custo quando aplicável), sem expor a oferta secreta nem o total de ouro a
+  bordo, que permanece privado.

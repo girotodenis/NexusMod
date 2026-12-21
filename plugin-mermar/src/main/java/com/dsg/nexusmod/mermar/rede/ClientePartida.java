@@ -404,9 +404,18 @@ public final class ClientePartida implements AutoCloseable {
 	}
 
 	public Envelope acaoPorto() throws IOException {
-		return enviarComando(JsonObject.builder()
-				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_PORTO)
-				.build());
+		return acaoPorto(null);
+	}
+
+	public Envelope acaoPorto(JsonObject parametros) throws IOException {
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_PORTO);
+		if (parametros != null) {
+			for (String chave : parametros.keys()) {
+				comando.put(chave, parametros.get(chave));
+			}
+		}
+		return enviarComando(comando.build());
 	}
 
 	public Envelope passar() throws IOException {

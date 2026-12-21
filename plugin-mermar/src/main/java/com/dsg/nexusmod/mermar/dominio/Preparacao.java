@@ -86,6 +86,8 @@ public final class Preparacao {
 
 	private final Map<TipoCarta, List<Carta>> baralhosCartas = new LinkedHashMap<>();
 	private final Map<TipoFicha, List<Ficha>> baralhosFichas = new LinkedHashMap<>();
+	private final List<Carta> descarteCarga = new ArrayList<>();
+	private final List<Ficha> descarteDemanda = new ArrayList<>();
 	private final Map<String, Ficha> demandaPorPorto = new LinkedHashMap<>();
 	private final Map<String, Carta> modificacaoPorPorto = new LinkedHashMap<>();
 	private final Map<String, Ficha> mercadorPorZona = new LinkedHashMap<>();
@@ -266,7 +268,7 @@ public final class Preparacao {
 				throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
 						"Conteúdo insuficiente de cartas de glória para distribuir na preparação");
 			}
-			cartasGloria.put(jogador, List.of(deckGloria.remove(0)));
+			cartasGloria.put(jogador, new ArrayList<>(List.of(deckGloria.remove(0))));
 			ouro.put(jogador, OURO_INICIAL);
 		}
 		int indicePrimeiro = aleatoriedade.proximoInt(jogadores.size());
@@ -549,6 +551,120 @@ public final class Preparacao {
 			return Optional.empty();
 		}
 		return Optional.of(deck.remove(0));
+	}
+
+	/**
+	 * Retira do baralho uma carta específica do tipo informado (compra de arma
+	 * especial). Vazio quando a carta não está disponível.
+	 */
+	public synchronized Optional<Carta> retirarCarta(TipoCarta tipo, String id) {
+		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");
+		if (id == null || id.isBlank()) {
+			return Optional.empty();
+		}
+		List<Carta> deck = baralhosCartas.get(tipo);
+		if (deck == null) {
+			return Optional.empty();
+		}
+		for (int i = 0; i < deck.size(); i++) {
+			if (deck.get(i).id().equals(id)) {
+				return Optional.of(deck.remove(i));
+			}
+		}
+		return Optional.empty();
+	}
+
+	/** Devolve uma carta ao baralho do tipo informado (venda de arma especial). */
+	public synchronized void devolverCarta(TipoCarta tipo, Carta carta) {
+		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");
+		Objects.requireNonNull(carta, "carta é obrigatória");
+		baralhosCartas.computeIfAbsent(tipo, chave -> new ArrayList<>()).add(carta);
+	}
+
+	/**
+	 * Compra a próxima carta de carga; quando o baralho acaba, embaralha o
+	 * descarte disponível para formar um novo baralho (regras, seção 8.2).
+	 */
+	public synchronized Optional<Carta> comprarCartaCarga() {
+		List<Carta> deck = baralhosCartas.get(TipoCarta.CARGA);
+		if (deck == null) {
+			return Optional.empty();
+		}
+		if (deck.isEmpty()) {
+			if (descarteCarga.isEmpty()) {
+				return Optional.empty();
+			}
+			deck.addAll(descarteCarga);
+			descarteCarga.clear();
+			aleatoriedade.embaralhar(deck);
+		}
+		return deck.isEmpty() ? Optional.empty() : Optional.of(deck.remove(0));
+	}
+
+	public synchronized void descartarCartaCarga(Carta carta) {
+		if (carta != null) {
+			descarteCarga.add(carta);
+		}
+	}
+
+	public synchronized int cartasCargaRestantes() {
+		return baralhosCartas.getOrDefault(TipoCarta.CARGA, List.of()).size();
+	}
+
+	public synchronized int cargaNoDescarte() {
+		return descarteCarga.size();
+	}
+
+	/**
+	 * Troca a ficha de demanda do porto por uma da reserva, devolvendo a antiga
+	 * ao descarte de demandas. Vazio quando a reserva acabou; nesse caso o
+	 * porto fica sem demanda (regra de esgotamento pendente, seção 19).
+	 */
+	public synchronized Optional<Ficha> trocarDemandaDoPorto(String portoId) {
+		if (portoId == null || !portos.contains(portoId)) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Porto desconhecido na preparação: " + portoId);
+		}
+		Ficha antiga = demandaPorPorto.get(portoId);
+		List<Ficha> reserva = baralhosFichas.get(TipoFicha.DEMANDA);
+		if (reserva == null || reserva.isEmpty()) {
+			if (antiga != null) {
+				demandaPorPorto.remove(portoId);
+				descarteDemanda.add(antiga);
+			}
+			return Optional.empty();
+		}
+		Ficha nova = reserva.remove(0);
+		demandaPorPorto.put(portoId, nova);
+		if (antiga != null) {
+			descarteDemanda.add(antiga);
+		}
+		return Optional.of(nova);
+	}
+
+	public synchronized void removerModificacaoDoPorto(String portoId) {
+		if (portoId != null) {
+			modificacaoPorPorto.remove(portoId);
+		}
+	}
+
+	public synchronized int demandasNoDescarte() {
+		return descarteDemanda.size();
+	}
+
+	/** Atualiza a embarcação atual do jogador (estaleiro, modificações). */
+	public synchronized void substituirNavio(String jogadorId, Navio navio) {
+		validarJogador(jogadorId);
+		Objects.requireNonNull(navio, "navio é obrigatório");
+		navios.put(jogadorId, navio);
+	}
+
+	/** Adiciona uma carta de glória à mão do jogador (conquistas das fases 07+). */
+	public synchronized void adicionarCartaGloria(String jogadorId, Carta carta) {
+		validarJogador(jogadorId);
+		Objects.requireNonNull(carta, "carta de glória é obrigatória");
+		List<Carta> mao = cartasGloria.computeIfAbsent(jogadorId, chave -> new ArrayList<>());
+		mao.add(carta);
 	}
 
 	public synchronized int fichasRestantes(TipoFicha tipo) {

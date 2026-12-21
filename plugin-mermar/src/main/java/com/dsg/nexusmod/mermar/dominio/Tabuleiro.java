@@ -36,7 +36,6 @@ public final class Tabuleiro {
 	private static final Map<String, List<String>> TOPOLOGIA_PLACEHOLDER = criarTopologiaPlaceholder();
 
 	private final List<ZonaMaritima> zonas;
-	private final List<Porto> portos;
 	private final Map<String, ZonaMaritima> zonaPorId;
 	private final Map<String, Porto> portoPorId;
 	private final Map<String, Porto> portoPorZona;
@@ -77,7 +76,6 @@ public final class Tabuleiro {
 
 		Map<String, Ficha> demandas = preparacao.demandaPorPorto();
 		Map<String, Carta> modificacoes = preparacao.modificacaoPorPorto();
-		List<Porto> portosConstruidos = new ArrayList<>(preparacao.portos().size());
 		Map<String, Porto> mapaPortos = new LinkedHashMap<>();
 		Map<String, Porto> mapaPortosPorZona = new LinkedHashMap<>();
 		for (String portoId : preparacao.portos()) {
@@ -85,18 +83,19 @@ public final class Tabuleiro {
 			if (zonaId == null || zonaId.isBlank()) {
 				throw new IllegalStateException("Porto sem zona no tabuleiro: " + portoId);
 			}
+			Carta moduloCarta = modificacoes.get(portoId);
+			TipoModificacao tipoModificacao = moduloCarta == null ? null
+					: preparacao.catalogo().tipoModificacaoDaCarta(moduloCarta.id()).orElse(null);
 			Porto porto = new Porto(portoId, "Porto " + portoId + " (placeholder)", zonaId, Nacao.DESCONHECIDA,
-					demandas.get(portoId), modificacoes.get(portoId), true);
-			portosConstruidos.add(porto);
+					demandas.get(portoId), moduloCarta, true, tipoModificacao);
 			mapaPortos.put(portoId, porto);
 			mapaPortosPorZona.put(zonaId, porto);
 		}
 
 		this.zonas = List.copyOf(zonasConstruidas);
-		this.portos = List.copyOf(portosConstruidos);
 		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
-		this.portoPorId = Collections.unmodifiableMap(mapaPortos);
-		this.portoPorZona = Collections.unmodifiableMap(mapaPortosPorZona);
+		this.portoPorId = mapaPortos;
+		this.portoPorZona = mapaPortosPorZona;
 		this.mercadorPorZona = Collections.unmodifiableMap(new LinkedHashMap<>(preparacao.mercadorPorZona()));
 		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
 		this.placeholder = true;
@@ -107,7 +106,7 @@ public final class Tabuleiro {
 			gloria.put(jogador, preparacao.gloriaPublica(jogador));
 			recompensas.put(jogador, new LinkedHashMap<>());
 		}
-		this.gloriaPorJogador = Collections.unmodifiableMap(gloria);
+		this.gloriaPorJogador = gloria;
 		this.recompensasPorJogador = recompensas;
 
 		Map<String, Integer> reservasIniciais = new LinkedHashMap<>();
@@ -117,7 +116,7 @@ public final class Tabuleiro {
 		reservasIniciais.put("missoes", preparacao.cartasRestantes(TipoCarta.MISSAO));
 		reservasIniciais.put("gloria", preparacao.cartasRestantes(TipoCarta.GLORIA));
 		reservasIniciais.put("recompensas", preparacao.fichasRestantes(TipoFicha.RECOMPENSA));
-		this.reservas = Collections.unmodifiableMap(reservasIniciais);
+		this.reservas = new LinkedHashMap<>(reservasIniciais);
 	}
 
 	/** Topologia placeholder simples em anel, isolada para edição/substituição. */
@@ -157,8 +156,8 @@ public final class Tabuleiro {
 					.build());
 		}
 
-		List<JsonValue> portosJson = new ArrayList<>(portos.size());
-		for (Porto porto : portos) {
+		List<JsonValue> portosJson = new ArrayList<>(portoPorId.size());
+		for (Porto porto : portoPorId.values()) {
 			boolean demandaRevelada = demandasReveladas.contains(porto.id());
 			boolean modificacaoRevelada = modificacoesReveladas.contains(porto.id());
 			JsonObject.Builder portoJson = JsonObject.builder()
@@ -169,7 +168,7 @@ public final class Tabuleiro {
 					.put("nacao", porto.nacao().name())
 					.put("placeholder", porto.placeholder())
 					.put("demanda", fichaOcultaOuRevelada(porto.demanda(), demandaRevelada))
-					.put("modificacao", cartaOcultaOuRevelada(porto.modificacao(), modificacaoRevelada));
+					.put("modificacao", modificacaoOcultaOuRevelada(porto, modificacaoRevelada));
 			portosJson.add(portoJson.build());
 		}
 
@@ -245,16 +244,24 @@ public final class Tabuleiro {
 		return builder.build();
 	}
 
-	private static JsonObject cartaOcultaOuRevelada(Carta carta, boolean revelada) {
+	private static JsonObject modificacaoOcultaOuRevelada(Porto porto, boolean revelada) {
 		JsonObject.Builder builder = JsonObject.builder()
 				.put("viradaParaBaixo", !revelada)
 				.put("revelada", revelada);
-		if (revelada && carta != null) {
-			builder.put("id", carta.id())
-					.put("tipo", carta.tipo().name())
-					.put("texto", carta.texto())
-					.put("efeitoResolvido", carta.efeitoResolvido())
-					.put("placeholder", carta.placeholder());
+		if (revelada) {
+			Carta carta = porto.modificacao();
+			if (carta != null) {
+				builder.put("id", carta.id())
+						.put("tipo", carta.tipo().name())
+						.put("texto", carta.texto())
+						.put("efeitoResolvido", carta.efeitoResolvido())
+						.put("placeholder", carta.placeholder());
+			}
+			if (porto.tipoModificacao() != null) {
+				builder.put("modificacao", porto.tipoModificacao().name())
+						.put("rotulo", porto.tipoModificacao().rotulo())
+						.put("efeito", porto.tipoModificacao().efeito());
+			}
 		}
 		return builder.build();
 	}
@@ -291,6 +298,60 @@ public final class Tabuleiro {
 		return modificacoesReveladas.contains(portoId);
 	}
 
+	/** Troca a ficha de demanda do porto; a nova ficha começa virada para baixo. */
+	public synchronized void substituirDemanda(String portoId, Ficha novaDemanda) {
+		Porto porto = exigirPorto(portoId);
+		substituirPorto(porto, porto.comDemanda(novaDemanda));
+		demandasReveladas.remove(portoId);
+	}
+
+	private void substituirPorto(Porto antigo, Porto novo) {
+		portoPorId.put(antigo.id(), novo);
+		portoPorZona.put(antigo.zonaId(), novo);
+	}
+
+	public synchronized Ficha demandaDe(String portoId) {
+		return exigirPorto(portoId).demanda();
+	}
+
+	public synchronized TipoModificacao tipoModificacaoDisponivel(String portoId) {
+		return exigirPorto(portoId).tipoModificacao();
+	}
+
+	/** Remove a modificação disponível do porto após a compra. */
+	public synchronized void removerModificacao(String portoId) {
+		Porto porto = exigirPorto(portoId);
+		substituirPorto(porto, porto.comModificacao(null, null));
+		modificacoesReveladas.remove(portoId);
+	}
+
+	/** Coloca uma modificação redistribuída em um porto elegível (virada para baixo). */
+	public synchronized void definirModificacao(String portoId, TipoModificacao tipo) {
+		Porto porto = exigirPorto(portoId);
+		substituirPorto(porto, porto.comModificacao(null, tipo));
+		modificacoesReveladas.remove(portoId);
+	}
+
+	public synchronized List<String> portosSemModificacao() {
+		List<String> ids = new ArrayList<>();
+		for (Porto porto : portoPorId.values()) {
+			if (!porto.possuiModificacao()) {
+				ids.add(porto.id());
+			}
+		}
+		return List.copyOf(ids);
+	}
+
+	public synchronized int adicionarGloria(String jogadorId, int pontos) {
+		if (jogadorId == null || !gloriaPorJogador.containsKey(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
+					"Jogador não pertence ao tabuleiro: " + jogadorId);
+		}
+		int novo = gloriaPorJogador.getOrDefault(jogadorId, 0) + pontos;
+		gloriaPorJogador.put(jogadorId, novo);
+		return novo;
+	}
+
 	private Porto exigirPorto(String portoId) {
 		Porto porto = portoId == null ? null : portoPorId.get(portoId);
 		if (porto == null) {
@@ -304,19 +365,19 @@ public final class Tabuleiro {
 		return zonas;
 	}
 
-	public List<Porto> portos() {
-		return portos;
+	public synchronized List<Porto> portos() {
+		return List.copyOf(portoPorId.values());
 	}
 
 	public ZonaMaritima zona(String zonaId) {
 		return zonaId == null ? null : zonaPorId.get(zonaId);
 	}
 
-	public Porto porto(String portoId) {
+	public synchronized Porto porto(String portoId) {
 		return portoId == null ? null : portoPorId.get(portoId);
 	}
 
-	public Porto portoDaZona(String zonaId) {
+	public synchronized Porto portoDaZona(String zonaId) {
 		return zonaId == null ? null : portoPorZona.get(zonaId);
 	}
 
@@ -324,12 +385,18 @@ public final class Tabuleiro {
 		return mercadorPorZona;
 	}
 
-	public Map<String, Integer> reservas() {
-		return reservas;
+	public synchronized Map<String, Integer> reservas() {
+		return Collections.unmodifiableMap(new LinkedHashMap<>(reservas));
 	}
 
-	public Map<String, Integer> gloriaPorJogador() {
-		return gloriaPorJogador;
+	public synchronized void definirReserva(String chave, int valor) {
+		if (chave != null && reservas.containsKey(chave)) {
+			reservas.put(chave, Math.max(0, valor));
+		}
+	}
+
+	public synchronized Map<String, Integer> gloriaPorJogador() {
+		return Collections.unmodifiableMap(new LinkedHashMap<>(gloriaPorJogador));
 	}
 
 	/** Nível de recompensa pública de um jogador contra uma nação (0 quando não procurado). */

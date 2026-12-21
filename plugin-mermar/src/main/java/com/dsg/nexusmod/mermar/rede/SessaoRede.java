@@ -148,6 +148,10 @@ public final class SessaoRede implements AutoCloseable {
 		return requireCliente().acaoPorto();
 	}
 
+	public Envelope acaoPorto(JsonObject parametros) throws IOException {
+		return requireCliente().acaoPorto(parametros);
+	}
+
 	public Envelope passar() throws IOException {
 		return requireCliente().passar();
 	}

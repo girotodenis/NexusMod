@@ -8,7 +8,7 @@ import java.util.Objects;
  * catálogo oficial do mapa ser disponibilizado (seção 19 das regras).
  */
 public record Porto(String id, String nome, String zonaId, Nacao nacao, Ficha demanda, Carta modificacao,
-		boolean placeholder) {
+		boolean placeholder, TipoModificacao tipoModificacao) {
 
 	public Porto {
 		if (id == null || id.isBlank()) {
@@ -23,8 +23,13 @@ public record Porto(String id, String nome, String zonaId, Nacao nacao, Ficha de
 		Objects.requireNonNull(nacao, "nação do porto é obrigatória");
 	}
 
+	public Porto(String id, String nome, String zonaId, Nacao nacao, Ficha demanda, Carta modificacao,
+			boolean placeholder) {
+		this(id, nome, zonaId, nacao, demanda, modificacao, placeholder, null);
+	}
+
 	public Porto(String id, String nome, String zonaId, Nacao nacao, boolean placeholder) {
-		this(id, nome, zonaId, nacao, null, null, placeholder);
+		this(id, nome, zonaId, nacao, null, null, placeholder, null);
 	}
 
 	public boolean possuiDemanda() {
@@ -32,6 +37,14 @@ public record Porto(String id, String nome, String zonaId, Nacao nacao, Ficha de
 	}
 
 	public boolean possuiModificacao() {
-		return modificacao != null;
+		return modificacao != null || tipoModificacao != null;
+	}
+
+	public Porto comDemanda(Ficha novaDemanda) {
+		return new Porto(id, nome, zonaId, nacao, novaDemanda, modificacao, placeholder, tipoModificacao);
+	}
+
+	public Porto comModificacao(Carta novaModificacao, TipoModificacao novoTipo) {
+		return new Porto(id, nome, zonaId, nacao, demanda, novaModificacao, placeholder, novoTipo);
 	}
 }

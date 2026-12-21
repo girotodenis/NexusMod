@@ -3,17 +3,22 @@ package com.dsg.nexusmod.mermar.dominio;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonNull;
+import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
 
 /**
@@ -88,6 +93,9 @@ public final class Partida {
 		}
 	}
 
+	private record UltimaCompra(String portoId, int turnoDoJogador) {
+	}
+
 	public record ResultadoComando(boolean aplicado, boolean duplicado, long sequencia, JsonObject resultado) {
 
 		public JsonObject paraJson() {
@@ -110,6 +118,10 @@ public final class Partida {
 	private final Map<String, JsonObject> estadosPrivados = new LinkedHashMap<>();
 	private final Map<String, PosicaoNavio> posicoesNavios = new LinkedHashMap<>();
 	private final Map<String, Integer> ouroEnterrado = new LinkedHashMap<>();
+	private final Map<String, Integer> turnosJogados = new LinkedHashMap<>();
+	private final Map<String, UltimaCompra> ultimaCompraPorJogador = new LinkedHashMap<>();
+	private final Set<String> comprasComGloria = new HashSet<>();
+	private final List<TipoModificacao> modificacoesRedistribuidasPendentes = new ArrayList<>();
 	private final Tabuleiro tabuleiro;
 	private final Dado dado;
 	private final List<TestePericia> testesPericia = new ArrayList<>();
@@ -118,6 +130,8 @@ public final class Partida {
 	private Consumer<String> continuacaoDecisao;
 	private Rodada rodadaAtual;
 	private Turno turnoAtual;
+	private AcaoPorto acaoPortoAtual;
+	private InterpretacaoPrecoCompra interpretacaoPreco = InterpretacaoPrecoCompra.OFERTA;
 	private String motivoEncerramento = "";
 	private long proximoTesteId = 1;
 	private long versao;
@@ -237,7 +251,7 @@ public final class Partida {
 			ResultadoAcao resultadoAcao = switch (acao) {
 				case ACAO_MOVER -> executarMovimento(jogadorId, sequencia, comando);
 				case ACAO_RASTREAR -> executarRastreio(jogadorId, sequencia, comando);
-				case ACAO_PORTO -> executarAcaoPorto(jogadorId, sequencia);
+				case ACAO_PORTO -> executarAcaoPorto(jogadorId, sequencia, comando);
 				case ACAO_PASSAR -> executarPassar(jogadorId);
 				default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 						"Ação desconhecida no turno: " + acao);
@@ -327,6 +341,9 @@ public final class Partida {
 		int cargaDescartada = 0;
 		if (origem.emPorto() && !destino.emPorto()) {
 			cargaDescartada = descartarExcedenteDeCarga(jogadorId);
+			if (acaoPortoAtual != null && acaoPortoAtual.pertenceA(jogadorId, origem.portoId())) {
+				finalizarAcaoPortoAtual();
+			}
 		}
 		posicoesNavios.put(jogadorId, destino);
 		turnoAtual.consumirAcao();
@@ -484,25 +501,1025 @@ public final class Partida {
 		return new ResultadoAcao(detalhe, extra, false);
 	}
 
-	private ResultadoAcao executarAcaoPorto(String jogadorId, long sequencia) {
+	private ResultadoAcao executarAcaoPorto(String jogadorId, long sequencia, JsonObject comando) {
 		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
 		if (posicao == null || !posicao.emPorto() || tabuleiro == null
 				|| tabuleiro.porto(posicao.portoId()) == null) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_INVALIDA,
 					"Ação de porto exige estar em um porto confirmado do mapa");
 		}
-		if (turnoAtual.acaoPortoUtilizada()) {
+		String portoId = posicao.portoId();
+		if (acaoPortoAtual != null && !acaoPortoAtual.pertenceA(jogadorId, portoId)) {
+			finalizarAcaoPortoAtual();
+		}
+		String atividade = textoObrigatorio(comando, "atividade");
+		if (atividade != null) {
+			atividade = atividade.toUpperCase(Locale.ROOT);
+		}
+		if (atividade == null) {
+			if (turnoAtual.acaoPortoUtilizada()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_LIMITE,
+						"Já foi realizada uma ação de porto neste turno");
+			}
+			abrirAcaoPorto(jogadorId, posicao);
+			turnoAtual.registrarAcaoPorto();
+			turnoAtual.consumirAcao();
+			JsonObject extra = extraPorto(servicosPortoJson());
+			return new ResultadoAcao("Ação de porto em " + portoId, extra, false);
+		}
+		if (!turnoAtual.acaoPortoUtilizada()) {
+			abrirAcaoPorto(jogadorId, posicao);
+			turnoAtual.registrarAcaoPorto();
+			turnoAtual.consumirAcao();
+		} else if (acaoPortoAtual == null) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_LIMITE,
 					"Já foi realizada uma ação de porto neste turno");
 		}
-		turnoAtual.registrarAcaoPorto();
-		turnoAtual.consumirAcao();
-		String detalhe = "Ação de porto em " + posicao.portoId();
-		JsonObject extra = JsonObject.builder()
-				.put("porto", posicao.portoId())
-				.put("zona", posicao.zonaId())
+		if (acaoPortoAtual.compraEmAndamento() && !AcaoPorto.ATIVIDADE_COMPRAR.equals(atividade)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ATIVIDADE_EM_ANDAMENTO,
+					"Conclua a consulta de compra antes de iniciar outra atividade");
+		}
+		return switch (atividade) {
+			case AcaoPorto.ATIVIDADE_VENDER -> executarVendaPorto(jogadorId, sequencia, comando, posicao);
+			case AcaoPorto.ATIVIDADE_COMPRAR -> executarCompraPorto(jogadorId, sequencia, comando, posicao);
+			case AcaoPorto.ATIVIDADE_ESTALEIRO -> executarEstaleiro(jogadorId, sequencia, comando, posicao);
+			case AcaoPorto.ATIVIDADE_RECRUTAR -> executarRecrutamento(jogadorId, sequencia, comando, posicao);
+			default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Atividade de porto desconhecida: " + atividade);
+		};
+	}
+
+	private void abrirAcaoPorto(String jogadorId, PosicaoNavio posicao) {
+		finalizarAcaoPortoAtual();
+		tabuleiro.revelarDemanda(posicao.portoId());
+		Porto porto = tabuleiro.porto(posicao.portoId());
+		if (porto != null && porto.possuiModificacao()) {
+			tabuleiro.revelarModificacao(posicao.portoId());
+		}
+		acaoPortoAtual = new AcaoPorto(jogadorId, posicao.zonaId(), posicao.portoId());
+	}
+
+	private void finalizarAcaoPortoAtual() {
+		if (acaoPortoAtual == null) {
+			return;
+		}
+		for (AcaoPorto.ItemOferta item : acaoPortoAtual.fecharOferta()) {
+			preparacao.descartarCartaCarga(cartaCargaPorId(item.id()));
+		}
+		acaoPortoAtual = null;
+	}
+
+	private JsonObject servicosPortoJson() {
+		return JsonObject.builder()
+				.putStrings("atividades", List.of(AcaoPorto.ATIVIDADE_VENDER, AcaoPorto.ATIVIDADE_COMPRAR,
+						AcaoPorto.ATIVIDADE_ESTALEIRO, AcaoPorto.ATIVIDADE_RECRUTAR))
+				.putStrings("servicosEstaleiro", List.of(AcaoPorto.SERVICO_COMPRAR_NAVIO,
+						AcaoPorto.SERVICO_REPARAR, AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL))
+				.put("ordemVenda", "VENDER deve ser a primeira atividade, se houver venda")
 				.build();
+	}
+
+	private JsonObject extraPorto(JsonObject detalhes) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("porto", acaoPortoAtual.portoId())
+				.put("zona", acaoPortoAtual.zonaId());
+		if (detalhes != null) {
+			for (String chave : detalhes.keys()) {
+				builder.put(chave, detalhes.get(chave));
+			}
+		}
+		return builder.build();
+	}
+
+	private void exigirAtividadeNaoUsada(String jogadorId, long sequencia, String chave) {
+		if (acaoPortoAtual.utilizada(chave)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ATIVIDADE_REPETIDA,
+					"Atividade já realizada nesta ação de porto: " + chave);
+		}
+	}
+
+	private ResultadoAcao executarVendaPorto(String jogadorId, long sequencia, JsonObject comando,
+			PosicaoNavio posicao) {
+		String portoId = posicao.portoId();
+		if (acaoPortoAtual.vendasBloqueadas()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.VENDAS_BLOQUEADAS,
+					"Não são permitidas novas vendas neste turno após a troca de demanda");
+		}
+		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_VENDER);
+		if (acaoPortoAtual.possuiAtividade()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.VENDA_NAO_PRIMEIRA,
+					"A venda, quando realizada, deve ser a primeira atividade da ação de porto");
+		}
+		List<String> ids = textoArrayOpcional(comando, "cargas");
+		if (ids == null || ids.isEmpty()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.VENDA_INVALIDA,
+					"Informe ao menos uma carga para vender em 'cargas'");
+		}
+		Map<String, Carga> porId = new LinkedHashMap<>();
+		for (Carga carga : cargaDe(jogadorId)) {
+			porId.put(carga.id(), carga);
+		}
+		Set<String> vendidasIds = new LinkedHashSet<>();
+		List<Carga> vendidas = new ArrayList<>();
+		for (String id : ids) {
+			if (id == null || id.isBlank() || !vendidasIds.add(id)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.VENDA_INVALIDA,
+						"Carga repetida ou inválida na venda: " + id);
+			}
+			Carga carga = porId.get(id);
+			if (carga == null) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.VENDA_INVALIDA,
+						"Carga não pertence ao jogador: " + id);
+			}
+			vendidas.add(carga);
+		}
+		String mercadoriaDemanda = mercadoriaDaFicha(tabuleiro.demandaDe(portoId));
+		int emDemanda = 0;
+		int total = 0;
+		List<JsonValue> detalhesVenda = new ArrayList<>();
+		for (Carga carga : vendidas) {
+			boolean casaDemanda = !mercadoriaDemanda.isEmpty()
+					&& mercadoriaDemanda.equalsIgnoreCase(carga.mercadoria());
+			int preco = casaDemanda ? 6 : 3;
+			if (casaDemanda) {
+				emDemanda++;
+			}
+			total += preco;
+			detalhesVenda.add(JsonObject.builder()
+					.put("id", carga.id())
+					.put("mercadoria", carga.mercadoria())
+					.put("preco", BigDecimal.valueOf(preco))
+					.put("emDemanda", casaDemanda)
+					.build());
+		}
+		List<Carga> restantes = new ArrayList<>();
+		for (Carga carga : cargaDe(jogadorId)) {
+			if (!vendidasIds.contains(carga.id())) {
+				restantes.add(carga);
+			}
+		}
+		definirCarga(jogadorId, restantes);
+		int ouroDepois = ouroDe(jogadorId) + total;
+		definirOuro(jogadorId, ouroDepois);
+		for (Carga carga : vendidas) {
+			preparacao.descartarCartaCarga(cartaCargaPorId(carga.id()));
+		}
+		boolean gloriaGanha = false;
+		if (emDemanda >= 3) {
+			concederGloriaPublica(jogadorId, "VENDA_DEMANDA");
+			gloriaGanha = true;
+		}
+		boolean demandaTrocada = false;
+		if (emDemanda > 0) {
+			Optional<Ficha> nova = preparacao.trocarDemandaDoPorto(portoId);
+			tabuleiro.substituirDemanda(portoId, nova.orElse(null));
+			tabuleiro.definirReserva("demandas", preparacao.demandasReserva().size());
+			acaoPortoAtual.bloquearVendas();
+			demandaTrocada = true;
+		}
+		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_VENDER);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_VENDER)
+				.put("cargasVendidas", JsonArray.of(detalhesVenda.toArray(JsonValue[]::new)))
+				.put("totalOuros", BigDecimal.valueOf(total))
+				.put("cartasEmDemanda", BigDecimal.valueOf(emDemanda))
+				.put("gloriaGanha", gloriaGanha)
+				.put("demandaTrocada", demandaTrocada)
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		String detalhe = "Vendeu " + vendidas.size() + " carga(s) no porto " + portoId + " (" + total
+				+ " ouros)";
+		if (gloriaGanha) {
+			detalhe += " — glória +1 e carta de glória (venda em demanda)";
+		}
 		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao executarCompraPorto(String jogadorId, long sequencia, JsonObject comando,
+			PosicaoNavio posicao) {
+		String portoId = posicao.portoId();
+		if (!acaoPortoAtual.compraEmAndamento()) {
+			exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_COMPRAR);
+			if (comando.contains("cargas")) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMPRA_INVALIDA,
+						"Consulte a oferta antes de escolher as cargas");
+			}
+			int tamanho = tamanhoOfertaCompra(jogadorId, portoId);
+			List<AcaoPorto.ItemOferta> oferta = montarOfertaCompra(portoId, tamanho);
+			acaoPortoAtual.abrirOferta(oferta);
+			return consultaAbertaResultado(portoId);
+		}
+		if (!comando.contains("cargas")) {
+			return consultaAbertaResultado(portoId);
+		}
+		List<String> ids = textoArrayOpcional(comando, "cargas");
+		if (ids == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMPRA_INVALIDA,
+					"Lista 'cargas' deve conter identificações de cartas");
+		}
+		List<AcaoPorto.ItemOferta> oferta = acaoPortoAtual.ofertaAberta().orElse(List.of());
+		Map<String, AcaoPorto.ItemOferta> itens = new LinkedHashMap<>();
+		for (AcaoPorto.ItemOferta item : oferta) {
+			itens.put(item.id(), item);
+		}
+		Set<String> escolhidosIds = new LinkedHashSet<>();
+		List<AcaoPorto.ItemOferta> escolhidos = new ArrayList<>();
+		for (String id : ids) {
+			if (id == null || id.isBlank() || !escolhidosIds.add(id)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMPRA_INVALIDA,
+						"Carga repetida ou inválida na compra: " + id);
+			}
+			AcaoPorto.ItemOferta item = itens.get(id);
+			if (item == null) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMPRA_INVALIDA,
+						"Carga não está na oferta consultada: " + id);
+			}
+			escolhidos.add(item);
+		}
+		Map<String, Integer> quantidadeOferta = new LinkedHashMap<>();
+		for (AcaoPorto.ItemOferta item : oferta) {
+			quantidadeOferta.merge(item.mercadoria(), 1, Integer::sum);
+		}
+		Map<String, Integer> quantidadeCompra = new LinkedHashMap<>();
+		for (AcaoPorto.ItemOferta item : escolhidos) {
+			quantidadeCompra.merge(item.mercadoria(), 1, Integer::sum);
+		}
+		int total = 0;
+		List<JsonValue> detalhesCompra = new ArrayList<>();
+		for (AcaoPorto.ItemOferta item : escolhidos) {
+			int qtdOferta = quantidadeOferta.getOrDefault(item.mercadoria(), 0);
+			int qtdCompra = quantidadeCompra.getOrDefault(item.mercadoria(), 0);
+			int preco = interpretacaoPreco.precoUnitario(qtdOferta, qtdCompra);
+			total += preco;
+			detalhesCompra.add(JsonObject.builder()
+					.put("id", item.id())
+					.put("mercadoria", item.mercadoria())
+					.put("quantidadeNaOferta", BigDecimal.valueOf(qtdOferta))
+					.put("quantidadeComprada", BigDecimal.valueOf(qtdCompra))
+					.put("precoUnitario", BigDecimal.valueOf(preco))
+					.build());
+		}
+		int ouro = ouroDe(jogadorId);
+		if (total > ouro) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente para a compra: custo " + total + ", disponível " + ouro);
+		}
+		int ouroDepois = ouro - total;
+		definirOuro(jogadorId, ouroDepois);
+		List<Carga> carga = cargaDe(jogadorId);
+		for (AcaoPorto.ItemOferta item : escolhidos) {
+			carga.add(new Carga(item.id(), item.mercadoria()));
+		}
+		definirCarga(jogadorId, carga);
+		for (AcaoPorto.ItemOferta item : acaoPortoAtual.fecharOferta()) {
+			if (!escolhidosIds.contains(item.id())) {
+				preparacao.descartarCartaCarga(cartaCargaPorId(item.id()));
+			}
+		}
+		ultimaCompraPorJogador.put(jogadorId,
+				new UltimaCompra(portoId, turnosJogados.getOrDefault(jogadorId, 0)));
+		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_COMPRAR);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("consulta", false)
+				.put("cargasCompradas", JsonArray.of(detalhesCompra.toArray(JsonValue[]::new)))
+				.put("totalOuros", BigDecimal.valueOf(total))
+				.put("interpretacaoPreco", interpretacaoPreco.name())
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		String detalhe = "Comprou " + escolhidos.size() + " carga(s) no porto " + portoId;
+		if (total > 0) {
+			detalhe += " (" + total + " ouros)";
+		}
+		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao consultaAbertaResultado(String portoId) {
+		List<AcaoPorto.ItemOferta> oferta = acaoPortoAtual.ofertaAberta().orElse(List.of());
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("consulta", true)
+				.put("tamanhoOferta", BigDecimal.valueOf(oferta.size()))
+				.put("interpretacaoPreco", interpretacaoPreco.name())
+				.put("oferta", ofertaJson(oferta))
+				.build());
+		return new ResultadoAcao("Consulta de compra secreta no porto " + portoId, extra, false);
+	}
+
+	private int tamanhoOfertaCompra(String jogadorId, String portoId) {
+		UltimaCompra ultima = ultimaCompraPorJogador.get(jogadorId);
+		if (ultima != null && ultima.portoId().equals(portoId)
+				&& turnosJogados.getOrDefault(jogadorId, 0) == ultima.turnoDoJogador() + 1) {
+			return 3;
+		}
+		return 6;
+	}
+
+	private List<AcaoPorto.ItemOferta> montarOfertaCompra(String portoId, int tamanho) {
+		String mercadoriaDemanda = mercadoriaDaFicha(tabuleiro.demandaDe(portoId));
+		List<AcaoPorto.ItemOferta> oferta = new ArrayList<>();
+		int disponiveis = preparacao.cartasCargaRestantes() + preparacao.cargaNoDescarte();
+		int limiteTentativas = Math.max(tamanho, disponiveis * 2 + tamanho);
+		int tentativas = 0;
+		while (oferta.size() < tamanho && tentativas < limiteTentativas) {
+			tentativas++;
+			Optional<Carta> carta = preparacao.comprarCartaCarga();
+			if (carta.isEmpty()) {
+				break;
+			}
+			String mercadoria = preparacao.catalogo().mercadoriaDaCarta(carta.get().id()).orElse("");
+			if (!mercadoriaDemanda.isEmpty() && mercadoriaDemanda.equalsIgnoreCase(mercadoria)) {
+				preparacao.descartarCartaCarga(carta.get());
+				continue;
+			}
+			oferta.add(new AcaoPorto.ItemOferta(carta.get().id(), mercadoria));
+		}
+		return oferta;
+	}
+
+	private static JsonArray ofertaJson(List<AcaoPorto.ItemOferta> oferta) {
+		Map<String, Integer> quantidade = new LinkedHashMap<>();
+		for (AcaoPorto.ItemOferta item : oferta) {
+			quantidade.merge(item.mercadoria(), 1, Integer::sum);
+		}
+		List<JsonValue> valores = new ArrayList<>(oferta.size());
+		for (AcaoPorto.ItemOferta item : oferta) {
+			valores.add(JsonObject.builder()
+					.put("id", item.id())
+					.put("mercadoria", item.mercadoria())
+					.put("quantidadeNaOferta", BigDecimal.valueOf(quantidade.getOrDefault(item.mercadoria(), 0)))
+					.build());
+		}
+		return JsonArray.of(valores.toArray(JsonValue[]::new));
+	}
+
+	private JsonObject acaoPortoPrivadoJson() {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("porto", acaoPortoAtual.portoId())
+				.put("zona", acaoPortoAtual.zonaId())
+				.putStrings("atividadesUtilizadas", acaoPortoAtual.atividadesUtilizadas())
+				.put("vendasBloqueadas", acaoPortoAtual.vendasBloqueadas())
+				.put("compraEmAndamento", acaoPortoAtual.compraEmAndamento())
+				.put("interpretacaoPreco", interpretacaoPreco.name());
+		if (acaoPortoAtual.compraEmAndamento()) {
+			builder.put("oferta", ofertaJson(acaoPortoAtual.ofertaAberta().orElse(List.of())));
+		}
+		return builder.build();
+	}
+
+	private ResultadoAcao executarEstaleiro(String jogadorId, long sequencia, JsonObject comando,
+			PosicaoNavio posicao) {
+		String servico = textoObrigatorio(comando, "servico");
+		if (servico == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Serviço do estaleiro é obrigatório: " + String.join(", ", List.of(
+							AcaoPorto.SERVICO_COMPRAR_NAVIO, AcaoPorto.SERVICO_REPARAR,
+							AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL)));
+		}
+		servico = servico.toUpperCase(Locale.ROOT);
+		return switch (servico) {
+			case AcaoPorto.SERVICO_COMPRAR_NAVIO -> executarCompraNavio(jogadorId, sequencia, comando);
+			case AcaoPorto.SERVICO_REPARAR -> executarReparo(jogadorId, sequencia, comando);
+			case AcaoPorto.SERVICO_MODIFICACAO -> executarCompraModificacao(jogadorId, sequencia);
+			case AcaoPorto.SERVICO_ARMA_ESPECIAL -> executarArmaEspecial(jogadorId, sequencia, comando);
+			case "VENDER_NAVIO" -> throw registrarRejeicao(jogadorId, sequencia,
+					RegraJogoException.VENDA_AVULSA_PROIBIDA,
+					"Navio só pode ser vendido na mesma operação de compra de outro navio");
+			default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Serviço de estaleiro desconhecido: " + servico);
+		};
+	}
+
+	private ResultadoAcao executarCompraNavio(String jogadorId, long sequencia, JsonObject comando) {
+		String chave = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_COMPRAR_NAVIO);
+		exigirAtividadeNaoUsada(jogadorId, sequencia, chave);
+		String tipoTexto = textoObrigatorio(comando, "navio");
+		if (tipoTexto == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Informe o navio a comprar no campo 'navio'");
+		}
+		TipoNavio tipo;
+		try {
+			tipo = TipoNavio.valueOf(tipoTexto.toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException e) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Tipo de navio inválido: " + tipoTexto);
+		}
+		if (!tipo.podeComprar()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.NAVIO_NAO_COMPRAVEL,
+					"O navio " + tipo.rotulo() + " não pode ser comprado no estaleiro");
+		}
+		Navio atual = preparacao.navio(jogadorId);
+		if (atual == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Embarcação atual indisponível para " + jogadorId);
+		}
+		List<TipoModificacao> mods = modificacoesDe(jogadorId);
+		int valorVenda = 0;
+		if (atual.tipo().podeVender()) {
+			valorVenda = Math.max(0,
+					atual.tipo().precoVenda() + mods.size() - danoTotalNaoTripulacao(jogadorId));
+		}
+		int valorCompra = tipo.precoCompra();
+		int custoLiquido = valorCompra - valorVenda;
+		int ouro = ouroDe(jogadorId);
+		if (custoLiquido > ouro) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente para comprar " + tipo.rotulo() + ": custo líquido " + custoLiquido
+							+ ", disponível " + ouro);
+		}
+		int tripulacaoAntes = tripulacaoAtualDe(jogadorId);
+		redistribuirModificacoesJogador(jogadorId, mods);
+		Navio novo = NaviosIniciais.criarDoTipo("NAVIO-" + jogadorId, tipo);
+		preparacao.substituirNavio(jogadorId, novo);
+		int ouroDepois = ouro - custoLiquido;
+		definirOuro(jogadorId, ouroDepois);
+		int tripulacaoDepois = Math.min(Math.max(0, tripulacaoAntes), novo.tripulacao());
+		definirTripulacaoAtual(jogadorId, tripulacaoDepois);
+		limparDanos(jogadorId);
+		boolean gloriaGanha = concederGloriaCompraNavio(jogadorId, tipo);
+		acaoPortoAtual.registrar(chave);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_COMPRAR_NAVIO)
+				.put("navio", tipo.name())
+				.put("navioAnterior", atual.tipo().name())
+				.put("valorCompra", BigDecimal.valueOf(valorCompra))
+				.put("valorVenda", BigDecimal.valueOf(valorVenda))
+				.put("custoLiquido", BigDecimal.valueOf(custoLiquido))
+				.put("tripulacaoTransferida", BigDecimal.valueOf(tripulacaoDepois))
+				.put("gloriaGanha", gloriaGanha)
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		String detalhe = "Comprou " + tipo.rotulo() + " no porto " + acaoPortoAtual.portoId();
+		if (atual.tipo().podeVender()) {
+			detalhe += " (vendeu " + atual.tipo().rotulo() + ")";
+		} else {
+			detalhe += " (abandonou " + atual.tipo().rotulo() + ")";
+		}
+		if (gloriaGanha) {
+			detalhe += " — glória +1 e carta de glória";
+		}
+		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao executarReparo(String jogadorId, long sequencia, JsonObject comando) {
+		String chave = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REPARAR);
+		exigirAtividadeNaoUsada(jogadorId, sequencia, chave);
+		String localTexto = textoObrigatorio(comando, "local");
+		if (localTexto == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Informe o local a reparar no campo 'local'");
+		}
+		LocalImpacto local;
+		try {
+			local = LocalImpacto.valueOf(localTexto.toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException e) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
+					"Local de impacto inválido: " + localTexto);
+		}
+		if (local == LocalImpacto.TRIPULACAO) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
+					"Reparos não cobrem tripulação; recupere tripulantes por recrutamento");
+		}
+		int danoAtual = danoDe(jogadorId, local);
+		if (danoAtual <= 0) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
+					"Sem dano a reparar em " + local.name());
+		}
+		int pontos = comando.getNumber("pontos").map(BigDecimal::intValue).orElse(danoAtual);
+		if (pontos <= 0 || pontos > danoAtual) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
+					"Quantidade de pontos a reparar inválida: " + pontos + " (dano atual " + danoAtual + ")");
+		}
+		int custo = pontos * 2;
+		int ouro = ouroDe(jogadorId);
+		if (ouro < custo) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente para reparar " + pontos + " ponto(s): custo " + custo + ", disponível "
+							+ ouro);
+		}
+		definirDano(jogadorId, local, danoAtual - pontos);
+		int ouroDepois = ouro - custo;
+		definirOuro(jogadorId, ouroDepois);
+		acaoPortoAtual.registrar(chave);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_REPARAR)
+				.put("local", local.name())
+				.put("pontosReparados", BigDecimal.valueOf(pontos))
+				.put("custo", BigDecimal.valueOf(custo))
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		return new ResultadoAcao("Reparou " + pontos + " ponto(s) em " + local.name() + " no porto "
+				+ acaoPortoAtual.portoId() + " (" + custo + " ouros)", extra, false);
+	}
+
+	private ResultadoAcao executarCompraModificacao(String jogadorId, long sequencia) {
+		String chave = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_MODIFICACAO);
+		exigirAtividadeNaoUsada(jogadorId, sequencia, chave);
+		String portoId = acaoPortoAtual.portoId();
+		Porto porto = tabuleiro.porto(portoId);
+		if (porto == null || !porto.possuiModificacao()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MODIFICACAO_INDISPONIVEL,
+					"O porto " + portoId + " não possui modificação disponível");
+		}
+		TipoModificacao tipo = porto.tipoModificacao();
+		if (tipo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MODIFICACAO_PENDENTE,
+					"Tipo da modificação do porto " + portoId + " ainda não confirmado no catálogo");
+		}
+		List<TipoModificacao> mods = modificacoesDe(jogadorId);
+		if (mods.contains(tipo)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MODIFICACAO_DUPLICADA,
+					"Não é permitido possuir duas modificações do mesmo tipo: " + tipo.name());
+		}
+		if (mods.size() >= TipoModificacao.LIMITE_POR_EMBARCACAO) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.LIMITE_MODIFICACOES,
+					"Limite de " + TipoModificacao.LIMITE_POR_EMBARCACAO + " modificações por embarcação");
+		}
+		int custo = 3;
+		int ouro = ouroDe(jogadorId);
+		if (ouro < custo) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente para comprar a modificação: custo " + custo + ", disponível " + ouro);
+		}
+		Navio atual = preparacao.navio(jogadorId);
+		int tripulacaoAntes = tripulacaoAtualDe(jogadorId);
+		Navio novo = atual == null ? null : tipo.aplicar(atual);
+		if (novo != null) {
+			preparacao.substituirNavio(jogadorId, novo);
+		}
+		definirTripulacaoAtual(jogadorId, tripulacaoAntes);
+		List<TipoModificacao> novos = new ArrayList<>(mods);
+		novos.add(tipo);
+		definirModificacoes(jogadorId, novos);
+		int ouroDepois = ouro - custo;
+		definirOuro(jogadorId, ouroDepois);
+		tabuleiro.removerModificacao(portoId);
+		preparacao.removerModificacaoDoPorto(portoId);
+		redistribuirModificacoesPendentes();
+		acaoPortoAtual.registrar(chave);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_MODIFICACAO)
+				.put("modificacao", tipo.name())
+				.put("custo", BigDecimal.valueOf(custo))
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		return new ResultadoAcao("Comprou a modificação " + tipo.rotulo() + " no porto " + portoId + " ("
+				+ custo + " ouros)", extra, false);
+	}
+
+	private ResultadoAcao executarArmaEspecial(String jogadorId, long sequencia, JsonObject comando) {
+		String chave = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_ARMA_ESPECIAL);
+		exigirAtividadeNaoUsada(jogadorId, sequencia, chave);
+		String operacao = textoObrigatorio(comando, "operacao");
+		operacao = operacao == null ? "COMPRAR" : operacao.toUpperCase(Locale.ROOT);
+		String armaId = textoObrigatorio(comando, "arma");
+		if (armaId == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Informe a arma especial no campo 'arma'");
+		}
+		List<String> armas = new ArrayList<>(armasDe(jogadorId));
+		int ouro = ouroDe(jogadorId);
+		int valor;
+		if ("COMPRAR".equals(operacao)) {
+			if (armas.contains(armaId)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_DUPLICADA,
+						"É permitido possuir apenas uma arma especial de cada tipo: " + armaId);
+			}
+			valor = 3;
+			if (ouro < valor) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+						"Ouro insuficiente para comprar a arma especial: custo " + valor + ", disponível " + ouro);
+			}
+			Optional<Carta> retirada = preparacao.retirarCarta(TipoCarta.ARMA_ESPECIAL, armaId);
+			if (retirada.isEmpty()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_INVALIDA,
+						"Arma especial indisponível: " + armaId);
+			}
+			armas.add(armaId);
+			definirArmas(jogadorId, armas);
+			int ouroDepois = ouro - valor;
+			definirOuro(jogadorId, ouroDepois);
+			acaoPortoAtual.registrar(chave);
+			JsonObject extra = extraPorto(JsonObject.builder()
+					.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+					.put("servico", AcaoPorto.SERVICO_ARMA_ESPECIAL)
+					.put("operacao", "COMPRAR")
+					.put("arma", armaId)
+					.put("custo", BigDecimal.valueOf(valor))
+					.put("ouro", BigDecimal.valueOf(ouroDepois))
+					.build());
+			return new ResultadoAcao("Comprou a arma especial " + armaId + " (" + valor + " ouros)", extra,
+					false);
+		}
+		if ("VENDER".equals(operacao)) {
+			if (!armas.contains(armaId)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_NAO_POSSIDA,
+						"Jogador não possui a arma especial: " + armaId);
+			}
+			valor = 1;
+			armas.remove(armaId);
+			definirArmas(jogadorId, armas);
+			Carta carta = cartaPorId(TipoCarta.ARMA_ESPECIAL, armaId);
+			preparacao.devolverCarta(TipoCarta.ARMA_ESPECIAL, carta);
+			int ouroDepois = ouro + valor;
+			definirOuro(jogadorId, ouroDepois);
+			acaoPortoAtual.registrar(chave);
+			JsonObject extra = extraPorto(JsonObject.builder()
+					.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+					.put("servico", AcaoPorto.SERVICO_ARMA_ESPECIAL)
+					.put("operacao", "VENDER")
+					.put("arma", armaId)
+					.put("valor", BigDecimal.valueOf(valor))
+					.put("ouro", BigDecimal.valueOf(ouroDepois))
+					.build());
+			return new ResultadoAcao("Vendeu a arma especial " + armaId + " (" + valor + " ouro)", extra, false);
+		}
+		throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+				"Operação de arma especial inválida: " + operacao);
+	}
+
+	private ResultadoAcao executarRecrutamento(String jogadorId, long sequencia, JsonObject comando,
+			PosicaoNavio posicao) {
+		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
+		Navio navio = preparacao.navio(jogadorId);
+		int capacidade = navio == null ? 0 : navio.tripulacao();
+		int atual = tripulacaoAtualDe(jogadorId);
+		int faltantes = Math.max(0, capacidade - atual);
+		int solicitados = faltantes;
+		if (comando.contains("tripulantes")) {
+			Optional<BigDecimal> numero = comando.getNumber("tripulantes");
+			if (numero.isEmpty()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+						"Campo 'tripulantes' deve ser numérico");
+			}
+			solicitados = numero.get().intValue();
+			if (solicitados < 0) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.LIMITE_TRIPULACAO,
+						"Quantidade de tripulantes inválida: " + solicitados);
+			}
+			if (solicitados > faltantes) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.LIMITE_TRIPULACAO,
+						"Não é possível recrutar além da capacidade atual (" + capacidade + "); faltam "
+								+ faltantes);
+			}
+		}
+		Capitao capitao = preparacao.capitao(jogadorId);
+		int valorPericia = capitao == null ? 0 : capitao.valor(Pericia.LIDERANCA);
+		List<TestePericia.Modificador> modificadores = ganchos.modificadoresTeste(this, jogadorId,
+				Pericia.LIDERANCA, AcaoPorto.ATIVIDADE_RECRUTAR);
+		String idTeste = "T" + (proximoTesteId++);
+		TestePericia teste = TestePericia.executar(idTeste, jogadorId, Pericia.LIDERANCA, valorPericia,
+				modificadores, TestePericia.Criterio.SUCESSO, AcaoPorto.ATIVIDADE_RECRUTAR, dado);
+		testesPericia.add(teste);
+		int contratados = 0;
+		int custo = 0;
+		int ouro = ouroDe(jogadorId);
+		if (teste.sucesso()) {
+			contratados = faltantes;
+			if (contratados > 0) {
+				definirTripulacaoAtual(jogadorId, capacidade);
+			}
+		} else if (solicitados > 0) {
+			contratados = Math.min(solicitados, ouro / 2);
+			custo = contratados * 2;
+			if (contratados > 0) {
+				definirTripulacaoAtual(jogadorId, atual + contratados);
+				definirOuro(jogadorId, ouro - custo);
+			}
+		}
+		int ouroDepois = ouroDe(jogadorId);
+		int tripulacaoDepois = tripulacaoAtualDe(jogadorId);
+		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RECRUTAR);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.put("teste", teste.paraJson())
+				.put("sucesso", teste.sucesso())
+				.put("contratados", BigDecimal.valueOf(contratados))
+				.put("solicitados", BigDecimal.valueOf(solicitados))
+				.put("custo", BigDecimal.valueOf(custo))
+				.put("capacidade", BigDecimal.valueOf(capacidade))
+				.put("tripulacaoAtual", BigDecimal.valueOf(tripulacaoDepois))
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		String detalhe = "Recrutar em " + posicao.portoId() + ": LIDERANCA "
+				+ (teste.sucesso() ? "SUCESSO" : "FALHA") + "; contratados " + contratados;
+		if (custo > 0) {
+			detalhe += " (" + custo + " ouros)";
+		}
+		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private void concederGloriaPublica(String jogadorId, String motivo) {
+		if (tabuleiro != null) {
+			tabuleiro.adicionarGloria(jogadorId, 1);
+		}
+		Optional<Carta> carta = preparacao == null ? Optional.empty()
+				: preparacao.comprarCarta(TipoCarta.GLORIA);
+		if (carta.isPresent()) {
+			preparacao.adicionarCartaGloria(jogadorId, carta.get());
+		}
+		if (tabuleiro != null && preparacao != null) {
+			tabuleiro.definirReserva("gloria", preparacao.cartasRestantes(TipoCarta.GLORIA));
+		}
+		registrarMensagemPrivada(jogadorId, "Glória +1 (" + motivo + ")"
+				+ (carta.isPresent() ? " e carta de glória" : " (sem cartas de glória disponíveis)"));
+	}
+
+	private boolean concederGloriaCompraNavio(String jogadorId, TipoNavio tipo) {
+		if (tipo != TipoNavio.FRAGATA && tipo != TipoNavio.GALEAO) {
+			return false;
+		}
+		String chave = jogadorId + ":" + tipo.name();
+		if (!comprasComGloria.add(chave)) {
+			return false;
+		}
+		concederGloriaPublica(jogadorId, "PRIMEIRA_COMPRA_" + tipo.name());
+		return true;
+	}
+
+	private void redistribuirModificacoesJogador(String jogadorId, List<TipoModificacao> mods) {
+		definirModificacoes(jogadorId, List.of());
+		for (TipoModificacao mod : mods) {
+			List<String> livres = tabuleiro.portosSemModificacao();
+			if (livres.isEmpty()) {
+				modificacoesRedistribuidasPendentes.add(mod);
+			} else {
+				tabuleiro.definirModificacao(livres.get(0), mod);
+			}
+		}
+	}
+
+	private void redistribuirModificacoesPendentes() {
+		while (!modificacoesRedistribuidasPendentes.isEmpty()) {
+			List<String> livres = tabuleiro.portosSemModificacao();
+			if (livres.isEmpty()) {
+				return;
+			}
+			TipoModificacao mod = modificacoesRedistribuidasPendentes.remove(0);
+			tabuleiro.definirModificacao(livres.get(0), mod);
+		}
+	}
+
+	/**
+	 * Redistribui as modificações de uma embarcação afundada ou abandonada
+	 * em portos elegíveis (exceções locais permanecem pendentes de catálogo).
+	 */
+	public synchronized void redistribuirModificacoesDoNavio(String jogadorId) {
+		validarJogador(jogadorId);
+		sincronizarAndamentoComPreparacao();
+		if (tabuleiro == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"A partida não possui tabuleiro");
+		}
+		redistribuirModificacoesJogador(jogadorId, modificacoesDe(jogadorId));
+		redistribuirModificacoesPendentes();
+		versao++;
+	}
+
+	private static List<String> textoArrayOpcional(JsonObject comando, String chave) {
+		if (comando == null || !comando.contains(chave)) {
+			return null;
+		}
+		JsonArray array = comando.getArray(chave).orElse(null);
+		if (array == null) {
+			return null;
+		}
+		List<String> valores = new ArrayList<>();
+		for (JsonValue valor : array.values()) {
+			if (valor instanceof JsonString texto) {
+				valores.add(texto.value().trim());
+			} else {
+				return null;
+			}
+		}
+		return valores;
+	}
+
+	private Map<String, JsonValue> mapaEstado(String jogadorId) {
+		Map<String, JsonValue> valores = new LinkedHashMap<>();
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado != null) {
+			for (String chave : estado.keys()) {
+				valores.put(chave, estado.get(chave));
+			}
+		}
+		return valores;
+	}
+
+	private void salvarEstado(String jogadorId, Map<String, JsonValue> valores) {
+		JsonObject.Builder builder = JsonObject.builder();
+		for (Map.Entry<String, JsonValue> entrada : valores.entrySet()) {
+			builder.put(entrada.getKey(), entrada.getValue());
+		}
+		estadosPrivados.put(jogadorId, builder.build());
+	}
+
+	private int ouroDe(String jogadorId) {
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado != null) {
+			Optional<BigDecimal> ouro = estado.getNumber("ouro");
+			if (ouro.isPresent()) {
+				return ouro.get().intValue();
+			}
+		}
+		return preparacao == null ? 0 : preparacao.ouro(jogadorId);
+	}
+
+	private void definirOuro(String jogadorId, int ouro) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		estado.put("ouro", new JsonNumber(BigDecimal.valueOf(Math.max(0, ouro))));
+		salvarEstado(jogadorId, estado);
+	}
+
+	private List<Carga> cargaDe(String jogadorId) {
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado == null) {
+			return new ArrayList<>();
+		}
+		JsonArray array = estado.getArray("carga").orElse(null);
+		if (array == null) {
+			return new ArrayList<>();
+		}
+		List<Carga> cargas = new ArrayList<>();
+		for (JsonValue valor : array.values()) {
+			try {
+				Carga carga = Carga.deJson(valor);
+				if (carga.mercadoria().isEmpty()) {
+					carga = new Carga(carga.id(), mercadoriaDaCargaId(carga.id()));
+				}
+				cargas.add(carga);
+			} catch (RuntimeException ignored) {
+				// registros de carga inválidos não entram na seleção
+			}
+		}
+		return cargas;
+	}
+
+	private void definirCarga(String jogadorId, List<Carga> cargas) {
+		List<JsonValue> valores = new ArrayList<>(cargas.size());
+		for (Carga carga : cargas) {
+			valores.add(carga.paraJson());
+		}
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		estado.put("carga", JsonArray.of(valores.toArray(JsonValue[]::new)));
+		salvarEstado(jogadorId, estado);
+	}
+
+	private List<TipoModificacao> modificacoesDe(String jogadorId) {
+		List<TipoModificacao> resultado = new ArrayList<>();
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado == null) {
+			return resultado;
+		}
+		JsonArray array = estado.getArray("modificacoes").orElse(null);
+		if (array == null) {
+			return resultado;
+		}
+		for (JsonValue valor : array.values()) {
+			if (valor instanceof JsonString texto) {
+				try {
+					resultado.add(TipoModificacao.valueOf(texto.value().trim().toUpperCase(Locale.ROOT)));
+				} catch (IllegalArgumentException ignored) {
+					// tipo desconhecido permanece fora da lista
+				}
+			}
+		}
+		return resultado;
+	}
+
+	private void definirModificacoes(String jogadorId, List<TipoModificacao> mods) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		estado.put("modificacoes", JsonArray.ofStrings(mods.stream().map(Enum::name).toList()));
+		salvarEstado(jogadorId, estado);
+	}
+
+	private List<String> armasDe(String jogadorId) {
+		List<String> resultado = new ArrayList<>();
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado == null) {
+			return resultado;
+		}
+		JsonArray array = estado.getArray("armasEspeciais").orElse(null);
+		if (array == null) {
+			return resultado;
+		}
+		for (JsonValue valor : array.values()) {
+			if (valor instanceof JsonString texto) {
+				resultado.add(texto.value());
+			}
+		}
+		return resultado;
+	}
+
+	private void definirArmas(String jogadorId, List<String> armas) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		estado.put("armasEspeciais", JsonArray.ofStrings(armas));
+		salvarEstado(jogadorId, estado);
+	}
+
+	private int danoDe(String jogadorId, LocalImpacto local) {
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado == null) {
+			return 0;
+		}
+		JsonObject danos = estado.getObject("danos").orElse(null);
+		if (danos == null) {
+			return 0;
+		}
+		String chave = local.name().toLowerCase(Locale.ROOT);
+		Optional<BigDecimal> valor = danos.getNumber(chave);
+		if (valor.isEmpty()) {
+			valor = danos.getNumber(local.name());
+		}
+		return valor.map(BigDecimal::intValue).orElse(0);
+	}
+
+	private void definirDano(String jogadorId, LocalImpacto local, int pontos) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		Map<String, JsonValue> danos = new LinkedHashMap<>();
+		JsonObject atual = estado.get("danos") instanceof JsonObject objeto ? objeto : JsonObject.empty();
+		for (String chave : atual.keys()) {
+			danos.put(chave, atual.get(chave));
+		}
+		danos.remove(local.name());
+		danos.put(local.name().toLowerCase(Locale.ROOT),
+				new JsonNumber(BigDecimal.valueOf(Math.max(0, pontos))));
+		JsonObject.Builder builder = JsonObject.builder();
+		for (Map.Entry<String, JsonValue> entrada : danos.entrySet()) {
+			builder.put(entrada.getKey(), entrada.getValue());
+		}
+		estado.put("danos", builder.build());
+		salvarEstado(jogadorId, estado);
+	}
+
+	private void limparDanos(String jogadorId) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		estado.put("danos", danosZeradosJson());
+		salvarEstado(jogadorId, estado);
+	}
+
+	private int danoTotalNaoTripulacao(String jogadorId) {
+		int total = 0;
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (local != LocalImpacto.TRIPULACAO) {
+				total += danoDe(jogadorId, local);
+			}
+		}
+		return total;
+	}
+
+	private int tripulacaoAtualDe(String jogadorId) {
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		if (estado != null) {
+			Optional<BigDecimal> valor = estado.getNumber("tripulacaoAtual");
+			if (valor.isPresent()) {
+				return Math.max(0, valor.get().intValue());
+			}
+		}
+		Navio navio = preparacao == null ? null : preparacao.navio(jogadorId);
+		return navio == null ? 0 : navio.tripulacao();
+	}
+
+	private void definirTripulacaoAtual(String jogadorId, int tripulacao) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		estado.put("tripulacaoAtual", new JsonNumber(BigDecimal.valueOf(Math.max(0, tripulacao))));
+		salvarEstado(jogadorId, estado);
+	}
+
+	private static JsonObject danosZeradosJson() {
+		JsonObject.Builder builder = JsonObject.builder();
+		for (LocalImpacto local : LocalImpacto.values()) {
+			builder.put(local.name().toLowerCase(Locale.ROOT), BigDecimal.ZERO);
+		}
+		return builder.build();
+	}
+
+	private String mercadoriaDaCargaId(String id) {
+		return preparacao == null ? "" : preparacao.catalogo().mercadoriaDaCarta(id).orElse("");
+	}
+
+	private String mercadoriaDaFicha(Ficha ficha) {
+		return ficha == null || preparacao == null ? ""
+				: preparacao.catalogo().mercadoriaDaFicha(ficha.id()).orElse("");
+	}
+
+	private Carta cartaCargaPorId(String id) {
+		return cartaPorId(TipoCarta.CARGA, id);
+	}
+
+	private Carta cartaPorId(TipoCarta tipo, String id) {
+		if (preparacao != null) {
+			for (Carta carta : preparacao.catalogo().cartas(tipo)) {
+				if (carta.id().equals(id)) {
+					return carta;
+				}
+			}
+		}
+		return new Carta(id, tipo, Carta.TEXTO_PENDENTE, false, true);
 	}
 
 	private ResultadoAcao executarPassar(String jogadorId) {
@@ -517,6 +1534,7 @@ public final class Partida {
 	}
 
 	private void encerrarTurnoAtual() {
+		finalizarAcaoPortoAtual();
 		if (turnoAtual != null) {
 			turnoAtual.encerrar();
 		}
@@ -533,6 +1551,7 @@ public final class Partida {
 
 	private void iniciarTurno(String jogadorId) {
 		turnoAtual = new Turno(jogadorId);
+		turnosJogados.merge(jogadorId, 1, Integer::sum);
 		versao++;
 	}
 
@@ -733,6 +1752,9 @@ public final class Partida {
 		if (decisaoPendente != null && decisaoPendente.jogadorId().equals(jogadorId)) {
 			builder.put("decisaoPendente", decisaoPendente.paraJson());
 		}
+		if (acaoPortoAtual != null && acaoPortoAtual.jogadorId().equals(jogadorId)) {
+			builder.put("porto", acaoPortoPrivadoJson());
+		}
 		if (!preparacaoPrivada.isEmpty()) {
 			builder.put("preparacao", preparacaoPrivada);
 		}
@@ -784,9 +1806,14 @@ public final class Partida {
 		}
 		valores.putIfAbsent("missao", JsonNull.INSTANCE);
 		valores.putIfAbsent("rumor", JsonNull.INSTANCE);
+		valores.putIfAbsent("modificacoes", JsonArray.empty());
+		valores.putIfAbsent("armasEspeciais", JsonArray.empty());
+		if (!valores.containsKey("tripulacaoAtual")) {
+			JsonValue tripulacao = valores.get("tripulacao");
+			valores.put("tripulacaoAtual", tripulacao == null ? new JsonNumber(BigDecimal.ZERO) : tripulacao);
+		}
 		if (!valores.containsKey("danos")) {
-			JsonValue locaisImpacto = valores.get("locaisImpacto");
-			valores.put("danos", locaisImpacto == null ? JsonObject.empty() : locaisImpacto);
+			valores.put("danos", danosZeradosJson());
 		}
 		JsonObject.Builder builder = JsonObject.builder();
 		for (Map.Entry<String, JsonValue> entrada : valores.entrySet()) {
@@ -1145,6 +2172,54 @@ public final class Partida {
 
 	public synchronized List<MensagemPrivada> mensagensPrivadas() {
 		return List.copyOf(mensagensPrivadas);
+	}
+
+	public synchronized void definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra interpretacao) {
+		this.interpretacaoPreco = Objects.requireNonNull(interpretacao,
+				"interpretação de preço de compra é obrigatória");
+	}
+
+	public synchronized InterpretacaoPrecoCompra interpretacaoPrecoCompra() {
+		return interpretacaoPreco;
+	}
+
+	public synchronized int ouro(String jogadorId) {
+		validarJogador(jogadorId);
+		return ouroDe(jogadorId);
+	}
+
+	public synchronized List<Carga> carga(String jogadorId) {
+		validarJogador(jogadorId);
+		return List.copyOf(cargaDe(jogadorId));
+	}
+
+	public synchronized List<TipoModificacao> modificacoes(String jogadorId) {
+		validarJogador(jogadorId);
+		return List.copyOf(modificacoesDe(jogadorId));
+	}
+
+	public synchronized List<String> armasEspeciais(String jogadorId) {
+		validarJogador(jogadorId);
+		return List.copyOf(armasDe(jogadorId));
+	}
+
+	public synchronized int tripulacaoAtual(String jogadorId) {
+		validarJogador(jogadorId);
+		return tripulacaoAtualDe(jogadorId);
+	}
+
+	public synchronized int gloriaPublica(String jogadorId) {
+		validarJogador(jogadorId);
+		return tabuleiro == null ? 0 : tabuleiro.gloriaPorJogador().getOrDefault(jogadorId, 0);
+	}
+
+	public synchronized int dano(String jogadorId, LocalImpacto local) {
+		validarJogador(jogadorId);
+		return danoDe(jogadorId, Objects.requireNonNull(local, "local é obrigatório"));
+	}
+
+	public synchronized AcaoPorto acaoPortoAtual() {
+		return acaoPortoAtual;
 	}
 
 	private void validarJogador(String jogadorId) {

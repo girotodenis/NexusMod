@@ -22,10 +22,19 @@ public final class NaviosIniciais {
 		if (!tipo.escolhaInicial()) {
 			throw new IllegalArgumentException("Embarcação não é escolha inicial: " + tipo.rotulo());
 		}
+		return criarDoTipo(id, tipo);
+	}
+
+	/** Cria qualquer embarcação catalogada em {@code navios.md} (ainda placeholder). */
+	public static Navio criarDoTipo(String id, TipoNavio tipo) {
+		Objects.requireNonNull(tipo, "tipo de embarcação é obrigatório");
 		return switch (tipo) {
 			case ESCUNA -> new Navio(id, tipo, 2, 2, 2, 1, 4, true);
 			case CARAVELA -> new Navio(id, tipo, 3, 4, 1, 1, 2, true);
-			default -> throw new IllegalArgumentException("Embarcação não é escolha inicial: " + tipo.rotulo());
+			case FRAGATA -> new Navio(id, tipo, 3, 3, 3, 3, 3, true);
+			case GALEAO -> new Navio(id, tipo, 4, 5, 4, 4, 2, true);
+			case MAN_O_WAR -> new Navio(id, tipo, 5, 3, 5, 5, 2, true);
+			default -> throw new IllegalArgumentException("Embarcação sem atributos confirmados: " + tipo.rotulo());
 		};
 	}
 

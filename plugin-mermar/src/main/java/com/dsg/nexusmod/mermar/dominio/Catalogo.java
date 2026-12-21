@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import javax.xml.XMLConstants;
@@ -44,10 +47,15 @@ public final class Catalogo {
 	private final List<Ficha> fichas;
 	private final Map<TipoCarta, Integer> quantidadesOficiaisCartas;
 	private final Map<TipoFicha, Integer> quantidadesOficiaisFichas;
+	private final Map<String, String> mercadoriaPorCarta;
+	private final Map<String, TipoModificacao> modificacaoPorCarta;
+	private final Map<String, String> mercadoriaPorFicha;
 
 	private Catalogo(int quantidadeOficialCapitaes, int quantidadeOficialNavios, List<Capitao> capitaes,
 			List<Navio> navios, List<Carta> cartas, List<Ficha> fichas,
-			Map<TipoCarta, Integer> quantidadesOficiaisCartas, Map<TipoFicha, Integer> quantidadesOficiaisFichas) {
+			Map<TipoCarta, Integer> quantidadesOficiaisCartas, Map<TipoFicha, Integer> quantidadesOficiaisFichas,
+			Map<String, String> mercadoriaPorCarta, Map<String, TipoModificacao> modificacaoPorCarta,
+			Map<String, String> mercadoriaPorFicha) {
 		this.quantidadeOficialCapitaes = quantidadeOficialCapitaes;
 		this.quantidadeOficialNavios = quantidadeOficialNavios;
 		this.capitaes = List.copyOf(capitaes);
@@ -56,6 +64,9 @@ public final class Catalogo {
 		this.fichas = List.copyOf(fichas);
 		this.quantidadesOficiaisCartas = Map.copyOf(quantidadesOficiaisCartas);
 		this.quantidadesOficiaisFichas = Map.copyOf(quantidadesOficiaisFichas);
+		this.mercadoriaPorCarta = Map.copyOf(mercadoriaPorCarta);
+		this.modificacaoPorCarta = Map.copyOf(modificacaoPorCarta);
+		this.mercadoriaPorFicha = Map.copyOf(mercadoriaPorFicha);
 	}
 
 	public static Catalogo carregar() {
@@ -74,13 +85,18 @@ public final class Catalogo {
 		List<Navio> navios = carregarNavios(raizNavios, quantidadeOficialNavios);
 
 		Map<TipoCarta, Integer> quantidadesCartas = new EnumMap<>(TipoCarta.class);
-		List<Carta> cartas = carregarCartas(raiz(classLoader, ARQUIVO_CARTAS), quantidadesCartas);
+		Map<String, String> mercadoriaPorCarta = new HashMap<>();
+		Map<String, TipoModificacao> modificacaoPorCarta = new HashMap<>();
+		List<Carta> cartas = carregarCartas(raiz(classLoader, ARQUIVO_CARTAS), quantidadesCartas,
+				mercadoriaPorCarta, modificacaoPorCarta);
 
 		Map<TipoFicha, Integer> quantidadesFichas = new EnumMap<>(TipoFicha.class);
-		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas);
+		Map<String, String> mercadoriaPorFicha = new HashMap<>();
+		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas, mercadoriaPorFicha);
 
 		Catalogo catalogo = new Catalogo(quantidadeOficialCapitaes, quantidadeOficialNavios, capitaes, navios, cartas,
-				fichas, quantidadesCartas, quantidadesFichas);
+				fichas, quantidadesCartas, quantidadesFichas, mercadoriaPorCarta, modificacaoPorCarta,
+				mercadoriaPorFicha);
 		if (catalogo.contemPlaceholders()) {
 			LOG.warn("Catálogo Mermar carregado com {} de {} itens em placeholder; conteúdo completo pendente de conferência",
 					catalogo.totalPlaceholders(), catalogo.totalItens());
@@ -130,6 +146,21 @@ public final class Catalogo {
 
 	public Map<TipoFicha, Integer> quantidadesOficiaisFichas() {
 		return quantidadesOficiaisFichas;
+	}
+
+	/** Mercadoria classificada para uma carta de carga (opcional até o catálogo oficial). */
+	public Optional<String> mercadoriaDaCarta(String id) {
+		return id == null ? Optional.empty() : Optional.ofNullable(mercadoriaPorCarta.get(id));
+	}
+
+	/** Tipo de modificação classificado para uma carta de modificação (opcional até o catálogo oficial). */
+	public Optional<TipoModificacao> tipoModificacaoDaCarta(String id) {
+		return id == null ? Optional.empty() : Optional.ofNullable(modificacaoPorCarta.get(id));
+	}
+
+	/** Mercadoria exigida por uma ficha de demanda (opcional até o catálogo oficial). */
+	public Optional<String> mercadoriaDaFicha(String id) {
+		return id == null ? Optional.empty() : Optional.ofNullable(mercadoriaPorFicha.get(id));
 	}
 
 	public int totalItens() {
@@ -211,7 +242,8 @@ public final class Catalogo {
 		return itens;
 	}
 
-	private static List<Carta> carregarCartas(Element raiz, Map<TipoCarta, Integer> quantidades) {
+	private static List<Carta> carregarCartas(Element raiz, Map<TipoCarta, Integer> quantidades,
+			Map<String, String> mercadoriaPorCarta, Map<String, TipoModificacao> modificacaoPorCarta) {
 		List<Carta> todas = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
 		for (Element familia : filhos(raiz, "familia")) {
@@ -228,6 +260,24 @@ public final class Catalogo {
 				boolean placeholder = itemPlaceholder(item);
 				itens.add(new Carta(id, tipo, textoFilho(item, "texto"),
 						booleanoFilho(item, "efeito-resolvido", false), placeholder));
+				if (tipo == TipoCarta.CARGA) {
+					String mercadoria = textoFilhoOpcional(item, "mercadoria");
+					if (!mercadoria.isEmpty()) {
+						mercadoriaPorCarta.put(id, mercadoria.toUpperCase(Locale.ROOT));
+					}
+				}
+				if (tipo == TipoCarta.MODIFICACAO) {
+					String modificacao = textoFilhoOpcional(item, "modificacao");
+					if (!modificacao.isEmpty()) {
+						try {
+							modificacaoPorCarta.put(id,
+									TipoModificacao.valueOf(modificacao.toUpperCase(Locale.ROOT)));
+						} catch (IllegalArgumentException e) {
+							throw new IllegalStateException("Tipo de modificação inválido em " + ARQUIVO_CARTAS
+									+ " para " + id + ": " + modificacao, e);
+						}
+					}
+				}
 			}
 			validarQuantidade("CARTA/" + tipo, itens.size(), quantidadeOficial);
 			int sequencia = itens.size() + 1;
@@ -241,7 +291,8 @@ public final class Catalogo {
 		return todas;
 	}
 
-	private static List<Ficha> carregarFichas(Element raiz, Map<TipoFicha, Integer> quantidades) {
+	private static List<Ficha> carregarFichas(Element raiz, Map<TipoFicha, Integer> quantidades,
+			Map<String, String> mercadoriaPorFicha) {
 		List<Ficha> todas = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
 		for (Element familia : filhos(raiz, "familia")) {
@@ -257,6 +308,12 @@ public final class Catalogo {
 				String id = registrarId(ids, item, ARQUIVO_FICHAS);
 				boolean placeholder = itemPlaceholder(item);
 				itens.add(new Ficha(id, tipo, textoFilho(item, "descricao"), placeholder));
+				if (tipo == TipoFicha.DEMANDA) {
+					String mercadoria = textoFilhoOpcional(item, "mercadoria");
+					if (!mercadoria.isEmpty()) {
+						mercadoriaPorFicha.put(id, mercadoria.toUpperCase(Locale.ROOT));
+					}
+				}
 			}
 			validarQuantidade("FICHA/" + tipo, itens.size(), quantidadeOficial);
 			int sequencia = itens.size() + 1;
@@ -356,6 +413,17 @@ public final class Catalogo {
 			throw new IllegalStateException("Texto vazio em <" + nome + "> de <" + pai.getTagName() + ">");
 		}
 		return texto;
+	}
+
+	private static String textoFilhoOpcional(Element pai, String nome) {
+		List<Element> encontrados = filhos(pai, nome);
+		if (encontrados.isEmpty()) {
+			return "";
+		}
+		if (encontrados.size() > 1) {
+			throw new IllegalStateException("Elemento <" + nome + "> repetido em <" + pai.getTagName() + ">");
+		}
+		return encontrados.get(0).getTextContent().trim();
 	}
 
 	private static int inteiroFilho(Element pai, String nome) {

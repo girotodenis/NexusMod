@@ -1,0 +1,131 @@
+package com.dsg.nexusmod.mermar.dominio;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+import com.dsg.nexusmod.json.JsonObject;
+
+/**
+ * Estado de uma ação de porto em andamento: porto/zona, atividades já
+ * concluídas na ação (cada uma no máximo uma vez), bloqueio de novas vendas
+ * após a troca de demanda e consulta de compra secreta aberta.
+ */
+public final class AcaoPorto {
+
+	public static final String ATIVIDADE_VENDER = "VENDER";
+	public static final String ATIVIDADE_COMPRAR = "COMPRAR";
+	public static final String ATIVIDADE_ESTALEIRO = "ESTALEIRO";
+	public static final String ATIVIDADE_RECRUTAR = "RECRUTAR";
+
+	public static final String SERVICO_COMPRAR_NAVIO = "COMPRAR_NAVIO";
+	public static final String SERVICO_REPARAR = "REPARAR";
+	public static final String SERVICO_MODIFICACAO = "COMPRAR_MODIFICACAO";
+	public static final String SERVICO_ARMA_ESPECIAL = "ARMA_ESPECIAL";
+
+	public record ItemOferta(String id, String mercadoria) {
+
+		public ItemOferta {
+			if (id == null || id.isBlank()) {
+				throw new IllegalArgumentException("id do item da oferta é obrigatório");
+			}
+			mercadoria = mercadoria == null ? "" : mercadoria.trim();
+		}
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("id", id)
+					.put("mercadoria", mercadoria)
+					.build();
+		}
+	}
+
+	private final String jogadorId;
+	private final String zonaId;
+	private final String portoId;
+	private final Set<String> atividadesUtilizadas = new LinkedHashSet<>();
+	private boolean vendasBloqueadas;
+	private List<ItemOferta> ofertaAberta;
+
+	public AcaoPorto(String jogadorId, String zonaId, String portoId) {
+		if (jogadorId == null || jogadorId.isBlank()) {
+			throw new IllegalArgumentException("jogador da ação de porto é obrigatório");
+		}
+		if (portoId == null || portoId.isBlank()) {
+			throw new IllegalArgumentException("porto da ação é obrigatório");
+		}
+		this.jogadorId = jogadorId;
+		this.zonaId = zonaId == null ? "" : zonaId;
+		this.portoId = portoId;
+	}
+
+	public String jogadorId() {
+		return jogadorId;
+	}
+
+	public String zonaId() {
+		return zonaId;
+	}
+
+	public String portoId() {
+		return portoId;
+	}
+
+	public boolean pertenceA(String jogador, String porto) {
+		return jogadorId.equals(jogador) && portoId.equals(porto);
+	}
+
+	public boolean utilizada(String chave) {
+		return atividadesUtilizadas.contains(chave);
+	}
+
+	public void registrar(String chave) {
+		Objects.requireNonNull(chave, "atividade é obrigatória");
+		atividadesUtilizadas.add(chave);
+	}
+
+	public boolean possuiAtividade() {
+		return !atividadesUtilizadas.isEmpty();
+	}
+
+	public Set<String> atividadesUtilizadas() {
+		return Set.copyOf(atividadesUtilizadas);
+	}
+
+	public boolean vendasBloqueadas() {
+		return vendasBloqueadas;
+	}
+
+	public void bloquearVendas() {
+		vendasBloqueadas = true;
+	}
+
+	public boolean compraEmAndamento() {
+		return ofertaAberta != null;
+	}
+
+	public void abrirOferta(List<ItemOferta> itens) {
+		Objects.requireNonNull(itens, "oferta é obrigatória");
+		if (ofertaAberta != null) {
+			throw new IllegalStateException("Já existe consulta de compra aberta");
+		}
+		ofertaAberta = List.copyOf(itens);
+	}
+
+	public Optional<List<ItemOferta>> ofertaAberta() {
+		return Optional.ofNullable(ofertaAberta).map(List::copyOf);
+	}
+
+	public List<ItemOferta> fecharOferta() {
+		List<ItemOferta> itens = ofertaAberta == null ? List.of() : new ArrayList<>(ofertaAberta);
+		ofertaAberta = null;
+		return itens;
+	}
+
+	public static String chaveEstaleiro(String servico) {
+		return ATIVIDADE_ESTALEIRO + ":" + (servico == null ? "" : servico);
+	}
+}

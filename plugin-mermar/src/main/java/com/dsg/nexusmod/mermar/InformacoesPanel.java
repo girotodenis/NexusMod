@@ -285,10 +285,28 @@ final class InformacoesPanel extends JPanel {
 				&& numeroInteiro(recursos, "ouroEnterrado") > 0) {
 			texto.append("\nOuro enterrado (privado): ").append(numeroInteiro(recursos, "ouroEnterrado"));
 		}
+		texto.append("\nTripulantes atuais: ").append(numeroInteiro(recursos, "tripulacaoAtual"));
+		texto.append("\nModificações: ").append(listaOuValor(recursos, "modificacoes"));
+		texto.append("\nArmas especiais: ").append(listaOuValor(recursos, "armasEspeciais"));
 		texto.append("\nCarga: ").append(listaOuValor(recursos, "carga"));
 		texto.append("\nCartas: ").append(listaOuValor(recursos, "cartas"));
 		texto.append("\nMissão: ").append(valorOuAusente(recursos, "missao"));
 		texto.append("\nRumor: ").append(valorOuAusente(recursos, "rumor"));
+		JsonObject porto = privada.getObject("porto").orElse(null);
+		if (porto != null) {
+			texto.append("\nPorto (privado): ").append(porto.getString("porto").orElse("?"));
+			if (porto.getBoolean("compraEmAndamento").orElse(false)) {
+				texto.append("\nConsulta de compra (privada, interpretação ")
+						.append(porto.getString("interpretacaoPreco").orElse("?"))
+						.append("):");
+				for (JsonValue valor : porto.getArray("oferta").orElse(JsonArray.empty()).values()) {
+					if (valor instanceof JsonObject item) {
+						texto.append("\n  ").append(item.getString("id").orElse("?"))
+								.append(" — ").append(item.getString("mercadoria").orElse("?"));
+					}
+				}
+			}
+		}
 		recursosArea.setText(texto.toString());
 	}
 
