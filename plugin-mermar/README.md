@@ -123,7 +123,9 @@ O plugin Mermar possui duas telas no grupo `Mermar`:
   - tabuleiro Java2D sobre a arte `mermar/arte/arte_tabuleiro.jpeg`, com as 17
     zonas e 16 portos do mapa conferido (`mapa.xml`), nomes das zonas, adjacências
     desenhadas pelos vizinhos, posições públicas, demandas/modificações viradas
-    para baixo, navios e HUD;
+    para baixo, navios e HUD; posição (`x`, `y`, `porto-x`, `porto-y`) e
+    transparência (`transparencia-padrao`/`transparencia`) das zonas são
+    configuráveis no `mapa.xml`;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável e abas:
     - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores

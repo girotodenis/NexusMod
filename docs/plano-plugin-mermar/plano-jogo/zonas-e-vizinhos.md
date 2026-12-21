@@ -57,8 +57,16 @@ Legenda:
 O mapa foi conferido contra [arte_tabuleiro.jpeg](../arte/arte_tabuleiro.jpeg)
 (nomes das zonas e posição dos portos) e a coluna de vizinhos desta planilha.
 A imagem é usada como pano de fundo do tabuleiro em `TabuleiroPanel`, com as
-coordenadas normalizadas das 17 zonas e dos 16 portos alinhadas à arte
+coordenadas das 17 zonas e dos 16 portos alinhadas à arte
 (`plugin-mermar/src/main/resources/mermar/arte/arte_tabuleiro.jpeg`).
+
+O layout é configurável no próprio `mapa.xml`:
+
+- `x` e `y` em cada `<zona>`: centro da zona em pixels da imagem (1088x915);
+- `porto-x` e `porto-y`: centro do marcador do porto na mesma imagem;
+- `transparencia-padrao` na raiz: opacidade da camada visual das zonas
+  (`0` oculta, `1` opaca); `transparencia="..."` em uma `<zona>` sobrescreve o
+  padrão apenas naquela zona.
 
 Por zona, o catálogo registra: vizinhos em cada lado, letra N/S/L/O (ou
 diagonal NO/NE/SO/SE), destino da borda, porto e nacionalidade. `Mar do Caribe`

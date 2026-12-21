@@ -58,12 +58,13 @@ public class TabuleiroPanel extends JPanel {
 	private static final int IMAGEM_LARGURA = 1088;
 	private static final int IMAGEM_ALTURA = 915;
 	private static final String RECURSO_ARTE = "mermar/arte/arte_tabuleiro.jpeg";
+	private static final double TRANSPARENCIA_PADRAO = 0.25;
 	private static final Logger LOG = LoggerFactory.getLogger(TabuleiroPanel.class);
 
 	// Ponto no mapa (normalizado 0..1) e marcador do porto alinhados à imagem
-	// arte_tabuleiro.jpeg: o centro fica sobre a placa com o nome da zona e o
-	// porto sobre a bandeira correspondente na arte.
-	private record LayoutZona(String id, String nome, double x, double y, double[] porto) {
+	// arte_tabuleiro.jpeg. O mapa.xml pode sobrescrever posição e
+	// transparência de cada zona pela visão pública.
+	private record LayoutZona(String id, String nome, double x, double y, double[] porto, double transparencia) {
 	}
 
 	private static final List<LayoutZona> LAYOUT_ZONAS = List.of(
@@ -97,7 +98,8 @@ public class TabuleiroPanel extends JPanel {
 	private static LayoutZona layout(String id, String nome, int x, int y, int portoX, int portoY) {
 		double[] porto = portoX < 0 || portoY < 0 ? null
 				: new double[] { portoX / (double) IMAGEM_LARGURA, portoY / (double) IMAGEM_ALTURA };
-		return new LayoutZona(id, nome, x / (double) IMAGEM_LARGURA, y / (double) IMAGEM_ALTURA, porto);
+		return new LayoutZona(id, nome, x / (double) IMAGEM_LARGURA, y / (double) IMAGEM_ALTURA, porto,
+				TRANSPARENCIA_PADRAO);
 	}
 
 	private static String normalizarNome(String valor) {
@@ -185,7 +187,8 @@ public class TabuleiroPanel extends JPanel {
 	record PosicaoRota(double x, double y, double dx, double dy) {
 	}
 
-	record ZonaRender(String id, String nome, List<String> adjacentes, boolean possuiPorto, boolean placeholder) {
+	record ZonaRender(String id, String nome, List<String> adjacentes, boolean possuiPorto, boolean placeholder,
+			Double x, Double y, Double portoX, Double portoY, double transparencia) {
 	}
 
 	record PortoRender(String id, String nome, String zona, String nacionalidade, boolean placeholder,
@@ -292,7 +295,8 @@ public class TabuleiroPanel extends JPanel {
 		zonasRender.clear();
 		for (ZonaMapa zona : mapa.zonas()) {
 			zonasRender.add(new ZonaRender(zona.id(), zona.nome(), zona.zonasVizinhas(), zona.possuiPorto(),
-					zona.placeholder()));
+					zona.placeholder(), zona.posicaoX(), zona.posicaoY(), zona.portoX(), zona.portoY(),
+					zona.transparencia()));
 		}
 		portosRender.clear();
 		for (Map.Entry<String, ZonaMapa> entrada : mapa.portosPorId().entrySet()) {
@@ -313,7 +317,7 @@ public class TabuleiroPanel extends JPanel {
 			List<String> adjacentes = List.of(ZONAS_PADRAO.get((i + 1) % ZONAS_PADRAO.size()),
 					ZONAS_PADRAO.get((i - 1 + ZONAS_PADRAO.size()) % ZONAS_PADRAO.size()));
 			zonasRender.add(new ZonaRender(id, "Zona " + id + " (placeholder)", adjacentes,
-					i < PORTOS_PADRAO.size(), true));
+					i < PORTOS_PADRAO.size(), true, null, null, null, null, TRANSPARENCIA_PADRAO));
 		}
 		portosRender.clear();
 		for (int i = 0; i < PORTOS_PADRAO.size(); i++) {
@@ -353,7 +357,11 @@ public class TabuleiroPanel extends JPanel {
 					novasZonas.add(new ZonaRender(zona.getString("id").orElse(""),
 							zona.getString("nome").orElse(""), List.copyOf(adjacentes),
 							zona.getBoolean("possuiPorto").orElse(false),
-							zona.getBoolean("placeholder").orElse(mapaPlaceholder)));
+							zona.getBoolean("placeholder").orElse(mapaPlaceholder),
+							numeroOpcional(zona, "x"), numeroOpcional(zona, "y"),
+							numeroOpcional(zona, "portoX"), numeroOpcional(zona, "portoY"),
+							zona.getNumber("transparencia").map(numero -> numero.doubleValue())
+									.orElse(TRANSPARENCIA_PADRAO)));
 				}
 			}
 		});
@@ -531,7 +539,7 @@ public class TabuleiroPanel extends JPanel {
 				new float[] { 6f, 5f }, 0f));
 		for (int i = 0; i < zonasRender.size(); i++) {
 			ZonaRender zona = zonasRender.get(i);
-			LayoutZona origem = posicaoZona(zona.id(), zona.nome(), i);
+			LayoutZona origem = posicaoZona(zona, i);
 			if (origem == null) {
 				continue;
 			}
@@ -542,9 +550,9 @@ public class TabuleiroPanel extends JPanel {
 					continue;
 				}
 				int indiceDestino = indiceDaZona(adjacente);
-				ZonaRender destinoRender = indiceDestino >= 0 ? zonasRender.get(indiceDestino) : null;
-				LayoutZona destino = posicaoZona(adjacente,
-						destinoRender == null ? "" : destinoRender.nome(), indiceDestino);
+				LayoutZona destino = indiceDestino >= 0
+						? posicaoZona(zonasRender.get(indiceDestino), indiceDestino)
+						: posicaoZona(adjacente, "", indiceDestino);
 				if (destino == null) {
 					continue;
 				}
@@ -562,17 +570,22 @@ public class TabuleiroPanel extends JPanel {
 		double raioY = Math.max(14, base * 0.050);
 		for (int i = 0; i < zonasRender.size(); i++) {
 			ZonaRender zona = zonasRender.get(i);
-			LayoutZona layout = posicaoZona(zona.id(), zona.nome(), i);
-			if (layout == null) {
+			LayoutZona layout = posicaoZona(zona, i);
+			double transparencia = Math.max(0, Math.min(1, zona.transparencia()));
+			if (layout == null || transparencia <= 0) {
 				continue;
 			}
 			double cx = imagem.px(layout.x());
 			double cy = imagem.py(layout.y());
 			Ellipse2D.Double forma = new Ellipse2D.Double(cx - raioX, cy - raioY, raioX * 2, raioY * 2);
+			int alphaPreenchimento = (int) Math.round(transparencia * 0.9 * 255);
+			int alphaTraco = (int) Math.min(255, Math.round(transparencia * 3.0 * 255));
+			int alphaTexto = (int) Math.min(255, Math.round(transparencia * 4.0 * 255));
 			Color preenchimento = (i % 2 == 0 ? COR_ZONA_A : COR_ZONA_B);
-			g2.setColor(new Color(preenchimento.getRed(), preenchimento.getGreen(), preenchimento.getBlue(), 60));
+			g2.setColor(new Color(preenchimento.getRed(), preenchimento.getGreen(), preenchimento.getBlue(),
+					alphaPreenchimento));
 			g2.fill(forma);
-			g2.setColor(new Color(127, 211, 239, 190));
+			g2.setColor(new Color(127, 211, 239, alphaTraco));
 			g2.setStroke(new BasicStroke(1.3f));
 			g2.draw(forma);
 
@@ -583,14 +596,14 @@ public class TabuleiroPanel extends JPanel {
 			double placaY = cy - alturaTexto / 2.0 - 2;
 			RoundRectangle2D.Double placa = new RoundRectangle2D.Double(placaX, placaY, larguraTexto + 14,
 					alturaTexto + 4, 12, 12);
-			g2.setColor(new Color(7, 20, 32, 190));
+			g2.setColor(new Color(7, 20, 32, Math.min(190, alphaTraco)));
 			g2.fill(placa);
-			g2.setColor(new Color(127, 211, 239, 210));
+			g2.setColor(new Color(127, 211, 239, Math.min(210, alphaTraco)));
 			g2.setStroke(new BasicStroke(1f));
 			g2.draw(placa);
 			int textoX = (int) Math.round(cx - larguraTexto / 2.0);
 			int textoY = (int) Math.round(cy - alturaTexto / 2.0 + metrics.getAscent());
-			g2.setColor(COR_TEXTO);
+			g2.setColor(new Color(COR_TEXTO.getRed(), COR_TEXTO.getGreen(), COR_TEXTO.getBlue(), alphaTexto));
 			g2.drawString(rotulo, textoX, textoY);
 		}
 	}
@@ -599,7 +612,9 @@ public class TabuleiroPanel extends JPanel {
 		Font fontePorto = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, (int) Math.round(base * 0.014)));
 		Font fonteDetalhe = new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(7, (int) Math.round(base * 0.012)));
 		for (PortoRender porto : portosRender) {
-			LayoutZona layout = posicaoZona(porto.zona(), null, indiceDaZona(porto.zona()));
+			int indiceZona = indiceDaZona(porto.zona());
+			ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
+			LayoutZona layout = posicaoZona(zonaRender, indiceZona);
 			if (layout == null) {
 				layout = localizarPortoPorId(porto.id());
 			}
@@ -664,7 +679,12 @@ public class TabuleiroPanel extends JPanel {
 						.filter(candidato -> candidato.id().equals(navio.porto()))
 						.findFirst().orElse(null);
 				String zonaId = porto != null && !porto.zona().isBlank() ? porto.zona() : navio.zona();
-				LayoutZona layout = posicaoZona(zonaId, null, indiceDaZona(zonaId));
+				int indiceZona = indiceDaZona(zonaId);
+				ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
+				LayoutZona layout = posicaoZona(zonaRender, indiceZona);
+				if (layout == null) {
+					layout = localizarPortoPorId(navio.porto());
+				}
 				if (layout != null) {
 					double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
 					px = imagem.px(alvo[0]) + (i - (naviosRender.size() - 1) / 2.0) * s * 0.9;
@@ -675,7 +695,9 @@ public class TabuleiroPanel extends JPanel {
 					py = 0;
 				}
 			} else {
-				LayoutZona layout = posicaoZona(navio.zona(), null, indiceDaZona(navio.zona()));
+				int indiceZona = indiceDaZona(navio.zona());
+				ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
+				LayoutZona layout = posicaoZona(zonaRender, indiceZona);
 				if (layout != null) {
 					double angulo = (Math.PI * 2 * i) / Math.max(1, naviosRender.size());
 					px = imagem.px(layout.x()) + Math.cos(angulo) * s * 1.2;
@@ -768,6 +790,28 @@ public class TabuleiroPanel extends JPanel {
 		return -1;
 	}
 
+	private LayoutZona posicaoZona(ZonaRender zona, int indice) {
+		if (zona == null) {
+			return null;
+		}
+		LayoutZona estatico = posicaoZona(zona.id(), zona.nome(), indice);
+		if (zona.x() != null && zona.y() != null) {
+			double[] porto = null;
+			if (zona.portoX() != null && zona.portoY() != null) {
+				porto = new double[] { zona.portoX() / IMAGEM_LARGURA, zona.portoY() / IMAGEM_ALTURA };
+			} else if (estatico != null) {
+				porto = estatico.porto();
+			}
+			return new LayoutZona(zona.id(), zona.nome(), zona.x() / IMAGEM_LARGURA,
+					zona.y() / IMAGEM_ALTURA, porto, zona.transparencia());
+		}
+		if (estatico == null) {
+			return null;
+		}
+		return new LayoutZona(estatico.id(), estatico.nome(), estatico.x(), estatico.y(), estatico.porto(),
+				zona.transparencia());
+	}
+
 	private LayoutZona posicaoZona(String zonaId, String nome, int indice) {
 		if (zonaId == null && (nome == null || nome.isBlank())) {
 			return null;
@@ -780,7 +824,12 @@ public class TabuleiroPanel extends JPanel {
 			return null;
 		}
 		double[] centro = CENTROS_ZONAS[Math.floorMod(indice, TOTAL_ZONAS)];
-		return new LayoutZona(zonaId == null ? "" : zonaId, nome == null ? "" : nome, centro[0], centro[1], null);
+		return new LayoutZona(zonaId == null ? "" : zonaId, nome == null ? "" : nome, centro[0], centro[1], null,
+				TRANSPARENCIA_PADRAO);
+	}
+
+	private static Double numeroOpcional(JsonObject objeto, String campo) {
+		return objeto.getNumber(campo).map(valor -> valor.doubleValue()).orElse(null);
 	}
 
 	private static LayoutZona localizarPortoPorId(String portoId) {

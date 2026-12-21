@@ -116,6 +116,49 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
+	void leLayoutETransparenciaDaVisaoParaAsZonas() {
+		JsonObject zona = JsonObject.builder()
+				.put("id", "Z01")
+				.put("nome", "Nassau")
+				.put("x", java.math.BigDecimal.valueOf(100))
+				.put("y", java.math.BigDecimal.valueOf(200))
+				.put("portoX", java.math.BigDecimal.valueOf(90))
+				.put("portoY", java.math.BigDecimal.valueOf(210))
+				.put("transparencia", java.math.BigDecimal.valueOf(0.10))
+				.put("possuiPorto", true)
+				.put("placeholder", false)
+				.putStrings("adjacentes", List.of())
+				.build();
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("zonas", com.dsg.nexusmod.json.JsonArray.of(zona))
+				.put("portos", com.dsg.nexusmod.json.JsonArray.of())
+				.put("navios", com.dsg.nexusmod.json.JsonArray.of())
+				.build();
+
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+
+		TabuleiroPanel.ZonaRender render = panel.zonasRenderizadas().get(0);
+		assertEquals(100.0, render.x(), 1e-9);
+		assertEquals(200.0, render.y(), 1e-9);
+		assertEquals(90.0, render.portoX(), 1e-9);
+		assertEquals(210.0, render.portoY(), 1e-9);
+		assertEquals(0.10, render.transparencia(), 1e-9);
+
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		panel.liberarRecursos();
+	}
+
+	@Test
 	void leAvisoDeMapaPlaceholderDaVisaoPublica() {
 		JsonObject visao = JsonObject.builder()
 				.put("mapaPlaceholder", true)

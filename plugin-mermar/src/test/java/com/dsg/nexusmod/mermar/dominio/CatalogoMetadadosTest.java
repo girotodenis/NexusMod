@@ -34,6 +34,14 @@ class CatalogoMetadadosTest {
 		assertEquals("SO", nassau.adjacenciaPara("Z02").orElseThrow().borda());
 		assertEquals(DirecaoMapa.SUDOESTE, nassau.adjacenciaPara("Z02").orElseThrow().direcao());
 		assertTrue(nassau.efeitoConfirmado());
+		assertEquals(408.0, nassau.posicaoX().doubleValue(), 1e-9);
+		assertEquals(120.0, nassau.posicaoY().doubleValue(), 1e-9);
+		assertEquals(312.0, nassau.portoX().doubleValue(), 1e-9);
+		assertEquals(187.0, nassau.portoY().doubleValue(), 1e-9);
+		assertEquals(0.25, nassau.transparencia(), 1e-9);
+		ZonaMapa marCaribe = mapa.zona("Z17").orElseThrow();
+		assertTrue(marCaribe.possuiLayout());
+		assertFalse(marCaribe.possuiLayoutPorto());
 
 		assertEquals(5, mapa.zonas().stream().filter(ZonaMapa::efeitoConfirmado).count(),
 				"apenas Nassau, Havana, Old Providence, Tortuga e Port Royal têm efeito parcialmente confirmado");
@@ -44,6 +52,39 @@ class CatalogoMetadadosTest {
 		assertEquals(DirecaoMapa.NORDESTE,
 				mapa.zona("Z09").orElseThrow().adjacenciaPara("Z04").orElseThrow().direcao(),
 				"Port Royal recebe a recíproca NE -> Tortuga");
+	}
+
+	@Test
+	void leLayoutETransparenciaConfiguradosPorZona() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" quantidade-oficial="1" data-placeholder="false" fonte="teste-layout"
+					transparencia-padrao="0.30">
+					<zona id="Z01" nome="Zona A" porto="Porto A" nacionalidade="ESPANHA"
+						x="100" y="200" porto-x="90" porto-y="210" transparencia="0.10" />
+				</catalogo>
+				""";
+		MapaCatalogo mapa = FixtureMetadados.catalogoComMapa(xml).mapa();
+		ZonaMapa zona = mapa.zona("Z01").orElseThrow();
+
+		assertEquals(100.0, zona.posicaoX().doubleValue(), 1e-9);
+		assertEquals(200.0, zona.posicaoY().doubleValue(), 1e-9);
+		assertEquals(90.0, zona.portoX().doubleValue(), 1e-9);
+		assertEquals(210.0, zona.portoY().doubleValue(), 1e-9);
+		assertEquals(0.10, zona.transparencia(), 1e-9);
+	}
+
+	@Test
+	void recusaTransparenciaForaDeZeroUm() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" quantidade-oficial="1" data-placeholder="false" fonte="teste-layout">
+					<zona id="Z01" nome="Zona A" porto="Porto A" nacionalidade="ESPANHA" transparencia="1.5" />
+				</catalogo>
+				""";
+		IllegalArgumentException erro = assertThrows(IllegalArgumentException.class,
+				() -> FixtureMetadados.catalogoComMapa(xml));
+		assertTrue(erro.getMessage().contains("Transparência"));
 	}
 
 	@Test

@@ -330,7 +330,16 @@ public final class Tabuleiro {
 					.put("nacionalidade", nacaoDaZona(zona.id()).name())
 					.put("placeholder", zona.placeholder());
 			if (zonaCatalogo != null) {
-				zonaJson.put("efeitoLocal", zonaCatalogo.efeitoLocal())
+				if (zonaCatalogo.possuiLayout()) {
+					zonaJson.put("x", BigDecimal.valueOf(zonaCatalogo.posicaoX()))
+							.put("y", BigDecimal.valueOf(zonaCatalogo.posicaoY()));
+				}
+				if (zonaCatalogo.possuiLayoutPorto()) {
+					zonaJson.put("portoX", BigDecimal.valueOf(zonaCatalogo.portoX()))
+							.put("portoY", BigDecimal.valueOf(zonaCatalogo.portoY()));
+				}
+				zonaJson.put("transparencia", BigDecimal.valueOf(zonaCatalogo.transparencia()))
+						.put("efeitoLocal", zonaCatalogo.efeitoLocal())
 						.put("efeitoConfirmado", zonaCatalogo.efeitoConfirmado());
 			}
 			zonasJson.add(zonaJson.build());
