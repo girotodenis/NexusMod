@@ -230,3 +230,52 @@ duplicar a família.
 - As transações são anunciadas na visão pública com resumo (porto, quantidade
   e custo quando aplicável), sem expor a oferta secreta nem o total de ouro a
   bordo, que permanece privado.
+
+## Missões, rumores, glória e especialistas (fase 08)
+
+- **Catálogo:** nenhuma carta individual foi declarada conferida nesta fase; o
+  catálogo oficial (`cartas.xml`) permanece integralmente em placeholder. O
+  `Catalogo` passou a ler metadados opcionais `<detalhes>` nas cartas
+  (local, ação, perícia, conclusão, efeitos, janelas e especialista), usados
+  pelas fixtures de teste. Sem esses metadados, toda carta é tratada como
+  placeholder e seu efeito é bloqueado com o código `EFEITO_PLACEHOLDER`,
+  identificando a carta.
+- **Missões:** `Partida` mantém a mesa de missões reveladas, valida porto e
+  requisito de perícia confirmados, registra tentativa frustrada mantendo a
+  missão disponível, exige novo turno/ação de porto para nova tentativa,
+  impede duas missões simultâneas por jogador com escolha explícita ao
+  reivindicar outra, revela nova missão do baralho quando há carta disponível,
+  torna a missão reivindicada pública e conclui missão confirmada concedendo
+  glória, carta e benefício em ouros confirmado. Missões sem local, requisito,
+  conclusão ou efeito confirmados ficam marcadas como placeholder e não são
+  resolvidas por suposição.
+- **Rumores:** obter rumor faz parte da ação de porto, custa 2 ouros, testa
+  Influência e só entrega a carta em segredo no sucesso. A investigação valida
+  ação/local/perícia da carta; falha descarta o rumor falso; sucesso concede
+  glória e carta e descarta ou mantém visível conforme metadado, revelando a
+  carta somente quando o metadado exigir. O limite normal é um rumor por
+  jogador, com escolha explícita de qual manter; o rejeitado volta ao baralho
+  e é embaralhado. O conteúdo individual dos 25 rumores permanece pendente e
+  não foi automatizado sem confirmação.
+- **Glória:** as seis realizações gerais da seção 9.3 estão centralizadas em
+  `MotivoGloria` e registradas com causa, jogador, total público e se houve
+  carta. O limite de mão 4 foi aplicado: ao receber a quinta carta, uma decisão
+  privada de descarte obrigatório é aberta e bloqueia o uso de cartas até ser
+  resolvida. Cartas de glória seguem privadas na visão do dono; a janela de uso
+  (fora de combate, combate naval, combate de tripulação ou ataque mercante) é
+  validada. O único efeito individual implementado nesta fase é
+  `NAVEGAR_PERFEITAMENTE` (teste de Navegação e ações adicionais), conforme
+  fixture; os demais efeitos ou estão sem metadados/confirmados como
+  placeholder (`EFEITO_PLACEHOLDER`) ou aguardam as fases de combate/ataque
+  (`EFEITO_NAO_IMPLEMENTADO`).
+- **Especialistas:** a contratação é uma atividade de porto no local indicado
+  pela carta, testa Liderança e, em falha, abre decisão para pagar 2 ouros ou
+  desistir. Especialistas contratados ficam expostos na visão pública, com
+  marcação de efeito não confirmado; é permitido mais de um de tipos
+  diferentes, mas não duas cópias do mesmo tipo. O destino da carta em caso de
+  desistência/sem ouro permanece disponível; o conteúdo individual de cada
+  especialista continua pendente de confirmação.
+- **Bloqueios mantidos:** distribuição oficial das cartas de especialista,
+  efeitos individuais das 54 cartas de glória, 25 missões e 25 rumores,
+  gatilhos/janelas reativas, limites especiais (ex.: Navio fantasma) e
+  conteúdo autorizado para nomes/textos continuam pendentes de conferência.

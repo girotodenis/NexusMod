@@ -20,6 +20,10 @@ public final class AcaoPorto {
 	public static final String ATIVIDADE_COMPRAR = "COMPRAR";
 	public static final String ATIVIDADE_ESTALEIRO = "ESTALEIRO";
 	public static final String ATIVIDADE_RECRUTAR = "RECRUTAR";
+	public static final String ATIVIDADE_MISSAO = "MISSAO";
+	public static final String ATIVIDADE_RUMOR = "RUMOR";
+	public static final String ATIVIDADE_INVESTIGAR_RUMOR = "INVESTIGAR_RUMOR";
+	public static final String ATIVIDADE_ESPECIALISTA = "ESPECIALISTA";
 
 	public static final String SERVICO_COMPRAR_NAVIO = "COMPRAR_NAVIO";
 	public static final String SERVICO_REPARAR = "REPARAR";

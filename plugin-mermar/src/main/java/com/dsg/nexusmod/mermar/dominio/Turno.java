@@ -51,6 +51,16 @@ public final class Turno {
 		acoesRestantes--;
 	}
 
+	public void adicionarAcoes(int quantidade) {
+		if (quantidade <= 0) {
+			return;
+		}
+		if (encerrado) {
+			throw new IllegalStateException("Turno encerrado não recebe novas ações");
+		}
+		acoesRestantes += quantidade;
+	}
+
 	public void registrarAcaoPorto() {
 		if (acaoPortoUtilizada) {
 			throw new RegraJogoException(RegraJogoException.ACAO_PORTO_LIMITE,

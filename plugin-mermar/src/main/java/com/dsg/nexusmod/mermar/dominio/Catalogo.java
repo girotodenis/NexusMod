@@ -259,7 +259,8 @@ public final class Catalogo {
 				String id = registrarId(ids, item, ARQUIVO_CARTAS);
 				boolean placeholder = itemPlaceholder(item);
 				itens.add(new Carta(id, tipo, textoFilho(item, "texto"),
-						booleanoFilho(item, "efeito-resolvido", false), placeholder));
+						booleanoFilho(item, "efeito-resolvido", false), placeholder,
+						carregarDetalhesCarta(item)));
 				if (tipo == TipoCarta.CARGA) {
 					String mercadoria = textoFilhoOpcional(item, "mercadoria");
 					if (!mercadoria.isEmpty()) {
@@ -289,6 +290,90 @@ public final class Catalogo {
 			todas.addAll(itens);
 		}
 		return todas;
+	}
+
+	private static DetalhesCarta carregarDetalhesCarta(Element item) {
+		List<Element> encontrados = filhos(item, "detalhes");
+		if (encontrados.isEmpty()) {
+			return DetalhesCarta.pendente();
+		}
+		if (encontrados.size() > 1) {
+			throw new IllegalStateException("Elemento <detalhes> repetido na carta " + item.getAttribute("id"));
+		}
+		Element detalhes = encontrados.get(0);
+		String contexto = "carta " + item.getAttribute("id");
+		boolean placeholder = booleanoAtributoOpcional(detalhes, "placeholder", false);
+		return new DetalhesCarta(
+				atributoOpcional(detalhes, "local"),
+				atributoOpcional(detalhes, "local-conclusao"),
+				enumAtributoOpcional(detalhes, "acao", TipoAcaoRumor.class, contexto),
+				enumAtributoOpcional(detalhes, "pericia", Pericia.class, contexto),
+				enumAtributoOpcional(detalhes, "conclusao", TipoConclusaoMissao.class, contexto),
+				inteiroAtributoOpcional(detalhes, "recompensa-ouro", 0, contexto),
+				new EfeitoCarta(atributoOpcional(detalhes, "efeito"),
+						booleanoAtributoOpcional(detalhes, "efeito-confirmado", false)),
+				placeholder,
+				booleanoAtributoOpcional(detalhes, "revelar", false),
+				booleanoAtributoOpcional(detalhes, "manter-visivel", false),
+				booleanoAtributoOpcional(detalhes, "permite-outro-rumor", false),
+				janelasAtributo(detalhes, contexto),
+				enumAtributoOpcional(detalhes, "especialista", TipoEspecialista.class, contexto));
+	}
+
+	private static Set<ContextoUso> janelasAtributo(Element elemento, String contexto) {
+		String valor = atributoOpcional(elemento, "janelas");
+		if (valor.isEmpty()) {
+			return Set.of();
+		}
+		Set<ContextoUso> janelas = new HashSet<>();
+		for (String parte : valor.split(",")) {
+			String nome = parte.trim();
+			if (nome.isEmpty()) {
+				continue;
+			}
+			try {
+				janelas.add(ContextoUso.valueOf(nome.toUpperCase(Locale.ROOT)));
+			} catch (IllegalArgumentException e) {
+				throw new IllegalStateException("Janela inválida em " + contexto + ": " + nome, e);
+			}
+		}
+		return janelas;
+	}
+
+	private static String atributoOpcional(Element elemento, String nome) {
+		if (!elemento.hasAttribute(nome)) {
+			return "";
+		}
+		return elemento.getAttribute(nome).trim();
+	}
+
+	private static int inteiroAtributoOpcional(Element elemento, String nome, int padrao, String contexto) {
+		String valor = atributoOpcional(elemento, nome);
+		if (valor.isEmpty()) {
+			return padrao;
+		}
+		return interpretarInteiro(valor, nome + " em " + contexto);
+	}
+
+	private static boolean booleanoAtributoOpcional(Element elemento, String nome, boolean padrao) {
+		String valor = atributoOpcional(elemento, nome);
+		if (valor.isEmpty()) {
+			return padrao;
+		}
+		return interpretarBooleano(valor, nome + " em <" + elemento.getTagName() + ">");
+	}
+
+	private static <E extends Enum<E>> E enumAtributoOpcional(Element elemento, String nome, Class<E> tipo,
+			String contexto) {
+		String valor = atributoOpcional(elemento, nome);
+		if (valor.isEmpty()) {
+			return null;
+		}
+		try {
+			return Enum.valueOf(tipo, valor.toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException e) {
+			throw new IllegalStateException("Valor inválido para " + nome + " em " + contexto + ": " + valor, e);
+		}
 	}
 
 	private static List<Ficha> carregarFichas(Element raiz, Map<TipoFicha, Integer> quantidades,

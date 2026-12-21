@@ -144,6 +144,14 @@ public final class SessaoRede implements AutoCloseable {
 		return requireCliente().rastrear(alvo);
 	}
 
+	public Envelope rastrearInvestigandoRumor() throws IOException {
+		return requireCliente().rastrearInvestigandoRumor();
+	}
+
+	public Envelope usarCartaGloria(String cartaId) throws IOException {
+		return requireCliente().usarCartaGloria(cartaId);
+	}
+
 	public Envelope acaoPorto() throws IOException {
 		return requireCliente().acaoPorto();
 	}

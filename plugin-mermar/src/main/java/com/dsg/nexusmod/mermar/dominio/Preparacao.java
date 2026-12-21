@@ -88,6 +88,8 @@ public final class Preparacao {
 	private final Map<TipoFicha, List<Ficha>> baralhosFichas = new LinkedHashMap<>();
 	private final List<Carta> descarteCarga = new ArrayList<>();
 	private final List<Ficha> descarteDemanda = new ArrayList<>();
+	private final List<Carta> descarteRumor = new ArrayList<>();
+	private final List<Carta> descarteGloria = new ArrayList<>();
 	private final Map<String, Ficha> demandaPorPorto = new LinkedHashMap<>();
 	private final Map<String, Carta> modificacaoPorPorto = new LinkedHashMap<>();
 	private final Map<String, Ficha> mercadorPorZona = new LinkedHashMap<>();
@@ -483,13 +485,16 @@ public final class Preparacao {
 	}
 
 	private static JsonObject cartaJson(Carta carta) {
-		return JsonObject.builder()
+		JsonObject.Builder builder = JsonObject.builder()
 				.put("id", carta.id())
 				.put("tipo", carta.tipo().name())
 				.put("texto", carta.texto())
 				.put("efeitoResolvido", carta.efeitoResolvido())
-				.put("placeholder", carta.placeholder())
-				.build();
+				.put("placeholder", carta.placeholder());
+		if (carta.detalhes().temDados()) {
+			builder.put("detalhes", carta.detalhes().paraJson());
+		}
+		return builder.build();
 	}
 
 	private JsonObject gloriaPublicaJson() {
@@ -525,6 +530,16 @@ public final class Preparacao {
 
 	public synchronized List<Carta> missoesReveladas() {
 		return List.copyOf(missoesReveladas);
+	}
+
+	/**
+	 * Revela a próxima missão do baralho, mantendo-a na lista de missões
+	 * expostas. Vazio quando o baralho não possui carta disponível.
+	 */
+	public synchronized Optional<Carta> revelarMissaoDoBaralho() {
+		Optional<Carta> carta = comprarCarta(TipoCarta.MISSAO);
+		carta.ifPresent(missoesReveladas::add);
+		return carta;
 	}
 
 	public synchronized List<Ficha> demandasReserva() {
@@ -605,6 +620,35 @@ public final class Preparacao {
 		if (carta != null) {
 			descarteCarga.add(carta);
 		}
+	}
+
+	public synchronized void descartarCartaRumor(Carta carta) {
+		if (carta != null) {
+			descarteRumor.add(carta);
+		}
+	}
+
+	public synchronized int rumoresNoDescarte() {
+		return descarteRumor.size();
+	}
+
+	public synchronized void descartarCartaGloria(Carta carta) {
+		if (carta != null) {
+			descarteGloria.add(carta);
+		}
+	}
+
+	public synchronized int cartasGloriaNoDescarte() {
+		return descarteGloria.size();
+	}
+
+	/** Devolve uma carta ao baralho do tipo informado e embaralha o baralho. */
+	public synchronized void devolverCartaEmbaralhada(TipoCarta tipo, Carta carta) {
+		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");
+		Objects.requireNonNull(carta, "carta é obrigatória");
+		List<Carta> deck = baralhosCartas.computeIfAbsent(tipo, chave -> new ArrayList<>());
+		deck.add(carta);
+		aleatoriedade.embaralhar(deck);
 	}
 
 	public synchronized int cartasCargaRestantes() {
@@ -707,6 +751,23 @@ public final class Preparacao {
 	public synchronized List<Carta> cartasGloria(String jogadorId) {
 		validarJogador(jogadorId);
 		return List.copyOf(cartasGloria.getOrDefault(jogadorId, List.of()));
+	}
+
+	public synchronized Optional<Carta> removerCartaGloria(String jogadorId, String cartaId) {
+		validarJogador(jogadorId);
+		if (cartaId == null || cartaId.isBlank()) {
+			return Optional.empty();
+		}
+		List<Carta> mao = cartasGloria.get(jogadorId);
+		if (mao == null) {
+			return Optional.empty();
+		}
+		for (int i = 0; i < mao.size(); i++) {
+			if (mao.get(i).id().equals(cartaId.trim())) {
+				return Optional.of(mao.remove(i));
+			}
+		}
+		return Optional.empty();
 	}
 
 	public synchronized PosicaoInicial posicao(String jogadorId) {

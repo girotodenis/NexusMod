@@ -6,7 +6,8 @@ import java.util.Objects;
  * Carta do jogo base. O efeito permanece não resolvido até a conferência do
  * conteúdo individual; registros placeholder não podem declarar efeito resolvido.
  */
-public record Carta(String id, TipoCarta tipo, String texto, boolean efeitoResolvido, boolean placeholder) {
+public record Carta(String id, TipoCarta tipo, String texto, boolean efeitoResolvido, boolean placeholder,
+		DetalhesCarta detalhes) {
 
 	public static final String TEXTO_PENDENTE = "[placeholder] Texto/efeito da carta não resolvido";
 
@@ -21,9 +22,18 @@ public record Carta(String id, TipoCarta tipo, String texto, boolean efeitoResol
 		if (placeholder && efeitoResolvido) {
 			throw new IllegalArgumentException("Carta placeholder não pode ter efeito resolvido");
 		}
+		detalhes = detalhes == null ? DetalhesCarta.pendente() : detalhes;
+	}
+
+	public Carta(String id, TipoCarta tipo, String texto, boolean efeitoResolvido, boolean placeholder) {
+		this(id, tipo, texto, efeitoResolvido, placeholder, DetalhesCarta.pendente());
 	}
 
 	public static Carta placeholder(String id, TipoCarta tipo) {
 		return new Carta(id, tipo, TEXTO_PENDENTE, false, true);
+	}
+
+	public Carta comDetalhes(DetalhesCarta novosDetalhes) {
+		return new Carta(id, tipo, texto, efeitoResolvido, placeholder, novosDetalhes);
 	}
 }

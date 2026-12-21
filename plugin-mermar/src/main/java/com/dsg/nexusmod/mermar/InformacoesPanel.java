@@ -292,6 +292,10 @@ final class InformacoesPanel extends JPanel {
 		texto.append("\nCartas: ").append(listaOuValor(recursos, "cartas"));
 		texto.append("\nMissão: ").append(valorOuAusente(recursos, "missao"));
 		texto.append("\nRumor: ").append(valorOuAusente(recursos, "rumor"));
+		texto.append("\nEspecialistas: ").append(listaOuValor(recursos, "especialistas"));
+		if (recursos.getArray("rumoresVisiveis").isPresent()) {
+			texto.append("\nRumores visíveis: ").append(listaOuValor(recursos, "rumoresVisiveis"));
+		}
 		JsonObject porto = privada.getObject("porto").orElse(null);
 		if (porto != null) {
 			texto.append("\nPorto (privado): ").append(porto.getString("porto").orElse("?"));

@@ -49,6 +49,22 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String ARMA_DUPLICADA = "ARMA_DUPLICADA";
 	public static final String ARMA_NAO_POSSIDA = "ARMA_NAO_POSSIDA";
 	public static final String LIMITE_TRIPULACAO = "LIMITE_TRIPULACAO";
+	public static final String EFEITO_PLACEHOLDER = "EFEITO_PLACEHOLDER";
+	public static final String EFEITO_NAO_IMPLEMENTADO = "EFEITO_NAO_IMPLEMENTADO";
+	public static final String CARTA_NAO_POSSIDA = "CARTA_NAO_POSSIDA";
+	public static final String JANELA_INVALIDA = "JANELA_INVALIDA";
+	public static final String DESCARTE_OBRIGATORIO = "DESCARTE_OBRIGATORIO";
+	public static final String MISSAO_INVALIDA = "MISSAO_INVALIDA";
+	public static final String MISSAO_PORTO_INVALIDO = "MISSAO_PORTO_INVALIDO";
+	public static final String MISSAO_TENTATIVA_MESMO_TURNO = "MISSAO_TENTATIVA_MESMO_TURNO";
+	public static final String MISSAO_NAO_REIVINDICADA = "MISSAO_NAO_REIVINDICADA";
+	public static final String MISSAO_INDISPONIVEL = "MISSAO_INDISPONIVEL";
+	public static final String RUMOR_INVALIDO = "RUMOR_INVALIDO";
+	public static final String RUMOR_LOCAL_INVALIDO = "RUMOR_LOCAL_INVALIDO";
+	public static final String RUMOR_ACAO_INVALIDA = "RUMOR_ACAO_INVALIDA";
+	public static final String ESPECIALISTA_INVALIDO = "ESPECIALISTA_INVALIDO";
+	public static final String ESPECIALISTA_DUPLICADO = "ESPECIALISTA_DUPLICADO";
+	public static final String ESPECIALISTA_PORTO_INVALIDO = "ESPECIALISTA_PORTO_INVALIDO";
 
 	private final String codigo;
 

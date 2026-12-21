@@ -403,6 +403,23 @@ public final class ClientePartida implements AutoCloseable {
 		return enviarComando(comando.build());
 	}
 
+	public Envelope rastrearInvestigandoRumor() throws IOException {
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_RASTREAR)
+				.put("investigarRumor", true)
+				.build());
+	}
+
+	public Envelope usarCartaGloria(String cartaId) throws IOException {
+		if (cartaId == null || cartaId.isBlank()) {
+			throw new IllegalArgumentException("Carta de glória é obrigatória");
+		}
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_USAR_CARTA_GLORIA)
+				.put("carta", cartaId.trim())
+				.build());
+	}
+
 	public Envelope acaoPorto() throws IOException {
 		return acaoPorto(null);
 	}

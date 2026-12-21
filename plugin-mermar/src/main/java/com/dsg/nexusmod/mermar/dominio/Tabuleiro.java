@@ -40,7 +40,7 @@ public final class Tabuleiro {
 	private final Map<String, Porto> portoPorId;
 	private final Map<String, Porto> portoPorZona;
 	private final Map<String, Ficha> mercadorPorZona;
-	private final List<Carta> missoesReveladas;
+	private List<Carta> missoesReveladas;
 	private final Map<String, Integer> gloriaPorJogador;
 	private final Map<String, Map<Nacao, Integer>> recompensasPorJogador;
 	private final Map<String, Integer> reservas;
@@ -267,13 +267,21 @@ public final class Tabuleiro {
 	}
 
 	private static JsonObject cartaJson(Carta carta) {
-		return JsonObject.builder()
+		JsonObject.Builder builder = JsonObject.builder()
 				.put("id", carta.id())
 				.put("tipo", carta.tipo().name())
 				.put("texto", carta.texto())
 				.put("efeitoResolvido", carta.efeitoResolvido())
-				.put("placeholder", carta.placeholder())
-				.build();
+				.put("placeholder", carta.placeholder());
+		if (carta.detalhes().temDados()) {
+			builder.put("detalhes", carta.detalhes().paraJson());
+		}
+		return builder.build();
+	}
+
+	/** Atualiza a lista pública de missões expostas conforme o estado da partida. */
+	public synchronized void definirMissoesReveladas(List<Carta> missoes) {
+		this.missoesReveladas = missoes == null ? List.of() : List.copyOf(missoes);
 	}
 
 	public synchronized Ficha revelarDemanda(String portoId) {
