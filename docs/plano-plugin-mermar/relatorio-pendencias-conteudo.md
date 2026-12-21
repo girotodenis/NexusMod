@@ -635,3 +635,125 @@ duplicar a família.
   abertura/consulta de compra e movimento com o catálogo placeholder.
 - A suíte passou a 233 testes verdes; conteúdo oficial, direitos, efeitos de
   cartas/fichas e decisões da seção 19 permanecem pendentes.
+
+## Sessão 00 — Decisões e conferência de conteúdo (registro)
+
+Registro executado em **21/12/2026**, conforme a
+[Sessão 00](plano-implementacao-pendencias/00-decisoes-e-conferencia.md). Nesta
+rodada não foi apresentada nova fonte autorizada nem decisão do responsável;
+por isso as decisões DR-01..DR-08 foram formalmente bloqueadas, a conferência
+foi registrada por família e **nenhum código ou catálogo foi alterado**. Os
+placeholders e bloqueios explícitos foram preservados.
+
+### Matriz de conferência CM-01..CM-13
+
+**Legenda:** `conferido` = dados completos e sem divergência conhecida;
+`divergente` = catálogo existe, mas com pendências ou contradições;
+`ausente` = conteúdo não inventariado.
+
+| ID | Família | Resultado | Conferido / observado | Bloqueio |
+|---|---|---|---|---|
+| CM-01 | Mapa (17 zonas/16 portos) | `divergente`/`ausente` | 17 zonas e 16 portos listados em [zonas-e-vizinhos.md](plano-jogo/zonas-e-vizinhos.md); `Mar do Caribe` é a zona sem porto. Efeitos confirmados apenas para Nassau, Havana, Old Providence, Tortuga e Port Royal. | Adjacências/direções sem conferência visual; grafias (`Trinidade`, `Mar do Carige`, `Mar do caribe`, `Totuga`, `Base-Terre`); `O - Petite Goave` repetida em Santo Domingo; `Maracaibo` nos portos espanhóis, mas fora das 17 zonas. |
+| CM-02 | Capitães (16) | `divergente` | 16 capitães com porto, 4 atributos e habilidade resumida em [capitaes.md](plano-jogo/capitaes.md); nacionalidade deve derivar do porto, não da cor da carta. | Gaspar de Rivera diverge entre versões (“vantagem” vs “recompensas”); janelas/detalhes de habilidades e direitos pendentes. |
+| CM-03 | Embarcações (20) | `divergente`/`ausente` | 5 tipos com atributos e 20 cartas (4 por tipo) descritos em [navios.md](plano-jogo/navios.md). | Correspondência com o jogo base, distribuição por carta e disponibilidade de miniaturas não confirmadas; direitos pendentes. |
+| CM-04 | Eventos (34) | `divergente` | 16 eventos (E01–E16) e 18 NPCs (N01–N18) em [eventos.md](plano-jogo/eventos.md), com movimentos e atributos de NPCs. | N05/N09 com o mesmo nome “Laurens de Graaf” e locais/atributos diferentes; pendências de duração, aninhamento, dano e “final do turno”; direitos. |
+| CM-05 | Glória (70) | `divergente` | 54 cartas de efeito + 16 especialistas (G01–G70) em [gloria.md](plano-jogo/gloria.md). | 21 grupos de efeitos com pendência; Adrien van Obdam em G56/G57; G63 diverge do tipo; G55/G56 com negação duvidosa; esgotamento/conflito de janelas e direitos. |
+| CM-06 | Missões (25) | `divergente` | 25 cartas em [missoes.md](plano-jogo/missoes.md). | 23 cartas com pendência individual; tratamento de baralho esgotado e conflitos pendente; direitos. |
+| CM-07 | Rumores (25) | `divergente` | 25 cartas (R01–R25) em [rumores.md](plano-jogo/rumores.md); R10/R14 repetem “Cores falsas”, totalizando 24 efeitos. | 23 seções com pendência individual; R20/R21 com símbolo visual de porto junto de texto de Rastrear no mar; direitos. |
+| CM-08 | Carga (64) | `ausente` | Somente a quantidade oficial (64) está registrada no catálogo placeholder. | Inventário integral, mercadorias, ícones e valores de saque ausentes; direitos. |
+| CM-09 | Modificações (16) | `divergente`/`ausente` | Tabela 8.4 com efeitos gerais de 4 tipos (Dormitórios extras, Velas e amarrações avançadas, Porão estendido, Abertura para canhão extra). | Classificação oficial das 16 cartas, efeitos individuais, exceções locais e regras de combate ausentes; direitos. |
+| CM-10 | Armas especiais (12) | `divergente`/`ausente` | Três tipos reconhecidos por efeito (ganchos, tiros de corrente e tiros de estilhaços). | Nomes, tipos e efeitos individuais das 12 cartas não confirmados; direitos. |
+| CM-11 | Fichas de demanda (24) | `ausente` | Somente a quantidade oficial (24) está registrada. | Valores, posições e mercadorias não conferidos; direitos. |
+| CM-12 | Fichas de mercador (17) | `ausente` | Somente a quantidade oficial (17) está registrada. | Nacionalidades, efeitos e distribuição não conferidos; direitos. |
+| CM-13 | Fichas de recompensa (20) | `ausente` | Somente a quantidade oficial (20) está registrada; trilha em placeholder. | Trilhas, valores e posições não conferidos; direitos. |
+
+### DR-01..DR-08 — decisões formalmente bloqueadas
+
+Nenhuma decisão foi confirmada. Responsável pendente para todas: **dono do
+projeto e/ou fonte autorizada do manual do jogo base**. O registro também está
+em [regras-e-mecanicas.md §19.1](plano-jogo/regras-e-mecanicas.md).
+
+| ID | Estado | Comportamento provisório atual (ponto isolado) | Testes existentes | Confirmação necessária |
+|---|---|---|---|---|
+| DR-01 | Bloqueada | `InterpretacaoPrecoCompra.OFERTA` como padrão; `Partida.definirInterpretacaoPrecoCompra`; fixture distingue 1 de oferta 3 (custa 1 em `OFERTA`, 3 em `COMPRA`). | `ComercioPortoTest` | Interpretação oficial do manual principal vs tradução alternativa. |
+| DR-02 | Bloqueada | `Combate.DIFERENCA_MANOBRABILIDADE_BONUS = 2` e bônus em `bonusManobrabilidade`. | `CombateRegrasTest`, `CombateNavalTest` | Página 4 (“duas ou mais vezes”) vs página 14 (diferença ≥ 2) e erratas. |
+| DR-03 | Bloqueada | Intervalo provisório 2–5 em `rede.properties` (`intervaloConfirmado=false`); início recusado fora do intervalo. | `SalaTest`, `PreparacaoRedeTest` | Mínimo/máximo oficiais de jogadores. |
+| DR-04 | Bloqueada (parcial) | Inventário de esgotamento e colisão de janelas abaixo; uma decisão pendente por vez; casos não decididos bloqueados explicitamente. | `RodadaTurnoTest`, `MissaoTest`, `RumorTest`, `EventoNpcTest`, `ComercioPortoTest` | Regra confirmada por baralho/ficha esgotado e para simultaneidade/conflito de janelas. |
+| DR-05 | Bloqueada | `premioElegivel` exclui nações em guerra com a nacionalidade do vencedor; `definirGuerra`/`encerrarGuerra`; trilha de recompensas em placeholder. | `RecompensaPremioTest` | Restrições oficiais da nação pagadora e da guerra em vigor. |
+| DR-06 | Bloqueada | `Saque` preserva oportunidade e aplica limites (capacidade, 4 cartas de glória, 1 rumor, 1 arma/tipo, 1 especialista/tipo); `Sucessao` usa escolha inicial anterior ou `definirNavioSucessao`. | `SaqueSucessaoTest` | Limites exatos de itens saqueáveis e momento de definir o navio do sucessor. |
+| DR-07 | Bloqueada | No porto de origem, gasto pode usar ouro a bordo e saldo enterrado; fora dele, só a bordo; `fonteOuro=ENTERRADO`/`usarOuroEnterrado`; enterro validado por `OuroEnterrado.podeEnterrar`. | `VitoriaEncerramentoTest` | Limites por local/tipo de compra e exceções locais de enterro (portos especiais de capitães). |
+| DR-08 | Bloqueada | `portoPermitido` libera porto de origem, Port Royal (`ehPortRoyal` por id/nome) e `ganchos.excecaoPortoProibido`; `guerraProibePorto` separa guerra de recompensa. | `MovimentoTest`, `RecompensaPremioTest` | Regra exata de Port Royal e demais exceções de porto proibido, após CM-01. |
+
+#### DR-04 — inventário atual de esgotamento e janelas
+
+| Baralho/fonte | Comportamento atual | O que falta decidir |
+|---|---|---|
+| Evento | Sem carta no início da rodada encerra imediatamente com `SEM_CARTA_EVENTO`. `MUITO_QUIETO` com menos de 2 cartas não aplica o efeito e registra “Baralho de eventos insuficiente...”; `MUITO_QUIETO` aninhado também não aplica efeito. | Tratamento oficial quando o baralho acaba durante `MUITO_QUIETO`/eventos encadeados e confirmação dos demais casos. |
+| Carga | Baralho vazio reembaralha o descarte (`Preparacao.comprarCartaCarga`); se ambos vazios, a oferta de compra pode ficar parcial e ataques/operações que exigem carga falham com `CONTEUDO_INSUFICIENTE`. | Regra quando baralho e descarte estão vazios; escolha manual de descarte excedente (IM-06). |
+| Glória | Cada glória registra o ponto público; a carta só é entregue se houver carta no baralho (`concederGloriaPublica`); descarte de glória não é reembaralhado. | Regra de reposição/esgotamento do baralho de glória e do descarte. |
+| Missão | Reivindicar missão revela a próxima do baralho (`revelarMissaoDoBaralho`); com baralho vazio não há nova missão exposta. | Regra de baralho de missões esgotado e conflitos entre missões/cartas. |
+| Rumor | Sem cartas, a obtenção é recusada antes do pagamento com `CONTEUDO_INSUFICIENTE` (“Baralho de rumores esgotado”); `descarteRumor` existe, mas não é reutilizado. | Regra de reembaralhamento/esgotamento e destino das cartas rejeitadas/descartadas. |
+| Modificação | 16 cartas distribuídas aos portos na preparação; a compra retira a carta do porto e não repõe; modificações de navio abandonado/capturado/afundado vão para o primeiro porto livre ou fila `modificacoesRedistribuidasPendentes`. | Exceções locais de elegibilidade/redistribuição e tratamento quando não há porto livre. |
+| Arma especial | Compra exige carta disponível por id (`retirarCarta`); ausente gera `ARMA_INVALIDA`; a venda devolve a carta ao baralho (`devolverCarta`, sem embaralhar). | Regra de esgotamento/embaralhamento do baralho de armas. |
+| Fichas de demanda/mercador | Reserva de demanda vazia deixa o porto sem demanda (`trocarDemandaDoPorto`); trilha de mercadores só repõe com 8 ou mais fichas e zonas vazias. | Regras oficiais de esgotamento das fichas e reposição. |
+| Janelas/efeitos | Existe uma única `decisaoPendente`; abrir outra gera `DECISAO_INVALIDA` (“Já existe decisão pendente”). O descarte obrigatório de glória é pulado se já houver decisão pendente, podendo deixar a mão acima de 4 e bloquear o uso de cartas. | Regra de simultaneidade/colisão de janelas e resolução de decisões concorrentes. |
+
+### CM-14 — Checklist de direitos de uso e distribuição
+
+Verificação de **21/12/2026**:
+
+- [x] Nenhum PDF no repositório (`find` sem resultados de `*.pdf`) nem no JAR.
+- [x] `jar tf plugin-mermar/target/plugin-mermar-1.0.0.jar` contém somente
+      classes compiladas, `META-INF/`, os quatro catálogos XML e os dois
+      `.properties`; nenhum PDF, imagem, texto de carta ou dado oficial
+      protegido.
+- [x] `plugin-mermar/src/main/resources/mermar/catalogos/` contém apenas os
+      exemplos placeholder (`data-placeholder="true"`) e quantidades oficiais do
+      manual (p. 2); o `Catalogo` gera os 343 itens faltantes como placeholders.
+- [x] Fixtures de teste ficam apenas em `src/test` e são identificadas como
+      conteúdo de teste.
+- [x] Os PNGs de referência em `docs/plano-plugin-mermar/arte/` (`cartas.png`,
+      `tokens.png`) não entram no JAR nem em `src/main/resources`; seus direitos
+      permanecem pendentes antes de qualquer empacotamento/distribuição.
+- [ ] Autorização de uso/distribuição registrada por família (nome, texto
+      resumido e dados) com data e escopo.
+- [ ] Revisão final de `README.md` e recursos antes de publicar (S07).
+
+| Família | Conteúdo oficial no JAR | Autorização registrada | Situação |
+|---|---|---|---|
+| CM-01 Mapa | Nenhum; topologia placeholder em anel (`Z01..Z17`, `P01..P16`) | Não registrada | Bloqueado para dados oficiais |
+| CM-02 Capitães | Nenhum; 16 placeholders | Não registrada | Bloqueado |
+| CM-03 Embarcações | Nenhum; 20 placeholders | Não registrada | Bloqueado |
+| CM-04 Eventos | Nenhum; 34 placeholders | Não registrada | Bloqueado |
+| CM-05 Glória | Nenhum; 70 placeholders | Não registrada | Bloqueado |
+| CM-06 Missões | Nenhum; 25 placeholders | Não registrada | Bloqueado |
+| CM-07 Rumores | Nenhum; 25 placeholders | Não registrada | Bloqueado |
+| CM-08 Carga | Nenhum; 64 placeholders | Não registrada | Bloqueado |
+| CM-09 Modificações | Nenhum; 16 placeholders | Não registrada | Bloqueado |
+| CM-10 Armas especiais | Nenhum; 12 placeholders | Não registrada | Bloqueado |
+| CM-11 Fichas de demanda | Nenhum; 24 placeholders | Não registrada | Bloqueado |
+| CM-12 Fichas de mercador | Nenhum; 17 placeholders | Não registrada | Bloqueado |
+| CM-13 Fichas de recompensa | Nenhum; 20 placeholders | Não registrada | Bloqueado |
+
+**Conclusão parcial do CM-14:** a regra de não incorporar PDFs/reproduções no
+JAR está cumprida e verificada; a autorização de direitos continua pendente e
+bloqueia CM-02..CM-13 para distribuição. Revisão final prevista na S07.
+
+### CM-15 — Divergências de identidade e grafia
+
+Todas registradas sem correção no catálogo/fixtures (sem fonte autorizada).
+
+| Item | IDs/locais afetados | Divergência observada | Alternativas em aberto | Status |
+|---|---|---|---|---|
+| Grafias e Maracaibo | `zonas-e-vizinhos.md`: `Trinidade`, `Mar do Carige`, `Mar do caribe`, `Totuga`, `Base-Terre`; vizinhança `O - Petite Goave` repetida em Santo Domingo; `Maracaibo` nos portos espanhóis, mas fora das 17 zonas. | Nomes divergentes do mesmo porto/zona; vizinhança duplicada; porto sem zona correspondente na tabela. | Normalizar para `Trinidad`, `Mar do Caribe`, `Tortuga`, `Basse-Terre`, remover repetição e confirmar se `Maracaibo` é porto/zona oficial. | Registrado — bloqueado |
+| Laurens de Graaf | NPCs N05 (Curaçao; 3/1/3) e N09 (Nassau; 3/2/2), em `eventos.md` §4.2. | Mesmo nome em duas cartas com locais e atributos diferentes. | Mesmo personagem em duas cartas ou erro de tradução/identificação em uma delas; manter separadas até confirmação. | Registrado — bloqueado |
+| Adrien van Obdam | G56 (Comissário, St. Maarten) e G57 (Médico, Curaçao), em `gloria.md` §3. | Mesmo nome em dois tipos de especialista/portos distintos. | Manter as duas cartas como impressas ou corrigir nome/tipo conforme fonte. | Registrado — bloqueado |
+| G63 Andrew Cobb | G63 (Mestre carpinteiro, Nassau), em `gloria.md` §3. | Texto descreve repetição de dados de Navegação igual à de mestre em velejar, apesar do tipo carpinteiro. | Efeito de carpinteiro semelhante a G62 ou carta/tipo a corrigir; não substituir por suposição. | Registrado — bloqueado |
+| G55/G56 — negação | Comissário de bordo (G55/G56), em `gloria.md` §3. | Tradução afirma que cartas de glória *podem* afetar negativamente carga/ouro, enquanto Malandragem prevê imunidade ao comissário. | “Podem” vs “não podem”; confirmar se a imunidade é geral ou específica e se o bônus é por venda ou carta. | Registrado — bloqueado |
+| R20/R21 — símbolo | R20 “Tesouro indiano” e R21 “A dama de branco”, em `rumores.md` §19–§20. | Símbolo visual de ação de porto junto de texto que indica Rastrear no mar. | Prevalecer símbolo (porto) ou texto (Rastrear no mar); confirmar também efeito de empate e troca de navio. | Registrado — bloqueado |
+| Gaspar de Rivera | Habilidade em `capitaes.md`. | Versão anterior usa ausência de “vantagem”; revisada usa ausência de “recompensas”. | Confirmar versão, condição e a qual navio espanhol se aplica. | Registrado — bloqueado |
+
+**Bloqueios mantidos:** falta de fonte autorizada para as decisões DR-01..DR-08,
+para CM-01..CM-13 e para direitos CM-14; as correções de CM-15 permanecem
+condicionadas à mesma fonte. Nenhum teste foi alterado ou executado nesta
+sessão porque não houve mudança de código.

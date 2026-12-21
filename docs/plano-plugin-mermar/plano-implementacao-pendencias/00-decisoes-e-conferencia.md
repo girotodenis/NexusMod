@@ -29,21 +29,27 @@ conferir o conteúdo autorizado que destrava as sessões seguintes.
 
 ## Matriz de conferência de conteúdo
 
-| ID | Família | Fonte de leitura | O que confirmar | Sessão que consome |
-|---|---|---|---|---|
-| CM-01 | Mapa (17 zonas) | [zonas-e-vizinhos.md](../plano-jogo/zonas-e-vizinhos.md) | Adjacências/direções, portos, nacionalidades, efeitos locais, zona sem porto; grafias e Maracaibo | S02 |
-| CM-02 | Capitães (16) | [capitaes.md](../plano-jogo/capitaes.md) | 4 atributos, habilidades, nacionalidade derivada do porto | S03 |
-| CM-03 | Embarcações (20) | [navios.md](../plano-jogo/navios.md) | 5 tipos/atributos, 20 cartas, miniaturas | S03 |
-| CM-04 | Eventos (34) | [eventos.md](../plano-jogo/eventos.md) | 16 eventos + 18 NPCs, efeitos, "final do turno", N05/N09 | S05 |
-| CM-05 | Glória (70) | [gloria.md](../plano-jogo/gloria.md) | 54 efeitos + 16 especialistas e ambiguidades por carta | S04 |
-| CM-06 | Missões (25) | [missoes.md](../plano-jogo/missoes.md) | 25 cartas e pendências individuais | S04 |
-| CM-07 | Rumores (25) | [rumores.md](../plano-jogo/rumores.md) | 25 cartas, pendências individuais e R20/R21 | S04 |
-| CM-08 | Carga (64) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§07/§09/§12 | Inventário, mercadoria, ícones, saque | S03 |
-| CM-09 | Modificações (16) | [relatório](../relatorio-pendencias-conteudo.md) §07/§11 | Efeitos individuais, exceções locais, combate | S03 / S06 |
-| CM-10 | Armas especiais (12) | [relatório](../relatorio-pendencias-conteudo.md) §07/§11 | Tipos e efeitos individuais | S03 / S06 |
-| CM-11 | Fichas de demanda (24) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§07 | Valores, posições, mercadorias | S03 |
-| CM-12 | Fichas de mercador (17) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§09 | Nacionalidades, efeitos, distribuição | S05 |
-| CM-13 | Fichas de recompensa (20) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§05/§09 | Trilhas, valores, posições | S02 |
+| ID | Família | Fonte de leitura | O que confirmar | Sessão que consome | Resultado (21/12/2026) |
+|---|---|---|---|---|---|
+| CM-01 | Mapa (17 zonas) | [zonas-e-vizinhos.md](../plano-jogo/zonas-e-vizinhos.md) | Adjacências/direções, portos, nacionalidades, efeitos locais, zona sem porto; grafias e Maracaibo | S02 | **Divergente/ausente** — 17 zonas/16 portos listados, mas há grafias e Maracaibo sem confirmação visual |
+| CM-02 | Capitães (16) | [capitaes.md](../plano-jogo/capitaes.md) | 4 atributos, habilidades, nacionalidade derivada do porto | S03 | **Divergente** — 16 capitães com atributos; habilidades resumidas e Gaspar de Rivera em conflito |
+| CM-03 | Embarcações (20) | [navios.md](../plano-jogo/navios.md) | 5 tipos/atributos, 20 cartas, miniaturas | S03 | **Divergente/ausente** — 5 tipos e 20 cartas identificados; correspondência e miniaturas não confirmadas |
+| CM-04 | Eventos (34) | [eventos.md](../plano-jogo/eventos.md) | 16 eventos + 18 NPCs, efeitos, "final do turno", N05/N09 | S05 | **Divergente** — 34 cartas listadas; N05/N09 duplicados e pendências por evento |
+| CM-05 | Glória (70) | [gloria.md](../plano-jogo/gloria.md) | 54 efeitos + 16 especialistas e ambiguidades por carta | S04 | **Divergente** — 70 cartas; G56/G57, G63, G55/G56 e demais ambiguidades registradas |
+| CM-06 | Missões (25) | [missoes.md](../plano-jogo/missoes.md) | 25 cartas e pendências individuais | S04 | **Divergente** — 25 cartas; 23 cartas com pendência individual |
+| CM-07 | Rumores (25) | [rumores.md](../plano-jogo/rumores.md) | 25 cartas, pendências individuais e R20/R21 | S04 | **Divergente** — 25 cartas; R10/R14 repetidos e R20/R21 com símbolo divergente |
+| CM-08 | Carga (64) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§07/§09/§12 | Inventário, mercadoria, ícones, saque | S03 | **Ausente** — inventário integral das 64 cartas não existe |
+| CM-09 | Modificações (16) | [relatório](../relatorio-pendencias-conteudo.md) §07/§11 | Efeitos individuais, exceções locais, combate | S03 / S06 | **Divergente/ausente** — só efeitos gerais de 4 tipos; classificação e exceções locais ausentes |
+| CM-10 | Armas especiais (12) | [relatório](../relatorio-pendencias-conteudo.md) §07/§11 | Tipos e efeitos individuais | S03 / S06 | **Divergente/ausente** — 12 cartas sem nomes/efeitos individuais confirmados |
+| CM-11 | Fichas de demanda (24) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§07 | Valores, posições, mercadorias | S03 | **Ausente** — valores, posições e mercadorias não conferidos |
+| CM-12 | Fichas de mercador (17) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§09 | Nacionalidades, efeitos, distribuição | S05 | **Ausente** — nacionalidades, efeitos e distribuição não conferidos |
+| CM-13 | Fichas de recompensa (20) | [relatório](../relatorio-pendencias-conteudo.md) §Catálogos/§05/§09 | Trilhas, valores, posições | S02 | **Ausente** — trilhas, valores e posições não conferidos |
+
+**Legenda do resultado:** **conferido** = dados completos e sem divergência conhecida;
+**divergente** = catálogo existe com pendências/contradições; **ausente** = conteúdo
+não inventariado. Nenhuma família foi marcada como conferida nesta rodada; o
+detalhamento está no
+[registro da Sessão 00](../relatorio-pendencias-conteudo.md#sessão-00--decisões-e-conferência-de-conteúdo-registro).
 
 ## Inconsistências já observadas (registrar e confirmar)
 
@@ -205,15 +211,39 @@ conferir o conteúdo autorizado que destrava as sessões seguintes.
   registro de decisão.
 - **Dependências:** fonte autorizada.
 
+## Registro de execução (21/12/2026)
+
+Nesta rodada não foi apresentada nova fonte autorizada nem decisão do
+responsável. O resultado foi registrado sem alterar código ou catálogo:
+
+- **DR-01..DR-08:** todas mantidas em aberto e formalmente bloqueadas, com
+  responsável pendente (dono do projeto/fonte autorizada do manual). O registro
+  e o inventário de esgotamento do DR-04 estão em
+  [regras-e-mecanicas.md §19.1](../plano-jogo/regras-e-mecanicas.md) e no
+  [relatório de pendências](../relatorio-pendencias-conteudo.md#sessão-00--decisões-e-conferência-de-conteúdo-registro).
+- **CM-14:** checklist de direitos registrado no relatório; o JAR inspecionado
+  contém somente classes e recursos placeholder, sem PDF/imagem/texto oficial.
+  A autorização por família continua pendente.
+- **CM-15:** divergências de mapa, N05/N09, Adrien van Obdam, G63, G55/G56,
+  R20/R21 e Gaspar de Rivera registradas com IDs e alternativas; correções no
+  catálogo/fixtures ficam bloqueadas até a decisão.
+- **Matriz CM-01..CM-13:** preenchida na tabela acima (divergente/ausente em
+  todas as famílias; nenhuma conferida).
+- **Código:** nenhum comportamento alterado; placeholders e bloqueios mantidos.
+
 ## Critérios de pronto da sessão
 
-- [ ] Decisões DR-01..DR-08 registradas (ou formalmente bloqueadas com
-      responsável pendente) em `regras-e-mecanicas.md`/relatório.
-- [ ] CM-14: checklist de direitos registrado; nenhum PDF/protegido no JAR.
-- [ ] CM-15: divergências registradas e corrigidas no catálogo/fixtures quando
-      decididas.
-- [ ] Matriz de conferência preenchida por família (conferido/divergente/ausente).
-- [ ] Nenhum comportamento de código alterado sem fonte/regra confirmada.
+- [x] Decisões DR-01..DR-08 registradas como formalmente bloqueadas, com
+      responsável pendente, em `regras-e-mecanicas.md` §19.1 e no relatório.
+- [x] CM-14: checklist de direitos registrado; nenhum PDF/protegido no JAR.
+- [x] CM-15: divergências registradas com IDs e alternativas; correções no
+      catálogo/fixtures permanecem bloqueadas até a decisão.
+- [x] Matriz de conferência preenchida por família (conferido/divergente/ausente).
+- [x] Nenhum comportamento de código alterado sem fonte/regra confirmada.
+
+> **Encerramento:** sessão concluída dentro do que é executável sem fonte
+> autorizada; os bloqueios externos restantes estão descritos no relatório e
+> impedem declarar as famílias conferidas.
 
 ## Encerramento da sessão (obrigatório)
 

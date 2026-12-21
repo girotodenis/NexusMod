@@ -497,3 +497,44 @@ Estes itens são adaptações de produto, não regras adicionais do jogo físico
 | Conteúdo protegido | Não há licença de reprodução ou distribuição comprovada. | Usar conteúdo autorizado e verificar direitos antes da distribuição. |
 
 Os casos de uso e testes sequenciais estão no [índice do plano](00-indice.md). Em caso de conflito, não presumir que um resumo resolve uma regra específica em aberto: registrar a divergência e pedir uma decisão.
+
+### 19.1 Decisões formalmente bloqueadas — registro da Sessão 00 (21/12/2026)
+
+Nenhuma fonte autorizada nova foi apresentada em 21/12/2026. As decisões
+DR-01..DR-08 continuam em aberto e foram registradas como bloqueadas; o
+detalhamento, os pontos de código/teste e o inventário de esgotamento de
+baralhos estão no
+[relatório de pendências](../relatorio-pendencias-conteudo.md#sessão-00--decisões-e-conferência-de-conteúdo-registro).
+Responsável pendente: dono do projeto e/ou fonte autorizada do manual do jogo
+base.
+
+| ID | Decisão | Estado atual (provisório) | Confirmação necessária |
+|---|---|---|---|
+| DR-01 | Preço de compra (`OFERTA` vs `COMPRA`) | `InterpretacaoPrecoCompra.OFERTA` padrão; `Partida.definirInterpretacaoPrecoCompra`; testes distinguem 1 de oferta 3. | Interpretação oficial do manual principal vs tradução alternativa. |
+| DR-02 | Manobrabilidade | `Combate.DIFERENCA_MANOBRABILIDADE_BONUS = 2`. | Página 4 (“duas ou mais vezes”) vs página 14 (diferença ≥ 2) e erratas. |
+| DR-03 | Quantidade de jogadores | `rede.properties` 2–5 com `intervaloConfirmado=false`; recusa fora do intervalo. | Mínimo/máximo oficiais. |
+| DR-04 | Esgotamento de baralhos e colisão de janelas | Casos parciais implementados (evento encerra com `SEM_CARTA_EVENTO`; carga reembaralha descarte; uma decisão pendente por vez); casos não decididos bloqueados. | Regra confirmada por baralho/ficha esgotado e para simultaneidade/conflito de janelas. |
+| DR-05 | Prêmios e guerra | `premioElegivel` exclui nações em guerra com a nacionalidade do vencedor; trilha de recompensas placeholder. | Restrições oficiais da nação pagadora e da guerra em vigor. |
+| DR-06 | Saque e navio do sucessor | `Saque` preserva oportunidade e aplica limites provisórios; `Sucessao` usa escolha inicial ou `definirNavioSucessao`. | Limites exatos de itens saqueáveis e momento de definir o navio do sucessor. |
+| DR-07 | Ouro enterrado: gasto e exceções locais | Gasto no porto de origem pode consumir ouro a bordo e saldo enterrado; fora dele só a bordo; `fonteOuro=ENTERRADO` opcional. | Limites por local/tipo de compra e exceções locais de enterro (portos de capitães). |
+| DR-08 | Port Royal e exceções de porto proibido | `portoPermitido` usa porto de origem, `ehPortRoyal` (id/nome) e `excecaoPortoProibido`; guerra tratada separadamente. | Regra exata de Port Royal e demais exceções, após CM-01. |
+
+### 19.2 Divergências de identidade e grafia (CM-15)
+
+Registradas com IDs e alternativas; nenhuma correção foi aplicada sem fonte
+autorizada. Detalhes no
+[relatório de pendências](../relatorio-pendencias-conteudo.md#sessão-00--decisões-e-conferência-de-conteúdo-registro).
+
+| Divergência | Afetados | Alternativas em aberto |
+|---|---|---|
+| Grafias do mapa e Maracaibo | `Trinidade`, `Mar do Carige`, `Mar do caribe`, `Totuga`, `Base-Terre`; `O - Petite Goave` repetida; `Maracaibo` fora das 17 zonas. | Normalizar grafias, remover duplicata e confirmar Maracaibo. |
+| Laurens de Graaf | N05 (Curaçao; 3/1/3) e N09 (Nassau; 3/2/2). | Mesmo personagem em duas cartas ou erro em uma delas. |
+| Adrien van Obdam | G56 (Comissário, St. Maarten) e G57 (Médico, Curaçao). | Manter como impresso ou corrigir nome/tipo. |
+| G63 Andrew Cobb | Mestre carpinteiro com efeito de repetição de Navegação de mestre em velejar. | Efeito de carpinteiro (como G62) ou correção de tipo/carta. |
+| G55/G56 — negação | Comissário de bordo e imunidade de Malandragem. | “Podem” vs “não podem” afetar negativamente; escopo do bônus. |
+| R20/R21 — símbolo | Símbolo de porto com texto de Rastrear no mar. | Prevalecer símbolo ou texto. |
+| Gaspar de Rivera | “Vantagem” vs “recompensas”. | Confirmar versão, condição e navio espanhol acionador. |
+
+**Conteúdo protegido (CM-14):** o JAR do plugin foi inspecionado em 21/12/2026 e
+contém somente classes e recursos placeholder, sem PDF, imagem ou texto oficial
+protegido; a autorização de uso/distribuição por família continua pendente.
