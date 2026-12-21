@@ -13,7 +13,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.CategoriaNpc;
+import com.dsg.nexusmod.mermar.dominio.Nacao;
+import com.dsg.nexusmod.mermar.dominio.Npc;
 import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.Pericias;
 import com.dsg.nexusmod.mermar.dominio.RegraJogoException;
 import com.dsg.nexusmod.mermar.dominio.SalaSnapshot;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
@@ -273,6 +277,57 @@ class ConsistenciaRedeFase14Test {
 							&& !envelope.payload().getBoolean("aplicado").orElse(true), 3000);
 			assertEquals(testesAposResolucao, servidor.partida().testesPericia().size(),
 					"declaração repetida não rerrola dados");
+
+			host.fechar();
+			guest.fechar();
+		}
+	}
+
+	@Test
+	void desconexaoDoControladorNpcSuspendeDecisaoEReconexaoRestaura() throws IOException {
+		ConfiguracaoRede configuracao = RedeFase14Fixture.configuracao();
+		Coletor hostBus = new Coletor();
+		Coletor guestBus = new Coletor();
+		try (ServidorPartida servidor = servidor("P-14-9", configuracao)) {
+			ClientePartida host = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, hostBus);
+			host.conectar("Anfitriao", servidor.anfitriaoId(), servidor.anfitriaoToken());
+			ClientePartida guest = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, guestBus);
+			guest.conectar("Convidado");
+			String hostId = host.idJogador();
+			String guestId = guest.idJogador();
+			iniciarComPreparacaoRevelada(servidor, host, guest, hostBus, guestBus);
+
+			Npc npc = new Npc("NPC-PI", "Capitão PI", CategoriaNpc.PIRATA, Nacao.DESCONHECIDA, TipoNavio.ESCUNA,
+					new Pericias(2, 2, 2, 0), "Z01", false);
+			servidor.partida().inserirNpc(npc);
+			servidor.partida().iniciarCombateNaval(npc.id(), hostId);
+			servidor.publicarEstadoPartida();
+			assertEquals(guestId, servidor.partida().controleNpc(npc.id()).orElseThrow().controladorId());
+			JsonObject decisao = RedeFase14Fixture.decisaoPendente(guestBus.aguardarPartida(
+					payload -> RedeFase14Fixture.decisaoPendente(payload) != null
+							&& RedeFase14Fixture.decisaoPendente(payload).getString("id").orElse("")
+									.startsWith("COMBATE_DECLARACAO_"), 3000));
+			String idDecisao = decisao.getString("id").orElse("");
+
+			guest.desconectar();
+			hostBus.aguardarSala(sala -> sala.participante(guestId) != null
+					&& !sala.participante(guestId).conectado(), 3000);
+			assertTrue(servidor.partida().controleNpc(npc.id()).orElseThrow().controladorDesconectado());
+			assertEquals(idDecisao, servidor.partida().decisaoPendente().id());
+
+			guestBus.limpar();
+			guest.reconectar();
+			assertFalse(servidor.partida().controleNpc(npc.id()).orElseThrow().controladorDesconectado());
+			guestBus.aguardarPartida(payload -> RedeFase14Fixture.decisaoPendente(payload) != null
+					&& idDecisao.equals(RedeFase14Fixture.decisaoPendente(payload)
+							.getString("id").orElse("")), 3000);
+
+			Envelope resposta = guest.resolverDecisao(idDecisao, "ATIRAR");
+			guestBus.aguardar(TipoMensagem.RESULTADO_COMANDO,
+					envelope -> envelope.payload().getNumber("sequencia")
+							.map(numero -> numero.longValue() == resposta.sequencia()).orElse(false)
+							&& envelope.payload().getBoolean("aplicado").orElse(false), 3000);
+			assertEquals(hostId, servidor.partida().decisaoPendente().jogadorId());
 
 			host.fechar();
 			guest.fechar();

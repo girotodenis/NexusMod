@@ -107,6 +107,34 @@ public final class Catalogo {
 		return catalogo;
 	}
 
+	/**
+	 * Perfil provisório para o protótipo jogável: mantém todos os itens
+	 * marcados como placeholder (inclusive capitães) e atribui apenas perícias
+	 * provisórias 2/2/2/2 aos capitães placeholder para que testes de perícia e
+	 * combate não fiquem parados em zero dados. Valores oficiais continuam
+	 * pendentes de conferência e não são afirmados por este perfil.
+	 */
+	public static Catalogo carregarProvisorio() {
+		return carregarProvisorio(Catalogo.class.getClassLoader());
+	}
+
+	public static Catalogo carregarProvisorio(ClassLoader classLoader) {
+		Catalogo base = carregar(classLoader);
+		List<Capitao> capitaes = new ArrayList<>(base.capitaes.size());
+		for (Capitao capitao : base.capitaes) {
+			if (capitao.placeholder()) {
+				capitaes.add(new Capitao(capitao.id(), capitao.nome(), capitao.nacionalidade(),
+						capitao.portoOrigem(), new Pericias(2, 2, 2, 2), capitao.habilidadeEspecial(), true));
+			} else {
+				capitaes.add(capitao);
+			}
+		}
+		LOG.info("Catálogo Mermar em perfil provisório de jogo: perícias 2/2/2/2 em capitães placeholder (valores não oficiais)");
+		return new Catalogo(base.quantidadeOficialCapitaes, base.quantidadeOficialNavios, capitaes, base.navios,
+				base.cartas, base.fichas, base.quantidadesOficiaisCartas, base.quantidadesOficiaisFichas,
+				base.mercadoriaPorCarta, base.modificacaoPorCarta, base.mercadoriaPorFicha);
+	}
+
 	public int quantidadeOficialCapitaes() {
 		return quantidadeOficialCapitaes;
 	}
@@ -214,9 +242,13 @@ public final class Catalogo {
 		validarQuantidade("CAPITAO", itens.size(), quantidadeOficial);
 		int sequencia = itens.size() + 1;
 		while (itens.size() < quantidadeOficial) {
-			String id = gerarId(ids, "CAP", sequencia++);
+			int numero = sequencia++;
+			String id = gerarId(ids, "CAP", numero);
+			// Porto provisório do mapa placeholder (P01..P16) para permitir o
+			// protótipo jogável; o conteúdo oficial segue pendente de conferência.
+			String portoPlaceholder = String.format("P%02d", Math.min(16, numero));
 			itens.add(new Capitao(id, "[placeholder] Capitão — conteúdo pendente", Nacao.DESCONHECIDA,
-					"[placeholder] Porto de origem pendente de confirmação", Pericias.desconhecidas(),
+					portoPlaceholder, Pericias.desconhecidas(),
 					"[placeholder] Habilidade especial pendente de confirmação", true));
 			logarPlaceholderGerado("CAPITAO", id);
 		}

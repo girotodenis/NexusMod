@@ -168,6 +168,14 @@ public final class SessaoRede implements AutoCloseable {
 		return requireCliente().resolverDecisao(decisaoId, opcao);
 	}
 
+	public Envelope aplicarSaque(String modo) throws IOException {
+		return requireCliente().aplicarSaque(modo);
+	}
+
+	public Envelope declararVitoria() throws IOException {
+		return requireCliente().declararVitoria();
+	}
+
 	public void reenviar(Envelope envelope) throws IOException {
 		requireCliente().reenviar(envelope);
 	}

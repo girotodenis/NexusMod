@@ -30,6 +30,7 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ControleNpc;
 import com.dsg.nexusmod.mermar.dominio.MembroSala;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
@@ -243,6 +244,24 @@ public final class ServidorPartida implements AutoCloseable {
 			anterior.jogadorId = null;
 			anterior.encerrarLocal("conexão substituída");
 		}
+		atualizarControlesNpc(jogadorId, true);
+	}
+
+	private void atualizarControlesNpc(String jogadorId, boolean conectado) {
+		Partida atual = partida;
+		if (atual == null || jogadorId == null) {
+			return;
+		}
+		for (ControleNpc controle : atual.controlesNpc()) {
+			if (!jogadorId.equals(controle.controladorId())) {
+				continue;
+			}
+			if (conectado) {
+				atual.reconectarControladorNpc(controle.npcId());
+			} else {
+				atual.marcarControladorNpcDesconectado(controle.npcId());
+			}
+		}
 	}
 
 	private void enviarBemVindo(ConexaoServidor conexao, MembroSala membro) {
@@ -303,6 +322,7 @@ public final class ServidorPartida implements AutoCloseable {
 			conexoesPorJogador.remove(jogadorId, conexao);
 			conexao.jogadorId = null;
 			sala.removerOuDesconectar(jogadorId);
+			atualizarControlesNpc(jogadorId, false);
 			publicarSala();
 		}
 		conexao.encerrarLocal("cliente saiu");
@@ -395,6 +415,7 @@ public final class ServidorPartida implements AutoCloseable {
 					sala.definirConectado(jogadorId, false);
 				} catch (RegraJogoException ignored) {
 				}
+				atualizarControlesNpc(jogadorId, false);
 				publicarSala();
 			}
 		}

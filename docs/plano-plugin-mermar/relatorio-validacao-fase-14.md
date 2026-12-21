@@ -155,3 +155,27 @@ decisões de regra pendentes (seção 19), intervalo de jogadores provisório,
 interface sem controles de jogo, ausência de persistência/migração de
 anfitrião/abandono permanente e falta de validação manual em dois dispositivos
 físicos.
+
+## 7. Atualização posterior — controles de jogo na janela
+
+Após a validação da fase 14, foi identificado que a janela não exibia ações
+após a escolha do barco. Foi adicionado o painel `AcoesPanel` na parte
+inferior da tela Mermar, com abas **Turno**, **Porto**, **Decisão** e
+**Saque**, ligado ao `SessaoRede` e ao barramento de mensagens:
+
+- Turno: mover, rastrear, investigar rumor no mar, passar, declarar vitória,
+  aposentar, usar carta de glória e enterrar ouro;
+- Porto: abrir ação de porto, vender, consultar/comprar oferta, estaleiro,
+  recrutar, missão, rumor, especialista e enterrar ouro;
+- Decisão: botões/opções para qualquer `decisaoPendente` (combate, reação,
+  eventos etc.);
+- Saque: saquear tudo, capturar navio ou ignorar, usando o novo comando de
+  protocolo `APLICAR_SAQUE`.
+
+Também foram ajustados: portos provisórios `P01..P16` nos capitães
+placeholder (para posição inicial válida no mapa placeholder), perfil
+provisório de perícias 2/2/2/2 (`Catalogo.carregarProvisorio()` usado pelo
+plugin, sem afirmar valores oficiais), reconexão/desconexão do controlador de
+NPC no servidor e testes de UI/rede. A suíte passou a **233 testes, 0 falhas**.
+Os bloqueios de conteúdo oficial, direitos, decisões da seção 19 e limitações
+de rede permanecem registrados no [README do plugin](../../plugin-mermar/README.md).

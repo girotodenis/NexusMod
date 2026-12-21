@@ -1,0 +1,930 @@
+package com.dsg.nexusmod.mermar;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonString;
+import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
+import com.dsg.nexusmod.mermar.dominio.LocalImpacto;
+import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
+import com.dsg.nexusmod.mermar.rede.Envelope;
+import com.dsg.nexusmod.mermar.rede.SessaoRede;
+import com.dsg.nexusmod.mermar.rede.TipoMensagem;
+
+/**
+ * Painel de ações jogáveis: envia comandos autorizados ao servidor da sala e
+ * exibe o retorno. Fluxos de turno, porto, decisões pendentes e saque ficam em
+ * abas separadas para caber na janela principal sem ocultar o tabuleiro.
+ */
+final class AcoesPanel extends JPanel {
+
+	private static final long serialVersionUID = 1L;
+
+	@FunctionalInterface
+	interface Enviador {
+		void enviar(JsonObject comando) throws IOException;
+	}
+
+	private record Opcao(String id, String rotulo) {
+
+		@Override
+		public String toString() {
+			return rotulo;
+		}
+	}
+
+	private final transient Enviador enviador;
+	private final Color corNormal;
+
+	private final JLabel feedbackLabel = new JLabel("Ações de jogo aparecem aqui quando a partida começar.");
+	private final JLabel turnoLabel = new JLabel("Aguardando início da partida.");
+	private final JTabbedPane abas = new JTabbedPane();
+
+	private final JComboBox<Opcao> zonaCombo = new JComboBox<>();
+	private final JComboBox<Opcao> portoCombo = new JComboBox<>();
+	private final JButton moverButton = new JButton("Mover");
+	private final JTextField alvoField = new JTextField(10);
+	private final JButton rastrearButton = new JButton("Rastrear");
+	private final JButton investigarRumorMarButton = new JButton("Investigar rumor (mar)");
+	private final JButton passarButton = new JButton("Passar");
+	private final JButton declararButton = new JButton("Declarar vitória");
+	private final JButton aposentarButton = new JButton("Aposentar");
+	private final JComboBox<Opcao> gloriaCombo = new JComboBox<>();
+	private final JButton usarGloriaButton = new JButton("Usar carta");
+	private final JTextField ouroField = new JTextField("10", 4);
+	private final JButton enterrarButton = new JButton("Enterrar ouro");
+
+	private final JLabel decisaoStatusLabel = new JLabel("Nenhuma decisão pendente.");
+	private final JTextArea decisaoDescricaoArea = new JTextArea(2, 40);
+	private final JComboBox<Opcao> decisaoOpcoesCombo = new JComboBox<>();
+	private final JButton responderDecisaoButton = new JButton("Responder decisão");
+
+	private final JLabel portoStatusLabel = new JLabel("Ação de porto não iniciada.");
+	private final JButton abrirPortoButton = new JButton("Abrir ação de porto");
+	private final JTabbedPane portoAbas = new JTabbedPane();
+	private final DefaultListModel<Opcao> cargoModel = new DefaultListModel<>();
+	private final JList<Opcao> cargoList = new JList<>(cargoModel);
+	private final JButton venderButton = new JButton("Vender selecionadas");
+	private final DefaultListModel<Opcao> ofertaModel = new DefaultListModel<>();
+	private final JList<Opcao> ofertaList = new JList<>(ofertaModel);
+	private final JButton consultarButton = new JButton("Consultar oferta");
+	private final JButton comprarButton = new JButton("Comprar selecionadas");
+	private final JComboBox<String> servicoCombo = new JComboBox<>(new String[] {
+			AcaoPorto.SERVICO_COMPRAR_NAVIO, AcaoPorto.SERVICO_REPARAR,
+			AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL });
+	private final JComboBox<Opcao> navioCombo = new JComboBox<>();
+	private final JComboBox<Opcao> localCombo = new JComboBox<>();
+	private final JTextField pontosField = new JTextField(4);
+	private final JTextField armaField = new JTextField("CARTA-ARMA_ESPECIAL-PLACEHOLDER-01", 18);
+	private final JComboBox<String> operacaoArmaCombo = new JComboBox<>(new String[] { "COMPRAR", "VENDER" });
+	private final JButton estaleiroButton = new JButton("Executar estaleiro");
+	private final JTextField tripulantesField = new JTextField(4);
+	private final JButton recrutarButton = new JButton("Recrutar");
+	private final JComboBox<Opcao> missaoCombo = new JComboBox<>();
+	private final JComboBox<String> operacaoMissaoCombo = new JComboBox<>(new String[] { "REIVINDICAR", "CONCLUIR" });
+	private final JButton missaoButton = new JButton("Executar missão");
+	private final JButton rumorButton = new JButton("Obter rumor");
+	private final JButton investigarRumorPortoButton = new JButton("Investigar rumor (porto)");
+	private final JTextField especialistaField = new JTextField("", 18);
+	private final JButton especialistaButton = new JButton("Contratar especialista");
+	private final JTextField enterrarQtdField = new JTextField("10", 4);
+
+	private final JTextArea saqueInfoArea = new JTextArea(3, 40);
+	private final JButton saquearTudoButton = new JButton("Saquear tudo");
+	private final JButton capturarNavioButton = new JButton("Capturar navio");
+	private final JButton ignorarSaqueButton = new JButton("Ignorar saque");
+
+	private JsonObject payload = JsonObject.empty();
+	private JsonObject publica = JsonObject.empty();
+	private JsonObject privada = JsonObject.empty();
+	private String meuId = "";
+	private boolean meuTurno;
+	private boolean encerrada;
+	private boolean portoAberto;
+	private boolean decisaoMinha;
+	private boolean saqueDisponivel;
+	private String ultimaZonaSelecionada = "";
+	private boolean atualizando;
+
+	AcoesPanel(SessaoRede sessao) {
+		this(comando -> sessao.enviarComando(comando));
+	}
+
+	AcoesPanel(Enviador enviador) {
+		this.enviador = enviador;
+		setLayout(new BorderLayout(4, 4));
+		setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
+		setPreferredSize(new Dimension(900, 178));
+		corNormal = feedbackLabel.getForeground();
+		feedbackLabel.setBorder(BorderFactory.createEmptyBorder(0, 2, 2, 2));
+		add(feedbackLabel, BorderLayout.NORTH);
+		add(abas, BorderLayout.CENTER);
+		zonaCombo.setName("zonaCombo");
+		portoCombo.setName("portoCombo");
+		gloriaCombo.setName("gloriaCombo");
+		decisaoOpcoesCombo.setName("decisaoOpcoesCombo");
+		cargoList.setName("cargoList");
+		ofertaList.setName("ofertaList");
+		missaoCombo.setName("missaoCombo");
+
+		abas.addTab("Turno", criarAbaTurno());
+		abas.addTab("Porto", criarAbaPorto());
+		abas.addTab("Decisão", criarAbaDecisao());
+		abas.addTab("Saque", criarAbaSaque());
+		conectarEventos();
+		habilitarControles();
+	}
+
+	private static JPanel novaLinha() {
+		JPanel linha = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+		linha.setAlignmentX(Component.LEFT_ALIGNMENT);
+		return linha;
+	}
+
+	private JPanel criarAbaTurno() {
+		JPanel painel = new JPanel();
+		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+
+		JPanel linha1 = novaLinha();
+		linha1.add(new JLabel("Mover para zona:"));
+		zonaCombo.setPreferredSize(new Dimension(80, 26));
+		linha1.add(zonaCombo);
+		linha1.add(new JLabel("porto:"));
+		portoCombo.setPreferredSize(new Dimension(170, 26));
+		linha1.add(portoCombo);
+		linha1.add(moverButton);
+		linha1.add(new JLabel("   Rastrear alvo:"));
+		alvoField.setToolTipText("Jogador, NPC, ficha de mercador ou vazio para mercador da zona");
+		linha1.add(alvoField);
+		linha1.add(rastrearButton);
+		linha1.add(investigarRumorMarButton);
+		painel.add(linha1);
+
+		JPanel linha0 = novaLinha();
+		linha0.add(turnoLabel);
+		painel.add(linha0);
+
+		JPanel linha2 = novaLinha();
+		linha2.add(passarButton);
+		linha2.add(declararButton);
+		linha2.add(aposentarButton);
+		linha2.add(new JLabel("   Carta de glória:"));
+		gloriaCombo.setPreferredSize(new Dimension(250, 26));
+		linha2.add(gloriaCombo);
+		linha2.add(usarGloriaButton);
+		linha2.add(new JLabel("   Ouro a enterrar:"));
+		linha2.add(ouroField);
+		linha2.add(enterrarButton);
+		painel.add(linha2);
+		return painel;
+	}
+
+	private JPanel criarAbaDecisao() {
+		JPanel painel = new JPanel();
+		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		decisaoDescricaoArea.setEditable(false);
+		decisaoDescricaoArea.setLineWrap(true);
+		decisaoDescricaoArea.setWrapStyleWord(true);
+		decisaoDescricaoArea.setOpaque(false);
+		decisaoDescricaoArea.setBorder(null);
+		JPanel linha = novaLinha();
+		linha.add(decisaoStatusLabel);
+		painel.add(linha);
+		JPanel linha2 = novaLinha();
+		JScrollPane rolagem = new JScrollPane(decisaoDescricaoArea);
+		rolagem.setPreferredSize(new Dimension(430, 46));
+		rolagem.setBorder(null);
+		linha2.add(rolagem);
+		linha2.add(new JLabel("Opção:"));
+		decisaoOpcoesCombo.setPreferredSize(new Dimension(220, 26));
+		linha2.add(decisaoOpcoesCombo);
+		linha2.add(responderDecisaoButton);
+		painel.add(linha2);
+		return painel;
+	}
+
+	private JPanel criarAbaPorto() {
+		JPanel painel = new JPanel(new BorderLayout(4, 2));
+		JPanel topo = novaLinha();
+		topo.add(portoStatusLabel);
+		topo.add(abrirPortoButton);
+		painel.add(topo, BorderLayout.NORTH);
+
+		JPanel vender = novaLinha();
+		cargoList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+		cargoList.setVisibleRowCount(3);
+		JScrollPane rolagemCarga = new JScrollPane(cargoList);
+		rolagemCarga.setPreferredSize(new Dimension(300, 58));
+		vender.add(new JLabel("Carga:"));
+		vender.add(rolagemCarga);
+		vender.add(venderButton);
+		portoAbas.addTab("Vender", vender);
+
+		JPanel comprar = novaLinha();
+		ofertaList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+		ofertaList.setVisibleRowCount(3);
+		JScrollPane rolagemOferta = new JScrollPane(ofertaList);
+		rolagemOferta.setPreferredSize(new Dimension(300, 58));
+		comprar.add(new JLabel("Oferta:"));
+		comprar.add(rolagemOferta);
+		comprar.add(consultarButton);
+		comprar.add(comprarButton);
+		portoAbas.addTab("Comprar", comprar);
+
+		JPanel estaleiro = new JPanel();
+		estaleiro.setLayout(new BoxLayout(estaleiro, BoxLayout.Y_AXIS));
+		JPanel linhaEst = novaLinha();
+		linhaEst.add(new JLabel("Serviço:"));
+		linhaEst.add(servicoCombo);
+		linhaEst.add(new JLabel("Navio:"));
+		navioCombo.setPreferredSize(new Dimension(100, 26));
+		linhaEst.add(navioCombo);
+		linhaEst.add(new JLabel("Local:"));
+		localCombo.setPreferredSize(new Dimension(100, 26));
+		linhaEst.add(localCombo);
+		linhaEst.add(new JLabel("Pontos:"));
+		linhaEst.add(pontosField);
+		linhaEst.add(new JLabel("Arma:"));
+		linhaEst.add(armaField);
+		linhaEst.add(operacaoArmaCombo);
+		linhaEst.add(estaleiroButton);
+		estaleiro.add(linhaEst);
+		portoAbas.addTab("Estaleiro", estaleiro);
+
+		JPanel tripulacao = new JPanel();
+		tripulacao.setLayout(new BoxLayout(tripulacao, BoxLayout.Y_AXIS));
+		JPanel linhaTrip = novaLinha();
+		linhaTrip.add(new JLabel("Tripulantes a recrutar:"));
+		linhaTrip.add(tripulantesField);
+		linhaTrip.add(recrutarButton);
+		linhaTrip.add(new JLabel("   Missão:"));
+		missaoCombo.setPreferredSize(new Dimension(200, 26));
+		linhaTrip.add(missaoCombo);
+		linhaTrip.add(operacaoMissaoCombo);
+		linhaTrip.add(missaoButton);
+		tripulacao.add(linhaTrip);
+		JPanel linhaRumor = novaLinha();
+		linhaRumor.add(rumorButton);
+		linhaRumor.add(investigarRumorPortoButton);
+		tripulacao.add(linhaRumor);
+		portoAbas.addTab("Tripulação/Missão/Rumor", tripulacao);
+
+		portoAbas.addTab("Especialista/Ouro", combinacaoEspecialistaOuro());
+		painel.add(portoAbas, BorderLayout.CENTER);
+		return painel;
+	}
+
+	private JPanel combinacaoEspecialistaOuro() {
+		JPanel painel = new JPanel();
+		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		JPanel linha = novaLinha();
+		linha.add(new JLabel("Carta de especialista:"));
+		linha.add(especialistaField);
+		linha.add(especialistaButton);
+		painel.add(linha);
+		JPanel ouro = novaLinha();
+		ouro.add(new JLabel("Ouro a enterrar no porto de origem:"));
+		ouro.add(enterrarQtdField);
+		ouro.add(new JButton("Enterrar no porto"));
+		((JButton) ouro.getComponent(ouro.getComponentCount() - 1)).addActionListener(evento -> enviarEnterroPorto());
+		painel.add(ouro);
+		return painel;
+	}
+
+	private JPanel criarAbaSaque() {
+		JPanel painel = new JPanel();
+		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		saqueInfoArea.setEditable(false);
+		saqueInfoArea.setLineWrap(true);
+		saqueInfoArea.setWrapStyleWord(true);
+		saqueInfoArea.setOpaque(false);
+		saqueInfoArea.setBorder(null);
+		JPanel linha = novaLinha();
+		JScrollPane rolagem = new JScrollPane(saqueInfoArea);
+		rolagem.setPreferredSize(new Dimension(520, 58));
+		rolagem.setBorder(null);
+		linha.add(rolagem);
+		linha.add(saquearTudoButton);
+		linha.add(capturarNavioButton);
+		linha.add(ignorarSaqueButton);
+		painel.add(linha);
+		return painel;
+	}
+
+	private void conectarEventos() {
+		zonaCombo.addActionListener(evento -> {
+			if (!atualizando) {
+				atualizarPortosDaZona(null);
+			}
+		});
+		moverButton.addActionListener(evento -> enviarMovimento());
+		rastrearButton.addActionListener(evento -> enviarRastreio(false));
+		investigarRumorMarButton.addActionListener(evento -> enviarRastreio(true));
+		passarButton.addActionListener(evento -> enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PASSAR).build(), "Passar turno"));
+		declararButton.addActionListener(evento -> enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_DECLARAR_VITORIA).build(), "Declarar vitória"));
+		aposentarButton.addActionListener(evento -> enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_APOSENTAR).build(), "Aposentar capitão"));
+		usarGloriaButton.addActionListener(evento -> enviarUsoGloria());
+		enterrarButton.addActionListener(evento -> enviarEnterro(ouroField, "Enterrar ouro"));
+		responderDecisaoButton.addActionListener(evento -> enviarDecisao());
+		abrirPortoButton.addActionListener(evento -> enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build(), "Abrir ação de porto"));
+		venderButton.addActionListener(evento -> enviarVenda());
+		consultarButton.addActionListener(evento -> enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR).build(), "Consultar oferta"));
+		comprarButton.addActionListener(evento -> enviarCompra());
+		estaleiroButton.addActionListener(evento -> enviarEstaleiro());
+		recrutarButton.addActionListener(evento -> enviarRecrutamento());
+		missaoButton.addActionListener(evento -> enviarMissao());
+		rumorButton.addActionListener(evento -> enviarAtividadeRumor("OBTER"));
+		investigarRumorPortoButton.addActionListener(evento -> enviarAtividadeRumor("INVESTIGAR"));
+		especialistaButton.addActionListener(evento -> enviarEspecialista());
+		saquearTudoButton.addActionListener(evento -> enviarSaque("TUDO"));
+		capturarNavioButton.addActionListener(evento -> enviarSaque("CAPTURAR"));
+		ignorarSaqueButton.addActionListener(evento -> enviarSaque("NENHUM"));
+		for (TipoNavio tipo : TipoNavio.values()) {
+			if (tipo.podeComprar()) {
+				navioCombo.addItem(new Opcao(tipo.name(), tipo.rotulo()));
+			}
+		}
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (local != LocalImpacto.TRIPULACAO) {
+				localCombo.addItem(new Opcao(local.name(), local.name()));
+			}
+		}
+	}
+
+	void aoReceber(Envelope envelope) {
+		if (envelope == null) {
+			return;
+		}
+		if (envelope.tipo() == TipoMensagem.RESULTADO_COMANDO) {
+			JsonObject payloadEnvelope = envelope.payload();
+			boolean aplicado = payloadEnvelope.getBoolean("aplicado").orElse(false);
+			boolean duplicado = payloadEnvelope.getBoolean("duplicado").orElse(false);
+			String detalhe = payloadEnvelope.getObject("resultado")
+					.flatMap(resultado -> resultado.getString("detalhe")).orElse("");
+			if (duplicado) {
+				mostrarFeedback("Comando já aplicado anteriormente (duplicado ignorado).", corNormal);
+			} else if (aplicado) {
+				mostrarFeedback(detalhe.isBlank() ? "Comando aplicado." : detalhe, corNormal);
+			} else {
+				mostrarFeedback("Comando não aplicado.", new Color(0xD9534F));
+			}
+		} else if (envelope.tipo() == TipoMensagem.ERRO) {
+			String codigo = envelope.payload().getString("codigo").orElse("ERRO");
+			String mensagem = envelope.payload().getString("mensagem").orElse("Falha no comando");
+			mostrarFeedback(codigo + ": " + mensagem, new Color(0xD9534F));
+		}
+	}
+
+	void atualizar(JsonObject payloadRecebido) {
+		payload = payloadRecebido == null ? JsonObject.empty() : payloadRecebido;
+		publica = payload.getObject("visaoPublica").orElse(JsonObject.empty());
+		privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
+		meuId = privada.getString("jogador").orElse("");
+		encerrada = "ENCERRADA".equals(publica.getString("estado").orElse(""));
+		String jogadorAtivo = publica.getString("jogadorAtivo").orElse("");
+		int acoesRestantes = publica.getNumber("acoesRestantes").map(BigDecimal::intValue).orElse(0);
+		meuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo) && acoesRestantes > 0;
+		int rodada = publica.getNumber("rodada").map(BigDecimal::intValue).orElse(0);
+		turnoLabel.setText(encerrada ? "Partida encerrada."
+				: "Rodada " + rodada + " | Jogador ativo: " + (jogadorAtivo.isBlank() ? "-" : jogadorAtivo)
+						+ " | Ações restantes: " + acoesRestantes + (meuTurno ? " | SUA VEZ" : ""));
+		if (feedbackLabel.getText().startsWith("Ações de jogo aparecem")) {
+			if (encerrada) {
+				mostrarFeedback("Partida encerrada.", corNormal);
+			} else if (meuTurno) {
+				mostrarFeedback("Sua vez: escolha uma ação ou abra as abas Porto/Decisão/Saque.", corNormal);
+			} else {
+				mostrarFeedback("Aguardando o jogador ativo.", corNormal);
+			}
+		}
+		atualizando = true;
+		try {
+			atualizarMapa();
+			atualizarRecursos();
+			atualizarDecisao();
+			atualizarPorto();
+			atualizarSaque();
+		} finally {
+			atualizando = false;
+		}
+		habilitarControles();
+	}
+
+	private void atualizarMapa() {
+		JsonArray zonas = publica.getArray("zonas").orElse(null);
+		if (zonas != null && zonaCombo.getItemCount() == 0) {
+			for (JsonValue valor : zonas.values()) {
+				if (valor instanceof JsonObject zona) {
+					String id = zona.getString("id").orElse("");
+					if (!id.isBlank()) {
+						zonaCombo.addItem(new Opcao(id, id));
+					}
+				}
+			}
+		}
+		JsonObject posicao = publica.getObject("posicoes")
+				.flatMap(posicoes -> posicoes.getObject(meuId)).orElse(null);
+		String zonaAtual = posicao == null ? "" : posicao.getString("zona").orElse("");
+		String portoAtual = posicao == null ? "" : posicao.getString("porto").orElse("");
+		if (!zonaAtual.isBlank() && !zonaAtual.equals(ultimaZonaSelecionada)) {
+			selecionarPorId(zonaCombo, zonaAtual);
+			ultimaZonaSelecionada = zonaAtual;
+		}
+		if (zonaCombo.getSelectedItem() != null) {
+			atualizarPortosDaZona(portoAtual);
+		}
+	}
+
+	private void atualizarPortosDaZona(String portoPreferido) {
+		Opcao zona = (Opcao) zonaCombo.getSelectedItem();
+		String zonaId = zona == null ? "" : zona.id();
+		String selecionadoAtual = portoCombo.getSelectedItem() instanceof Opcao opcao ? opcao.id() : "";
+		atualizando = true;
+		try {
+			portoCombo.removeAllItems();
+			portoCombo.addItem(new Opcao("", "Mar (sem porto)"));
+			JsonArray portos = publica.getArray("portos").orElse(null);
+			if (portos != null) {
+				for (JsonValue valor : portos.values()) {
+					if (valor instanceof JsonObject porto) {
+						String id = porto.getString("id").orElse("");
+						String portoZona = porto.getString("zona").orElse("");
+						if (!id.isBlank() && zonaId.equals(portoZona)) {
+							portoCombo.addItem(new Opcao(id, id + " (" + portoZona + ")"));
+						}
+					}
+				}
+			}
+			String alvo = portoPreferido != null ? portoPreferido : selecionadoAtual;
+			selecionarPorId(portoCombo, alvo);
+		} finally {
+			atualizando = false;
+		}
+	}
+
+	private void atualizarRecursos() {
+		JsonObject recursos = privada.getObject("recursos").orElse(JsonObject.empty());
+		gloriaCombo.removeAllItems();
+		JsonArray cartas = recursos.getArray("cartas")
+				.orElseGet(() -> recursos.getArray("cartasGloria").orElse(JsonArray.empty()));
+		for (JsonValue valor : cartas.values()) {
+			if (valor instanceof JsonObject carta) {
+				String id = carta.getString("id").orElse("");
+				String texto = carta.getString("texto").orElse("");
+				if (!id.isBlank()) {
+					String rotulo = id + (texto.isBlank() ? "" : " — " + resumir(texto, 45));
+					gloriaCombo.addItem(new Opcao(id, rotulo));
+				}
+			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
+				gloriaCombo.addItem(new Opcao(texto.value(), texto.value()));
+			}
+		}
+		cargoModel.clear();
+		JsonArray cargas = recursos.getArray("carga").orElse(JsonArray.empty());
+		for (JsonValue valor : cargas.values()) {
+			if (valor instanceof JsonObject carga) {
+				String id = carga.getString("id").orElse("");
+				String mercadoria = carga.getString("mercadoria").orElse("");
+				if (!id.isBlank()) {
+					cargoModel.addElement(new Opcao(id, id + (mercadoria.isBlank() ? "" : " (" + mercadoria + ")")));
+				}
+			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
+				cargoModel.addElement(new Opcao(texto.value(), texto.value()));
+			}
+		}
+		missaoCombo.removeAllItems();
+		JsonArray missoes = publica.getArray("missoes").orElse(JsonArray.empty());
+		for (JsonValue valor : missoes.values()) {
+			if (valor instanceof JsonObject missao) {
+				String id = missao.getString("id").orElse("");
+				String status = missao.getString("status").orElse("");
+				String texto = missao.getString("texto").orElse("");
+				if (!id.isBlank()) {
+					missaoCombo.addItem(new Opcao(id, id + " [" + status + "] " + resumir(texto, 30)));
+				}
+			}
+		}
+	}
+
+	private void atualizarDecisao() {
+		JsonObject decisao = payload.getObject("decisaoPendente").orElse(null);
+		String aguardando = payload.getString("aguardandoJogador").orElse("");
+		decisaoMinha = decisao != null && !encerrada;
+		if (decisaoMinha) {
+			decisaoStatusLabel.setText("Sua decisão pendente:");
+			decisaoDescricaoArea.setText(decisao.getString("descricao").orElse("Escolha uma opção"));
+			decisaoOpcoesCombo.removeAllItems();
+			JsonArray opcoes = decisao.getArray("opcoes").orElse(JsonArray.empty());
+			for (JsonValue valor : opcoes.values()) {
+				String opcao = String.valueOf(valor.toJavaObject());
+				decisaoOpcoesCombo.addItem(new Opcao(opcao, opcao));
+			}
+			selecionarAba(2);
+		} else if (!aguardando.isBlank()) {
+			decisaoStatusLabel.setText("Aguardando decisão de " + aguardando + " (sem avançar automaticamente).");
+			decisaoDescricaoArea.setText("");
+			decisaoOpcoesCombo.removeAllItems();
+			selecionarAba(2);
+		} else {
+			decisaoStatusLabel.setText("Nenhuma decisão pendente.");
+			decisaoDescricaoArea.setText("");
+			decisaoOpcoesCombo.removeAllItems();
+		}
+	}
+
+	private void atualizarPorto() {
+		JsonObject porto = privada.getObject("porto").orElse(null);
+		portoAberto = porto != null;
+		ofertaModel.clear();
+		if (portoAberto) {
+			String portoId = porto.getString("porto").orElse("");
+			StringBuilder status = new StringBuilder("Ação de porto em ").append(portoId);
+			JsonArray usadas = porto.getArray("atividadesUtilizadas").orElse(JsonArray.empty());
+			if (!usadas.values().isEmpty()) {
+				List<String> nomes = new ArrayList<>();
+				for (JsonValue valor : usadas.values()) {
+					nomes.add(String.valueOf(valor.toJavaObject()));
+				}
+				status.append(" | usadas: ").append(String.join(", ", nomes));
+			}
+			if (porto.getBoolean("vendasBloqueadas").orElse(false)) {
+				status.append(" | vendas bloqueadas");
+			}
+			if (porto.getBoolean("compraEmAndamento").orElse(false)) {
+				status.append(" | consulta de compra aberta");
+			}
+			portoStatusLabel.setText(status.toString());
+			JsonArray oferta = porto.getArray("oferta").orElse(JsonArray.empty());
+			for (JsonValue valor : oferta.values()) {
+				if (valor instanceof JsonObject item) {
+					String id = item.getString("id").orElse("");
+					String mercadoria = item.getString("mercadoria").orElse("");
+					int quantidade = item.getNumber("quantidadeNaOferta").map(BigDecimal::intValue).orElse(1);
+					if (!id.isBlank()) {
+						ofertaModel.addElement(new Opcao(id,
+								id + " (" + (mercadoria.isBlank() ? "?" : mercadoria) + " ×" + quantidade + ")"));
+					}
+				}
+			}
+			if (porto.getBoolean("compraEmAndamento").orElse(false)) {
+				portoAbas.setSelectedIndex(1);
+			}
+			selecionarAba(1);
+		} else {
+			portoStatusLabel.setText("Ação de porto não iniciada. Entre em um porto e abra a ação para negociar.");
+		}
+	}
+
+	private void atualizarSaque() {
+		JsonObject saque = privada.getObject("saquePendente").orElse(null);
+		saqueDisponivel = saque != null && !encerrada;
+		if (saqueDisponivel) {
+			StringBuilder texto = new StringBuilder();
+			stringAppend(texto, "Alvo: ", saque.getString("alvo").orElse(""));
+			stringAppend(texto, " | tipo: ", saque.getString("tipoAlvo").orElse(""));
+			texto.append(" | ouro: ").append(saque.getNumber("ouroDisponivel").map(BigDecimal::intValue).orElse(0));
+			texto.append(" | cargas: ").append(contar(saque.getArray("cargas").orElse(JsonArray.empty())));
+			texto.append(" | cartas: ").append(contar(saque.getArray("cartasGloria").orElse(JsonArray.empty())));
+			texto.append(" | armas: ").append(contar(saque.getArray("armas").orElse(JsonArray.empty())));
+			texto.append(" | especialistas: ").append(contar(saque.getArray("especialistas").orElse(JsonArray.empty())));
+			texto.append(" | navio: ").append(saque.getBoolean("podeCapturarNavio").orElse(false)
+					? "capturável" : "não capturável");
+			saqueInfoArea.setText(texto.toString());
+			selecionarAba(3);
+		} else {
+			saqueInfoArea.setText("Nenhum saque pendente.");
+		}
+	}
+
+	private static void stringAppend(StringBuilder sb, String prefixo, String valor) {
+		if (valor != null && !valor.isBlank()) {
+			sb.append(prefixo).append(valor);
+		}
+	}
+
+	private static int contar(JsonArray array) {
+		return array == null ? 0 : array.values().size();
+	}
+
+	private void selecionarAba(int indice) {
+		if (indice >= 0 && indice < abas.getTabCount()) {
+			abas.setSelectedIndex(indice);
+		}
+	}
+
+	private void habilitarControles() {
+		boolean clientePronto = enviador != null;
+		boolean emPartida = clientePronto && !meuId.isBlank() && !encerrada;
+		boolean podeAgir = emPartida && meuTurno && !decisaoMinha
+				&& payload.getString("aguardandoJogador").orElse("").isBlank();
+		moverButton.setEnabled(podeAgir);
+		rastrearButton.setEnabled(podeAgir);
+		investigarRumorMarButton.setEnabled(podeAgir);
+		passarButton.setEnabled(podeAgir);
+		aposentarButton.setEnabled(podeAgir);
+		usarGloriaButton.setEnabled(podeAgir && gloriaCombo.getSelectedItem() != null);
+		enterrarButton.setEnabled(podeAgir);
+		declararButton.setEnabled(emPartida && !decisaoMinha
+				&& payload.getString("aguardandoJogador").orElse("").isBlank());
+		zonaCombo.setEnabled(podeAgir);
+		portoCombo.setEnabled(podeAgir);
+		responderDecisaoButton.setEnabled(decisaoMinha && emPartida);
+		decisaoOpcoesCombo.setEnabled(decisaoMinha);
+		abrirPortoButton.setEnabled(podeAgir && !portoAberto && emPorto()
+				&& !publica.getBoolean("acaoPortoUtilizada").orElse(false));
+		portoAbas.setEnabled(podeAgir && portoAberto);
+		venderButton.setEnabled(podeAgir && portoAberto);
+		consultarButton.setEnabled(podeAgir && portoAberto
+				&& !privada.getObject("porto").flatMap(p -> p.getBoolean("compraEmAndamento")).orElse(false));
+		comprarButton.setEnabled(podeAgir && portoAberto && ofertaModel.getSize() > 0);
+		estaleiroButton.setEnabled(podeAgir && portoAberto);
+		recrutarButton.setEnabled(podeAgir && portoAberto);
+		missaoButton.setEnabled(podeAgir && portoAberto);
+		rumorButton.setEnabled(podeAgir && portoAberto);
+		investigarRumorPortoButton.setEnabled(podeAgir && portoAberto);
+		especialistaButton.setEnabled(podeAgir && portoAberto);
+		saquearTudoButton.setEnabled(saqueDisponivel && emPartida);
+		capturarNavioButton.setEnabled(saqueDisponivel && emPartida);
+		ignorarSaqueButton.setEnabled(saqueDisponivel && emPartida);
+	}
+
+	private boolean emPorto() {
+		JsonObject posicao = publica.getObject("posicoes")
+				.flatMap(posicoes -> posicoes.getObject(meuId)).orElse(null);
+		return posicao != null && "PORTO".equals(posicao.getString("local").orElse(""));
+	}
+
+	private void enviarMovimento() {
+		Opcao zona = (Opcao) zonaCombo.getSelectedItem();
+		if (zona == null || zona.id().isBlank()) {
+			mostrarFeedback("Selecione a zona de destino.", new Color(0xD9534F));
+			return;
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona.id());
+		if (portoCombo.getSelectedItem() instanceof Opcao porto && !porto.id().isBlank()) {
+			comando.put("porto", porto.id());
+		}
+		enviar(comando.build(), "Mover para " + zona.id());
+	}
+
+	private void enviarRastreio(boolean investigarRumor) {
+		JsonObject.Builder comando = JsonObject.builder().put("acao", Partida.ACAO_RASTREAR);
+		if (investigarRumor) {
+			comando.put("investigarRumor", true);
+		} else {
+			String alvo = alvoField.getText() == null ? "" : alvoField.getText().trim();
+			if (!alvo.isEmpty()) {
+				comando.put("alvo", alvo);
+			}
+		}
+		enviar(comando.build(), investigarRumor ? "Investigar rumor no mar" : "Rastrear");
+	}
+
+	private void enviarUsoGloria() {
+		Opcao carta = (Opcao) gloriaCombo.getSelectedItem();
+		if (carta == null) {
+			mostrarFeedback("Selecione uma carta de glória.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_USAR_CARTA_GLORIA)
+				.put("carta", carta.id())
+				.build(), "Usar carta de glória");
+	}
+
+	private void enviarDecisao() {
+		JsonObject decisao = payload.getObject("decisaoPendente").orElse(null);
+		if (decisao == null) {
+			return;
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisao.getString("id").orElse(""));
+		if (decisaoOpcoesCombo.getSelectedItem() instanceof Opcao opcao) {
+			comando.put("opcao", opcao.id());
+		}
+		enviar(comando.build(), "Resolver decisão");
+	}
+
+	private void enviarVenda() {
+		List<String> ids = idsSelecionados(cargoList);
+		if (ids.isEmpty()) {
+			mostrarFeedback("Selecione ao menos uma carga para vender.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_VENDER)
+				.put("cargas", JsonArray.ofStrings(ids))
+				.build(), "Vender cargas");
+	}
+
+	private void enviarCompra() {
+		List<String> ids = idsSelecionados(ofertaList);
+		if (ids.isEmpty()) {
+			mostrarFeedback("Selecione ao menos uma carga da oferta.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("cargas", JsonArray.ofStrings(ids))
+				.build(), "Comprar cargas");
+	}
+
+	private void enviarEstaleiro() {
+		String servico = String.valueOf(servicoCombo.getSelectedItem());
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", servico);
+		if (AcaoPorto.SERVICO_COMPRAR_NAVIO.equals(servico)) {
+			if (navioCombo.getSelectedItem() instanceof Opcao navio) {
+				comando.put("navio", navio.id());
+			}
+		} else if (AcaoPorto.SERVICO_REPARAR.equals(servico)) {
+			if (localCombo.getSelectedItem() instanceof Opcao local) {
+				comando.put("local", local.id());
+			}
+			Integer pontos = lerInteiro(pontosField);
+			if (pontos != null) {
+				comando.put("pontos", BigDecimal.valueOf(pontos));
+			}
+		} else if (AcaoPorto.SERVICO_ARMA_ESPECIAL.equals(servico)) {
+			String arma = armaField.getText() == null ? "" : armaField.getText().trim();
+			if (arma.isEmpty()) {
+				mostrarFeedback("Informe o id da arma especial.", new Color(0xD9534F));
+				return;
+			}
+			comando.put("arma", arma)
+					.put("operacao", String.valueOf(operacaoArmaCombo.getSelectedItem()));
+		}
+		enviar(comando.build(), "Estaleiro: " + servico);
+	}
+
+	private void enviarRecrutamento() {
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR);
+		Integer tripulantes = lerInteiro(tripulantesField);
+		if (tripulantes != null && tripulantes >= 0) {
+			comando.put("tripulantes", BigDecimal.valueOf(tripulantes));
+		}
+		enviar(comando.build(), "Recrutar tripulação");
+	}
+
+	private void enviarMissao() {
+		if (!(missaoCombo.getSelectedItem() instanceof Opcao missao)) {
+			mostrarFeedback("Selecione uma missão.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
+				.put("operacao", String.valueOf(operacaoMissaoCombo.getSelectedItem()))
+				.put("missao", missao.id())
+				.build(), "Missão: " + missao.id());
+	}
+
+	private void enviarAtividadeRumor(String operacao) {
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
+				.put("operacao", operacao)
+				.build(), "Rumor: " + operacao);
+	}
+
+	private void enviarEspecialista() {
+		String carta = especialistaField.getText() == null ? "" : especialistaField.getText().trim();
+		if (carta.isEmpty()) {
+			mostrarFeedback("Informe o id da carta de especialista.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESPECIALISTA)
+				.put("carta", carta)
+				.build(), "Contratar especialista " + carta);
+	}
+
+	private void enviarEnterroPorto() {
+		enviarEnterro(enterrarQtdField, "Enterrar ouro no porto");
+	}
+
+	private void enviarEnterro(JTextField campo, String descricao) {
+		Integer quantidade = lerInteiro(campo);
+		if (quantidade == null || quantidade <= 0) {
+			mostrarFeedback("Informe uma quantidade positiva de ouro.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ENTERRAR_OURO)
+				.put("quantidade", BigDecimal.valueOf(quantidade))
+				.build(), descricao);
+	}
+
+	private void enviarSaque(String modo) {
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", modo)
+				.build(), "Saque: " + modo);
+	}
+
+	private void enviar(JsonObject comando, String descricao) {
+		if (enviador == null) {
+			mostrarFeedback("Sem conexão ativa para enviar comandos.", new Color(0xD9534F));
+			return;
+		}
+		mostrarFeedback("Enviando: " + descricao + "...", corNormal);
+		Thread.ofVirtual().name("mermar-acao-ui").start(() -> {
+			try {
+				enviador.enviar(comando);
+			} catch (Exception e) {
+				String mensagem = e.getMessage() == null || e.getMessage().isBlank()
+						? e.getClass().getSimpleName() : e.getMessage();
+				SwingUtilities.invokeLater(() -> mostrarFeedback("Falha ao enviar: " + mensagem, new Color(0xD9534F)));
+			}
+		});
+	}
+
+	private static List<String> idsSelecionados(JList<Opcao> lista) {
+		List<String> ids = new ArrayList<>();
+		for (Opcao opcao : lista.getSelectedValuesList()) {
+			if (opcao != null && !opcao.id().isBlank()) {
+				ids.add(opcao.id());
+			}
+		}
+		return ids;
+	}
+
+	private static Integer lerInteiro(JTextField campo) {
+		String texto = campo.getText() == null ? "" : campo.getText().trim();
+		if (texto.isEmpty()) {
+			return null;
+		}
+		try {
+			return Integer.parseInt(texto);
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	private static void selecionarPorId(JComboBox<Opcao> combo, String id) {
+		for (int i = 0; i < combo.getItemCount(); i++) {
+			if (combo.getItemAt(i).id().equals(id)) {
+				combo.setSelectedIndex(i);
+				return;
+			}
+		}
+	}
+
+	private static String resumir(String texto, int limite) {
+		String limpo = texto == null ? "" : texto.replace('\n', ' ').trim();
+		return limpo.length() <= limite ? limpo : limpo.substring(0, limite) + "...";
+	}
+
+	private void mostrarFeedback(String texto, Color cor) {
+		feedbackLabel.setText(texto == null ? "" : texto);
+		feedbackLabel.setForeground(cor);
+		feedbackLabel.setToolTipText(texto);
+	}
+
+	String textoFeedback() {
+		return feedbackLabel.getText();
+	}
+}

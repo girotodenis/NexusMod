@@ -26,7 +26,7 @@ public class MermarPlugin extends Plugin {
 
 	@Override
 	public void start() {
-		Catalogo catalogo = Catalogo.carregar();
+		Catalogo catalogo = Catalogo.carregarProvisorio();
 		estadoJogo = new MermarEstadoJogo(catalogo);
 		if (catalogo.contemPlaceholders()) {
 			log.warn("Plugin Mermar iniciado com catálogo placeholder: {} de {} itens pendentes; conteúdo completo não confirmado",

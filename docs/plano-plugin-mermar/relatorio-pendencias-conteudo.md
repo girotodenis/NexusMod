@@ -598,3 +598,16 @@ duplicar a família.
   conteúdo/mapa/catálogos placeholder (343 itens), decisões da seção 19,
   intervalo de jogadores provisório, controles de jogo na interface e
   comportamentos de perda do anfitrião/abandono permanente/persistência.
+
+### Atualização posterior à entrega da fase 14 — controles de jogo
+
+- Adicionado `AcoesPanel` com abas Turno/Porto/Decisão/Saque e o comando de
+  rede `APLICAR_SAQUE` (`TUDO`/`CAPTURAR`/`NENHUM`).
+- Capitães placeholder receberam portos provisórios `P01..P16`; o plugin usa
+  `Catalogo.carregarProvisorio()` com perícias provisórias 2/2/2/2 para
+  destravar testes de perícia/combate do protótipo. **Continuam marcados como
+  placeholder e não são valores oficiais.**
+- Novo teste `JogabilidadePlaceholderRedeTest` comprova porto válido,
+  abertura/consulta de compra e movimento com o catálogo placeholder.
+- A suíte passou a 233 testes verdes; conteúdo oficial, direitos, efeitos de
+  cartas/fichas e decisões da seção 19 permanecem pendentes.

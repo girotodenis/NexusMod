@@ -189,6 +189,9 @@ class PreparacaoTest {
 
 		assertEquals(preparacao.capitao("J1").portoOrigem(), preparacao.posicao("J1").porto());
 		assertEquals(preparacao.capitao("J2").portoOrigem(), preparacao.posicao("J2").porto());
+		assertTrue(preparacao.portos().contains(preparacao.posicao("J1").porto()),
+				"posição inicial placeholder aponta para um porto do mapa placeholder");
+		assertTrue(preparacao.portos().contains(preparacao.posicao("J2").porto()));
 		assertEquals(navioJ1.tripulacao(), navioJ1.valorInicial(LocalImpacto.TRIPULACAO));
 		assertEquals(2, navioJ1.valorInicial(LocalImpacto.CASCO));
 		assertEquals(2, navioJ1.valorInicial(LocalImpacto.MASTROS));

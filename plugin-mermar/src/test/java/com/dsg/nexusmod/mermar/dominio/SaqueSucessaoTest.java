@@ -102,6 +102,31 @@ class SaqueSucessaoTest {
 	}
 
 	@Test
+	void comandoDeSaqueAplicaModoEscolhidoSemConsumirAcao() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirOuro(partida, "J2", 7);
+		int ouroAntes = partida.ouro("J1");
+		partida.iniciarCombateTripulacaoEntreJogadores("J1", "J2");
+		assertTrue(partida.saquePendente("J1").isPresent());
+		int acoesAntes = partida.acoesRestantes();
+
+		Partida.ResultadoComando resultado = enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", "TUDO")
+				.build());
+		assertTrue(resultado.aplicado());
+		assertEquals(ouroAntes + 7, partida.ouro("J1"));
+		assertTrue(partida.saquePendente("J1").isEmpty());
+		assertEquals(acoesAntes, partida.acoesRestantes(), "saque não consome ação do turno");
+
+		RegraJogoException semSaque = recusar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", "TUDO")
+				.build());
+		assertEquals(RegraJogoException.SEM_SAQUE, semSaque.codigo());
+	}
+
+	@Test
 	void saqueDeJogadorDescartaMissaoRecompensasEPreservaGloriaPublica() {
 		Partida partida = FixtureFase12.partida(5, dadoSucesso());
 		partida.tabuleiro().adicionarGloria("J2", 3);

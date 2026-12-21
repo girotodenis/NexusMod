@@ -458,6 +458,14 @@ public final class ClientePartida implements AutoCloseable {
 				.build());
 	}
 
+	public Envelope aplicarSaque(String modo) throws IOException {
+		String modoLimpo = modo == null || modo.isBlank() ? "TUDO" : modo.trim().toUpperCase(java.util.Locale.ROOT);
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", modoLimpo)
+				.build());
+	}
+
 	public Envelope resolverDecisao(String decisaoId, String opcao) throws IOException {
 		if (decisaoId == null || decisaoId.isBlank()) {
 			throw new IllegalArgumentException("Identificação da decisão é obrigatória");

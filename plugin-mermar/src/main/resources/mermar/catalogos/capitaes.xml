@@ -10,7 +10,7 @@
 	<item id="CAP-PLACEHOLDER-01" data-placeholder="true">
 		<nome>[placeholder] Capitão 01 — conteúdo pendente de conferência</nome>
 		<nacionalidade>DESCONHECIDA</nacionalidade>
-		<porto-origem>[placeholder] Porto de origem pendente de confirmação</porto-origem>
+		<porto-origem>P01</porto-origem>
 		<pericias navegacao="0" rastrear="0" lideranca="0" influencia="0" />
 		<habilidade-especial>[placeholder] Habilidade especial pendente de confirmação</habilidade-especial>
 	</item>

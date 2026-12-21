@@ -28,23 +28,28 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	private final TabuleiroPanel tabuleiro = new TabuleiroPanel();
 	private final SalaPanel salaPanel;
 	private final InformacoesPanel informacoesPanel = new InformacoesPanel();
+	private final AcoesPanel acoesPanel;
 	private final MermarEstadoJogo estado;
 	private BarramentoRede.Ouvinte ouvintePartida;
 
 	public MermarTelaController() {
-		this(new MermarEstadoJogo(Catalogo.carregar()));
+		this(new MermarEstadoJogo(Catalogo.carregarProvisorio()));
 	}
 
 	MermarTelaController(MermarEstadoJogo estado) {
 		this.estado = estado;
 		salaPanel = new SalaPanel(estado.rede());
+		acoesPanel = new AcoesPanel(estado.rede());
 		panel.add(salaPanel, BorderLayout.WEST);
 		panel.add(tabuleiro, BorderLayout.CENTER);
 		panel.add(informacoesPanel, BorderLayout.EAST);
 		JLabel status = new JLabel(
 				"Mermar — protótipo do tabuleiro (mapa e catálogos placeholder; conteúdo pendente de conferência)");
 		status.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
-		panel.add(status, BorderLayout.SOUTH);
+		JPanel rodape = new JPanel(new BorderLayout());
+		rodape.add(acoesPanel, BorderLayout.CENTER);
+		rodape.add(status, BorderLayout.SOUTH);
+		panel.add(rodape, BorderLayout.SOUTH);
 	}
 
 	@Override
@@ -64,6 +69,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		return informacoesPanel;
 	}
 
+	AcoesPanel acoesPanel() {
+		return acoesPanel;
+	}
+
 	@OnInit
 	public void onInit() {
 		tabuleiro.iniciarAnimacao();
@@ -72,6 +81,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			ouvintePartida = new BarramentoRede.Ouvinte() {
 				@Override
 				public void aoReceber(Envelope envelope) {
+					acoesPanel.aoReceber(envelope);
 					if (envelope.tipo() == TipoMensagem.ESTADO_PARTIDA) {
 						atualizarVisaoPartida(envelope.payload());
 					}
@@ -89,6 +99,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		String meuId = cliente == null || cliente.idJogador() == null ? "" : cliente.idJogador();
 		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId);
 		informacoesPanel.atualizar(visaoPublica, visaoPrivada, payload);
+		acoesPanel.atualizar(payload);
 	}
 
 	@OnHide

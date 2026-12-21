@@ -41,6 +41,7 @@ public final class Partida {
 	public static final String ACAO_APOSENTAR = "APOSENTAR";
 	public static final String ACAO_DECLARAR_VITORIA = "DECLARAR_VITORIA";
 	public static final String ACAO_DECLARAR_META = ACAO_DECLARAR_VITORIA;
+	public static final String ACAO_APLICAR_SAQUE = "APLICAR_SAQUE";
 	public static final String ACAO_ENTERRAR_OURO = "ENTERRAR_OURO";
 	public static final String MOTIVO_SEM_EVENTO = EncerramentoImediato.SEM_CARTA_EVENTO;
 	public static final String MOTIVO_SEM_CAPITAO_SUBSTITUTO = EncerramentoImediato.SEM_CAPITAO_SUBSTITUTO;
@@ -571,8 +572,8 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
 						"Não existe decisão pendente para resolver");
 			}
-			boolean declaracaoVitoria = ACAO_DECLARAR_VITORIA.equals(acao);
-			if (!declaracaoVitoria
+			boolean acaoLivre = ACAO_DECLARAR_VITORIA.equals(acao) || ACAO_APLICAR_SAQUE.equals(acao);
+			if (!acaoLivre
 					&& !(ACAO_USAR_CARTA_GLORIA.equals(acao) && contextoUso != ContextoUso.FORA_COMBATE)) {
 				exigirTurnoDe(jogadorId, sequencia);
 			}
@@ -586,14 +587,15 @@ public final class Partida {
 				case ACAO_USAR_CARTA_GLORIA -> executarUsoCartaGloria(jogadorId, sequencia, comando);
 				case ACAO_APOSENTAR -> executarAposentadoria(jogadorId, sequencia);
 				case ACAO_DECLARAR_VITORIA -> executarDeclaracaoVitoria(jogadorId, sequencia);
+				case ACAO_APLICAR_SAQUE -> executarSaque(jogadorId, sequencia, comando);
 				default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 						"Ação desconhecida no turno: " + acao);
 			};
 			detalhePublico = resultadoAcao.detalhePublico();
 			extra = resultadoAcao.extra();
 			encerrarTurno = resultadoAcao.encerrarTurno();
-			acaoDeTurnoExecutada = !declaracaoVitoria;
-			if (!declaracaoVitoria && turnoAtual != null) {
+			acaoDeTurnoExecutada = !acaoLivre;
+			if (!acaoLivre && turnoAtual != null) {
 				turnoAtual.marcarAcaoExecutada();
 			}
 		}
@@ -5997,6 +5999,42 @@ public final class Partida {
 		versao++;
 		return new ResultadoAcao("Capitão de " + jogadorId
 				+ " aposentou-se; sucessão preparada para o próximo turno", extra.build(), true);
+	}
+
+	private ResultadoAcao executarSaque(String jogadorId, long sequencia, JsonObject comando) {
+		String modo = textoObrigatorio(comando, "modo");
+		if (modo == null) {
+			modo = textoObrigatorio(comando, "operacao");
+		}
+		modo = modo == null ? "TUDO" : modo.toUpperCase(Locale.ROOT);
+		if (!List.of("TUDO", "SAQUEAR_TUDO", "CAPTURAR", "CAPTURAR_NAVIO", "NENHUM", "IGNORAR", "DESCARTAR")
+				.contains(modo)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Modo de saque inválido: " + modo);
+		}
+		if (!saquesPendentes.containsKey(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.SEM_SAQUE,
+					"Não há saque pendente para " + jogadorId);
+		}
+		Saque.Resultado resultado;
+		try {
+			resultado = switch (modo) {
+				case "TUDO", "SAQUEAR_TUDO" -> saquearTudo(jogadorId);
+				case "CAPTURAR", "CAPTURAR_NAVIO" -> capturarNavio(jogadorId);
+				default -> aplicarSaque(jogadorId, Saque.Escolha.nenhuma());
+			};
+		} catch (RegraJogoException e) {
+			throw registrarRejeicao(jogadorId, sequencia, e.codigo(), e.getMessage());
+		}
+		JsonObject extra = JsonObject.builder()
+				.put("saque", resultado.paraJson())
+				.put("ouroRecebido", BigDecimal.valueOf(resultado.ouroRecebido()))
+				.put("navioCapturado", resultado.navioCapturado())
+				.build();
+		return new ResultadoAcao("Saque aplicado: " + resultado.ouroRecebido() + " ouro(s), "
+				+ resultado.cargasRecebidas().size() + " carga(s), "
+				+ resultado.cartasRecebidas().size() + " carta(s)"
+				+ (resultado.navioCapturado() ? ", navio capturado" : ""), extra, false);
 	}
 
 	private ResultadoAcao executarDeclaracaoVitoria(String jogadorId, long sequencia) {

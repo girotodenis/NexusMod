@@ -76,6 +76,8 @@ class CatalogoTest {
 		assertTrue(catalogo.capitaes().stream().allMatch(Capitao::placeholder));
 		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.nacionalidade() == Nacao.DESCONHECIDA));
 		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.pericias().equals(Pericias.desconhecidas())));
+		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.portoOrigem().matches("P\\d{2}")),
+				"capitães placeholder usam portos provisórios P01..P16 do mapa placeholder");
 
 		assertTrue(catalogo.navios().stream().allMatch(Navio::placeholder));
 		assertTrue(catalogo.navios().stream().allMatch(n -> n.tipo() == TipoNavio.DESCONHECIDO));
@@ -87,6 +89,17 @@ class CatalogoTest {
 
 		assertTrue(catalogo.fichas().stream().allMatch(Ficha::placeholder));
 		assertFalse(catalogo.fichas().isEmpty());
+	}
+
+	@Test
+	void perfilProvisorioMantemPlaceholdersEPericiasJogaveis() {
+		Catalogo provisorio = Catalogo.carregarProvisorio();
+		assertEquals(343, provisorio.totalPlaceholders());
+		assertTrue(provisorio.capitaes().stream().allMatch(Capitao::placeholder));
+		assertTrue(provisorio.capitaes().stream()
+				.allMatch(capitao -> capitao.pericias().equals(new Pericias(2, 2, 2, 2))),
+				"perfil provisório destrava testes de perícia sem afirmar valores oficiais");
+		assertEquals(catalogo.cartas().size(), provisorio.cartas().size());
 	}
 
 	@Test
