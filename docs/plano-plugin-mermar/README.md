@@ -40,6 +40,7 @@
 ## Sequência de fases
 
 Pendências de conteúdo atuais: [Relatório de pendências de conteúdo](relatorio-pendencias-conteudo.md).
+Plano de execução das pendências: [Plano de implementação das pendências](plano-implementacao-pendencias.md).
 Validação da fase 14: [Relatório de validação](relatorio-validacao-fase-14.md).
 Uso e operação do plugin: [plugin-mermar/README.md](../../plugin-mermar/README.md).
 

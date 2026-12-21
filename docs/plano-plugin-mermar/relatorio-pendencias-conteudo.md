@@ -1,5 +1,7 @@
 # Relatório de pendências de conteúdo — Fase 02
 
+> Plano de execução de cada pendência: [Plano de implementação das pendências](plano-implementacao-pendencias.md).
+>
 > Registrado em 21/12/2026 durante a implementação da fase 02. Este relatório
 > não resolve pendências: apenas evidencia o que está em placeholder, a origem
 > das quantidades e o que bloqueia uma partida fiel ao jogo base.
