@@ -1,0 +1,413 @@
+package com.dsg.nexusmod.mermar.dominio;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.SAXException;
+
+/**
+ * Repositório imutável dos catálogos do jogo base. Nesta fase os recursos
+ * contêm apenas exemplos marcados com {@code data-placeholder="true"} e as
+ * quantidades oficiais do manual. Cada item faltante é gerado como placeholder
+ * identificado; nenhum valor de conteúdo é inventado.
+ */
+public final class Catalogo {
+
+	private static final Logger LOG = LoggerFactory.getLogger(Catalogo.class);
+	private static final String DIRETORIO = "mermar/catalogos/";
+	private static final String ARQUIVO_CAPITAES = "capitaes.xml";
+	private static final String ARQUIVO_NAVIOS = "navios.xml";
+	private static final String ARQUIVO_CARTAS = "cartas.xml";
+	private static final String ARQUIVO_FICHAS = "fichas.xml";
+
+	private final int quantidadeOficialCapitaes;
+	private final int quantidadeOficialNavios;
+	private final List<Capitao> capitaes;
+	private final List<Navio> navios;
+	private final List<Carta> cartas;
+	private final List<Ficha> fichas;
+	private final Map<TipoCarta, Integer> quantidadesOficiaisCartas;
+	private final Map<TipoFicha, Integer> quantidadesOficiaisFichas;
+
+	private Catalogo(int quantidadeOficialCapitaes, int quantidadeOficialNavios, List<Capitao> capitaes,
+			List<Navio> navios, List<Carta> cartas, List<Ficha> fichas,
+			Map<TipoCarta, Integer> quantidadesOficiaisCartas, Map<TipoFicha, Integer> quantidadesOficiaisFichas) {
+		this.quantidadeOficialCapitaes = quantidadeOficialCapitaes;
+		this.quantidadeOficialNavios = quantidadeOficialNavios;
+		this.capitaes = List.copyOf(capitaes);
+		this.navios = List.copyOf(navios);
+		this.cartas = List.copyOf(cartas);
+		this.fichas = List.copyOf(fichas);
+		this.quantidadesOficiaisCartas = Map.copyOf(quantidadesOficiaisCartas);
+		this.quantidadesOficiaisFichas = Map.copyOf(quantidadesOficiaisFichas);
+	}
+
+	public static Catalogo carregar() {
+		return carregar(Catalogo.class.getClassLoader());
+	}
+
+	public static Catalogo carregar(ClassLoader classLoader) {
+		Objects.requireNonNull(classLoader, "classLoader é obrigatório");
+
+		Element raizCapitaes = raiz(classLoader, ARQUIVO_CAPITAES);
+		int quantidadeOficialCapitaes = inteiroAtributo(raizCapitaes, "quantidade-oficial");
+		List<Capitao> capitaes = carregarCapitaes(raizCapitaes, quantidadeOficialCapitaes);
+
+		Element raizNavios = raiz(classLoader, ARQUIVO_NAVIOS);
+		int quantidadeOficialNavios = inteiroAtributo(raizNavios, "quantidade-oficial");
+		List<Navio> navios = carregarNavios(raizNavios, quantidadeOficialNavios);
+
+		Map<TipoCarta, Integer> quantidadesCartas = new EnumMap<>(TipoCarta.class);
+		List<Carta> cartas = carregarCartas(raiz(classLoader, ARQUIVO_CARTAS), quantidadesCartas);
+
+		Map<TipoFicha, Integer> quantidadesFichas = new EnumMap<>(TipoFicha.class);
+		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas);
+
+		Catalogo catalogo = new Catalogo(quantidadeOficialCapitaes, quantidadeOficialNavios, capitaes, navios, cartas,
+				fichas, quantidadesCartas, quantidadesFichas);
+		if (catalogo.contemPlaceholders()) {
+			LOG.warn("Catálogo Mermar carregado com {} de {} itens em placeholder; conteúdo completo pendente de conferência",
+					catalogo.totalPlaceholders(), catalogo.totalItens());
+		} else {
+			LOG.info("Catálogo Mermar carregado com {} itens conferidos", catalogo.totalItens());
+		}
+		return catalogo;
+	}
+
+	public int quantidadeOficialCapitaes() {
+		return quantidadeOficialCapitaes;
+	}
+
+	public int quantidadeOficialNavios() {
+		return quantidadeOficialNavios;
+	}
+
+	public List<Capitao> capitaes() {
+		return capitaes;
+	}
+
+	public List<Navio> navios() {
+		return navios;
+	}
+
+	public List<Carta> cartas() {
+		return cartas;
+	}
+
+	public List<Carta> cartas(TipoCarta tipo) {
+		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");
+		return cartas.stream().filter(carta -> carta.tipo() == tipo).toList();
+	}
+
+	public List<Ficha> fichas() {
+		return fichas;
+	}
+
+	public List<Ficha> fichas(TipoFicha tipo) {
+		Objects.requireNonNull(tipo, "tipo de ficha é obrigatório");
+		return fichas.stream().filter(ficha -> ficha.tipo() == tipo).toList();
+	}
+
+	public Map<TipoCarta, Integer> quantidadesOficiaisCartas() {
+		return quantidadesOficiaisCartas;
+	}
+
+	public Map<TipoFicha, Integer> quantidadesOficiaisFichas() {
+		return quantidadesOficiaisFichas;
+	}
+
+	public int totalItens() {
+		return capitaes.size() + navios.size() + cartas.size() + fichas.size();
+	}
+
+	public int totalPlaceholders() {
+		int total = 0;
+		for (Capitao capitao : capitaes) {
+			if (capitao.placeholder()) {
+				total++;
+			}
+		}
+		for (Navio navio : navios) {
+			if (navio.placeholder()) {
+				total++;
+			}
+		}
+		for (Carta carta : cartas) {
+			if (carta.placeholder()) {
+				total++;
+			}
+		}
+		for (Ficha ficha : fichas) {
+			if (ficha.placeholder()) {
+				total++;
+			}
+		}
+		return total;
+	}
+
+	public boolean contemPlaceholders() {
+		return totalPlaceholders() > 0;
+	}
+
+	private static List<Capitao> carregarCapitaes(Element raiz, int quantidadeOficial) {
+		List<Capitao> itens = new ArrayList<>();
+		Set<String> ids = new HashSet<>();
+		for (Element item : filhos(raiz, "item")) {
+			String id = registrarId(ids, item, ARQUIVO_CAPITAES);
+			boolean placeholder = itemPlaceholder(item);
+			Element pericias = filhoUnico(item, "pericias");
+			itens.add(new Capitao(id, textoFilho(item, "nome"),
+					Nacao.valueOf(textoFilho(item, "nacionalidade")),
+					textoFilho(item, "porto-origem"),
+					new Pericias(inteiroAtributo(pericias, "navegacao"), inteiroAtributo(pericias, "rastrear"),
+							inteiroAtributo(pericias, "lideranca"), inteiroAtributo(pericias, "influencia")),
+					textoFilho(item, "habilidade-especial"), placeholder));
+		}
+		validarQuantidade("CAPITAO", itens.size(), quantidadeOficial);
+		int sequencia = itens.size() + 1;
+		while (itens.size() < quantidadeOficial) {
+			String id = gerarId(ids, "CAP", sequencia++);
+			itens.add(new Capitao(id, "[placeholder] Capitão — conteúdo pendente", Nacao.DESCONHECIDA,
+					"[placeholder] Porto de origem pendente de confirmação", Pericias.desconhecidas(),
+					"[placeholder] Habilidade especial pendente de confirmação", true));
+			logarPlaceholderGerado("CAPITAO", id);
+		}
+		return itens;
+	}
+
+	private static List<Navio> carregarNavios(Element raiz, int quantidadeOficial) {
+		List<Navio> itens = new ArrayList<>();
+		Set<String> ids = new HashSet<>();
+		for (Element item : filhos(raiz, "item")) {
+			String id = registrarId(ids, item, ARQUIVO_NAVIOS);
+			boolean placeholder = itemPlaceholder(item);
+			itens.add(new Navio(id, TipoNavio.valueOf(textoFilho(item, "tipo")), inteiroFilho(item, "rigidez"),
+					inteiroFilho(item, "carga"), inteiroFilho(item, "tripulacao"), inteiroFilho(item, "canhoes"),
+					inteiroFilho(item, "manobrabilidade"), placeholder));
+		}
+		validarQuantidade("EMBARCACAO", itens.size(), quantidadeOficial);
+		int sequencia = itens.size() + 1;
+		while (itens.size() < quantidadeOficial) {
+			String id = gerarId(ids, "NAV", sequencia++);
+			itens.add(new Navio(id, TipoNavio.DESCONHECIDO, 0, 0, 0, 0, 0, true));
+			logarPlaceholderGerado("EMBARCACAO", id);
+		}
+		return itens;
+	}
+
+	private static List<Carta> carregarCartas(Element raiz, Map<TipoCarta, Integer> quantidades) {
+		List<Carta> todas = new ArrayList<>();
+		Set<String> ids = new HashSet<>();
+		for (Element familia : filhos(raiz, "familia")) {
+			TipoCarta tipo = TipoCarta.valueOf(atributo(familia, "tipo"));
+			if (quantidades.containsKey(tipo)) {
+				throw new IllegalStateException("Família de carta duplicada em " + ARQUIVO_CARTAS + ": " + tipo);
+			}
+			int quantidadeOficial = inteiroAtributo(familia, "quantidade-oficial");
+			quantidades.put(tipo, quantidadeOficial);
+
+			List<Carta> itens = new ArrayList<>();
+			for (Element item : filhos(familia, "item")) {
+				String id = registrarId(ids, item, ARQUIVO_CARTAS);
+				boolean placeholder = itemPlaceholder(item);
+				itens.add(new Carta(id, tipo, textoFilho(item, "texto"),
+						booleanoFilho(item, "efeito-resolvido", false), placeholder));
+			}
+			validarQuantidade("CARTA/" + tipo, itens.size(), quantidadeOficial);
+			int sequencia = itens.size() + 1;
+			while (itens.size() < quantidadeOficial) {
+				String id = gerarId(ids, "CARTA-" + tipo.name(), sequencia++);
+				itens.add(Carta.placeholder(id, tipo));
+				logarPlaceholderGerado("CARTA/" + tipo, id);
+			}
+			todas.addAll(itens);
+		}
+		return todas;
+	}
+
+	private static List<Ficha> carregarFichas(Element raiz, Map<TipoFicha, Integer> quantidades) {
+		List<Ficha> todas = new ArrayList<>();
+		Set<String> ids = new HashSet<>();
+		for (Element familia : filhos(raiz, "familia")) {
+			TipoFicha tipo = TipoFicha.valueOf(atributo(familia, "tipo"));
+			if (quantidades.containsKey(tipo)) {
+				throw new IllegalStateException("Família de ficha duplicada em " + ARQUIVO_FICHAS + ": " + tipo);
+			}
+			int quantidadeOficial = inteiroAtributo(familia, "quantidade-oficial");
+			quantidades.put(tipo, quantidadeOficial);
+
+			List<Ficha> itens = new ArrayList<>();
+			for (Element item : filhos(familia, "item")) {
+				String id = registrarId(ids, item, ARQUIVO_FICHAS);
+				boolean placeholder = itemPlaceholder(item);
+				itens.add(new Ficha(id, tipo, textoFilho(item, "descricao"), placeholder));
+			}
+			validarQuantidade("FICHA/" + tipo, itens.size(), quantidadeOficial);
+			int sequencia = itens.size() + 1;
+			while (itens.size() < quantidadeOficial) {
+				String id = gerarId(ids, "FICHA-" + tipo.name(), sequencia++);
+				itens.add(Ficha.placeholder(id, tipo));
+				logarPlaceholderGerado("FICHA/" + tipo, id);
+			}
+			todas.addAll(itens);
+		}
+		return todas;
+	}
+
+	private static Element raiz(ClassLoader classLoader, String arquivo) {
+		String caminho = DIRETORIO + arquivo;
+		try (InputStream entrada = classLoader.getResourceAsStream(caminho)) {
+			if (entrada == null) {
+				throw new IllegalStateException("Recurso de catálogo não encontrado: " + caminho);
+			}
+			DocumentBuilderFactory fabrica = DocumentBuilderFactory.newInstance();
+			fabrica.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+			fabrica.setFeature("http://xml.org/sax/features/external-general-entities", false);
+			fabrica.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+			fabrica.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+			fabrica.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+			fabrica.setXIncludeAware(false);
+			fabrica.setExpandEntityReferences(false);
+			Document documento = fabrica.newDocumentBuilder().parse(entrada);
+			Element raiz = documento.getDocumentElement();
+			if (!"catalogo".equals(raiz.getTagName())) {
+				throw new IllegalStateException("Raiz inválida em " + caminho + ": " + raiz.getTagName());
+			}
+			return raiz;
+		} catch (IOException | SAXException | ParserConfigurationException e) {
+			throw new IllegalStateException("Falha ao ler catálogo: " + caminho, e);
+		}
+	}
+
+	private static String registrarId(Set<String> ids, Element item, String arquivo) {
+		String id = atributo(item, "id");
+		if (!ids.add(id)) {
+			throw new IllegalStateException("Id duplicado em " + arquivo + ": " + id);
+		}
+		return id;
+	}
+
+	private static boolean itemPlaceholder(Element item) {
+		boolean placeholder = booleanoAtributo(item, "data-placeholder");
+		if (!placeholder && !item.hasAttribute("fonte")) {
+			throw new IllegalStateException("Item não placeholder exige atributo fonte: " + item.getAttribute("id"));
+		}
+		return placeholder;
+	}
+
+	private static void validarQuantidade(String familia, int carregados, int quantidadeOficial) {
+		if (carregados > quantidadeOficial) {
+			throw new IllegalStateException("Família " + familia + " possui " + carregados
+					+ " itens, acima da quantidade oficial " + quantidadeOficial);
+		}
+	}
+
+	private static String gerarId(Set<String> ids, String prefixo, int sequenciaInicial) {
+		int sequencia = sequenciaInicial;
+		String id;
+		do {
+			id = String.format("%s-PLACEHOLDER-%02d", prefixo, sequencia++);
+		} while (!ids.add(id));
+		return id;
+	}
+
+	private static void logarPlaceholderGerado(String familia, String id) {
+		LOG.warn("Catálogo Mermar — item ausente em {} representado por placeholder identificado: {}", familia, id);
+	}
+
+	private static List<Element> filhos(Element pai, String nome) {
+		List<Element> resultado = new ArrayList<>();
+		for (Node no = pai.getFirstChild(); no != null; no = no.getNextSibling()) {
+			if (no instanceof Element elemento && nome.equals(elemento.getTagName())) {
+				resultado.add(elemento);
+			}
+		}
+		return resultado;
+	}
+
+	private static Element filhoUnico(Element pai, String nome) {
+		List<Element> encontrados = filhos(pai, nome);
+		if (encontrados.size() != 1) {
+			throw new IllegalStateException("Esperado exatamente um elemento <" + nome + "> em <" + pai.getTagName()
+					+ ">, encontrado(s): " + encontrados.size());
+		}
+		return encontrados.get(0);
+	}
+
+	private static String textoFilho(Element pai, String nome) {
+		String texto = filhoUnico(pai, nome).getTextContent().trim();
+		if (texto.isEmpty()) {
+			throw new IllegalStateException("Texto vazio em <" + nome + "> de <" + pai.getTagName() + ">");
+		}
+		return texto;
+	}
+
+	private static int inteiroFilho(Element pai, String nome) {
+		return interpretarInteiro(textoFilho(pai, nome), nome);
+	}
+
+	private static boolean booleanoFilho(Element pai, String nome, boolean padrao) {
+		List<Element> encontrados = filhos(pai, nome);
+		if (encontrados.isEmpty()) {
+			return padrao;
+		}
+		if (encontrados.size() > 1) {
+			throw new IllegalStateException("Elemento <" + nome + "> repetido em <" + pai.getTagName() + ">");
+		}
+		return interpretarBooleano(encontrados.get(0).getTextContent().trim(), nome);
+	}
+
+	private static String atributo(Element elemento, String nome) {
+		if (!elemento.hasAttribute(nome)) {
+			throw new IllegalStateException("Atributo obrigatório ausente: " + nome + " em <" + elemento.getTagName()
+					+ ">");
+		}
+		String valor = elemento.getAttribute(nome).trim();
+		if (valor.isEmpty()) {
+			throw new IllegalStateException("Atributo vazio: " + nome + " em <" + elemento.getTagName() + ">");
+		}
+		return valor;
+	}
+
+	private static int inteiroAtributo(Element elemento, String nome) {
+		return interpretarInteiro(atributo(elemento, nome), nome);
+	}
+
+	private static boolean booleanoAtributo(Element elemento, String nome) {
+		return interpretarBooleano(atributo(elemento, nome), nome);
+	}
+
+	private static int interpretarInteiro(String valor, String contexto) {
+		try {
+			return Integer.parseInt(valor);
+		} catch (NumberFormatException e) {
+			throw new IllegalStateException("Valor inteiro inválido para " + contexto + ": " + valor, e);
+		}
+	}
+
+	private static boolean interpretarBooleano(String valor, String contexto) {
+		if ("true".equalsIgnoreCase(valor)) {
+			return true;
+		}
+		if ("false".equalsIgnoreCase(valor)) {
+			return false;
+		}
+		throw new IllegalStateException("Valor booleano inválido para " + contexto + ": " + valor);
+	}
+}

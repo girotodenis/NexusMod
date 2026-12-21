@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Catálogo provisório da Fase 02.
+  A quantidade oficial vem do manual (p. 2). Nenhum capitão real foi incorporado:
+  o exemplo abaixo é placeholder e os itens faltantes são gerados como placeholders
+  identificados pelo Catalogo.
+-->
+<catalogo tipo="CAPITAO" quantidade-oficial="16" data-placeholder="true"
+	fonte="Manual p. 2 (quantidade oficial); estrutura provisória da Fase 02">
+	<item id="CAP-PLACEHOLDER-01" data-placeholder="true">
+		<nome>[placeholder] Capitão 01 — conteúdo pendente de conferência</nome>
+		<nacionalidade>DESCONHECIDA</nacionalidade>
+		<porto-origem>[placeholder] Porto de origem pendente de confirmação</porto-origem>
+		<pericias navegacao="0" rastrear="0" lideranca="0" influencia="0" />
+		<habilidade-especial>[placeholder] Habilidade especial pendente de confirmação</habilidade-especial>
+	</item>
+</catalogo>

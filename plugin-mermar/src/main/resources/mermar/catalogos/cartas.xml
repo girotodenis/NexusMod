@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Catálogo provisório da Fase 02.
+  As quantidades oficiais vêm do manual (p. 2). Nenhum texto ou efeito real foi
+  incorporado; cada família contém um exemplo placeholder e o Catalogo gera os
+  itens faltantes como placeholders identificados.
+-->
+<catalogo data-placeholder="true"
+	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
+	<familia tipo="EVENTO" quantidade-oficial="34" data-placeholder="true">
+		<item id="CARTA-EVENTO-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da carta de evento não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+	<familia tipo="GLORIA" quantidade-oficial="70" data-placeholder="true">
+		<item id="CARTA-GLORIA-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da carta de glória não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+	<familia tipo="MISSAO" quantidade-oficial="25" data-placeholder="true">
+		<item id="CARTA-MISSAO-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da carta de missão não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+	<familia tipo="RUMOR" quantidade-oficial="25" data-placeholder="true">
+		<item id="CARTA-RUMOR-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da carta de rumor não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+	<familia tipo="CARGA" quantidade-oficial="64" data-placeholder="true">
+		<item id="CARTA-CARGA-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da carta de carga não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+	<familia tipo="MODIFICACAO" quantidade-oficial="16" data-placeholder="true">
+		<item id="CARTA-MODIFICACAO-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da modificação de embarcação não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+	<familia tipo="ARMA_ESPECIAL" quantidade-oficial="12" data-placeholder="true">
+		<item id="CARTA-ARMA_ESPECIAL-PLACEHOLDER-01" data-placeholder="true">
+			<texto>[placeholder] Texto/efeito da arma especial não resolvido</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+		</item>
+	</familia>
+</catalogo>

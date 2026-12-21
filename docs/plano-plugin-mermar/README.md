@@ -39,6 +39,8 @@
 
 ## Sequência de fases
 
+Pendências de conteúdo atuais: [Relatório de pendências de conteúdo](relatorio-pendencias-conteudo.md).
+
 | Fase | Arquivo | Entrega |
 | --- | --- | --- |
 | 01 | [Escopo, scaffolding e tela Swing](prompt-01-escopo-scaffolding-swing.md) | Projeto Maven `plugin-mermar/` carregando com uma tela central Java2D mínima |

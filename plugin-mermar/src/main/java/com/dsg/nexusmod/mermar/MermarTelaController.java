@@ -23,7 +23,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 	public MermarTelaController() {
 		panel.add(tabuleiro, BorderLayout.CENTER);
-		JLabel status = new JLabel("Mermar — protótipo do tabuleiro (mapa placeholder com 17 zonas)");
+		JLabel status = new JLabel(
+				"Mermar — protótipo do tabuleiro (mapa e catálogos placeholder; conteúdo pendente de conferência)");
 		status.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
 		panel.add(status, BorderLayout.SOUTH);
 	}

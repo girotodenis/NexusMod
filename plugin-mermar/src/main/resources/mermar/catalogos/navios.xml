@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Catálogo provisório da Fase 02.
+  A quantidade oficial vem do manual (p. 2): 20 cartas de embarcação.
+  Nenhum atributo ou tipo real foi incorporado como conferido; o exemplo abaixo
+  é placeholder e os itens faltantes são gerados pelo Catalogo.
+-->
+<catalogo tipo="EMBARCACAO" quantidade-oficial="20" data-placeholder="true"
+	fonte="Manual p. 2 (quantidade oficial); estrutura provisória da Fase 02">
+	<item id="NAV-PLACEHOLDER-01" data-placeholder="true">
+		<tipo>DESCONHECIDO</tipo>
+		<rigidez>0</rigidez>
+		<carga>0</carga>
+		<tripulacao>0</tripulacao>
+		<canhoes>0</canhoes>
+		<manobrabilidade>0</manobrabilidade>
+	</item>
+</catalogo>
