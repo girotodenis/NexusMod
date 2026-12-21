@@ -2920,6 +2920,12 @@ public final class Partida {
 			return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
 		}
 		Rumor novo = new Rumor(comprada.get());
+		if (novo.permiteOutroRumor()) {
+			rumoresVisiveisPorJogador.computeIfAbsent(jogadorId, chave -> new ArrayList<>()).add(novo);
+			registrarMensagemPrivada(jogadorId, "Rumor especial mantido visível: " + novo.id());
+			extraBuilder.put("rumor", novo.paraJson()).put("rumorEspecial", true);
+			return new ResultadoAcao("Atividade de porto: rumor especial", extraPorto(extraBuilder.build()), false);
+		}
 		Rumor atual = rumorSecretoPorJogador.get(jogadorId);
 		if (atual == null) {
 			rumorSecretoPorJogador.put(jogadorId, novo);

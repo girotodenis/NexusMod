@@ -239,14 +239,121 @@ especialistas, mantendo os efeitos não confirmados bloqueados.
 | R24 | Se o teste ocorre antes de concluir a venda; frequência; tipo de especialista. |
 | R25 | Se a ação perdida substitui ou soma ao custo normal do movimento; se compra glória. |
 
+## Registro de execução (21/12/2026)
+
+Executado conforme o protocolo: as Sessões 00–03 estão concluídas, mas a
+conferência e os direitos de CM-05, CM-06 e CM-07 continuam pendentes (S00) e
+DR-04/CM-14/CM-15 seguem formalmente bloqueados. Por isso nenhum item foi
+marcado com `data-placeholder="false"`, nenhum efeito foi declarado confirmado
+e todas as cartas novas permanecem com `efeito-confirmado="false"` e
+bloqueadas por `EFEITO_PLACEHOLDER` em jogo.
+
+### CM-05 — Glória e especialistas (70)
+
+- `cartas.xml` transcreve as 70 cartas de [gloria.md](../plano-jogo/gloria.md)
+  como `CARTA-GLORIA-01..70` placeholder: 54 efeitos (`G01..G54`) e 16
+  especialistas (`G55..G70`). Cada item guarda `<nome>`, texto resumido com
+  prefixo `[placeholder]`, código de efeito pendente e, quando a carta é
+  ambígua, `<meta nome="confirmacao-pendente">` com as pendências do backlog
+  §7.3 (G01..G70).
+- `DetalhesCarta` ganhou o campo opcional `nome` (título da carta) e o JSON de
+  `Gloria`, `Missao`, `Rumor` e `Especialista` passou a expô-lo quando presente.
+  As janelas explicitamente indicadas em `gloria.md` foram transcritas em
+  `janelas` (`COMBATE_NAVAL`, `COMBATE_TRIPULACAO`, `ATAQUE_MERCANTE`,
+  `FORA_COMBATE`); cartas reativas sem janela confirmada permanecem sem
+  `janelas` e não são utilizáveis por suposição.
+- Especialistas: `G55..G70` têm `local` em ids `P01..P16` do mapa, tipo em
+  `TipoEspecialista` (2 cartas de cada um dos 8 tipos) e metadado `personagem`.
+  G56/G57 mantêm “Adrien van Obdam” como impresso e registram a divergência de
+  identidade (CM-15); G63 registra o efeito impresso divergente; G55/G56
+  registram a negação duvidosa; G67..G70 registram as pendências de amplitude.
+- **Bloqueios mantidos:** conferência/autorização (CM-14), 54 efeitos
+  individuais, anomalias G56/G57, G63, G55/G56, G17/G18/G21, G37/G40 etc.,
+  distribuição oficial das cartas de especialista e destino em desistência/sem
+  ouro.
+
+### CM-06 — Missões (25)
+
+- `cartas.xml` transcreve as 25 missões de [missoes.md](../plano-jogo/missoes.md)
+  como `CARTA-MISSAO-01..25` placeholder, com `<nome>`, `local` (`P01..P16`),
+  `local-conclusao` quando documentado, `pericia` apenas quando o requisito de
+  reivindicação pede teste de Influência, `recompensa-ouro` quando o valor é
+  fixo e metadados de `requisito`, valores/recompensas condicionais e
+  `confirmacao-pendente` (23 missões do backlog §7.4; nº 2 e nº 12 não têm
+  pendência individual).
+- `TipoConclusaoMissao` foi ampliado com as formas documentadas
+  (`RASTREAR_NO_MAR`, `DERROTAR_EMBARCACAO`, `DERROTAR_PIRATA`,
+  `ATAQUE_MERCANTE`, `COMBATE_TRIPULACAO`, `VENDA`, `TRANSPORTE_ENTRE_PORTOS`,
+  `SEQUENCIA_DE_TESTES`, `CONTAGEM_DE_BONUS`, `PROGRESSO_EM_PORTOS`), sem
+  implementar handlers: apenas `ACAO_PORTO` tem fluxo provisório e qualquer
+  carta oficial continua bloqueada por ser placeholder.
+- `Preparacao` preserva `locais.pendente=true` para missões placeholder, mesmo
+  quando os metadados provisórios já trazem local/conclusão.
+- **Bloqueios mantidos:** conferência dos títulos/requisitos/recompensas/cópias,
+  efeitos individuais, prazos/etapas, baralho esgotado e conflitos (DR-04).
+
+### CM-07 — Rumores (25)
+
+- `cartas.xml` transcreve os 25 rumores de [rumores.md](../plano-jogo/rumores.md)
+  como `CARTA-RUMOR-01..25` placeholder (24 efeitos; R10 e R14 são a cópia de
+  “Cores falsas”), com `<nome>`, `local` em `Pxx` (porto) ou `Zxx` (mar),
+  `acao` (`PORTO`/`RASTREAR`), `pericia`, `revelar`, `manter-visivel`,
+  `permite-outro-rumor`, `recompensa-ouro` quando fixo e metadados de
+  pendência/gatilho.
+- R20 e R21 mantêm a contradição entre símbolo de porto e texto de Rastrear
+  sem escolher uma regra: ficam sem `local`/`acao` e registram
+  `simbolo-porto-vs-texto-rastrear` e o `local-texto` provisório (`Z10`/`Z14`).
+  R19 registra gatilho após missão; R25 registra `manter-visivel` e
+  `permite-outro-rumor`.
+- **IM-16:** obtido um rumor com `permiteOutroRumor`, `Partida` o mantém na
+  lista de rumores visíveis sem abrir escolha de limite nem sobrescrever o
+  rumor secreto atual; o efeito reativo do Navio fantasma segue bloqueado até
+  confirmação. Janelas reativas e simultaneidade permanecem sem regra inventada.
+- **Bloqueios mantidos:** conferência/autorização (CM-14), efeitos individuais,
+  R20/R21, baralho esgotado/reembaralhamento e limites especiais (DR-04).
+
+### IM-12..IM-16 e DR-04
+
+- **IM-12/IM-13:** metadados/fixtures transcritos e cobertos por
+  `CatalogoSessao04Test`; handlers individuais não foram automatizados porque
+  nenhuma carta foi conferida.
+- **IM-14:** o único efeito confirmado continua sendo o da fixture
+  `NAVEGAR_PERFEITAMENTE`; `CARTA-GLORIA-24/25` registram o código, mas
+  permanecem não confirmados no catálogo oficial.
+- **IM-15:** contratação/Liderança/limite por tipo preservados; metadados dos
+  16 especialistas transcritos; destino da carta em desistência/sem ouro
+  continua pendente.
+- **IM-16:** coexistência do rumor especial implementada e testada com fixture
+  (`RumorTest`); nenhuma janela reativa foi desbloqueada por suposição.
+- **DR-04:** decisão continua bloqueada; nenhum fallback de esgotamento ou
+  reembaralhamento foi inventado. Comportamentos atuais
+  (`CONTEUDO_INSUFICIENTE` para rumor esgotado, vazio ao esgotar missões,
+  descarte de rumor não reembaralhado) foram preservados e permanecem sujeitos
+  à decisão.
+
+### Testes e arquivos
+
+- Novo `CatalogoSessao04Test` (4 casos: 70 glórias/janelas, 16 especialistas,
+  25 missões e 25 rumores com bloqueios) e novo caso em `RumorTest`
+  (rumor especial coexistindo com rumor secreto). `FixtureFase08` ganhou o
+  `RUMOR-05` de teste.
+- `mvn -pl plugin-mermar test`: **269 testes verdes** (264 anteriores + 5).
+
 ## Critérios de pronto da sessão
 
 - [ ] CM-05, CM-06 e CM-07 incorporados com `fonte`/`data-placeholder="false"`
-      somente para itens conferidos.
-- [ ] IM-12..IM-16 aplicados; efeitos não confirmados permanecem explícitos.
-- [ ] Testes `MissaoTest`, `RumorTest`, `GloriaEspecialistaTest` verdes.
-- [ ] Baralhos esgotados/conflitos tratados conforme DR-04.
-- [ ] `mvn -pl plugin-mermar test` verde.
+      somente para itens conferidos — **bloqueado** por S00/CM-14; as 70
+      glórias, 25 missões e 25 rumores foram transcritos de `gloria.md`,
+      `missoes.md` e `rumores.md` como placeholder com metadados provisórios.
+- [x] IM-12..IM-16 aplicados no que é executável; efeitos não confirmados
+      permanecem explícitos (`efeito-confirmado="false"`,
+      `confirmacao-pendente` e `EFEITO_PLACEHOLDER`), com a coexistência do
+      rumor especial (`permiteOutroRumor`) implementada e testada.
+- [x] Testes `MissaoTest`, `RumorTest`, `GloriaEspecialistaTest` verdes
+      (acrescidos de `CatalogoSessao04Test`).
+- [ ] Baralhos esgotados/conflitos tratados conforme DR-04 — **bloqueado**;
+      nenhum fallback inventado, mantido o comportamento atual registrado.
+- [x] `mvn -pl plugin-mermar test` verde (269 testes).
 
 ## Encerramento da sessão (obrigatório)
 

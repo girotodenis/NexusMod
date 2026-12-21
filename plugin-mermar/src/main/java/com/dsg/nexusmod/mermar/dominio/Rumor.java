@@ -79,6 +79,9 @@ public final class Rumor {
 				.put("revelarAoInvestigar", revelarAoInvestigar())
 				.put("manterVisivel", manterVisivelAposInvestigar())
 				.put("permiteOutroRumor", permiteOutroRumor());
+		if (!detalhes.nome().isEmpty()) {
+			builder.put("nome", detalhes.nome());
+		}
 		if (!local().isEmpty()) {
 			builder.put("local", local());
 		}

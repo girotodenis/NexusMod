@@ -164,4 +164,17 @@ Os IDs servem para identificar cópias e não são números originais. A posiç�
 3. Preservar informação privada e registrar quando efeitos persistentes terminam. Não implementar decisões não descritas como escolhas automáticas.
 4. Verificar direitos antes de distribuir nomes, dados ou outros materiais associados.
 
+## Transcrição provisória (Sessão 04)
+
+Os 25 rumores estão em `cartas.xml` como `CARTA-RUMOR-01..25`, ainda
+`data-placeholder="true"`. Foram transcritos local (`Pxx` em porto ou `Zxx` no
+mar), ação, perícia, `revelar`, `manter-visivel`, `permite-outro-rumor`,
+recompensa fixa quando houver e metadados de pendência/gatilho; R10/R14
+mantêm a cópia de “Cores falsas”. R20/R21 não escolhem entre o símbolo de porto
+e o texto de Rastrear: ficam sem `local`/`acao` e registram a contradição em
+`confirmacao-pendente`. Nenhum efeito foi confirmado ou automatizado; o limite
+especial do Navio fantasma (`permite-outro-rumor`) foi preservado no domínio,
+mas seu efeito reativo e o baralho esgotado continuam pendentes de confirmação
+(DR-04).
+
 Consulte também [missões](missoes.md), [capitães](capitaes.md) e a [etapa de missões, rumores e glória](08-missoes-rumores-gloria.md).

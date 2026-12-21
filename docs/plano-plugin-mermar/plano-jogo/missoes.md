@@ -226,4 +226,15 @@ Os nomes das missões são identificadores para consulta. A redação narrativa 
 1. Conferir os 25 títulos, requisitos, recompensas, efeitos e cópias com uma fonte autorizada do jogo base; a correspondência da quantidade não garante equivalência.
 2. Resolver cada pendência individual acima antes de declarar a missão automatizada.
 3. Definir o tratamento de baralho de missões esgotado e de efeitos que entram em conflito com cartas, capitães, portos ou outras regras.
+## Transcrição provisória (Sessão 04)
+
+As 25 missões estão em `cartas.xml` como `CARTA-MISSAO-01..25`, ainda
+`data-placeholder="true"`. Foram transcritos local de reivindicação (`P01..P16`
+do mapa), conclusão documentada (com `TipoConclusaoMissao` ampliado), perícia de
+reivindicação quando explícita, recompensa fixa quando indicada e metadados de
+requisito/valores condicionais. As 23 pendências individuais do backlog §7.4
+estão em `confirmacao-pendente` (missões nº 2 e nº 12 não têm pendência
+individual); nenhum efeito foi confirmado ou automatizado e o baralho esgotado
+segue sem regra nova (DR-04).
+
 4. Registrar requisitos de uso e distribuição dos conteúdos; a existência do arquivo fornecido não comprova licença.

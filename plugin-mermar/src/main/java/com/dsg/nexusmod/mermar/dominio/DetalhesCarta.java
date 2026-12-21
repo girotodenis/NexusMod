@@ -24,13 +24,14 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		boolean revelarAoInvestigar, boolean manterVisivelAposInvestigar, boolean permiteOutroRumor,
 		Set<ContextoUso> janelas, TipoEspecialista especialista, Map<LocalImpacto, Integer> impactos,
 		int saqueOuro, int iconeFuga, EventoDetalhes evento, String localExcecao, String tipoArma,
-		String destinoCarta, Map<String, String> metadados) {
+		String destinoCarta, Map<String, String> metadados, String nome) {
 
 	private static final DetalhesCarta PENDENTE = new DetalhesCarta("", "", null, null, null, 0,
 			EfeitoCarta.pendente(), true, false, false, false, Set.of(), null, Map.of(), 0, 0,
-			EventoDetalhes.vazio(), "", "", "", Map.of());
+			EventoDetalhes.vazio(), "", "", "", Map.of(), "");
 
 	public DetalhesCarta {
+		nome = nome == null ? "" : nome.trim();
 		local = local == null ? "" : local.trim();
 		localConclusao = localConclusao == null ? "" : localConclusao.trim();
 		efeito = efeito == null ? EfeitoCarta.pendente() : efeito;
@@ -72,6 +73,17 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		if (placeholder && efeito.confirmado()) {
 			throw new IllegalArgumentException("Detalhes placeholder não podem declarar efeito confirmado");
 		}
+	}
+
+	public DetalhesCarta(String local, String localConclusao, TipoAcaoRumor acaoRumor, Pericia pericia,
+			TipoConclusaoMissao conclusaoMissao, int recompensaOuro, EfeitoCarta efeito, boolean placeholder,
+			boolean revelarAoInvestigar, boolean manterVisivelAposInvestigar, boolean permiteOutroRumor,
+			Set<ContextoUso> janelas, TipoEspecialista especialista, Map<LocalImpacto, Integer> impactos,
+			int saqueOuro, int iconeFuga, EventoDetalhes evento, String localExcecao, String tipoArma,
+			String destinoCarta, Map<String, String> metadados) {
+		this(local, localConclusao, acaoRumor, pericia, conclusaoMissao, recompensaOuro, efeito, placeholder,
+				revelarAoInvestigar, manterVisivelAposInvestigar, permiteOutroRumor, janelas, especialista, impactos,
+				saqueOuro, iconeFuga, evento, localExcecao, tipoArma, destinoCarta, metadados, "");
 	}
 
 	public DetalhesCarta(String local, String localConclusao, TipoAcaoRumor acaoRumor, Pericia pericia,
@@ -120,7 +132,7 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 	}
 
 	public boolean temDados() {
-		return !local.isEmpty() || !localConclusao.isEmpty() || acaoRumor != null || pericia != null
+		return !nome.isEmpty() || !local.isEmpty() || !localConclusao.isEmpty() || acaoRumor != null || pericia != null
 				|| conclusaoMissao != null || recompensaOuro > 0 || !efeito.estaPendente() || !placeholder
 				|| revelarAoInvestigar || manterVisivelAposInvestigar || permiteOutroRumor || !janelas.isEmpty()
 				|| especialista != null || !impactos.isEmpty() || saqueOuro > 0 || iconeFuga > 0
@@ -145,6 +157,9 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 				.put("revelarAoInvestigar", revelarAoInvestigar)
 				.put("manterVisivelAposInvestigar", manterVisivelAposInvestigar)
 				.put("permiteOutroRumor", permiteOutroRumor);
+		if (!nome.isEmpty()) {
+			builder.put("nome", nome);
+		}
 		if (!local.isEmpty()) {
 			builder.put("local", local);
 		}

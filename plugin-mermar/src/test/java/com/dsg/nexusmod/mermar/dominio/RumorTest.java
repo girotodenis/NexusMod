@@ -116,6 +116,32 @@ class RumorTest {
 	}
 
 	@Test
+	void rumorEspecialFicaVisivelECoexisteComORumorSecreto() {
+		Partida partida = FixtureFase08.partida();
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals("RUMOR-01", partida.rumorDe("J1").orElseThrow().id());
+		avancarParaProximoTurnoDeJ1(partida);
+
+		for (int i = 0; i < 3; i++) {
+			assertTrue(partida.preparacao().comprarCarta(TipoCarta.RUMOR).isPresent(),
+					"descarta RUMOR-02..04 para alcançar o rumor especial de teste");
+		}
+		Partida.ResultadoComando especial = enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR));
+		assertTrue(especial.aplicado());
+		assertTrue(especial.resultado().getBoolean("rumorEspecial").orElse(false));
+		assertFalse(especial.resultado().getBoolean("escolhaPendente").orElse(false));
+		assertTrue(partida.decisaoPendente() == null, "rumor especial não abre escolha de limite");
+		assertEquals("RUMOR-01", partida.rumorDe("J1").orElseThrow().id(),
+				"rumor secreto atual é preservado");
+		assertEquals(1, partida.rumoresVisiveisDe("J1").size());
+		assertEquals("RUMOR-05", partida.rumoresVisiveisDe("J1").get(0).id());
+		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains("RUMOR-05"),
+				"rumor especial mantido visível aparece na visão pública");
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("RUMOR-05"));
+		assertEquals(6, partida.ouro("J1"), "10 iniciais − 2 do primeiro rumor − 2 do especial");
+	}
+
+	@Test
 	void investigacaoNoMarValidaLocalEAcaoERevelaSomenteQuandoExigido() {
 		Partida partida = FixtureFase08.partida();
 		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());

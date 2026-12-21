@@ -285,4 +285,16 @@ Ao acertar com canhões, pode repetir um dado de localização de impacto; a car
 4. Definir regras para baralho e descarte esgotados, simultaneidade e possíveis conflitos de janelas sem inventar resoluções.
 5. Confirmar direitos de uso e distribuição dos conteúdos.
 
+## 5. Transcrição provisória (Sessão 04)
+
+As 70 cartas estão em `cartas.xml` como `CARTA-GLORIA-01..70` (`G01..G54` de
+efeito e `G55..G70` especialistas), ainda `data-placeholder="true"`. Título,
+código de efeito pendente, janelas explícitas, tipo/porto do especialista e
+pendências individuais foram transcritos como metadados **não confirmados**
+(`efeito-confirmado="false"`); nenhum efeito foi automatizado e nenhuma
+ambiguidade desta página foi decidida. Em especial, `CARTA-GLORIA-24/25`
+registram `NAVEGAR_PERFEITAMENTE` sem confirmação (a fixture de teste continua
+sendo a única confirmada) e G56/G57, G63 e G55/G56 mantêm as pendências
+registradas acima.
+
 Consulte [rumores](rumores.md), [missões](missoes.md) e a [etapa de missões, rumores e glória](08-missoes-rumores-gloria.md).

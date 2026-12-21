@@ -12,17 +12,18 @@
 > `P01..P16` nos capitães placeholder e o perfil provisório
 > `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães placeholder
 > sem perícias, não oficiais). As seções afetadas abaixo foram atualizadas para
-> refletir o último estado; a suíte atual tem **264 testes verdes** (após a
-> Sessão 03).
+> refletir o último estado; a suíte atual tem **269 testes verdes** (após a
+> Sessão 04).
 
 ## Situação dos catálogos
 
 Os recursos em `plugin-mermar/src/main/resources/mermar/catalogos/` contêm
 itens marcados com `data-placeholder="true"` e as quantidades oficiais do
-manual (p. 2). A partir das Sessões 01–03, `mapa.xml`, `capitaes.xml`,
-`navios.xml` e as 17 primeiras cartas de `CARGA` transcrevem fontes provisórias
-(`zonas-e-vizinhos.md`, `capitaes.md`, `navios.md`, `carga.md`) mas permanecem
-placeholder e bloqueadas até conferência/direitos. O `Catalogo` gera uma
+manual (p. 2). A partir das Sessões 01–04, `mapa.xml`, `capitaes.xml`,
+`navios.xml`, as 17 primeiras cartas de `CARGA` e as cartas de `GLORIA`,
+`MISSAO` e `RUMOR` transcrevem fontes provisórias (`zonas-e-vizinhos.md`,
+`capitaes.md`, `navios.md`, `carga.md`, `gloria.md`, `missoes.md` e
+`rumores.md`) mas permanecem placeholder e bloqueadas até conferência/direitos. O `Catalogo` gera uma
 entrada placeholder identificada para cada item faltante e registra cada uma
 em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 `conteudoCompleto() == false` enquanto houver placeholders.
@@ -32,9 +33,9 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
 | Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-PLACEHOLDER-01..34`) | Textos e efeitos individuais não resolvidos. |
-| Glória | 70 | 70 (`CARTA-GLORIA-PLACEHOLDER-01..70`) | Textos e efeitos individuais não resolvidos. |
-| Missões | 25 | 25 (`CARTA-MISSAO-PLACEHOLDER-01..25`) | Textos, requisitos e pendências individuais não automatizados. |
-| Rumores | 25 | 25 (`CARTA-RUMOR-PLACEHOLDER-01..25`) | Textos e efeitos individuais não resolvidos. |
+| Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
+| Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
+| Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`. |
 | Carga | 64 | 17 (`CARTA-CARGA-01..17`, placeholder) + 47 (`CARTA-CARGA-PLACEHOLDER-18..64`) | Inventário parcial de `carga.md` (17 cartas: mercadoria, saque 1..5, ícone fuga/impacto); 47 cartas ainda ausentes, direitos e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
@@ -1006,3 +1007,84 @@ confirmados continuam bloqueados.
   ajustes em `CatalogoTest`/`CatalogoMetadadosTest`/`JogabilidadePlaceholderRedeTest`/
   `RecompensaPremioTest`.
 - `mvn -pl plugin-mermar test`: **264 testes verdes** (257 anteriores + 7).
+
+## Sessão 04 — Missões, rumores, glória e especialistas (registro)
+
+Executada em 21/12/2026 conforme o protocolo: as Sessões 00–03 estão
+concluídas, mas a conferência/direitos de CM-05, CM-06 e CM-07 e as decisões
+DR-04/CM-14/CM-15 continuam pendentes. Nenhum item foi declarado conferido;
+todas as cartas transcritas seguem `data-placeholder="true"`,
+`placeholder="true"` e `efeito-confirmado="false"`, bloqueadas em jogo por
+`EFEITO_PLACEHOLDER`.
+
+### CM-05 — Glória e especialistas
+
+- `cartas.xml` incorpora `CARTA-GLORIA-01..70` de
+  [gloria.md](plano-jogo/gloria.md): 54 efeitos (`G01..G54`) e 16
+  especialistas (`G55..G70`). Cada item guarda `<nome>`, resumo com prefixo
+  `[placeholder]`, código de efeito pendente e metadados de pendência
+  (`confirmacao-pendente`) conforme o backlog §7.3.
+- `DetalhesCarta` ganhou o campo opcional `nome`, exposto no JSON de `Gloria`,
+  `Missao`, `Rumor` e `Especialista`.
+- Janelas explicitamente indicadas foram transcritas em `janelas`; cartas
+  reativas sem janela confirmada permanecem sem `janelas` e não podem ser
+  usadas por suposição. `CARTA-GLORIA-24/25` registram
+  `NAVEGAR_PERFEITAMENTE` sem confirmar o efeito; a fixture continua sendo a
+  única com efeito confirmado.
+- Especialistas: 16 cartas com `local` em `P01..P16`, tipo em
+  `TipoEspecialista` (2 por tipo) e metadado `personagem`. G56/G57 preservam
+  “Adrien van Obdam” como impresso com divergência de identidade registrada;
+  G63 registra o efeito impresso divergente; G55/G56 registram a negação
+  duvidosa. Distribuição oficial, efeitos individuais e destino da carta em
+  desistência/sem ouro continuam pendentes.
+
+### CM-06 — Missões
+
+- `cartas.xml` incorpora `CARTA-MISSAO-01..25` de
+  [missoes.md](plano-jogo/missoes.md), com `<nome>`, `local` (`P01..P16`),
+  `local-conclusao` quando documentado, `pericia` apenas quando o requisito
+  pede teste de Influência, `recompensa-ouro` quando fixa, metadados de
+  requisito/recompensas condicionais e `confirmacao-pendente` em 23 cartas
+  (nº 2 e nº 12 não têm pendência individual no backlog §7.4).
+- `TipoConclusaoMissao` foi ampliado com as formas documentadas
+  (`RASTREAR_NO_MAR`, `DERROTAR_EMBARCACAO`, `DERROTAR_PIRATA`,
+  `ATAQUE_MERCANTE`, `COMBATE_TRIPULACAO`, `VENDA`, `TRANSPORTE_ENTRE_PORTOS`,
+  `SEQUENCIA_DE_TESTES`, `CONTAGEM_DE_BONUS`, `PROGRESSO_EM_PORTOS`) sem
+  handlers novos; apenas `ACAO_PORTO` possui fluxo provisório e as cartas
+  oficiais seguem bloqueadas.
+- `Preparacao` mantém `locais.pendente=true` para missões placeholder mesmo
+  quando há metadados provisórios de local/conclusão.
+- Conferência dos títulos/requisitos/recompensas/cópias, efeitos individuais,
+  prazos/etapas, baralho esgotado e conflitos permanecem bloqueados (DR-04).
+
+### CM-07 — Rumores
+
+- `cartas.xml` incorpora `CARTA-RUMOR-01..25` de
+  [rumores.md](plano-jogo/rumores.md) (24 efeitos; R10/R14 são “Cores falsas”),
+  com `<nome>`, `local` em `Pxx`/`Zxx`, `acao`, `pericia`, `revelar`,
+  `manter-visivel`, `permite-outro-rumor`, `recompensa-ouro` fixa e metadados
+  de pendência/gatilho.
+- R20/R21 não escolhem entre o símbolo de porto e o texto de Rastrear: ficam
+  sem `local`/`acao` e registram `simbolo-porto-vs-texto-rastrear` e o
+  `local-texto` provisório (`Z10`/`Z14`). R19 registra o gatilho após missão;
+  R25 registra `manter-visivel` e `permite-outro-rumor`.
+- **IM-16:** `Partida` passa a manter rumores com `permiteOutroRumor` na lista
+  de rumores visíveis, sem abrir escolha de limite nem sobrescrever o rumor
+  secreto; efeito reativo do Navio fantasma segue bloqueado. Janelas reativas e
+  simultaneidade não foram inventadas.
+
+### IM-12..IM-16, DR-04 e testes
+
+- **IM-12/IM-13:** metadados e fixtures transcritos; nenhum handler individual
+  foi automatizado sem conteúdo confirmado.
+- **IM-15:** contratação, Liderança, limite por tipo e exposição pública
+  preservados; metadados dos 16 especialistas transcritos; destino da carta em
+  desistência/sem ouro segue pendente.
+- **DR-04:** continua bloqueada; nenhum fallback de esgotamento ou
+  reembaralhamento foi inventado. Comportamentos atuais preservados
+  (`CONTEUDO_INSUFICIENTE` para rumor esgotado, vazio ao esgotar missões,
+  descarte de rumor não reembaralhado).
+- **Testes:** novo `CatalogoSessao04Test` (70 glórias/janelas, 16 especialistas,
+  25 missões e 25 rumores) e novo caso em `RumorTest` (rumor especial
+  coexistindo com rumor secreto); `FixtureFase08` ganhou `RUMOR-05` de teste.
+- `mvn -pl plugin-mermar test`: **269 testes verdes** (264 anteriores + 5).

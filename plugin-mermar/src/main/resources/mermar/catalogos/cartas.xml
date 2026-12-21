@@ -7,6 +7,10 @@
   Sessão 03: a família CARGA recebeu o inventário parcial de carga.md (17 de
   64 cartas) ainda marcado como placeholder; MODIFICACAO (CM-09) e
   ARMA_ESPECIAL (CM-10) permanecem sem classificação confirmada.
+  Sessão 04: GLORIA (70), MISSAO (25) e RUMOR (25) foram transcritas de
+  gloria.md, missoes.md e rumores.md como placeholders com metadados não
+  confirmados (título, local, ação, perícia, janelas, especialista, pendências);
+  nenhum efeito foi declarado confirmado e as ambiguidades seguem bloqueadas.
 -->
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
@@ -17,21 +21,1032 @@
 		</item>
 	</familia>
 	<familia tipo="GLORIA" quantidade-oficial="70" data-placeholder="true">
-		<item id="CARTA-GLORIA-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da carta de glória não resolvido</texto>
+		<!-- Sessão 04: 70 cartas de gloria.md (54 efeitos G01..G54 + 16 especialistas G55..G70), ainda placeholder. Efeitos, janelas e especialistas sao metadados nao confirmados; ambiguidades individuais registram confirmacao-pendente. -->
+		<item id="CARTA-GLORIA-01" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Aprendiz adepto</nome>
+			<texto>[placeholder] Aprendiz adepto — repetir efeito textual de carta de glória usada por outro jogador, sem duplicar especialista.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="APRENDIZ_ADEPTO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="elegibilidade-efeitos-permanentes,custos-escolhas" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-02" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Sobrevivente</nome>
+			<texto>[placeholder] Sobrevivente — conservar o capitão após a morte e retomar no próximo turno com escuna ou caravela no porto de origem.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="SOBREVIVENTE" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="bens-navio-perdido" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-03" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Acumular em qualquer porto</nome>
+			<texto>[placeholder] Acumular em qualquer porto — durante ação de porto fora do porto de origem, permitir enterrar ouro.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ACUMULAR_EM_QUALQUER_PORTO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="recuperacao-posterior,interacao-locais" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-04" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Contrabando</nome>
+			<texto>[placeholder] Contrabando — ao vender mercadorias, testar Influência: cada sucesso soma 2 ouros por carga vendida e a falha perde uma carga aleatória.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CONTRABANDO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="momento-perda,venda-na-falha" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-05" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Motim</nome>
+			<texto>[placeholder] Motim — após receber ao menos 12 ouros por venda ou ataque mercante, escolher pagar 5 ouros ou testar Liderança.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="MOTIM" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="limiar,impossibilidade-pagamento" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-06" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Exploração hábil</nome>
+			<texto>[placeholder] Exploração hábil — depois de falhar em um teste de Rastrear, considerar que a rolagem teve um sucesso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="EXPLORACAO_HABIL" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-07" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Falsas acusações</nome>
+			<texto>[placeholder] Falsas acusações — testar Influência em ação de porto para atribuir novo crime a jogador pirata no mar, envolvendo a nação do porto.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="FALSAS_ACUSACOES" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="destinatario-recompensa" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-08" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Tramar</nome>
+			<texto>[placeholder] Tramar — no próprio turno, ao receber recompensa, testar Influência para transferi-la a outro capitão jogador no mar.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TRAMAR" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="ordem-concessao,falha-teste-inicial" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-09" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Motim</nome>
+			<texto>[placeholder] Motim — cópia de Motim: após receber ao menos 12 ouros por venda ou ataque mercante, escolher pagar 5 ou testar Liderança.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="MOTIM" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="limiar,impossibilidade-pagamento" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-10" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>O azarado</nome>
+			<texto>[placeholder] O azarado — escolher jogador com especialista; um deles é sorteado e, se o alvo falhar em Liderança, é descartado.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="O_AZARADO" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-11" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Traído</nome>
+			<texto>[placeholder] Traído — após jogador pirata escolher ação de porto, testar Liderança; em falha, pagar 5 ouros e continuar ou tentar escapar pelo restante do turno.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TRAIDO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="sem-ouro,atividades-pendentes" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-12" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Neblina</nome>
+			<texto>[placeholder] Neblina — no início de um combate, escolher uma ação de combate na primeira rodada e impedir uso de armas de longo alcance contra o jogador; no ataque mercante, ignorar um ícone escolhido.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NEBLINA" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-13" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Escolta</nome>
+			<texto>[placeholder] Escolta — pagar 5 ouros, não ter recompensa e usar navio naval presente para lutar por você contra jogador ou evitar batalha contra NPC pirata.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ESCOLTA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="controle-naval,resultados,saque,significado-ocupado" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-14" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Reparos emergenciais</nome>
+			<texto>[placeholder] Reparos emergenciais — no combate, cancelar um impacto conhecido em local diferente de tripulação; no ataque mercante, cancelar um ícone de impacto após a compra.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="REPAROS_EMERGENCIAIS" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-15" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Brindem rapazes</nome>
+			<texto>[placeholder] Brindem rapazes — escolher jogador que acabou de selecionar ação de porto; em falha de Liderança, a tripulação vai a zero e ele perde uma carta de glória aleatória.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="BRINDEM_RAPAZES" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-16" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Presa fácil</nome>
+			<texto>[placeholder] Presa fácil — ao encontrar um mercante, rolar um dado por recompensa existente (até cinco), ignorando um ícone de impacto por sucesso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PRESA_FACIL" efeito-confirmado="false" janelas="ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-17" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar combate de tripulação</nome>
+			<texto>[placeholder] Rerrolar combate de tripulação — repetir qualquer quantidade de dados de Liderança próprios ou do oponente em combate de tripulação; no ataque mercante, cancelar impacto na própria tripulação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_COMBATE_DE_TRIPULACAO" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+				<meta nome="confirmacao-pendente" valor="um-ou-todos-impactos-tripulacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-18" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar combate de tripulação</nome>
+			<texto>[placeholder] Rerrolar combate de tripulação — cópia de Rerrolar combate de tripulação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_COMBATE_DE_TRIPULACAO" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+				<meta nome="confirmacao-pendente" valor="um-ou-todos-impactos-tripulacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-19" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Escolta</nome>
+			<texto>[placeholder] Escolta — cópia de Escolta: usar navio naval para lutar ou evitar batalha.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ESCOLTA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="controle-naval,resultados,saque,significado-ocupado" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-20" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Presa fácil</nome>
+			<texto>[placeholder] Presa fácil — cópia de Presa fácil: rolar dados por recompensas e ignorar ícones de impacto.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PRESA_FACIL" efeito-confirmado="false" janelas="ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-21" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar combate de tripulação</nome>
+			<texto>[placeholder] Rerrolar combate de tripulação — cópia de Rerrolar combate de tripulação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_COMBATE_DE_TRIPULACAO" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+				<meta nome="confirmacao-pendente" valor="um-ou-todos-impactos-tripulacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-22" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Perdoar</nome>
+			<texto>[placeholder] Perdoar — pagar 3 ouros por nível de recompensa removido, quanto puder; trilha em zero é removida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-23" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Malandragem</nome>
+			<texto>[placeholder] Malandragem — em porto, roubar 5 ouros de outro jogador escolhido; jogadores com comissário de bordo são imunes.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="MALANDRAGEM" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="alvo-menos-5-ouros,reservas-afetadas" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-24" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Navegar perfeitamente</nome>
+			<texto>[placeholder] Navegar perfeitamente — no próprio turno, testar Navegação e ganhar uma ação adicional por sucesso; em falha, ainda ganhar uma ação adicional.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NAVEGAR_PERFEITAMENTE" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-25" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Navegar perfeitamente</nome>
+			<texto>[placeholder] Navegar perfeitamente — cópia de Navegar perfeitamente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NAVEGAR_PERFEITAMENTE" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-26" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Perdoar</nome>
+			<texto>[placeholder] Perdoar — cópia de Perdoar.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-27" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar canhão</nome>
+			<texto>[placeholder] Rerrolar canhão — em combate naval, repetir o próprio teste de Navegação ou obrigar o oponente a repeti-lo ao atirar; no ataque mercante, cancelar um ícone de impacto.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_CANHAO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-28" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Recarga rápida</nome>
+			<texto>[placeholder] Recarga rápida — após causar impactos de canhão, rolar um dado por impacto recém-causado para novo impacto com nova localização; prevê canhões giratórios.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RECARGA_RAPIDA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="limites,encadeamento" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-29" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar navegação</nome>
+			<texto>[placeholder] Rerrolar navegação — depois de teste de Navegação em combate, repetir qualquer quantidade de dados próprios ou do oponente; no ataque mercante, repetir dados do teste de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_NAVEGACAO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-30" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Recarga rápida</nome>
+			<texto>[placeholder] Recarga rápida — cópia de Recarga rápida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RECARGA_RAPIDA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="limites,encadeamento" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-31" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Tiro frouxo</nome>
+			<texto>[placeholder] Tiro frouxo — ao receber dano de canhão, exceto de canhões giratórios, cancelar um impacto e aplicá-lo ao atacante; no ataque mercante, cancelar um ícone de impacto.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIRO_FROUXO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-32" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Evitar abordagem</nome>
+			<texto>[placeholder] Evitar abordagem — cancelar abordagem bem-sucedida do oponente, salvo com ganchos; no ataque mercante, cancelar um ícone de fuga.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="EVITAR_ABORDAGEM" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-33" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar canhão</nome>
+			<texto>[placeholder] Rerrolar canhão — cópia de Rerrolar canhão.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_CANHAO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-34" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rajada de vento</nome>
+			<texto>[placeholder] Rajada de vento — depois de disputa de Navegação em que alguém fugiu, adicionar um sucesso próprio ou remover um do oponente; no ataque mercante, cancelar um ícone de fuga.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RAJADA_DE_VENTO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-35" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar canhão</nome>
+			<texto>[placeholder] Rerrolar canhão — cópia de Rerrolar canhão.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_CANHAO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-36" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Neblina</nome>
+			<texto>[placeholder] Neblina — cópia de Neblina.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NEBLINA" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-37" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Navio com uma história</nome>
+			<texto>[placeholder] Navio com uma história — ao perder combate de tripulação sem que o adversário reivindique o navio, permitir que o novo capitão inicie com essa embarcação, mantendo dano e recuperando tripulação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NAVIO_COM_UMA_HISTORIA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="momento-uso,porto-inicial,descarte-carta" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-38" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Amizade conveniente</nome>
+			<texto>[placeholder] Amizade conveniente — transformar em sucesso um teste de Influência que falhou.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="AMIZADE_CONVENIENTE" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-39" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Vítima de influência</nome>
+			<texto>[placeholder] Vítima de influência — após outro jogador derrotar navio naval ou concluir ataque mercante, atribuir ao alvo recompensa adicional associada à embarcação derrotada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="VITIMA_DE_INFLUENCIA" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-40" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Navio com uma história</nome>
+			<texto>[placeholder] Navio com uma história — cópia de Navio com uma história.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NAVIO_COM_UMA_HISTORIA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="momento-uso,porto-inicial,descarte-carta" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-41" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Diário do capitão</nome>
+			<texto>[placeholder] Diário do capitão — depois de ataque mercante ou batalha de abordagem, mover o navio naval mais próximo uma zona na direção escolhida; pode ser usada ao ser recebida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="DIARIO_DO_CAPITAO" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-42" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Suborno no mar</nome>
+			<texto>[placeholder] Suborno no mar — antes de combater um NPC, pagar 5 ouros para evitar a batalha.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="SUBORNO_NO_MAR" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="participante-pagador,consequencias" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-43" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Grande escapada</nome>
+			<texto>[placeholder] Grande escapada — ao ser encontrado por Rastrear, fugir antes do combate; no ataque mercante, descartar todas as cartas compradas e encerrar o ataque.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GRANDE_ESCAPADA" efeito-confirmado="false" janelas="ATAQUE_MERCANTE">
+				<meta nome="confirmacao-pendente" valor="recompensa,efeitos-ja-disparados" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-44" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Acabar com o rum</nome>
+			<texto>[placeholder] Acabar com o rum — depois de falhar em teste de Liderança ou Influência fora de combate, transformá-lo em sucesso; descartar uma carga de rum mantém a carta na mão.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ACABAR_COM_O_RUM" efeito-confirmado="false" janelas="FORA_COMBATE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-45" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Diário do capitão</nome>
+			<texto>[placeholder] Diário do capitão — cópia de Diário do capitão.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="DIARIO_DO_CAPITAO" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-46" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Salve o que puder</nome>
+			<texto>[placeholder] Salve o que puder — imediatamente após vencer batalha naval ou ataque mercante, reparar até três pontos de dano, incluindo canhões ou tripulação; pode ser usada ao ser adquirida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="SALVE_O_QUE_PUDER" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-47" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Exploração hábil</nome>
+			<texto>[placeholder] Exploração hábil — cópia de Exploração hábil.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="EXPLORACAO_HABIL" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-48" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Novos truques</nome>
+			<texto>[placeholder] Novos truques — embaralhar novamente o baralho de glória incluindo esta carta e comprar duas cartas de glória.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NOVOS_TRUQUES" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="descarte-no-embaralhamento,limite-mao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-49" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Interrogar</nome>
+			<texto>[placeholder] Interrogar — após vencer combate de tripulação ou ataque mercante, comprar um rumor e escolher qual conservar se já tiver; pode ser usada ao ser adquirida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="INTERROGAR" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-50" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Atividade naval</nome>
+			<texto>[placeholder] Atividade naval — pagar 5 ouros e gastar uma ação para mover um navio NPC a uma zona marítima adjacente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ATIVIDADE_NAVAL" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="confirmacao-pendente" valor="navio-npc-naval-ou-pirata" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-51" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Atividade naval</nome>
+			<texto>[placeholder] Atividade naval — cópia de Atividade naval.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ATIVIDADE_NAVAL" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="confirmacao-pendente" valor="navio-npc-naval-ou-pirata" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-52" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Ele foi por ali</nome>
+			<texto>[placeholder] Ele foi por ali — depois de encontrar um NPC, evitar a batalha e, opcionalmente, mover esse NPC a uma zona marítima adjacente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ELE_FOI_POR_ALI" efeito-confirmado="false" janelas="FORA_COMBATE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-53" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Perdoar</nome>
+			<texto>[placeholder] Perdoar — cópia de Perdoar.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-54" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Rerrolar navegação</nome>
+			<texto>[placeholder] Rerrolar navegação — cópia de Rerrolar navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="RERROLAR_NAVEGACAO" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-55" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Comissário: Luis Moreno</nome>
+			<texto>[placeholder] Comissário: Luis Moreno — comissário de bordo: recebe 2 ouros extras ao vender mercadorias.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P11" especialista="COMISSARIO_DE_BORDO" efeito="COMISSARIO_DE_BORDO" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="personagem" valor="Luis Moreno" />
+				<meta nome="confirmacao-pendente" valor="negacao-duvidosa,bonus-por-venda-ou-carga,imunidade-malandragem" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-56" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Comissário: Adrien van Obdam</nome>
+			<texto>[placeholder] Comissário: Adrien van Obdam — comissário de bordo: recebe 2 ouros extras ao vender mercadorias; nome também aparece no médico G57.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P13" especialista="COMISSARIO_DE_BORDO" efeito="COMISSARIO_DE_BORDO" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="personagem" valor="Adrien van Obdam" />
+				<meta nome="confirmacao-pendente" valor="identidade-adrien-van-obdam,negacao-duvidosa,bonus-por-venda-ou-carga,imunidade-malandragem" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-57" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Médico: Adrien van Obdam</nome>
+			<texto>[placeholder] Médico: Adrien van Obdam — médico do navio: após batalha, inclusive ataque mercante, testar Liderança e recuperar uma tripulação por sucesso; imunidade a Praga.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P12" especialista="MEDICO_DO_NAVIO" efeito="MEDICO_DO_NAVIO" efeito-confirmado="false" janelas="COMBATE_NAVAL,COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="Adrien van Obdam" />
+				<meta nome="confirmacao-pendente" valor="identidade-adrien-van-obdam" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-58" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mestre em velejar: Floris Maet</nome>
+			<texto>[placeholder] Mestre em velejar: Floris Maet — uma vez por batalha, inclusive ataque mercante, repetir qualquer quantidade de dados de um teste de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P12" especialista="MESTRE_EM_VELEJAR" efeito="MESTRE_EM_VELEJAR" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="Floris Maet" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-59" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mestre em velejar: François de la Charette</nome>
+			<texto>[placeholder] Mestre em velejar: François de la Charette — cópia de Mestre em velejar.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P05" especialista="MESTRE_EM_VELEJAR" efeito="MESTRE_EM_VELEJAR" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="François de la Charette" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-60" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Médico: David Byfield</nome>
+			<texto>[placeholder] Médico: David Byfield — cópia de Médico do navio.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P15" especialista="MEDICO_DO_NAVIO" efeito="MEDICO_DO_NAVIO" efeito-confirmado="false" janelas="COMBATE_NAVAL,COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="David Byfield" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-61" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mestre das armas: Joseph Hays</nome>
+			<texto>[placeholder] Mestre das armas: Joseph Hays — em combate de tripulação, não pode ser forçado a repetir Liderança e pode repetir um dado próprio em cada rodada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P09" especialista="MESTRE_DAS_ARMAS" efeito="MESTRE_DAS_ARMAS" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO">
+				<meta nome="personagem" valor="Joseph Hays" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-62" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carpinteiro: Diego Pérez</nome>
+			<texto>[placeholder] Carpinteiro: Diego Pérez — ao fim do turno, reparar gratuitamente um impacto em casco, carga ou mastros.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P07" especialista="MESTRE_CARPINTEIRO" efeito="MESTRE_CARPINTEIRO" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="personagem" valor="Diego Pérez" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-63" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carpinteiro: Andrew Cobb</nome>
+			<texto>[placeholder] Carpinteiro: Andrew Cobb — carpinteiro cujo texto impresso descreve repetição de dados de Navegação de mestre em velejar; efeito correto pendente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P01" especialista="MESTRE_CARPINTEIRO" efeito="MESTRE_CARPINTEIRO" efeito-confirmado="false">
+				<meta nome="personagem" valor="Andrew Cobb" />
+				<meta nome="confirmacao-pendente" valor="efeito-impresso-repeticao-navegacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-64" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mestre das armas: Jacques Bonnaire</nome>
+			<texto>[placeholder] Mestre das armas: Jacques Bonnaire — cópia de Mestre das armas.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P04" especialista="MESTRE_DAS_ARMAS" efeito="MESTRE_DAS_ARMAS" efeito-confirmado="false" janelas="COMBATE_TRIPULACAO">
+				<meta nome="personagem" valor="Jacques Bonnaire" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-65" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mestre atirador: Ramón de Rojas</nome>
+			<texto>[placeholder] Mestre atirador: Ramón de Rojas — uma vez por batalha, inclusive ataque mercante, cancelar um impacto nos próprios canhões; imunidade a Rerrolar canhão e Tiro frouxo.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P08" especialista="MESTRE_ATIRADOR" efeito="MESTRE_ATIRADOR" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="Ramón de Rojas" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-66" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mestre atirador: Jacob Rapenburgh</nome>
+			<texto>[placeholder] Mestre atirador: Jacob Rapenburgh — cópia de Mestre atirador.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P13" especialista="MESTRE_ATIRADOR" efeito="MESTRE_ATIRADOR" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="Jacob Rapenburgh" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-67" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Observador: Kofi Brunsveldt</nome>
+			<texto>[placeholder] Observador: Kofi Brunsveldt — repetir um dado ao Rastrear e ter imunidade a Neblina e Escolta.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P12" especialista="OBSERVADOR" efeito="OBSERVADOR" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="personagem" valor="Kofi Brunsveldt" />
+				<meta nome="confirmacao-pendente" valor="frequencia-repeticao,alcance-imunidade" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-68" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Observador: Julien Dubois</nome>
+			<texto>[placeholder] Observador: Julien Dubois — cópia de Observador.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P06" especialista="OBSERVADOR" efeito="OBSERVADOR" efeito-confirmado="false" janelas="FORA_COMBATE">
+				<meta nome="personagem" valor="Julien Dubois" />
+				<meta nome="confirmacao-pendente" valor="frequencia-repeticao,alcance-imunidade" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-69" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Capitão atirador: Raúl de Torres</nome>
+			<texto>[placeholder] Capitão atirador: Raúl de Torres — ao acertar com canhões, pode repetir um dado de localização de impacto; inclui disparos das Puas.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P10" especialista="CAPITAO_ATIRADOR" efeito="CAPITAO_ATIRADOR" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="Raúl de Torres" />
+				<meta nome="confirmacao-pendente" valor="cada-vez-multiplos-impactos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-GLORIA-70" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Capitão atirador: John Mitchell</nome>
+			<texto>[placeholder] Capitão atirador: John Mitchell — cópia de Capitão atirador.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P14" especialista="CAPITAO_ATIRADOR" efeito="CAPITAO_ATIRADOR" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
+				<meta nome="personagem" valor="John Mitchell" />
+				<meta nome="confirmacao-pendente" valor="cada-vez-multiplos-impactos" />
+			</detalhes>
 		</item>
 	</familia>
 	<familia tipo="MISSAO" quantidade-oficial="25" data-placeholder="true">
-		<item id="CARTA-MISSAO-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da carta de missão não resolvido</texto>
+		<!-- Sessão 04: 25 missoes de missoes.md, ainda placeholder. Local, requisito, conclusao e recompensa siguem nao conferidos; 23 cartas registram confirmacao-pendente e nenhuma e automatizada. -->
+		<item id="CARTA-MISSAO-01" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Caçado</nome>
+			<texto>[placeholder] Caçado — transportar passageiro de Tortuga a Trinidad; enquanto ativa, prioridade de caça pirata e novo NPC pirata na zona.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P04" local-conclusao="P16" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" recompensa-ouro="15" efeito="CACADO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+ao-menos-uma-recompensa" />
+				<meta nome="confirmacao-pendente" valor="npc-criado,se-ja-em-jogo,momento-colocacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-02" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Flora de fauna</nome>
+			<texto>[placeholder] Flora de fauna — na zona marítima de Bridgetown, gastar uma ação de Rastrear; sucesso completa a missão e concede 5 ouros por sucesso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P06" pericia="INFLUENCIA" conclusao="RASTREAR_NO_MAR" efeito="FLORA_DE_FAUNA" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+sem-recompensa-francesa" />
+				<meta nome="conclusao-zona" valor="Z14" />
+				<meta nome="recompensa-por-sucesso" valor="5" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-03" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carta holandesa de corso</nome>
+			<texto>[placeholder] Carta holandesa de corso — enquanto ativa, navios holandeses ignoram o jogador e ataques a não holandeses recebem +3 ouros; após derrotar navio, descartar a carta completa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P13" pericia="INFLUENCIA" conclusao="DERROTAR_EMBARCACAO" efeito="CARTA_HOLANDESA_DE_CORSO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+recompensa-nao-holanda" />
+				<meta nome="confirmacao-pendente" valor="alcance-navios-da-holanda,bonus-com-saque" />
+				<meta nome="bonus-ouro" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-04" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>O pai da desculpa</nome>
+			<texto>[placeholder] O pai da desculpa — após terminar a ação de porto, testar Rastrear e depois Influência; ambos os sucessos concluem com 10 ouros e terminam em Curaçao.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P12" local-conclusao="P12" conclusao="SEQUENCIA_DE_TESTES" recompensa-ouro="10" efeito="O_PAI_DA_DESCULPA" efeito-confirmado="false">
+				<meta nome="requisito" valor="sem-recompensa-holandesa" />
+				<meta nome="confirmacao-pendente" valor="posicao-resultante,segundo-teste-na-falha" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-05" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Contrabando de armas</nome>
+			<texto>[placeholder] Contrabando de armas — transportar armas a Trinidad ocupando toda a capacidade; em ação de porto em Trinidad, sucesso em Influência concede 5 ouros por espaço de carga.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P14" local-conclusao="P16" pericia="INFLUENCIA" conclusao="ACAO_PORTO" efeito="CONTRABANDO_DE_ARMAS" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia" />
+				<meta nome="confirmacao-pendente" valor="destino-missao-armas-na-falha,pagamento-capacidade" />
+				<meta nome="recompensa-por-espaco-carga" valor="5" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-06" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Magia negra</nome>
+			<texto>[placeholder] Magia negra — levar passageira a Petite Goave por 5 ouros, duas cartas de carga e um rumor; testar Liderança em cada zona marítima alcançada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P02" local-conclusao="P05" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" recompensa-ouro="5" efeito="MAGIA_NEGRA" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia" />
+				<meta nome="confirmacao-pendente" valor="momento-primeiro-teste,armazenamento-cartas,limites-carga-rumor" />
+				<meta nome="recompensa-carga" valor="2" />
+				<meta nome="recompensa-rumor" valor="1" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-07" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carta francesa de corso</nome>
+			<texto>[placeholder] Carta francesa de corso — enquanto ativa, navios franceses ignoram o jogador e ataques a não franceses recebem +3 ouros; após derrotar navio, descartar a carta completa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P06" pericia="INFLUENCIA" conclusao="DERROTAR_EMBARCACAO" efeito="CARTA_FRANCESA_DE_CORSO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+recompensa-nao-franca" />
+				<meta nome="confirmacao-pendente" valor="alcance-navios-da-franca,bonus-com-saque" />
+				<meta nome="bonus-ouro" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-08" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Data proibida</nome>
+			<texto>[placeholder] Data proibida — concluir com sucesso em ataque mercante ao primeiro mercador encontrado; recebe 5 ouros além do saque, sem recompensa nem glória de limiar nesse ataque.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P05" pericia="INFLUENCIA" conclusao="ATAQUE_MERCANTE" recompensa-ouro="5" efeito="DATA_PROIBIDA" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia" />
+				<meta nome="confirmacao-pendente" valor="nao-atacar-ou-falha" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-09" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mercadores franceses devem morrer</nome>
+			<texto>[placeholder] Mercadores franceses devem morrer — receber 5 ouros por mercador francês ou jogador francês não pirata derrotado; encerrar após receber o bônus três vezes.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P02" pericia="INFLUENCIA" conclusao="CONTAGEM_DE_BONUS" recompensa-ouro="15" efeito="MERCADORES_FRANCESES_DEVEM_MORRER" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia" />
+				<meta nome="confirmacao-pendente" valor="sobrevivencia-contagem" />
+				<meta nome="bonus-por-evento" valor="5" />
+				<meta nome="eventos-necessarios" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-10" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Reunir poder</nome>
+			<texto>[placeholder] Reunir poder — derrotar embarcação naval com direito a saque; pode usar o navio Alerta Pirata no combate e continuar com o próprio navio se ele for derrotado.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P04" conclusao="DERROTAR_EMBARCACAO" efeito="REUNIR_PODER" efeito-confirmado="false">
+				<meta nome="requisito" valor="ao-menos-uma-recompensa" />
+				<meta nome="confirmacao-pendente" valor="identificar-alerta-pirata,movimento-controle,expressao-reivindicacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-11" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carta espanhola de corso</nome>
+			<texto>[placeholder] Carta espanhola de corso — enquanto ativa, navios espanhóis ignoram o jogador e ataques a não espanhóis recebem +3 ouros; após derrotar navio, descartar a carta completa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P10" pericia="INFLUENCIA" conclusao="DERROTAR_EMBARCACAO" efeito="CARTA_ESPANHOLA_DE_CORSO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+recompensa-nao-espanhola" />
+				<meta nome="confirmacao-pendente" valor="alcance-navios-da-espanha,bonus-com-saque" />
+				<meta nome="bonus-ouro" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-12" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Mate a escória pirata</nome>
+			<texto>[placeholder] Mate a escória pirata — derrotar um pirata escolhido, jogador ou NPC, recebendo 10 ouros adicionais.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P10" conclusao="DERROTAR_PIRATA" recompensa-ouro="10" efeito="MATE_A_ESCORIA_PIRATA" efeito-confirmado="false">
+				<meta nome="requisito" valor="sem-recompensa-espanhola" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-13" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Reunir informação</nome>
+			<texto>[placeholder] Reunir informação — em ação de porto em Havana, sucesso em Influência conclui e concede 10 ouros e uma carta de rumor.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P01" local-conclusao="P02" pericia="INFLUENCIA" conclusao="ACAO_PORTO" recompensa-ouro="10" efeito="REUNIR_INFORMACAO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia" />
+				<meta nome="confirmacao-pendente" valor="limite-rumores" />
+				<meta nome="recompensa-rumor" valor="1" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-14" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Siga o caminho</nome>
+			<texto>[placeholder] Siga o caminho — encontrar por Rastrear um jogador pirata escolhido e receber 10 ouros; o pirata enfrenta o navio naval espanhol se presente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P08" conclusao="RASTREAR_NO_MAR" recompensa-ouro="10" efeito="SIGA_O_CAMINHO" efeito-confirmado="false">
+				<meta nome="requisito" valor="sem-recompensa-espanhola" />
+				<meta nome="confirmacao-pendente" valor="quem-luta-sem-navio-espanhol,criacao-controle-batalha" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-15" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carta inglesa de corso</nome>
+			<texto>[placeholder] Carta inglesa de corso — enquanto ativa, navios ingleses ignoram o jogador e ataques a não ingleses recebem +3 ouros; após derrotar navio, descartar a carta completa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P14" pericia="INFLUENCIA" conclusao="DERROTAR_EMBARCACAO" efeito="CARTA_INGLESA_DE_CORSO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+recompensa-nao-inglesa" />
+				<meta nome="confirmacao-pendente" valor="alcance-navios-da-inglaterra,bonus-com-saque" />
+				<meta nome="bonus-ouro" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-16" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Postos comerciais holandeses</nome>
+			<texto>[placeholder] Postos comerciais holandeses — estabelecer quatro postos em portos não holandeses marcando 5 ouros por sucesso; após o quarto, ação de porto em Curaçao recebe 20 ouros.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P12" local-conclusao="P12" pericia="INFLUENCIA" conclusao="PROGRESSO_EM_PORTOS" recompensa-ouro="20" efeito="POSTOS_COMERCIAIS_HOLANDESES" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+sem-recompensa" />
+				<meta nome="confirmacao-pendente" valor="portos-distintos,origem-marcadores,abandono-falha" />
+				<meta nome="postos" valor="4" />
+				<meta nome="valor-por-posto" valor="5" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-17" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Fraude suja</nome>
+			<texto>[placeholder] Fraude suja — mostrar 12 ouros para enfrentar adversário com tripulação 1 e Liderança 2 em combate de tripulação; vence recebendo 10 ouros e removendo recompensa inglesa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P09" pericia="INFLUENCIA" conclusao="COMBATE_TRIPULACAO" recompensa-ouro="10" efeito="FRAUDE_SUJA" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+12-ouros" />
+				<meta nome="confirmacao-pendente" valor="pagamento-12-ouros,empate-sem-vencedor" />
+				<meta nome="adversario-tripulacao" valor="1" />
+				<meta nome="adversario-lideranca" valor="2" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-18" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Colonos em perigo</nome>
+			<texto>[placeholder] Colonos em perigo — após reivindicar, enfrentar grupo com tripulação 2 e Liderança 1; sobreviver conclui com 10 ouros e permite atividades em Santo Domingo.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P07" pericia="INFLUENCIA" conclusao="COMBATE_TRIPULACAO" recompensa-ouro="10" efeito="COLONOS_EM_PERIGO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+sem-recompensa-espanhola" />
+				<meta nome="confirmacao-pendente" valor="combate-sem-vencedor,ordem-atividades-porto" />
+				<meta nome="adversario-tripulacao" valor="2" />
+				<meta nome="adversario-lideranca" valor="1" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-19" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Carga preciosa</nome>
+			<texto>[placeholder] Carga preciosa — pagar seguro de 15 ouros antes de reivindicar; transportar joias a Bridgetown rende 35 ouros, ou devolvê-las em porto francês rende 25 ouros e recompensa inglesa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P01" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" efeito="CARGA_PRECIOSA" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+sem-recompensa+seguro-15-ouros" />
+				<meta nome="confirmacao-pendente" valor="momento-cobranca-seguro,joias-capacidade-perda" />
+				<meta nome="seguro-ouro" valor="15" />
+				<meta nome="recompensa-opcao-a" valor="35" />
+				<meta nome="recompensa-opcao-b" valor="25" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-20" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Lilly livre</nome>
+			<texto>[placeholder] Lilly livre — resgatar pessoa de almirante de embarcação naval escolhida; o combate pode ser interrompido após sobreviver a rodadas de combate de tripulação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P15" pericia="INFLUENCIA" conclusao="COMBATE_TRIPULACAO" recompensa-ouro="15" efeito="LILLY_LIVRE" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia" />
+				<meta nome="confirmacao-pendente" valor="rodadas-combate,detalhes-fuga" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-21" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Contratador de navio</nome>
+			<texto>[placeholder] Contratador de navio — em Old Providence, receber 3 ouros extras por carta de madeira vendida e poder concluir a missão a cada venda; tratamento especial da madeira comprada está pendente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P03" conclusao="VENDA" efeito="CONTRATADOR_DE_NAVIO" efeito-confirmado="false">
+				<meta nome="requisito" valor="sem-recompensa-inglesa" />
+				<meta nome="confirmacao-pendente" valor="madeira-recomprada,troca-demanda" />
+				<meta nome="bonus-por-carta" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-22" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Transporte de prisioneiro</nome>
+			<texto>[placeholder] Transporte de prisioneiro — levar prisioneiro a Nassau por 10 ouros ou libertá-lo após sair do porto e contratá-lo como especialista gerando recompensa inglesa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P09" local-conclusao="P01" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" recompensa-ouro="10" efeito="TRANSPORTE_DE_PRISIONEIRO" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+sem-recompensa-inglesa" />
+				<meta nome="confirmacao-pendente" valor="frequencia-duracao-protecao,custos-limites" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-23" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Escolta real</nome>
+			<texto>[placeholder] Escolta real — transportar passageira de Caracas a Havana em até seis ações por 20 ouros; ultrapassar o prazo falha e gera recompensa espanhola.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P11" local-conclusao="P02" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" recompensa-ouro="20" efeito="ESCOLTA_REAL" efeito-confirmado="false">
+				<meta nome="requisito" valor="influencia+sem-recompensa" />
+				<meta nome="confirmacao-pendente" valor="acao-reivindicacao-na-contagem,posicao-havana" />
+				<meta nome="prazo-acoes" valor="6" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-24" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Intimidar estaleiro</nome>
+			<texto>[placeholder] Intimidar estaleiro — em ação de porto em Trinidad, testar Influência e receber recompensa espanhola e sair do porto; em sucesso, manter a carta visível e comprar modificações por 1 ouro.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P16" local-conclusao="P16" conclusao="ACAO_PORTO" efeito="INTIMIDAR_ESTALEIRO" efeito-confirmado="false">
+				<meta nome="requisito" valor="sem-recompensa-espanhola" />
+				<meta nome="confirmacao-pendente" valor="ordem-teste-recompensa-deslocamento,destino-falha" />
+				<meta nome="teste-conclusao" valor="INFLUENCIA" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MISSAO-25" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>O perito</nome>
+			<texto>[placeholder] O perito — vender em Basse-Terre especiarias compradas em Curaçao durante ação de porto, recebendo 9 ouros por carta elegível antes de concluir.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P06" local-conclusao="P06" conclusao="VENDA" efeito="O_PERITO" efeito-confirmado="false">
+				<meta nome="requisito" valor="sem-recompensa-francesa" />
+				<meta nome="confirmacao-pendente" valor="venda-outras-cargas,pontuacao-demanda" />
+				<meta nome="valor-por-carta" valor="9" />
+			</detalhes>
 		</item>
 	</familia>
 	<familia tipo="RUMOR" quantidade-oficial="25" data-placeholder="true">
-		<item id="CARTA-RUMOR-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da carta de rumor não resolvido</texto>
+		<!-- Sessão 04: 25 rumores de rumores.md (24 efeitos, R10/R14 duplicados), ainda placeholder. Local, acao e pericia sao metadados nao confirmados; R20/R21 mantem a contradicao simbolo/texto sem escolher uma regra e R25 permite outro rumor. -->
+		<item id="CARTA-RUMOR-01" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>O covarde</nome>
+			<texto>[placeholder] O covarde — no mar de Old Providence, escolher 5 ouros e quatro cargas ou matar o alvo por 10 ouros adicionais e duas recompensas inglesas.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z03" acao="RASTREAR" pericia="RASTREAR" efeito="O_COVARDE" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="recompensas-opcao-matar,obtencao-limite-cargas" />
+				<meta nome="opcao-1" valor="5-ouros+4-cargas" />
+				<meta nome="opcao-2" valor="10-ouros-adicionais+2-recompensas-inglesas" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-02" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Ilha do tesouro</nome>
+			<texto>[placeholder] Ilha do tesouro — no mar de Port Royal, encontrar 20 ouros protegidos por adversários com tripulação 2 e Liderança 2 em combate de tripulação; perder mata o capitão.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z09" acao="RASTREAR" pericia="RASTREAR" recompensa-ouro="20" efeito="ILHA_DO_TESOURO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="empate-sem-vencedor,momento-ouro" />
+				<meta nome="adversario-tripulacao" valor="2" />
+				<meta nome="adversario-lideranca" valor="2" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-03" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Muitas bruxas</nome>
+			<texto>[placeholder] Muitas bruxas — no mar de Santo Domingo, escolher 10 ouros ou manter a personagem: comprar rumor, recrutamento gratuito e contratação gratuita de especialistas em qualquer porto.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z07" acao="RASTREAR" pericia="RASTREAR" efeito="MUITAS_BRUXAS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="testes-condicoes-contratacao,limite-rumores" />
+				<meta nome="opcao-1" valor="10-ouros" />
+				<meta nome="opcao-2" valor="carta-visivel+rumor+recrutamento-condicional" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-04" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>O navio de escravos</nome>
+			<texto>[placeholder] O navio de escravos — no mar de Trinidad, lutar contra tripulação 3 e Liderança 1; sobreviver permite reivindicar o navio com recompensa espanhola ou, sem ela, receber 15 ouros.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z16" acao="RASTREAR" pericia="RASTREAR" efeito="O_NAVIO_DE_ESCRAVOS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="tipo-estado-navio,condicao-15-ouros,empate" />
+				<meta nome="adversario-tripulacao" valor="3" />
+				<meta nome="adversario-lideranca" valor="1" />
+				<meta nome="opcao-2" valor="15-ouros" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-05" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Posto comercial holandês</nome>
+			<texto>[placeholder] Posto comercial holandês — no mar de St. Maarten, receber reparos gratuitos, 10 ouros, cinco cartas de carga e uma recompensa holandesa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z13" acao="RASTREAR" pericia="RASTREAR" recompensa-ouro="10" efeito="POSTO_COMERCIAL_HOLANDES" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="alcance-reparos,escolha-cargas,limites" />
+				<meta nome="recompensa-carga" valor="5" />
+				<meta nome="efeito" valor="reparos-gratuitos+recompensa-holandesa" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-06" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Las Tres Torres</nome>
+			<texto>[placeholder] Las Tres Torres — no mar de Trinidad, escolher 15 ouros e recompensa espanhola ou, sem recompensa espanhola, receber um rumor e 5 ouros.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z16" acao="RASTREAR" pericia="RASTREAR" efeito="LAS_TRES_TORRES" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="verificacao-antes-escolha,limite-rumores" />
+				<meta nome="opcao-1" valor="15-ouros+recompensa-espanhola" />
+				<meta nome="opcao-2" valor="rumor+5-ouros" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-07" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Cavernas costeiras</nome>
+			<texto>[placeholder] Cavernas costeiras — no mar de Cartagena, manter a carta visível para depositar ou recuperar ouro acumulado naquela zona marítima.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z10" acao="RASTREAR" pericia="RASTREAR" manter-visivel="true" efeito="CAVERNAS_COSTEIRAS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="vinculo-ouro-enterrado,visibilidade-limites" />
+				<meta nome="efeito" valor="deposito-retirada-ouro-na-zona" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-08" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Perdido no mar</nome>
+			<texto>[placeholder] Perdido no mar — no mar de Curaçao, receber 10 ouros e remover completamente as recompensas holandesas.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z12" acao="RASTREAR" pericia="RASTREAR" recompensa-ouro="10" efeito="PERDIDO_NO_MAR" efeito-confirmado="false">
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-09" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Nobres espanhóis</nome>
+			<texto>[placeholder] Nobres espanhóis — no mar de Havana, receber 15 ouros e recompensa espanhola, mantendo a carta visível para evitar combate naval espanhol posterior descartando-a.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z02" acao="RASTREAR" pericia="RASTREAR" manter-visivel="true" recompensa-ouro="15" efeito="NOBRES_ESPANHOIS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="janela-descarte,efeitos-anteriores" />
+				<meta nome="efeito" valor="recompensa-espanhola" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-10" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Cores falsas</nome>
+			<texto>[placeholder] Cores falsas — em Port Royal, pagar 2 ouros e manter a carta visível; navios navais precisam de dois sucessos em Rastrear e, ao encontrar o jogador, a carta é descartada e gera recompensa da nação naval.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P09" acao="PORTO" pericia="INFLUENCIA" manter-visivel="true" efeito="CORES_FALSAS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="pagamento-2-ouros,abrangencia-dois-sucessos" />
+				<meta nome="custo-ouro" valor="2" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-11" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Casamento</nome>
+			<texto>[placeholder] Casamento — em Nassau, antes da venda, produtos vendidos naquele turno recebem 2 ouros extras, exceto madeira.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P01" acao="PORTO" pericia="INFLUENCIA" efeito="CASAMENTO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="bonus-por-carta,jogadores-beneficiados" />
+				<meta nome="bonus-ouro" valor="2" />
+				<meta nome="excecao" valor="madeira" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-12" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Navios baratos e reparos</nome>
+			<texto>[placeholder] Navios baratos e reparos — em Havana, escolher na rodada reparo completo por 2 ouros, fragata ou galeão por 25 ouros, ou modificação em Havana por 1 ouro.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P02" acao="PORTO" pericia="INFLUENCIA" efeito="NAVIOS_BARATOS_E_REPAROS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="reparo-tripulacao,desconto-venda-disponibilidade" />
+				<meta nome="custo-reparo" valor="2" />
+				<meta nome="custo-navio" valor="25" />
+				<meta nome="custo-modificacao" valor="1" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-13" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Alan Armeiro MacCall</nome>
+			<texto>[placeholder] Alan Armeiro MacCall — em Nassau, a carta funciona como especialista: armas especiais por 1 ouro e reparo gratuito de um canhão após cada batalha.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P01" acao="PORTO" pericia="INFLUENCIA" manter-visivel="true" efeito="ALAN_MACCALL" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="custos-restricoes-contratacao,conflito-tipo" />
+				<meta nome="efeito" valor="especialista-armas-especiais+reparo-canhao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-14" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Cores falsas</nome>
+			<texto>[placeholder] Cores falsas — cópia de Cores falsas.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P09" acao="PORTO" pericia="INFLUENCIA" manter-visivel="true" efeito="CORES_FALSAS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="pagamento-2-ouros,abrangencia-dois-sucessos" />
+				<meta nome="custo-ouro" valor="2" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-15" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Abandonado</nome>
+			<texto>[placeholder] Abandonado — no mar de Havana, manter a carta visível: em Havana, recrutamento e obtenção de rumores são gratuitos e dispensam Influência; entrada sempre permitida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="Z02" acao="RASTREAR" pericia="RASTREAR" manter-visivel="true" efeito="ABANDONADO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="dispensa-teste-recrutamento,alcance-gratuidade" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-16" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Visita ao marquês</nome>
+			<texto>[placeholder] Visita ao marquês — em Basse-Terre, manter a carta visível: em portos franceses, dispensar Influência para reivindicar missões e adquirir rumores.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P06" acao="PORTO" pericia="INFLUENCIA" manter-visivel="true" efeito="VISITA_AO_MARQUES" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="custos-rumores" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-17" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Grande suprimento</nome>
+			<texto>[placeholder] Grande suprimento — em St. Maarten, antes da compra, permitir comprar mercadorias por 1 ouro por carta naquele turno.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P13" acao="PORTO" pericia="INFLUENCIA" efeito="GRANDE_SUPRIMENTO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="alcance-compras-excepcionais" />
+				<meta nome="custo-por-carta" valor="1" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-18" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Milhares de produtos</nome>
+			<texto>[placeholder] Milhares de produtos — em Petite Goave, antes da compra, obter cinco cartas de carga fora de demanda considerando baralho e descarte.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P05" acao="PORTO" pericia="INFLUENCIA" efeito="MILHARES_DE_PRODUTOS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="escolha-ou-sorteio,custo,reorganizacao-baralho" />
+				<meta nome="quantidade" valor="5" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-19" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Um empregador desesperado</nome>
+			<texto>[placeholder] Um empregador desesperado — após concluir uma missão, revelar o rumor e testar Influência; sucesso concede 5 ouros adicionais; incompatível com a missão Mate a escória pirata.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" pericia="INFLUENCIA" revelar="true" recompensa-ouro="5" efeito="UM_EMPREGADOR_DESESPERADO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="momento-gloria,destino-carta-falha" />
+				<meta nome="gatilho" valor="apos-concluir-missao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-20" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Tesouro indiano</nome>
+			<texto>[placeholder] Tesouro indiano — no mar de Cartagena, encontrar 15 ouros protegidos por adversários com tripulação 2 e Liderança 1 em combate de tripulação; derrota mata o capitão; ação divergente entre símbolo de porto e texto de Rastrear.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" pericia="RASTREAR" recompensa-ouro="15" efeito="TESOURO_INDIANO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="simbolo-porto-vs-texto-rastrear,empate" />
+				<meta nome="local-texto" valor="Z10" />
+				<meta nome="adversario-tripulacao" valor="2" />
+				<meta nome="adversario-lideranca" valor="1" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-21" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>A dama de branco</nome>
+			<texto>[placeholder] A dama de branco — no mar de Bridgetown, reivindicar fragata com todos os locais destruídos exceto casco com dois danos e transferir a tripulação; ação divergente entre símbolo de porto e texto de Rastrear.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" pericia="RASTREAR" efeito="A_DAMA_DE_BRANCO" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="simbolo-porto-vs-texto-rastrear,estado-recursos-troca" />
+				<meta nome="local-texto" valor="Z14" />
+				<meta nome="efeito" valor="reivindicar-fragata+transferir-tripulacao" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-22" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>O estoque pirata</nome>
+			<texto>[placeholder] O estoque pirata — em Santo Domingo, receber 15 ouros e mover o NPC Alerta Pirata para a zona; ao sair do porto, ele rastreia o jogador mesmo sendo pirata.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P07" acao="PORTO" pericia="INFLUENCIA" recompensa-ouro="15" efeito="O_ESTOQUE_PIRATA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="identificar-alerta-pirata,momento-rastreio,comportamento-inativo" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-23" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Filha tagarela</nome>
+			<texto>[placeholder] Filha tagarela — em Basse-Terre, comprar três rumores e escolher um; se o Navio fantasma aparecer, mantê-lo obrigatoriamente.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P06" acao="PORTO" pericia="INFLUENCIA" efeito="FILHA_TAGARELA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="escolha-descarte-navio-fantasma,interacao-rumor-atual" />
+				<meta nome="quantidade" valor="3" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-24" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Donaldo Doze Bolsos</nome>
+			<texto>[placeholder] Donaldo Doze Bolsos — em Caracas, manter como especialista: ao vender mercadorias, testar Influência para 1 ouro por sucesso e, em falha, perder uma carga escolhida.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" local="P11" acao="PORTO" pericia="INFLUENCIA" manter-visivel="true" efeito="DONALDO_DOZE_BOLSOS" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="momento-teste,frequencia,tipo-especialista" />
+				<meta nome="efeito" valor="especialista-venda+1-ouro-por-sucesso" />
+			</detalhes>
+		</item>
+		<item id="CARTA-RUMOR-25" data-placeholder="true" fonte="rumores.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Navio fantasma</nome>
+			<texto>[placeholder] Navio fantasma — rumor especial mantido visível que não impede possuir outro rumor; na primeira tentativa de mover à zona marítima do porto de origem, testar Liderança.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" manter-visivel="true" permite-outro-rumor="true" efeito="NAVIO_FANTASMA" efeito-confirmado="false">
+				<meta nome="confirmacao-pendente" valor="custo-movimento,compra-carta-gloria" />
+				<meta nome="teste" valor="LIDERANCA" />
+				<meta nome="gatilho" valor="mover-para-zona-do-porto-de-origem" />
+			</detalhes>
 		</item>
 	</familia>
 	<familia tipo="CARGA" quantidade-oficial="64" data-placeholder="true">

@@ -117,6 +117,8 @@ final class FixtureFase08 {
 				false);
 		cartaRumor(sb, "RUMOR-04", "Rumor com efeito em placeholder", "P01", "PORTO", "INFLUENCIA", true, 0,
 				false, false);
+		cartaRumor(sb, "RUMOR-05", "Rumor especial de teste que permite outro rumor", "P01", "PORTO",
+				"INFLUENCIA", true, 0, true, true);
 		sb.append("</familia>\n");
 
 		familiaCarga(sb);

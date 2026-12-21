@@ -502,6 +502,7 @@ public final class Catalogo {
 		}
 		Element detalhes = encontrados.get(0);
 		String contexto = "carta " + item.getAttribute("id");
+		String nome = textoFilhoOpcional(item, "nome");
 		boolean placeholder = booleanoAtributoOpcional(detalhes, "placeholder", false);
 		Map<LocalImpacto, Integer> impactos = new EnumMap<>(LocalImpacto.class);
 		for (LocalImpacto local : LocalImpacto.values()) {
@@ -533,7 +534,8 @@ public final class Catalogo {
 				atributoOpcional(detalhes, "local-excecao"),
 				atributoOpcional(detalhes, "arma-tipo"),
 				atributoOpcional(detalhes, "destino-carta"),
-				carregarParametros(detalhes, "meta", contexto));
+				carregarParametros(detalhes, "meta", contexto),
+				nome);
 	}
 
 	private static EventoDetalhes carregarEventoDetalhes(Element item, Element detalhes, String contexto) {

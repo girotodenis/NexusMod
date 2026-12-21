@@ -55,6 +55,9 @@ public final class Gloria {
 				.put("efeitoResolvido", carta.efeitoResolvido() && efeitoConfirmado())
 				.put("efeitoConfirmado", efeitoConfirmado())
 				.put("efeitoCodigo", efeito().codigo());
+		if (!detalhes.nome().isEmpty()) {
+			builder.put("nome", detalhes.nome());
+		}
 		if (!detalhes.janelas().isEmpty()) {
 			builder.put("janelas", com.dsg.nexusmod.json.JsonArray.ofStrings(
 					detalhes.janelas().stream().map(Enum::name).toList()));

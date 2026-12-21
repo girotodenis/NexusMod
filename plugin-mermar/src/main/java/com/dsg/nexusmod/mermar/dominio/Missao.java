@@ -123,6 +123,9 @@ public final class Missao {
 				.put("efeitoResolvido", carta.efeitoResolvido() && detalhes.possuiEfeitoConfirmado())
 				.put("efeitoConfirmado", detalhes.possuiEfeitoConfirmado())
 				.put("recompensaOuro", BigDecimal.valueOf(detalhes.recompensaOuro()));
+		if (!detalhes.nome().isEmpty()) {
+			builder.put("nome", detalhes.nome());
+		}
 		if (!detalhes.local().isEmpty()) {
 			builder.put("porto", detalhes.local());
 		}

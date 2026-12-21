@@ -50,7 +50,7 @@ public record Especialista(String jogadorId, Carta carta, DetalhesCarta detalhes
 	}
 
 	public JsonObject paraJson() {
-		return JsonObject.builder()
+		JsonObject.Builder builder = JsonObject.builder()
 				.put("jogador", jogadorId)
 				.put("id", id())
 				.put("tipo", tipo().name())
@@ -58,7 +58,10 @@ public record Especialista(String jogadorId, Carta carta, DetalhesCarta detalhes
 				.put("texto", carta.texto())
 				.put("placeholder", placeholder())
 				.put("efeitoConfirmado", efeitoConfirmado())
-				.put("efeitoCodigo", detalhes.efeito().codigo())
-				.build();
+				.put("efeitoCodigo", detalhes.efeito().codigo());
+		if (!detalhes.nome().isEmpty()) {
+			builder.put("nome", detalhes.nome());
+		}
+		return builder.build();
 	}
 }
