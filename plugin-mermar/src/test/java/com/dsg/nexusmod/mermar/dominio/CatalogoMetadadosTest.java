@@ -11,10 +11,12 @@ import org.junit.jupiter.api.Test;
 class CatalogoMetadadosTest {
 
 	@Test
-	void carregaMapaPlaceholderDaFonteEstruturadaCom17ZonasESimetriaConhecida() {
+	void carregaMapaConferidoDaFonteEstruturadaCom17ZonasESimetriaValida() {
 		MapaCatalogo mapa = Catalogo.carregar().mapa();
 
-		assertTrue(mapa.placeholder());
+		assertFalse(mapa.placeholder());
+		assertTrue(mapa.conferido());
+		assertTrue(mapa.fonte().contains("zonas-e-vizinhos.md"));
 		assertEquals(17, mapa.zonas().size());
 		assertEquals(16, mapa.zonasComPorto().size());
 		assertEquals(1, mapa.zonasSemPorto().size());
@@ -37,11 +39,11 @@ class CatalogoMetadadosTest {
 				"apenas Nassau, Havana, Old Providence, Tortuga e Port Royal têm efeito parcialmente confirmado");
 		assertFalse(mapa.zona("Z05").orElseThrow().efeitoConfirmado());
 
-		assertEquals(1, mapa.divergenciasSimetria().size(),
-				"apenas a adjacência assimétrica já registrada na planilha deve divergir");
-		assertTrue(mapa.divergenciasSimetria().get(0).contains("Z04 -> Z09"));
-		assertTrue(mapa.divergenciasSimetria().get(0).contains("Z09 -> Z04"));
-		assertFalse(mapa.simetriaValida());
+		assertTrue(mapa.simetriaValida(), "o mapa conferido deve ser simétrico nos dois sentidos");
+		assertTrue(mapa.divergenciasSimetria().isEmpty());
+		assertEquals(DirecaoMapa.NORDESTE,
+				mapa.zona("Z09").orElseThrow().adjacenciaPara("Z04").orElseThrow().direcao(),
+				"Port Royal recebe a recíproca NE -> Tortuga");
 	}
 
 	@Test
@@ -100,7 +102,16 @@ class CatalogoMetadadosTest {
 		assertTrue(confirmado.conferido());
 
 		MapaCatalogo producao = Catalogo.carregar().mapa();
-		assertFalse(producao.conferido());
+		assertTrue(producao.conferido());
+
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" data-placeholder="true">
+					<zona id="Z01" nome="Zona Placeholder" nacionalidade="DESCONHECIDA" data-placeholder="true" />
+				</catalogo>
+				""";
+		MapaCatalogo placeholder = FixtureMetadados.catalogoComMapa(xml).mapa();
+		assertFalse(placeholder.conferido());
 	}
 
 	@Test

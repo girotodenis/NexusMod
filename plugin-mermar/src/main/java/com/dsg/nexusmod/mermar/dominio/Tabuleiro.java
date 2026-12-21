@@ -208,9 +208,32 @@ public final class Tabuleiro {
 					direcoes.put(cardinal, adjacencia.zonaVizinha());
 				}
 			}
+			// Fronteiras diagonais cobrem as direções cardeais quando não há
+			// borda exata naquele sentido, pois as cartas de evento usam N/L/S/O.
+			for (AdjacenciaMapa adjacencia : zona.adjacencias()) {
+				if (direcaoCardinal(adjacencia.direcao()) != null) {
+					continue;
+				}
+				for (Direcao projecao : direcoesProjetadas(adjacencia.direcao())) {
+					direcoes.putIfAbsent(projecao, adjacencia.zonaVizinha());
+				}
+			}
 			direcoesMapaPorZona.put(zona.id(), direcoesMapa);
 			direcoesPorZona.put(zona.id(), direcoes);
 		}
+	}
+
+	private static List<Direcao> direcoesProjetadas(DirecaoMapa direcao) {
+		if (direcao == null) {
+			return List.of();
+		}
+		return switch (direcao) {
+			case NORDESTE -> List.of(Direcao.NORTE, Direcao.LESTE);
+			case SUDESTE -> List.of(Direcao.SUL, Direcao.LESTE);
+			case SUDOESTE -> List.of(Direcao.SUL, Direcao.OESTE);
+			case NOROESTE -> List.of(Direcao.NORTE, Direcao.OESTE);
+			default -> List.of();
+		};
 	}
 
 	private static Direcao direcaoCardinal(DirecaoMapa direcao) {

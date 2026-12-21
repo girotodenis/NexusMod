@@ -34,6 +34,22 @@ final class FixtureMetadados {
 		return carregarArquivo("mapa.xml", mapaXml);
 	}
 
+	/** Catálogo oficial do mapa rebaixado a placeholder, para testar o fallback em anel. */
+	static Catalogo catalogoComMapaPlaceholder() {
+		try (InputStream entrada = FixtureMetadados.class.getClassLoader()
+				.getResourceAsStream(DIRETORIO + "mapa.xml")) {
+			if (entrada == null) {
+				throw new IllegalStateException("mapa.xml de produção ausente no classpath");
+			}
+			String xml = new String(entrada.readAllBytes(), StandardCharsets.UTF_8);
+			xml = xml.replace("quantidade-oficial=\"17\" data-placeholder=\"false\"",
+					"quantidade-oficial=\"17\" data-placeholder=\"true\"");
+			return carregarArquivo("mapa.xml", xml);
+		} catch (java.io.IOException e) {
+			throw new IllegalStateException("não foi possível ler mapa.xml de produção", e);
+		}
+	}
+
 	static Catalogo catalogoComCartas(String cartasXml) {
 		return carregarArquivo("cartas.xml", cartasXml);
 	}

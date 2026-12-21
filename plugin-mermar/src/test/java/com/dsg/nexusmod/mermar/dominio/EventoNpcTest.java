@@ -76,11 +76,13 @@ class EventoNpcTest {
 
 		partida.rodada();
 
-		assertEquals("Z02", partida.npcPorId("NPC-FR").orElseThrow().zonaId());
-		assertEquals("Z17", partida.npcPorId("NPC-EN").orElseThrow().zonaId());
+		assertEquals("Z04", partida.npcPorId("NPC-FR").orElseThrow().zonaId(),
+				"LESTE a partir de Nassau usa a fronteira SUDESTE para Tortuga");
+		assertEquals("Z02", partida.npcPorId("NPC-EN").orElseThrow().zonaId(),
+				"OESTE a partir de Nassau usa a fronteira SUDOESTE para Havana");
 		assertEquals("Z01", partida.npcPorId("NPC-PI").orElseThrow().zonaId(),
 				"alvo no porto da mesma zona influencia a perseguição sem ataque automático");
-		assertEquals(List.of("NPC-FR:Z02", "NPC-EN:Z17", "NPC-PI:Z01"),
+		assertEquals(List.of("NPC-FR:Z04", "NPC-EN:Z02", "NPC-PI:Z01"),
 				partida.ultimaResolucaoEvento().orElseThrow().ativacoes());
 		assertEquals("EV-ATIV", partida.ultimaResolucaoEvento().orElseThrow().eventoId());
 		List<Partida.Evento> movimentos = eventosComAcao(partida, "NPC_MOVIMENTO");
@@ -318,15 +320,15 @@ class EventoNpcTest {
 
 		Partida.ResultadoAtivacaoNpc fallback = partida.ativarNpc("NPC-FR", Direcao.NORTE);
 		assertEquals(Direcao.LESTE, fallback.direcaoUsada());
-		assertEquals("Z02", fallback.zonaDestino());
+		assertEquals("Z04", fallback.zonaDestino());
 		assertNull(fallback.alvoPerseguido());
 
 		partida.inserirNpc(naval("NPC-FR", Nacao.FRANCA, "Z01"));
 		partida.definirRecompensa("J1", Nacao.FRANCA, 2);
-		posicionarNoMar(partida, "J1", "Z17");
+		posicionarNoMar(partida, "J1", "Z02");
 		Partida.ResultadoAtivacaoNpc perseguicao = partida.ativarNpc("NPC-FR", Direcao.LESTE);
 		assertEquals("J1", perseguicao.alvoPerseguido());
-		assertEquals("Z17", perseguicao.zonaDestino(), "perseguição tem prioridade sobre a direção");
+		assertEquals("Z02", perseguicao.zonaDestino(), "perseguição tem prioridade sobre a direção");
 		assertNull(perseguicao.direcaoUsada());
 	}
 

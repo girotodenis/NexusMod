@@ -80,7 +80,7 @@ class InformacoesPanelTest {
 		assertFalse(recursos.contains("SEGREDO_J2"));
 
 		String mesa = painelJ1.textoMesa();
-		assertTrue(mesa.contains("MAPA PLACEHOLDER"));
+		assertFalse(mesa.contains("MAPA PLACEHOLDER"));
 		assertTrue(mesa.contains("Zonas: 17"));
 		assertTrue(mesa.contains("Portos: 16"));
 		assertTrue(mesa.contains("Missões expostas:"));

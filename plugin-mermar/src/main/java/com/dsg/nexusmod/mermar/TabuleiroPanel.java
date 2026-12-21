@@ -12,19 +12,32 @@ import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
+import javax.imageio.ImageIO;
 import javax.swing.JPanel;
 import javax.swing.Timer;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
 import com.dsg.nexusmod.mermar.dominio.Tabuleiro;
+import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
  * Tabuleiro do Mermar pintado em Java2D com a visão pública autorizada pelo
@@ -42,13 +55,95 @@ public class TabuleiroPanel extends JPanel {
 	private static final double VELOCIDADE_NORMALIZADA_POR_SEGUNDO = 0.35;
 	private static final double PASSO_POR_QUADRO = VELOCIDADE_NORMALIZADA_POR_SEGUNDO / QUADROS_POR_SEGUNDO;
 	private static final int TOTAL_ZONAS = 17;
+	private static final int IMAGEM_LARGURA = 1088;
+	private static final int IMAGEM_ALTURA = 915;
+	private static final String RECURSO_ARTE = "mermar/arte/arte_tabuleiro.jpeg";
+	private static final Logger LOG = LoggerFactory.getLogger(TabuleiroPanel.class);
 
-	// Coordenadas normalizadas (0..1) dos centros das 17 zonas em formato de rota.
-	private static final double[][] CENTROS_ZONAS = {
-			{ 0.12, 0.20 }, { 0.31, 0.14 }, { 0.50, 0.18 }, { 0.69, 0.13 }, { 0.88, 0.21 },
-			{ 0.76, 0.41 }, { 0.56, 0.45 }, { 0.37, 0.40 }, { 0.18, 0.44 },
-			{ 0.10, 0.69 }, { 0.29, 0.66 }, { 0.49, 0.72 }, { 0.69, 0.66 }, { 0.89, 0.71 },
-			{ 0.77, 0.88 }, { 0.52, 0.90 }, { 0.27, 0.88 } };
+	// Ponto no mapa (normalizado 0..1) e marcador do porto alinhados à imagem
+	// arte_tabuleiro.jpeg: o centro fica sobre a placa com o nome da zona e o
+	// porto sobre a bandeira correspondente na arte.
+	private record LayoutZona(String id, String nome, double x, double y, double[] porto) {
+	}
+
+	private static final List<LayoutZona> LAYOUT_ZONAS = List.of(
+			layout("Z01", "Nassau", 408, 120, 312, 187),
+			layout("Z02", "Havana", 172, 344, 126, 216),
+			layout("Z03", "Old Providence", 192, 754, 187, 669),
+			layout("Z04", "Tortuga", 444, 311, 508, 362),
+			layout("Z05", "Petite Goave", 559, 538, 492, 463),
+			layout("Z06", "Basse-Terre", 913, 603, 903, 545),
+			layout("Z07", "Santo Domingo", 625, 500, 625, 461),
+			layout("Z08", "San Juan", 762, 325, 749, 462),
+			layout("Z09", "Port Royal", 207, 532, 306, 476),
+			layout("Z10", "Cartagena", 377, 661, 370, 760),
+			layout("Z11", "Caracas", 754, 682, 739, 769),
+			layout("Z12", "Curaçao", 507, 657, 641, 712),
+			layout("Z13", "St. Maarten", 889, 343, 895, 447),
+			layout("Z14", "Bridgetown", 1016, 589, 1022, 663),
+			layout("Z15", "St. John", 1005, 344, 958, 487),
+			layout("Z16", "Trinidad", 1011, 766, 924, 750),
+			layout("Z17", "Mar do Caribe", 520, 573, -1, -1));
+
+	// Percurso circular do barco decorativo seguindo adjacências reais do mapa.
+	private static final List<String> ROTA_TOKEN = List.of(
+			"Z02", "Z01", "Z04", "Z07", "Z08", "Z13", "Z15", "Z14",
+			"Z16", "Z11", "Z12", "Z10", "Z03", "Z09");
+
+	private static final double[][] CENTROS_ZONAS = LAYOUT_ZONAS.stream()
+			.map(zona -> new double[] { zona.x(), zona.y() })
+			.toArray(double[][]::new);
+
+	private static LayoutZona layout(String id, String nome, int x, int y, int portoX, int portoY) {
+		double[] porto = portoX < 0 || portoY < 0 ? null
+				: new double[] { portoX / (double) IMAGEM_LARGURA, portoY / (double) IMAGEM_ALTURA };
+		return new LayoutZona(id, nome, x / (double) IMAGEM_LARGURA, y / (double) IMAGEM_ALTURA, porto);
+	}
+
+	private static String normalizarNome(String valor) {
+		if (valor == null) {
+			return "";
+		}
+		String semAcento = Normalizer.normalize(valor, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+		return semAcento.trim().toLowerCase(Locale.ROOT);
+	}
+
+	private static LayoutZona localizarLayout(String zonaId, String nome) {
+		if (zonaId != null && !zonaId.isBlank()) {
+			for (LayoutZona zona : LAYOUT_ZONAS) {
+				if (zona.id().equalsIgnoreCase(zonaId.trim())) {
+					return zona;
+				}
+			}
+		}
+		if (nome != null && !nome.isBlank()) {
+			String alvo = normalizarNome(nome);
+			for (LayoutZona zona : LAYOUT_ZONAS) {
+				if (normalizarNome(zona.nome()).equals(alvo)) {
+					return zona;
+				}
+			}
+		}
+		return null;
+	}
+
+	private record AreaImagem(int x, int y, int largura, int altura) {
+
+		double px(double normalizadoX) {
+			return x + normalizadoX * largura;
+		}
+
+		double py(double normalizadoY) {
+			return y + normalizadoY * altura;
+		}
+	}
+
+	private static AreaImagem areaImagem(int largura, int altura) {
+		double escala = Math.min(largura / (double) IMAGEM_LARGURA, altura / (double) IMAGEM_ALTURA);
+		int larguraArte = Math.max(1, (int) Math.round(IMAGEM_LARGURA * escala));
+		int alturaArte = Math.max(1, (int) Math.round(IMAGEM_ALTURA * escala));
+		return new AreaImagem((largura - larguraArte) / 2, (altura - alturaArte) / 2, larguraArte, alturaArte);
+	}
 
 	private static final Color COR_MAR_TOPO = new Color(0x0E2A3D);
 	private static final Color COR_MAR_BASE = new Color(0x07131E);
@@ -79,6 +174,8 @@ public class TabuleiroPanel extends JPanel {
 	private BufferedImage cacheMapa;
 	private int cacheLargura;
 	private int cacheAltura;
+	private BufferedImage imagemFundo;
+	private boolean imagemFundoCarregada;
 	private boolean mapaPlaceholder = true;
 	private String avisoMapa = Tabuleiro.AVISO_MAPA_PLACEHOLDER;
 
@@ -105,24 +202,27 @@ public class TabuleiroPanel extends JPanel {
 		setDoubleBuffered(true);
 		setOpaque(true);
 		setBackground(COR_MAR_BASE);
-		setPreferredSize(new Dimension(900, 600));
+		setPreferredSize(new Dimension(900, 757));
 
-		segmentosRota = new ArrayList<>(TOTAL_ZONAS);
+		segmentosRota = new ArrayList<>(ROTA_TOKEN.size());
 		double perimetro = 0;
-		for (int i = 0; i < TOTAL_ZONAS; i++) {
-			double[] a = CENTROS_ZONAS[i];
-			double[] b = CENTROS_ZONAS[(i + 1) % TOTAL_ZONAS];
-			double dx = b[0] - a[0];
-			double dy = b[1] - a[1];
+		for (int i = 0; i < ROTA_TOKEN.size(); i++) {
+			LayoutZona a = localizarLayout(ROTA_TOKEN.get(i), null);
+			LayoutZona b = localizarLayout(ROTA_TOKEN.get((i + 1) % ROTA_TOKEN.size()), null);
+			if (a == null || b == null) {
+				continue;
+			}
+			double dx = b.x() - a.x();
+			double dy = b.y() - a.y();
 			double comprimento = Math.hypot(dx, dy);
-			segmentosRota.add(new SegmentoRota(a[0], a[1], dx, dy, comprimento));
+			segmentosRota.add(new SegmentoRota(a.x(), a.y(), dx, dy, comprimento));
 			perimetro += comprimento;
 		}
-		perimetroRota = perimetro;
+		perimetroRota = perimetro <= 0 ? 1 : perimetro;
 
 		timer = new Timer(INTERVALO_MS, e -> avancarQuadro());
 		timer.setCoalesce(true);
-		inicializarMapaPlaceholderPadrao();
+		inicializarMapaPadrao();
 	}
 
 	public void iniciarAnimacao() {
@@ -173,6 +273,37 @@ public class TabuleiroPanel extends JPanel {
 
 	static double[][] centrosZonas() {
 		return CENTROS_ZONAS.clone();
+	}
+
+	private void inicializarMapaPadrao() {
+		try {
+			MapaCatalogo mapa = Catalogo.carregar().mapa();
+			if (mapa != null && mapa.conferido()) {
+				preencherComMapaCatalogo(mapa);
+				return;
+			}
+		} catch (RuntimeException e) {
+			LOG.debug("Mapa oficial indisponível no painel; usando topologia placeholder", e);
+		}
+		inicializarMapaPlaceholderPadrao();
+	}
+
+	private void preencherComMapaCatalogo(MapaCatalogo mapa) {
+		zonasRender.clear();
+		for (ZonaMapa zona : mapa.zonas()) {
+			zonasRender.add(new ZonaRender(zona.id(), zona.nome(), zona.zonasVizinhas(), zona.possuiPorto(),
+					zona.placeholder()));
+		}
+		portosRender.clear();
+		for (Map.Entry<String, ZonaMapa> entrada : mapa.portosPorId().entrySet()) {
+			ZonaMapa zona = entrada.getValue();
+			portosRender.add(new PortoRender(entrada.getKey(), zona.porto(), zona.id(), zona.nacao().name(),
+					zona.placeholder(), false, "?", false, "?"));
+		}
+		naviosRender.clear();
+		mapaPlaceholder = false;
+		avisoMapa = "";
+		cacheMapa = null;
 	}
 
 	private void inicializarMapaPlaceholderPadrao() {
@@ -286,7 +417,7 @@ public class TabuleiroPanel extends JPanel {
 	}
 
 	public void limparVisao() {
-		inicializarMapaPlaceholderPadrao();
+		inicializarMapaPadrao();
 		repaint();
 	}
 
@@ -352,97 +483,165 @@ public class TabuleiroPanel extends JPanel {
 		g2.setPaint(new GradientPaint(0, 0, COR_MAR_TOPO, 0, altura, COR_MAR_BASE));
 		g2.fillRect(0, 0, largura, altura);
 
-		desenharOndas(g2, largura, altura);
-
-		double base = Math.min(largura, altura);
-		double raioX = Math.max(18, base * 0.075);
-		double raioY = Math.max(14, base * 0.060);
-
-		desenharAdjacencias(g2, largura, altura);
-
-		Font fonteZona = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(10, (int) Math.round(base * 0.020)));
-		g2.setFont(fonteZona);
-		FontMetrics metrics = g2.getFontMetrics();
-		for (int i = 0; i < zonasRender.size(); i++) {
-			ZonaRender zona = zonasRender.get(i);
-			double[] centro = centroNormalizado(zona.id(), i);
-			double cx = centro[0] * largura;
-			double cy = centro[1] * altura;
-			Ellipse2D.Double forma = new Ellipse2D.Double(cx - raioX, cy - raioY, raioX * 2, raioY * 2);
-
-			Color preenchimento = (i % 2 == 0 ? COR_ZONA_A : COR_ZONA_B);
-			g2.setColor(new Color(preenchimento.getRed(), preenchimento.getGreen(), preenchimento.getBlue(), 165));
-			g2.fill(forma);
-			g2.setColor(COR_ZONA_BORDA);
-			g2.setStroke(new BasicStroke(1.4f));
-			g2.draw(forma);
-
-			String rotulo = zona.id().isBlank() ? String.format("Z%02d", i + 1) : zona.id();
-			int textoX = (int) Math.round(cx - metrics.stringWidth(rotulo) / 2.0);
-			int textoY = (int) Math.round(cy + (metrics.getAscent() - metrics.getDescent()) / 2.0);
-			g2.setColor(COR_TEXTO);
-			g2.drawString(rotulo, textoX, textoY);
+		AreaImagem imagem = areaImagem(largura, altura);
+		BufferedImage arte = obterImagemFundo();
+		if (arte != null) {
+			g2.drawImage(arte, imagem.x(), imagem.y(), imagem.largura(), imagem.altura(), null);
+		} else {
+			desenharOndas(g2, largura, altura);
 		}
 
-		desenharPortos(g2, largura, altura, raioX, raioY, base);
+		double base = Math.min(largura, altura);
+		desenharAdjacencias(g2, imagem);
+		desenharZonas(g2, imagem, base);
+		desenharPortos(g2, imagem, base);
 
 		if (mapaPlaceholder) {
 			Font fonteLegenda = new Font(Font.SANS_SERIF, Font.BOLD,
 					Math.max(9, (int) Math.round(base * 0.018)));
 			g2.setFont(fonteLegenda);
+			FontMetrics metrics = g2.getFontMetrics();
+			int avisoY = altura - 14;
+			g2.setColor(new Color(7, 20, 32, 190));
+			g2.fillRect(6, avisoY - metrics.getAscent() - 3,
+					metrics.stringWidth(avisoMapa) + 12, metrics.getHeight() + 4);
 			g2.setColor(new Color(0xF2D08A));
-			g2.drawString(avisoMapa, 12, altura - 12);
+			g2.drawString(avisoMapa, 12, avisoY);
 		}
 	}
 
-	private void desenharAdjacencias(Graphics2D g2, int largura, int altura) {
+	private BufferedImage obterImagemFundo() {
+		if (!imagemFundoCarregada) {
+			imagemFundoCarregada = true;
+			try (InputStream entrada = TabuleiroPanel.class.getClassLoader().getResourceAsStream(RECURSO_ARTE)) {
+				if (entrada != null) {
+					imagemFundo = ImageIO.read(entrada);
+				}
+			} catch (IOException e) {
+				LOG.debug("Arte do tabuleiro indisponível: {}", RECURSO_ARTE, e);
+			}
+		}
+		return imagemFundo;
+	}
+
+	private void desenharAdjacencias(Graphics2D g2, AreaImagem imagem) {
 		Set<String> desenhadas = new HashSet<>();
-		g2.setColor(new Color(127, 211, 239, 70));
-		g2.setStroke(new BasicStroke(1.1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
-				new float[] { 5f, 5f }, 0f));
+		g2.setColor(new Color(159, 232, 255, 135));
+		g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f,
+				new float[] { 6f, 5f }, 0f));
 		for (int i = 0; i < zonasRender.size(); i++) {
 			ZonaRender zona = zonasRender.get(i);
-			double[] origem = centroNormalizado(zona.id(), i);
+			LayoutZona origem = posicaoZona(zona.id(), zona.nome(), i);
+			if (origem == null) {
+				continue;
+			}
 			for (String adjacente : zona.adjacentes()) {
 				String chave = zona.id().compareTo(adjacente) <= 0 ? zona.id() + "|" + adjacente
 						: adjacente + "|" + zona.id();
 				if (!desenhadas.add(chave)) {
 					continue;
 				}
-				double[] destino = centroDaZona(adjacente);
+				int indiceDestino = indiceDaZona(adjacente);
+				ZonaRender destinoRender = indiceDestino >= 0 ? zonasRender.get(indiceDestino) : null;
+				LayoutZona destino = posicaoZona(adjacente,
+						destinoRender == null ? "" : destinoRender.nome(), indiceDestino);
 				if (destino == null) {
 					continue;
 				}
-				g2.draw(new Line2D.Double(origem[0] * largura, origem[1] * altura,
-						destino[0] * largura, destino[1] * altura));
+				g2.draw(new Line2D.Double(imagem.px(origem.x()), imagem.py(origem.y()),
+						imagem.px(destino.x()), imagem.py(destino.y())));
 			}
 		}
 	}
 
-	private void desenharPortos(Graphics2D g2, int largura, int altura, double raioX, double raioY, double base) {
-		Font fontePorto = new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(8, (int) Math.round(base * 0.015)));
-		g2.setFont(fontePorto);
-		for (PortoRender porto : portosRender) {
-			double[] centro = centroDaZona(porto.zona());
-			if (centro == null) {
+	private void desenharZonas(Graphics2D g2, AreaImagem imagem, double base) {
+		Font fonteZona = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(10, (int) Math.round(base * 0.020)));
+		g2.setFont(fonteZona);
+		FontMetrics metrics = g2.getFontMetrics();
+		double raioX = Math.max(20, base * 0.070);
+		double raioY = Math.max(14, base * 0.050);
+		for (int i = 0; i < zonasRender.size(); i++) {
+			ZonaRender zona = zonasRender.get(i);
+			LayoutZona layout = posicaoZona(zona.id(), zona.nome(), i);
+			if (layout == null) {
 				continue;
 			}
-			double px = centro[0] * largura + raioX * 0.95;
-			double py = centro[1] * altura + raioY * 0.95;
-			double s = Math.max(6, base * 0.018);
-			Ellipse2D.Double marcador = new Ellipse2D.Double(px - s, py - s, s * 2, s * 2);
-			g2.setColor(new Color(0x5B4636));
-			g2.fill(marcador);
-			g2.setColor(new Color(0xF2D08A));
-			g2.setStroke(new BasicStroke(1.2f));
-			g2.draw(marcador);
-			g2.setColor(new Color(0xE6F4FA));
-			g2.drawString(porto.id(), (float) (px - s), (float) (py + s * 2.3f));
-			g2.setColor(porto.demandaRevelada() ? new Color(0x8FE3C0) : new Color(0x8A9AA8));
-			g2.drawString("D:" + porto.demandaTexto(), (float) (px + s * 2), (float) (py + s * 4.5f));
-			g2.setColor(porto.modificacaoRevelada() ? new Color(0xF2D08A) : new Color(0x8A9AA8));
-			g2.drawString("M:" + porto.modificacaoTexto(), (float) (px + s * 2), (float) (py + s * 6.3f));
+			double cx = imagem.px(layout.x());
+			double cy = imagem.py(layout.y());
+			Ellipse2D.Double forma = new Ellipse2D.Double(cx - raioX, cy - raioY, raioX * 2, raioY * 2);
+			Color preenchimento = (i % 2 == 0 ? COR_ZONA_A : COR_ZONA_B);
+			g2.setColor(new Color(preenchimento.getRed(), preenchimento.getGreen(), preenchimento.getBlue(), 60));
+			g2.fill(forma);
+			g2.setColor(new Color(127, 211, 239, 190));
+			g2.setStroke(new BasicStroke(1.3f));
+			g2.draw(forma);
+
+			String rotulo = rotuloZona(zona, i);
+			int larguraTexto = metrics.stringWidth(rotulo);
+			int alturaTexto = metrics.getHeight();
+			double placaX = cx - larguraTexto / 2.0 - 7;
+			double placaY = cy - alturaTexto / 2.0 - 2;
+			RoundRectangle2D.Double placa = new RoundRectangle2D.Double(placaX, placaY, larguraTexto + 14,
+					alturaTexto + 4, 12, 12);
+			g2.setColor(new Color(7, 20, 32, 190));
+			g2.fill(placa);
+			g2.setColor(new Color(127, 211, 239, 210));
+			g2.setStroke(new BasicStroke(1f));
+			g2.draw(placa);
+			int textoX = (int) Math.round(cx - larguraTexto / 2.0);
+			int textoY = (int) Math.round(cy - alturaTexto / 2.0 + metrics.getAscent());
+			g2.setColor(COR_TEXTO);
+			g2.drawString(rotulo, textoX, textoY);
 		}
+	}
+
+	private void desenharPortos(Graphics2D g2, AreaImagem imagem, double base) {
+		Font fontePorto = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, (int) Math.round(base * 0.014)));
+		Font fonteDetalhe = new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(7, (int) Math.round(base * 0.012)));
+		for (PortoRender porto : portosRender) {
+			LayoutZona layout = posicaoZona(porto.zona(), null, indiceDaZona(porto.zona()));
+			if (layout == null) {
+				layout = localizarPortoPorId(porto.id());
+			}
+			if (layout == null) {
+				continue;
+			}
+			double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
+			double px = imagem.px(alvo[0]);
+			double py = imagem.py(alvo[1]);
+			double r = Math.max(8, base * 0.018);
+			Ellipse2D.Double anel = new Ellipse2D.Double(px - r, py - r, r * 2, r * 2);
+			g2.setColor(new Color(242, 208, 138, 35));
+			g2.fill(anel);
+			g2.setColor(new Color(242, 208, 138, 220));
+			g2.setStroke(new BasicStroke(1.6f));
+			g2.draw(anel);
+
+			g2.setFont(fontePorto);
+			FontMetrics fmPorto = g2.getFontMetrics();
+			int textoY = (int) Math.round(py + r + fmPorto.getAscent() + 2);
+			desenharTextoComSombra(g2, porto.id(), (float) (px - fmPorto.stringWidth(porto.id()) / 2.0),
+					textoY, COR_TEXTO);
+			g2.setFont(fonteDetalhe);
+			FontMetrics fmDetalhe = g2.getFontMetrics();
+			String demanda = "D:" + porto.demandaTexto();
+			String modificacao = "M:" + porto.modificacaoTexto();
+			int yDetalhe = textoY + fmDetalhe.getHeight();
+			Color corDemanda = porto.demandaRevelada() ? new Color(0x8FE3C0) : new Color(0xC2CFDB);
+			Color corModificacao = porto.modificacaoRevelada() ? new Color(0xF2D08A) : new Color(0xC2CFDB);
+			desenharTextoComSombra(g2, demanda, (float) (px - fmDetalhe.stringWidth(demanda) / 2.0), yDetalhe,
+					corDemanda);
+			desenharTextoComSombra(g2, modificacao,
+					(float) (px - fmDetalhe.stringWidth(modificacao) / 2.0), yDetalhe + fmDetalhe.getHeight(),
+					corModificacao);
+		}
+	}
+
+	private static void desenharTextoComSombra(Graphics2D g2, String texto, float x, float y, Color cor) {
+		g2.setColor(new Color(0, 0, 0, 195));
+		g2.drawString(texto, x + 1f, y + 1f);
+		g2.setColor(cor);
+		g2.drawString(texto, x, y);
 	}
 
 	private void desenharNavios(Graphics2D g2, int largura, int altura) {
@@ -451,6 +650,7 @@ public class TabuleiroPanel extends JPanel {
 		}
 		double base = Math.min(largura, altura);
 		double s = Math.max(8, base * 0.026);
+		AreaImagem imagem = areaImagem(largura, altura);
 		int pendentes = 0;
 		for (int i = 0; i < naviosRender.size(); i++) {
 			NavioRender navio = naviosRender.get(i);
@@ -464,23 +664,22 @@ public class TabuleiroPanel extends JPanel {
 						.filter(candidato -> candidato.id().equals(navio.porto()))
 						.findFirst().orElse(null);
 				String zonaId = porto != null && !porto.zona().isBlank() ? porto.zona() : navio.zona();
-				double[] centro = centroDaZona(zonaId);
-				if (centro != null) {
-					double raioX = Math.max(18, base * 0.075);
-					double raioY = Math.max(14, base * 0.060);
-					px = centro[0] * largura + raioX * 0.95 + (i - (naviosRender.size() - 1) / 2.0) * s * 0.9;
-					py = centro[1] * altura + raioY * 0.95 - s * 1.6;
+				LayoutZona layout = posicaoZona(zonaId, null, indiceDaZona(zonaId));
+				if (layout != null) {
+					double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
+					px = imagem.px(alvo[0]) + (i - (naviosRender.size() - 1) / 2.0) * s * 0.9;
+					py = imagem.py(alvo[1]) - s * 1.8;
 					posicionado = true;
 				} else {
 					px = 0;
 					py = 0;
 				}
 			} else {
-				double[] centro = centroDaZona(navio.zona());
-				if (centro != null) {
+				LayoutZona layout = posicaoZona(navio.zona(), null, indiceDaZona(navio.zona()));
+				if (layout != null) {
 					double angulo = (Math.PI * 2 * i) / Math.max(1, naviosRender.size());
-					px = centro[0] * largura + Math.cos(angulo) * s * 1.2;
-					py = centro[1] * altura + Math.sin(angulo) * s * 1.2;
+					px = imagem.px(layout.x()) + Math.cos(angulo) * s * 1.2;
+					py = imagem.py(layout.y()) + Math.sin(angulo) * s * 1.2;
 					posicionado = true;
 				} else {
 					px = 0;
@@ -557,29 +756,54 @@ public class TabuleiroPanel extends JPanel {
 		}
 	}
 
-	private double[] centroDaZona(String zonaId) {
+	private int indiceDaZona(String zonaId) {
 		if (zonaId == null || zonaId.isBlank()) {
-			return null;
+			return -1;
 		}
 		for (int i = 0; i < zonasRender.size(); i++) {
 			if (zonasRender.get(i).id().equals(zonaId)) {
-				return centroNormalizado(zonaId, i);
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private LayoutZona posicaoZona(String zonaId, String nome, int indice) {
+		if (zonaId == null && (nome == null || nome.isBlank())) {
+			return null;
+		}
+		LayoutZona layout = localizarLayout(zonaId, nome);
+		if (layout != null) {
+			return layout;
+		}
+		if (indice < 0) {
+			return null;
+		}
+		double[] centro = CENTROS_ZONAS[Math.floorMod(indice, TOTAL_ZONAS)];
+		return new LayoutZona(zonaId == null ? "" : zonaId, nome == null ? "" : nome, centro[0], centro[1], null);
+	}
+
+	private static LayoutZona localizarPortoPorId(String portoId) {
+		if (portoId != null && portoId.length() > 1 && (portoId.charAt(0) == 'P' || portoId.charAt(0) == 'p')) {
+			try {
+				int numero = Integer.parseInt(portoId.substring(1));
+				if (numero >= 1 && numero <= LAYOUT_ZONAS.size()) {
+					return LAYOUT_ZONAS.get(numero - 1);
+				}
+			} catch (NumberFormatException ignored) {
 			}
 		}
 		return null;
 	}
 
-	private static double[] centroNormalizado(String zonaId, int indice) {
-		if (zonaId != null && zonaId.length() > 1 && (zonaId.charAt(0) == 'Z' || zonaId.charAt(0) == 'z')) {
-			try {
-				int numero = Integer.parseInt(zonaId.substring(1));
-				if (numero >= 1 && numero <= TOTAL_ZONAS) {
-					return CENTROS_ZONAS[numero - 1];
-				}
-			} catch (NumberFormatException ignored) {
-			}
+	private static String rotuloZona(ZonaRender zona, int indice) {
+		if (zona.nome() != null && !zona.nome().isBlank()) {
+			return zona.nome();
 		}
-		return CENTROS_ZONAS[Math.floorMod(indice, TOTAL_ZONAS)];
+		if (zona.id() != null && !zona.id().isBlank()) {
+			return zona.id();
+		}
+		return String.format("Z%02d", indice + 1);
 	}
 
 	private void desenharOndas(Graphics2D g2, int largura, int altura) {
@@ -603,10 +827,11 @@ public class TabuleiroPanel extends JPanel {
 
 	private void desenharToken(Graphics2D g2, int largura, int altura) {
 		PosicaoRota posicao = posicaoToken();
+		AreaImagem imagem = areaImagem(largura, altura);
 		double base = Math.min(largura, altura);
-		double px = posicao.x() * largura;
-		double py = posicao.y() * altura;
-		double angulo = Math.atan2(posicao.dy() * altura, posicao.dx() * largura);
+		double px = imagem.px(posicao.x());
+		double py = imagem.py(posicao.y());
+		double angulo = Math.atan2(posicao.dy() * imagem.altura(), posicao.dx() * imagem.largura());
 		double s = Math.max(8, base * 0.028);
 
 		Graphics2D tg = (Graphics2D) g2.create();

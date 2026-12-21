@@ -48,57 +48,43 @@ Legenda:
 - Cada borda do tabuleiro possui uma letra de direção.
 - `N`, `S`, `L` e `O` significam norte, sul, leste e oeste.
 - Para movimento em diagonal, o mapa usa combinações de bordas: `NO`, `NE`, `SO` e `SE`.
-- A adjacência real deve ser conferida visualmente no tabuleiro antes de mover.
+- As adjacências conferidas ficam no catálogo `mapa.xml` e são validadas em
+  simetria; o tabuleiro as desenha sobre a arte `arte_tabuleiro.jpeg`.
 - Não atravessar uma fronteira que não seja adjacente no mapa.
 
-## Pendência de catalogação
+## Conferência visual e alinhamento
 
-Os arquivos de texto deste projeto não mantêm uma tabela completa das 17 adjacências nem uma tabela completa das bordas impressas com destinos. Portanto, a coluna de vizinhos desta planilha organiza os portos conhecidos, mas não substitui a leitura das linhas entre as zonas no tabuleiro original.
+O mapa foi conferido contra [arte_tabuleiro.jpeg](../arte/arte_tabuleiro.jpeg)
+(nomes das zonas e posição dos portos) e a coluna de vizinhos desta planilha.
+A imagem é usada como pano de fundo do tabuleiro em `TabuleiroPanel`, com as
+coordenadas normalizadas das 17 zonas e dos 16 portos alinhadas à arte
+(`plugin-mermar/src/main/resources/mermar/arte/arte_tabuleiro.jpeg`).
 
-Para completar com exatidão, o catálogo deve registrar por zona:
+Por zona, o catálogo registra: vizinhos em cada lado, letra N/S/L/O (ou
+diagonal NO/NE/SO/SE), destino da borda, porto e nacionalidade. `Mar do Caribe`
+não possui porto nem nacionalidade.
 
-1. Os vizinhos em cada lado do polígono.
-2. A letra N, S, L ou O impressa em cada borda.
-3. Qual zona é alcançada ao sair pela borda.
-4. O porto associado e sua nacionalidade.
+## Fonte estruturada
 
-## Fonte estruturada (Sessão 01)
+O catálogo estruturado
+[`mapa.xml`](../../../plugin-mermar/src/main/resources/mermar/catalogos/mapa.xml)
+é consumido por `Catalogo.mapa()` e `Tabuleiro.mapaCatalogo()`. Com
+`data-placeholder="false"` (mapa conferido), o `Tabuleiro` deriva a malha por
+`criarTopologiaOficial()`, que valida a simetria das adjacências nos dois
+sentidos, e a preparação usa as zonas/portos do mapa.
 
-A planilha foi convertida para o catálogo estruturado
-[`mapa.xml`](../../../plugin-mermar/src/main/resources/mermar/catalogos/mapa.xml),
-ainda com `data-placeholder="true"` e `fonte` provisória, consumido por
-`Catalogo.mapa()` e `Tabuleiro.mapaCatalogo()`. Cada `<zona>` registra `id`
-(`Z01..Z17`, na ordem desta tabela), nome, porto (ausente em `Z17` = Mar do
-Caribe), nacionalidade, os `<vizinho borda="..." direcao="..." zona="..."/>` e o
-`<efeito confirmado="...">` local. A topologia placeholder em anel permanece em
-uso no `Tabuleiro` enquanto o catálogo não for conferido visualmente.
+Estado do catálogo:
 
-A validação de simetria (`MapaCatalogo.divergenciasSimetria()`) compara cada
-adjacência com a recíproca na zona vizinha, exigindo a direção oposta. Estado
-atual da planilha:
-
-- **1 divergência:** `Z04` Tortuga lista `SO -> Z09` Port Royal, mas `Z09` não
-  lista a recíproca `NE -> Z04`; as demais 16 zonas são simétricas.
+- **Simetria válida:** `Z04` Tortuga lista `SO -> Z09` Port Royal; o catálogo
+  fecha a recíproca `Z09` Port Royal `NE -> Z04` Tortuga, ausente na planilha.
 - A linha duplicada `O - Petite Goave` em Santo Domingo foi reduzida a uma única
   adjacência.
 - As grafias divergentes nas células de vizinhança (`Totuga`, `Mar do Carige`,
   `Mar do caribe`, `Base-Terre`, `Trinidade`) foram ligadas aos ids canônicos
-  das zonas; a grafia definitiva segue dependente da conferência visual.
+  das zonas (`Tortuga`, `Mar do Caribe`, `Basse-Terre`, `Trinidad`).
 - `Maracaibo` permanece registrado como pendência: consta nos portos espanhóis,
   mas não entre as 17 zonas.
-- As habilidades dos 16 portos foram extraídas da folha de referência rápida
-  ([PDF](merchants_marauder_referencia_rapida_das_habili_30001.pdf));
-  `Mar do Caribe` não possui porto nem habilidade de porto. O `mapa.xml` ainda
-  mantém os efeitos parciais anteriores e precisa ser sincronizado com esta
-  tabela.
-
-### Sessão 02 — topologia oficial no tabuleiro
-
-- `Tabuleiro.criarTopologiaOficial()` já deriva a malha (adjacências por borda,
-  direções cardinais/diagonais, nomes, portos, nacionalidades e efeitos) de
-  `mapa.xml` quando `MapaCatalogo.conferido()` for verdadeiro; a preparação
-  também usa as zonas/portos do mapa e valida capitães confirmados.
-- A topologia placeholder em anel (`criarTopologiaPlaceholder()`) continua em
-  uso em produção e nos testes enquanto `mapa.xml` permanecer
-  `data-placeholder="true"`, o que ainda depende da conferência visual das
-  bordas/adjacências e das grafias (CM-01/CM-15).
+- Efeitos locais parciais confirmados em Nassau, Havana, Old Providence, Tortuga
+  e Port Royal; as 12 demais zonas seguem com efeito não confirmado. As
+  habilidades dos 16 portos constam na folha de referência rápida
+  ([PDF](merchants_marauder_referencia_rapida_das_habili_30001.pdf)).

@@ -179,7 +179,7 @@ class TabuleiroRedeTest {
 			}
 			assertEquals(17, publicaHost.getArray("zonas").map(JsonArray::size).orElse(0));
 			assertEquals(16, publicaHost.getArray("portos").map(JsonArray::size).orElse(0));
-			assertTrue(publicaHost.getBoolean("mapaPlaceholder").orElse(false));
+			assertFalse(publicaHost.getBoolean("mapaPlaceholder").orElse(true));
 			assertTrue(publicaHost.getArray("eventos").orElseThrow().toString().contains("ENTERRO_OURO"));
 			assertFalse(publicaHost.getArray("eventos").orElseThrow().toString().contains("54321"));
 			JsonObject posicaoConvidado = navioDe(publicaHost, guestId).getObject("posicao").orElseThrow();

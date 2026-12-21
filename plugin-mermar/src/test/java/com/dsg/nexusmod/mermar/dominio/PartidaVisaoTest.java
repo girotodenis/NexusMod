@@ -100,8 +100,8 @@ class PartidaVisaoTest {
 		assertEquals(17, publicaJ1.paraJson().getArray("zonas").map(JsonArray::size).orElse(0));
 		assertEquals(16, publicaJ1.paraJson().getArray("portos").map(JsonArray::size).orElse(0));
 		assertEquals(2, publicaJ1.paraJson().getArray("navios").map(JsonArray::size).orElse(0));
-		assertTrue(publicaJ1.paraJson().getBoolean("mapaPlaceholder").orElse(false));
-		assertTrue(publicaJ1.paraJson().getString("avisoMapa").orElse("").contains("MAPA PLACEHOLDER"));
+		assertFalse(publicaJ1.paraJson().getBoolean("mapaPlaceholder").orElse(true));
+		assertEquals("", publicaJ1.paraJson().getString("avisoMapa").orElse("x"));
 
 		String demandaOculta = preparacao.demandaPorPorto().get("P02").id();
 		String modificacaoOculta = preparacao.modificacaoPorPorto().get("P02").id();

@@ -70,7 +70,7 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
-	void renderizaZonasPortosENaviosPublicosMarcandoMapaPlaceholder() {
+	void renderizaZonasPortosENaviosPublicosComMapaConferido() {
 		Partida partida = partidaRevelada();
 		partida.registrarMovimento("J2", "Z02", "");
 		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();
@@ -79,11 +79,13 @@ class TabuleiroPanelVisaoTest {
 		panel.setSize(900, 600);
 		panel.atualizarVisaoPublica(publica, "J1");
 
-		assertTrue(panel.isMapaPlaceholder());
-		assertTrue(panel.avisoMapa().contains("MAPA PLACEHOLDER"));
+		assertFalse(panel.isMapaPlaceholder());
+		assertEquals("", panel.avisoMapa());
 		assertEquals(17, panel.zonasRenderizadas().size());
 		assertEquals(16, panel.portosRenderizados().size());
 		assertEquals(2, panel.naviosRenderizados().size());
+		assertEquals("Nassau", panel.zonasRenderizadas().get(0).nome());
+		assertEquals("Havana", panel.portosRenderizados().get(1).nome());
 
 		TabuleiroPanel.NavioRender j1 = panel.naviosRenderizados().stream()
 				.filter(navio -> navio.jogador().equals("J1")).findFirst().orElseThrow();
@@ -108,7 +110,27 @@ class TabuleiroPanelVisaoTest {
 		panel.limparVisao();
 		assertTrue(panel.naviosRenderizados().isEmpty());
 		assertEquals(17, panel.zonasRenderizadas().size());
+		assertFalse(panel.isMapaPlaceholder());
+		assertEquals("Nassau", panel.zonasRenderizadas().get(0).nome());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void leAvisoDeMapaPlaceholderDaVisaoPublica() {
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", true)
+				.put("avisoMapa", "MAPA PLACEHOLDER — teste")
+				.put("zonas", com.dsg.nexusmod.json.JsonArray.of())
+				.put("portos", com.dsg.nexusmod.json.JsonArray.of())
+				.put("navios", com.dsg.nexusmod.json.JsonArray.of())
+				.build();
+
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+
 		assertTrue(panel.isMapaPlaceholder());
+		assertTrue(panel.avisoMapa().contains("MAPA PLACEHOLDER"));
 		panel.liberarRecursos();
 	}
 }

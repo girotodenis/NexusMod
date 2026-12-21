@@ -120,8 +120,10 @@ O plugin Mermar possui duas telas no grupo `Mermar`:
   público/privado da preparação. A escolha secreta de embarcação não fica mais
   nesta tela, e a sessão de rede continua ativa ao alternar para **Jogo**;
 - **Jogo** (`mermar.jogo`):
-  - tabuleiro Java2D com 17 zonas/16 portos marcados como **MAPA PLACEHOLDER**,
-    posições públicas, demandas/modificações viradas para baixo, navios e HUD;
+  - tabuleiro Java2D sobre a arte `mermar/arte/arte_tabuleiro.jpeg`, com as 17
+    zonas e 16 portos do mapa conferido (`mapa.xml`), nomes das zonas, adjacências
+    desenhadas pelos vizinhos, posições públicas, demandas/modificações viradas
+    para baixo, navios e HUD;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável e abas:
     - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores
@@ -153,11 +155,12 @@ O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
 podem ser informados `ouro`, `cargas`, `cartas`, `rumor`, `armas`,
 `especialistas` e `capturarNavio` para escolha item a item. O espólio continua
-somente na visão privada do vencedor. Com o catálogo oficial placeholder,
-capitães placeholder usam portos provisórios `P01..P16` do mapa placeholder,
-permitindo movimento e porto; os efeitos de cartas/fichas não confirmados
-continuam bloqueados e as respostas do servidor aparecem no painel de ações.
-Ainda faltam dados oficiais para uma partida completa fiel ao jogo base.
+somente na visão privada do vencedor. Com o mapa conferido, os portos
+`P01..P16` e as 17 zonas vêm do `mapa.xml`; capitães placeholder usam esses
+portos, permitindo movimento e porto, enquanto os efeitos de cartas/fichas não
+confirmados continuam bloqueados e as respostas do servidor aparecem no painel
+de ações. Ainda faltam dados oficiais para uma partida completa fiel ao jogo
+base.
 
 ## Rede, visões e consistência
 
@@ -193,13 +196,15 @@ Ainda faltam dados oficiais para uma partida completa fiel ao jogo base.
 
 ## Conteúdo autorizado e direitos
 
-- **Nenhum PDF, texto, imagem ou dado oficial protegido é distribuído no
-  JAR.** Os recursos em `src/main/resources/mermar/catalogos/` contêm apenas
-  exemplos marcados com `data-placeholder="true"` e as quantidades oficiais
-  citadas no manual (p. 2); o `Catalogo` gera os itens faltantes como
-  placeholders identificados (`343` itens no total) e registra avisos no log.
-- O mapa é uma topologia placeholder em anel; a interface exibe
-  `MAPA PLACEHOLDER` e não o apresenta como oficial.
+- **Nenhum PDF, texto ou dado oficial protegido é distribuído no JAR.** Os
+  recursos em `src/main/resources/mermar/catalogos/` mantêm os exemplos
+  marcados com `data-placeholder="true"` e as quantidades oficiais citadas no
+  manual (p. 2), exceto o mapa conferido; o `Catalogo` gera os itens faltantes
+  como placeholders identificados e registra avisos no log.
+- O tabuleiro usa como pano de fundo a arte fornecida em
+  `src/main/resources/mermar/arte/arte_tabuleiro.jpeg`, alinhada às 17 zonas e
+  16 portos do `mapa.xml` conferido (nomes e vizinhos de `zonas-e-vizinhos.md`);
+  as demais famílias do catálogo continuam em placeholder.
 - Fixtures determinísticas existem somente em `src/test` e são marcadas como
   conteúdo de teste (`fixture-teste-*`), sem valor de regra oficial.
 - Não há licença que autorize distribuir conteúdo do jogo base; qualquer

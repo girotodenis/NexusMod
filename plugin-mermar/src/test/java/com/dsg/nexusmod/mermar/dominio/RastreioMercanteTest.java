@@ -121,6 +121,7 @@ class RastreioMercanteTest {
 	void rastreioMercadorRevelaFichaEscolheNacionalidadeEPermiteDeixarPartir() {
 		Partida partida = FixtureFase09.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
 		partida.tabuleiro().definirNacaoPorto("P01", Nacao.FRANCA);
+		partida.tabuleiro().definirNacaoZona("Z01", Nacao.FRANCA);
 
 		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-Z01"));
 		assertTrue(rastreio.aplicado());

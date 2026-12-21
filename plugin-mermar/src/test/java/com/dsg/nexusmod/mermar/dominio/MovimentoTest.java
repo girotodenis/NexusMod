@@ -122,15 +122,15 @@ class MovimentoTest {
 	@Test
 	void portoProibidoPorRecompensaRespeitaOrigemEExcecaoConfigurada() {
 		Partida origem = FixtureFase06.partida();
-		origem.definirRecompensa("J1", Nacao.DESCONHECIDA, 2);
-		assertEquals(2, origem.tabuleiro().recompensa("J1", Nacao.DESCONHECIDA));
+		origem.definirRecompensa("J1", Nacao.INGLATERRA, 2);
+		assertEquals(2, origem.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
 		assertTrue(origem.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
 		Partida.ResultadoComando voltouOrigem = origem.aplicarComando("J1", 2, mover("Z01", "P01"));
 		assertTrue(voltouOrigem.aplicado(), "porto de origem é exceção à proibição");
 		assertEquals(PosicaoNavio.emPorto("Z01", "P01"), origem.posicaoNavio("J1"));
 
 		Partida partida = FixtureFase06.partida();
-		partida.definirRecompensa("J1", Nacao.DESCONHECIDA, 2);
+		partida.definirRecompensa("J1", Nacao.ESPANHA, 2);
 		assertTrue(partida.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
 		assertTrue(partida.aplicarComando("J1", 2, mover("Z02", "")).aplicado());
 		RegraJogoException proibido = assertThrows(RegraJogoException.class,
@@ -140,7 +140,7 @@ class MovimentoTest {
 		assertEquals(1, partida.acoesRestantes());
 
 		Partida comExcecao = FixtureFase06.partida();
-		comExcecao.definirRecompensa("J1", Nacao.DESCONHECIDA, 1);
+		comExcecao.definirRecompensa("J1", Nacao.ESPANHA, 1);
 		comExcecao.definirGanchos(new GanchosPartida() {
 			@Override
 			public boolean excecaoPortoProibido(Partida p, String jogadorId, Porto porto) {

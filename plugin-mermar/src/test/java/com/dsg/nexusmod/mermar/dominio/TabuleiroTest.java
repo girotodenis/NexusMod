@@ -37,6 +37,11 @@ class TabuleiroTest {
 		return new Preparacao(Catalogo.carregar(), List.of("J1", "J2"), new AleatoriedadeFixa());
 	}
 
+	private static Preparacao preparacaoMapaPlaceholder() {
+		return new Preparacao(FixtureMetadados.catalogoComMapaPlaceholder(), List.of("J1", "J2"),
+				new AleatoriedadeFixa());
+	}
+
 	private static JsonObject porto(JsonObject mesa, String id) {
 		for (var valor : mesa.getArray("portos").orElseThrow().values()) {
 			if (valor instanceof JsonObject porto && id.equals(porto.getString("id").orElse(""))) {
@@ -48,14 +53,14 @@ class TabuleiroTest {
 
 	@Test
 	void montaDezesseteZonasComTopologiaPlaceholderSimetricaE16Portos() {
-		Preparacao preparacao = preparacao();
+		Preparacao preparacao = preparacaoMapaPlaceholder();
 		Tabuleiro tabuleiro = new Tabuleiro(preparacao);
 
 		assertTrue(tabuleiro.placeholder());
 		assertTrue(tabuleiro.avisoMapa().contains("MAPA PLACEHOLDER"));
 		assertEquals(preparacao.catalogo().mapa(), tabuleiro.mapaCatalogo());
 		assertTrue(tabuleiro.mapaCatalogo().placeholder(),
-				"mapa.xml ainda placeholder mantém a topologia em anel em uso");
+				"catálogo placeholder mantém a topologia em anel em uso");
 		assertEquals(Tabuleiro.QUANTIDADE_ZONAS, tabuleiro.zonas().size());
 		assertEquals(Tabuleiro.QUANTIDADE_PORTOS, tabuleiro.portos().size());
 		assertTrue(tabuleiro.zonas().stream().allMatch(ZonaMaritima::placeholder));
@@ -84,6 +89,27 @@ class TabuleiroTest {
 			assertTrue(porto.possuiDemanda());
 			assertTrue(porto.possuiModificacao());
 		}
+	}
+
+	@Test
+	void mapaDeProducaoMontaTopologiaOficialComNomesEVizinhosDaPlanilha() {
+		Tabuleiro tabuleiro = new Tabuleiro(preparacao());
+
+		assertFalse(tabuleiro.placeholder());
+		assertEquals("", tabuleiro.avisoMapa());
+		assertEquals("Nassau", tabuleiro.zona("Z01").nome());
+		assertEquals("Port Royal", tabuleiro.zona("Z09").nome());
+		assertEquals("Mar do Caribe", tabuleiro.zona("Z17").nome());
+		assertTrue(tabuleiro.zona("Z01").adjacenteA("Z04"),
+				"Nassau se conecta a Tortuga pela borda SUDESTE");
+		assertTrue(tabuleiro.zona("Z04").adjacenteA("Z09"));
+		assertTrue(tabuleiro.zona("Z09").adjacenteA("Z04"),
+				"Port Royal recebe a recíproca NE de Tortuga");
+		assertEquals("Z04", tabuleiro.destinoNaDirecaoMapa("Z01", DirecaoMapa.SUDESTE));
+		assertEquals("Z02", tabuleiro.destinoNaDirecao("Z01", Direcao.OESTE),
+				"direção cardinal usa a fronteira SUDOESTE quando não há borda OESTE exata");
+		assertEquals(Nacao.INGLATERRA, tabuleiro.nacaoDaZona("Z01"));
+		assertFalse(tabuleiro.zona("Z17").possuiPorto());
 	}
 
 	@Test
@@ -181,8 +207,8 @@ class TabuleiroTest {
 		Carta modificacaoP02 = preparacao.modificacaoPorPorto().get("P02");
 
 		JsonObject mesa = tabuleiro.visaoPublicaJson();
-		assertTrue(mesa.getBoolean("mapaPlaceholder").orElse(false));
-		assertTrue(mesa.getString("avisoMapa").orElse("").contains("MAPA PLACEHOLDER"));
+		assertFalse(mesa.getBoolean("mapaPlaceholder").orElse(true));
+		assertEquals("", mesa.getString("avisoMapa").orElse("x"));
 		assertEquals(17, mesa.getArray("zonas").map(JsonArray::size).orElse(0));
 		assertEquals(16, mesa.getArray("portos").map(JsonArray::size).orElse(0));
 		assertEquals(17, mesa.getArray("trilhaMercadores").map(JsonArray::size).orElse(0));
