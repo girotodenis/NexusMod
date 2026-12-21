@@ -90,6 +90,7 @@ public final class Preparacao {
 	private final List<Ficha> descarteDemanda = new ArrayList<>();
 	private final List<Carta> descarteRumor = new ArrayList<>();
 	private final List<Carta> descarteGloria = new ArrayList<>();
+	private final List<Carta> descarteEvento = new ArrayList<>();
 	private final Map<String, Ficha> demandaPorPorto = new LinkedHashMap<>();
 	private final Map<String, Carta> modificacaoPorPorto = new LinkedHashMap<>();
 	private final Map<String, Ficha> mercadorPorZona = new LinkedHashMap<>();
@@ -655,6 +656,32 @@ public final class Preparacao {
 
 	public synchronized int cartasGloriaNoDescarte() {
 		return descarteGloria.size();
+	}
+
+	public synchronized void descartarCartaEvento(Carta carta) {
+		if (carta != null) {
+			descarteEvento.add(carta);
+		}
+	}
+
+	public synchronized int cartasEventoNoDescarte() {
+		return descarteEvento.size();
+	}
+
+	/** Retira fichas de demanda ainda não usadas da reserva (usado pelo evento Praga). */
+	public synchronized List<Ficha> retirarFichasDemandaReserva(int quantidade) {
+		if (quantidade <= 0) {
+			return List.of();
+		}
+		List<Ficha> reserva = baralhosFichas.get(TipoFicha.DEMANDA);
+		if (reserva == null || reserva.size() < quantidade) {
+			return List.of();
+		}
+		List<Ficha> retiradas = new ArrayList<>(quantidade);
+		for (int i = 0; i < quantidade; i++) {
+			retiradas.add(reserva.remove(0));
+		}
+		return List.copyOf(retiradas);
 	}
 
 	/** Devolve uma carta ao baralho do tipo informado e embaralha o baralho. */

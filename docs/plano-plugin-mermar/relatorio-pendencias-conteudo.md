@@ -350,3 +350,72 @@ duplicar a família.
   especiais, nacionalidades oficiais das zonas, regra exata de Port Royal,
   restrições de guerra para prêmios, hostilidade de NPCs (fase 10) e sucessão
   por casco destruído (fase 12).
+
+## Eventos e NPCs (fase 10)
+
+- **Catálogo:** as 34 cartas de evento continuam integralmente em placeholder no
+  catálogo oficial. `DetalhesCarta` passou a aceitar metadados opcionais de
+  evento em `<detalhes>` (`momento`, `manter`, filhos `<ativacao>`, `<npc>` e
+  `<parametro>`), usados apenas pelas fixtures de teste. Sem metadados
+  confirmados, a carta é tratada como placeholder: nenhuma ativação é feita e o
+  efeito é bloqueado com registro `placeholderBloqueado`, sem fallback
+  inventado. Cartas confirmadas são descartadas ao final da rodada ou mantidas
+  em `eventosAtivos` quando o metadado `manter` estiver presente.
+- **Eventos implementados (com regras provisórias onde a fonte está pendente):**
+  - `GUERRA_E_PAZ`: sem guerra sorteia duas das quatro nações e declara guerra,
+    convertendo fragatas navais das envolvidas em Man-o-Wars; com guerra
+    encerra os pares existentes e reverte as embarcações. Capitães de nação em
+    guerra não entram em porto inimigo. Tratamento de navios ausentes,
+    capturados e mudanças de controle de porto seguem pendentes.
+  - `CLEMENCIA`: durante a rodada cada capitão pode pagar 5 ouros por uma única
+    nação, exigindo exatamente uma recompensa daquela nação (`pagarPerdao`).
+    Momento exato, condição para zero recompensa e interação com outros
+    perdões seguem pendentes.
+  - `ATAQUE_SAN_JUAN`: sorteia uma nação diferente da Espanha, altera o porto
+    indicado no metadado e desloca capitães presentes para o mar no início do
+    turno; o controle é restaurado ao fim da rodada por padrão provisório.
+    Duração oficial e efeitos sobre quem já está no mar/NPCs continuam
+    pendentes.
+  - `MUITO_QUIETO`: compra e resolve dois eventos adicionais; quando ambos são
+    tempestade, apenas a de maior intensidade é aplicada. Aninhamento de outro
+    `MUITO_QUIETO`, empate de tempestades iguais e esgotamento do baralho entre
+    as compras permanecem bloqueados.
+  - `FORTE_NO_CRIME`: aumenta em 1 as recompensas inglesa e holandesa já
+    existentes, respeitando o máximo 5 de cada trilha.
+  - `PRAGA`: sorteia quatro fichas da reserva de demanda; portos cuja demanda
+    corresponde à ficha ou à mesma mercadoria ficam bloqueados e capitães
+    presentes recebem impacto em tripulação no início do turno. A duração e o
+    tratamento oficial das fichas sorteadas seguem pendentes.
+  - `TEMPESTADE`: intensidade vem do parâmetro confirmado; capitão no mar no
+    início do turno tem uma ação a menos e, ao terminar o turno fora de porto,
+    sofre a intensidade menos os sucessos de Navegação em impactos de locais
+    sorteados. Momento de avaliação de "no mar", localização aleatória oficial
+    e habilidades que ignoram tempestade continuam pendentes.
+- **NPCs:** `Npc` é limitado a um naval por nação e a uma escuna e uma fragata
+  piratas; entradas/substituições empilham o capitão anterior (`pilhaNpc`) e o
+  retorno após derrota usa a zona preservada como padrão provisório. Cartas de
+  NPC agendam a entrada para o fim da rodada indicada (padrão: rodada atual);
+  naval entra como Man-o-War quando a nação está em guerra. A pilha e o
+  momento oficial de retorno após derrota ainda exigem confirmação.
+- **Perseguição e rastreio:** `alvosEmPrioridade` compara dados reais sem
+  divulgar ouro/carga no anúncio público. Naval usa recompensa da própria
+  nação, recompensas de outras nações e guerra; pirata prioriza não piratas por
+  ouro e carga; empate completo usa a aleatoriedade injetada. Movimento segue a
+  direção do ícone com fallback horário (topologia placeholder em anel) e a
+  perseguição prioriza alvo na mesma zona ou adjacente, inclusive no porto.
+  Rastreio naval usa o maior valor entre Rastrear e o nível de recompensa do
+  alvo; pirata não rastreia em zona compartilhada com naval; dois Man-o-Wars
+  na mesma zona não rastreiam. A ordem de batalhas entre vários NPCs é
+  sorteada e registrada; o combate em si fica para a fase 11 via gancho
+  `aoEncontrarNpc`.
+- **Controle de NPC:** `ControleNpc` designa outro jogador (não o oponente) e
+  valida escolhas, impedindo fuga quando o NPC não tem menos canhões nem menos
+  tripulação que o oponente. Controlador desconectado mantém a decisão
+  aguardando (`AGUARDANDO_CONTROLADOR`), sem bot nem reatribuição automática;
+  danos de NPC sobrevivente podem ser restaurados. Escolha digital do
+  controlador, tratamento de disputa e reconexão em combate dependem de decisão
+  de produto e da fase 11.
+- **Bloqueios mantidos:** conteúdo autorizado das 34 cartas de evento e dos 18
+  capitães NPC, topologia oficial com direções, duração/detalhes pendentes das
+  cartas de evento, resolução completa dos combates e sucessão por casco
+  destruído.

@@ -61,6 +61,16 @@ public final class Turno {
 		acoesRestantes += quantidade;
 	}
 
+	public void reduzirAcoes(int quantidade) {
+		if (quantidade <= 0) {
+			return;
+		}
+		if (encerrado) {
+			throw new IllegalStateException("Turno encerrado não aceita redução de ações");
+		}
+		acoesRestantes = Math.max(0, acoesRestantes - quantidade);
+	}
+
 	public void registrarAcaoPorto() {
 		if (acaoPortoUtilizada) {
 			throw new RegraJogoException(RegraJogoException.ACAO_PORTO_LIMITE,

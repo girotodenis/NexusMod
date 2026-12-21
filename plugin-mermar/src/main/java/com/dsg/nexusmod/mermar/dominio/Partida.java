@@ -1,8 +1,10 @@
 package com.dsg.nexusmod.mermar.dominio;
 
 import java.math.BigDecimal;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -129,6 +131,67 @@ public final class Partida {
 	private record UltimaCompra(String portoId, int turnoDoJogador) {
 	}
 
+	private record EntradaNpcAgendada(int rodada, EntradaNpc entrada) {
+	}
+
+	private record EncontroNpcPendente(String jogadorId, String npcId, int ordem, String contexto) {
+	}
+
+	public record ResolucaoEvento(String eventoId, String efeito, MomentoEvento momento, boolean confirmado,
+			boolean placeholderBloqueado, boolean aplicado, boolean mantido, String detalhe,
+			List<String> ativacoes) {
+
+		public ResolucaoEvento {
+			ativacoes = ativacoes == null ? List.of() : List.copyOf(ativacoes);
+			detalhe = detalhe == null ? "" : detalhe;
+		}
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("evento", eventoId)
+					.put("efeito", efeito == null ? "" : efeito)
+					.put("momento", momento == null ? "" : momento.name())
+					.put("confirmado", confirmado)
+					.put("placeholderBloqueado", placeholderBloqueado)
+					.put("aplicado", aplicado)
+					.put("mantido", mantido)
+					.put("detalhe", detalhe)
+					.putStrings("ativacoes", ativacoes)
+					.build();
+		}
+	}
+
+	public record ResultadoAtivacaoNpc(String npcId, String zonaOrigem, String zonaDestino, Direcao direcaoUsada,
+			String alvoPerseguido) {
+
+		public JsonObject paraJson() {
+			JsonObject.Builder builder = JsonObject.builder()
+					.put("npc", npcId)
+					.put("zonaOrigem", zonaOrigem)
+					.put("zonaDestino", zonaDestino)
+					.put("direcao", direcaoUsada == null ? "" : direcaoUsada.name());
+			if (alvoPerseguido != null && !alvoPerseguido.isBlank()) {
+				builder.put("alvo", alvoPerseguido);
+			}
+			return builder.build();
+		}
+	}
+
+	public record EncontroNpc(String jogadorId, String npcId, int ordem, String contexto) {
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("jogador", jogadorId)
+					.put("npc", npcId)
+					.put("ordem", BigDecimal.valueOf(ordem))
+					.put("contexto", contexto == null ? "" : contexto)
+					.build();
+		}
+	}
+
+	private record ResultadoEfeito(boolean aplicado, boolean placeholderBloqueado, String detalhe) {
+	}
+
 	public record ResultadoComando(boolean aplicado, boolean duplicado, long sequencia, JsonObject resultado) {
 
 		public JsonObject paraJson() {
@@ -161,6 +224,19 @@ public final class Partida {
 	private final Map<String, List<Especialista>> especialistasPorJogador = new LinkedHashMap<>();
 	private final List<RegistroGloria> registrosGloria = new ArrayList<>();
 	private final Map<Nacao, Set<Nacao>> guerras = new EnumMap<>(Nacao.class);
+	private final Map<String, Npc> npcsAtivos = new LinkedHashMap<>();
+	private final Map<String, Deque<Npc>> pilhasNpc = new LinkedHashMap<>();
+	private final List<com.dsg.nexusmod.mermar.dominio.Evento> eventosDaRodada = new ArrayList<>();
+	private final List<com.dsg.nexusmod.mermar.dominio.Evento> eventosAtivos = new ArrayList<>();
+	private final List<ResolucaoEvento> resolucoesEvento = new ArrayList<>();
+	private final List<EntradaNpcAgendada> entradasNpcAgendadas = new ArrayList<>();
+	private final List<EncontroNpc> encontrosNpc = new ArrayList<>();
+	private final List<EncontroNpcPendente> encontrosNpcPendentes = new ArrayList<>();
+	private final Map<String, ControleNpc> controlesNpc = new LinkedHashMap<>();
+	private final Map<String, List<String>> demandasPragaPorEvento = new LinkedHashMap<>();
+	private final Map<String, Nacao> nacaoPortoAnteriorEvento = new LinkedHashMap<>();
+	private final Set<String> perdoesUsados = new LinkedHashSet<>();
+	private Aleatoriedade aleatoriedadeExplicita;
 	private final Tabuleiro tabuleiro;
 	private final Dado dado;
 	private final List<TestePericia> testesPericia = new ArrayList<>();
@@ -418,9 +494,12 @@ public final class Partida {
 				.put("cargaDescartada", BigDecimal.valueOf(cargaDescartada))
 				.build();
 		if (!destino.emPorto()) {
-			Optional<JanelaSuspensao> suspensao = ganchos.aoEntrarNoMar(this, jogadorId, origem, destino);
-			if (suspensao.isPresent()) {
-				abrirJanelaSuspensao(suspensao.get(), this::avancarTurnoSeSemAcoes);
+			boolean abriuSuspensao = verificarRastreioNpcs(jogadorId, "ENTRADA_MAR");
+			if (!abriuSuspensao) {
+				Optional<JanelaSuspensao> suspensao = ganchos.aoEntrarNoMar(this, jogadorId, origem, destino);
+				if (suspensao.isPresent()) {
+					abrirJanelaSuspensao(suspensao.get(), this::avancarTurnoSeSemAcoes);
+				}
 			}
 		}
 		return new ResultadoAcao(detalhe, extra, false);
@@ -465,9 +544,17 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
 						"Entrada em porto só é permitida na própria zona " + origem.zonaId());
 			}
+			if (portaBloqueadaPorPraga(porto.id())) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_BLOQUEADO,
+						"Entrada bloqueada no porto " + porto.nome() + ": efeito de Praga ativo");
+			}
 			if (tabuleiro.recompensa(jogadorId, porto.nacao()) > 0 && !portoPermitido(jogadorId, porto)) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_PROIBIDO,
 						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): recompensa ativa");
+			}
+			if (guerraProibePorto(jogadorId, porto)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_PROIBIDO,
+						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): nação em guerra");
 			}
 			return;
 		}
@@ -490,6 +577,46 @@ public final class Partida {
 			return true;
 		}
 		return ganchos.excecaoPortoProibido(this, jogadorId, porto);
+	}
+
+	private boolean guerraProibePorto(String jogadorId, Porto porto) {
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		if (capitao == null || porto.nacao() == null || porto.nacao() == Nacao.DESCONHECIDA) {
+			return false;
+		}
+		Nacao nacionalidade = capitao.nacionalidade();
+		return nacionalidade != null && nacionalidade != Nacao.DESCONHECIDA
+				&& emGuerra(nacionalidade, porto.nacao());
+	}
+
+	private boolean portaBloqueadaPorPraga(String portoId) {
+		Porto porto = tabuleiro == null ? null : tabuleiro.porto(portoId);
+		if (porto == null || porto.demanda() == null) {
+			return false;
+		}
+		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosVigentes()) {
+			if (!EfeitoCarta.PRAGA.equals(evento.efeitoCodigo())) {
+				continue;
+			}
+			List<String> demandas = demandasPragaPorEvento.get(evento.id());
+			if (demandas == null || demandas.isEmpty()) {
+				continue;
+			}
+			if (demandas.contains(porto.demanda().id())) {
+				return true;
+			}
+			String mercadoriaPorto = preparacao == null ? ""
+					: preparacao.catalogo().mercadoriaDaFicha(porto.demanda().id()).orElse("");
+			if (!mercadoriaPorto.isEmpty()) {
+				for (String demanda : demandas) {
+					String mercadoriaDemanda = preparacao.catalogo().mercadoriaDaFicha(demanda).orElse("");
+					if (mercadoriaPorto.equals(mercadoriaDemanda)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
 	}
 
 	private static boolean ehPortRoyal(Porto porto) {
@@ -2752,6 +2879,7 @@ public final class Partida {
 	private void encerrarTurnoAtual() {
 		finalizarAcaoPortoAtual();
 		if (turnoAtual != null) {
+			aplicarFimDeTurno(turnoAtual.jogadorId());
 			turnoAtual.encerrar();
 		}
 		if (encerrada || rodadaAtual == null) {
@@ -2761,6 +2889,7 @@ public final class Partida {
 		if (rodadaAtual.avancarJogador()) {
 			iniciarTurno(rodadaAtual.jogadorAtual());
 		} else {
+			finalizarRodadaAtual();
 			iniciarNovaRodada();
 		}
 	}
@@ -2768,7 +2897,15 @@ public final class Partida {
 	private void iniciarTurno(String jogadorId) {
 		turnoAtual = new Turno(jogadorId);
 		turnosJogados.merge(jogadorId, 1, Integer::sum);
+		aplicarInicioDeTurno(jogadorId);
 		versao++;
+		if (!encerrada && turnoAtual != null && turnoAtual.jogadorId().equals(jogadorId)
+				&& decisaoPendente == null) {
+			PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+			if (posicao != null && !posicao.emPorto()) {
+				verificarRastreioNpcs(jogadorId, "INICIO_TURNO");
+			}
+		}
 	}
 
 	private static String textoObrigatorio(JsonObject objeto, String chave) {
@@ -2950,12 +3087,25 @@ public final class Partida {
 		}
 		builder.put("navios", naviosPublicosJson());
 		builder.put("posicoes", posicoesPublicasJson());
+		builder.put("npcs", npcsPublicosJson());
+		builder.put("eventosResolvidos", JsonArray.of(resolucoesEvento.stream()
+				.map(ResolucaoEvento::paraJson).toArray(JsonValue[]::new)));
+		builder.put("encontrosNpc", JsonArray.of(encontrosNpc.stream()
+				.map(EncontroNpc::paraJson).toArray(JsonValue[]::new)));
 		builder.put("missoes", missoesPublicasJson());
 		builder.put("rumoresVisiveis", rumoresVisiveisJson());
 		builder.put("especialistas", especialistasPublicosJson());
 		builder.put("gloriaCausas", registrosGloriaJson());
 		builder.put("limiteMaoGloria", BigDecimal.valueOf(LIMITE_MAO_GLORIA));
 		return new VisaoPublica(builder.build());
+	}
+
+	private JsonArray npcsPublicosJson() {
+		List<JsonValue> valores = new ArrayList<>(npcsAtivos.size());
+		for (Npc npc : npcsAtivos.values()) {
+			valores.add(npc.paraJson());
+		}
+		return JsonArray.of(valores.toArray(JsonValue[]::new));
 	}
 
 	/**
@@ -3207,6 +3357,790 @@ public final class Partida {
 		return ordem;
 	}
 
+	public synchronized void definirAleatoriedade(Aleatoriedade aleatoriedade) {
+		this.aleatoriedadeExplicita = aleatoriedade;
+	}
+
+	private Aleatoriedade aleatoriedade() {
+		if (aleatoriedadeExplicita != null) {
+			return aleatoriedadeExplicita;
+		}
+		return preparacao == null ? Aleatoriedade.deProducao() : preparacao.aleatoriedade();
+	}
+
+	public synchronized Optional<com.dsg.nexusmod.mermar.dominio.Evento> eventoAtual() {
+		if (rodadaAtual == null || rodadaAtual.evento() == null) {
+			return Optional.empty();
+		}
+		return Optional.of(new com.dsg.nexusmod.mermar.dominio.Evento(rodadaAtual.evento()));
+	}
+
+	public synchronized List<com.dsg.nexusmod.mermar.dominio.Evento> eventosAtivos() {
+		return List.copyOf(eventosAtivos);
+	}
+
+	public synchronized List<ResolucaoEvento> resolucoesEvento() {
+		return List.copyOf(resolucoesEvento);
+	}
+
+	public synchronized Optional<ResolucaoEvento> ultimaResolucaoEvento() {
+		return resolucoesEvento.isEmpty() ? Optional.empty()
+				: Optional.of(resolucoesEvento.get(resolucoesEvento.size() - 1));
+	}
+
+	private List<com.dsg.nexusmod.mermar.dominio.Evento> eventosVigentes() {
+		List<com.dsg.nexusmod.mermar.dominio.Evento> vigentes = new ArrayList<>(eventosDaRodada);
+		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosAtivos) {
+			boolean repetido = vigentes.stream().anyMatch(ativo -> ativo.id().equals(evento.id()));
+			if (!repetido) {
+				vigentes.add(evento);
+			}
+		}
+		return vigentes;
+	}
+
+	private List<String> ativarNpcsDoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		List<String> resultado = new ArrayList<>();
+		if (evento == null || !evento.confirmado()) {
+			return resultado;
+		}
+		for (AtivacaoNpc ativacao : evento.ativacoes()) {
+			Npc npc = npcsAtivos.get(ativacao.chaveNpc());
+			if (npc == null) {
+				continue;
+			}
+			ResultadoAtivacaoNpc movimentacao = ativarNpcPorChaveInterno(ativacao.chaveNpc(), ativacao.direcao());
+			if (movimentacao != null) {
+				resultado.add(movimentacao.npcId() + ":" + movimentacao.zonaDestino());
+			}
+		}
+		return resultado;
+	}
+
+	private void resolverEventoDaRodada(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
+		resolverEventoDaRodada(evento, aninhado, List.of());
+	}
+
+	private void resolverEventoDaRodada(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado,
+			List<String> ativacoes) {
+		if (evento == null) {
+			return;
+		}
+		List<String> ativacoesRegistradas = ativacoes == null ? List.of() : List.copyOf(ativacoes);
+		if (evento.placeholder()) {
+			eventosDaRodada.add(evento);
+			resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(), false,
+					true, false, false,
+					"Carta de evento " + evento.id() + " em placeholder/não confirmada; efeito bloqueado",
+					ativacoesRegistradas));
+			return;
+		}
+		if (!eventosDaRodada.contains(evento)) {
+			eventosDaRodada.add(evento);
+		}
+		ResultadoEfeito efeito = aplicarEfeitoEvento(evento, aninhado);
+		resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(), true,
+				efeito.placeholderBloqueado(), efeito.aplicado(), evento.manter(), efeito.detalhe(),
+				ativacoesRegistradas));
+	}
+
+	private ResultadoEfeito aplicarEfeitoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
+		String codigo = evento.efeitoCodigo();
+		if (evento.entradaNpc().isPresent() || EfeitoCarta.NPC_ENTRADA.equals(codigo)) {
+			return aplicarEntradaNpcEvento(evento);
+		}
+		return switch (codigo) {
+			case EfeitoCarta.GUERRA_E_PAZ -> aplicarGuerraEPaz(evento);
+			case EfeitoCarta.CLEMENCIA -> new ResultadoEfeito(true, false,
+					"Perdão disponível no próximo turno de cada capitão (custo 5 ouros, recompensa máxima 1)");
+			case EfeitoCarta.ATAQUE_SAN_JUAN -> aplicarAtaqueSanJuan(evento);
+			case EfeitoCarta.MUITO_QUIETO -> aplicarMuitoQuieto(evento, aninhado);
+			case EfeitoCarta.FORTE_NO_CRIME -> aplicarForteNoCrime(evento);
+			case EfeitoCarta.PRAGA -> aplicarPraga(evento);
+			case EfeitoCarta.TEMPESTADE -> aplicarTempestade(evento);
+			default -> new ResultadoEfeito(false, false,
+					"Efeito confirmado não implementado nesta fase: " + codigo);
+		};
+	}
+
+	private ResultadoEfeito aplicarGuerraEPaz(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		List<Nacao[]> guerrasAtuais = new ArrayList<>();
+		for (Nacao primeira : Nacao.values()) {
+			Set<Nacao> contra = guerras.get(primeira);
+			if (contra == null) {
+				continue;
+			}
+			for (Nacao segunda : contra) {
+				if (primeira.ordinal() < segunda.ordinal()) {
+					guerrasAtuais.add(new Nacao[] { primeira, segunda });
+				}
+			}
+		}
+		if (!guerrasAtuais.isEmpty()) {
+			for (Nacao[] par : guerrasAtuais) {
+				encerrarGuerra(par[0], par[1]);
+			}
+			return new ResultadoEfeito(true, false, "Guerra encerrada; embarcações navais voltam a fragatas");
+		}
+		List<Nacao> conhecidas = new ArrayList<>(List.of(Nacao.ESPANHA, Nacao.INGLATERRA, Nacao.FRANCA,
+				Nacao.HOLANDA));
+		Nacao primeira = conhecidas.remove(aleatoriedade().proximoInt(conhecidas.size()));
+		Nacao segunda = conhecidas.remove(aleatoriedade().proximoInt(conhecidas.size()));
+		definirGuerra(primeira, segunda);
+		return new ResultadoEfeito(true, false,
+				"Guerra declarada entre " + primeira.name() + " e " + segunda.name()
+						+ "; fragatas navais das nações envolvidas viram Man-o-Wars");
+	}
+
+	private ResultadoEfeito aplicarAtaqueSanJuan(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		String portoId = portoDoEvento(evento);
+		if (portoId == null || tabuleiro == null || tabuleiro.porto(portoId) == null) {
+			return new ResultadoEfeito(false, false,
+					"Porto do evento de San Juan não confirmado no mapa: " + portoId);
+		}
+		List<Nacao> candidatas = new ArrayList<>(List.of(Nacao.INGLATERRA, Nacao.FRANCA, Nacao.HOLANDA));
+		Nacao escolhida = candidatas.get(aleatoriedade().proximoInt(candidatas.size()));
+		Porto porto = tabuleiro.porto(portoId);
+		nacaoPortoAnteriorEvento.putIfAbsent(evento.id(), porto.nacao());
+		tabuleiro.definirNacaoPorto(portoId, escolhida);
+		return new ResultadoEfeito(true, false,
+				"Porto " + portoId + " passa a " + escolhida.name() + " até o fim do efeito");
+	}
+
+	private ResultadoEfeito aplicarMuitoQuieto(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
+		if (aninhado) {
+			return new ResultadoEfeito(false, false, "Evento Muito quieto aninhado permanece bloqueado (pendência)");
+		}
+		if (preparacao == null || preparacao.cartasRestantes(TipoCarta.EVENTO) < 2) {
+			return new ResultadoEfeito(false, false,
+					"Baralho de eventos insuficiente para comprar os dois eventos de Muito quieto");
+		}
+		com.dsg.nexusmod.mermar.dominio.Evento primeiro = new com.dsg.nexusmod.mermar.dominio.Evento(preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow());
+		com.dsg.nexusmod.mermar.dominio.Evento segundo = new com.dsg.nexusmod.mermar.dominio.Evento(preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow());
+		List<String> ativacoesPrimeiro = ativarNpcsDoEvento(primeiro);
+		List<String> ativacoesSegundo = ativarNpcsDoEvento(segundo);
+		boolean ambosTempestade = EfeitoCarta.TEMPESTADE.equals(primeiro.efeitoCodigo())
+				&& EfeitoCarta.TEMPESTADE.equals(segundo.efeitoCodigo());
+		if (ambosTempestade) {
+			int i1 = primeiro.parametroInteiro("intensidade", 0);
+			int i2 = segundo.parametroInteiro("intensidade", 0);
+			com.dsg.nexusmod.mermar.dominio.Evento maior = i1 >= i2 ? primeiro : segundo;
+			com.dsg.nexusmod.mermar.dominio.Evento menor = i1 >= i2 ? segundo : primeiro;
+			List<String> ativacoesMaior = i1 >= i2 ? ativacoesPrimeiro : ativacoesSegundo;
+			resolverEventoDaRodada(maior, true, ativacoesMaior);
+			eventosDaRodada.add(menor);
+			resolucoesEvento.add(new ResolucaoEvento(menor.id(), menor.efeitoCodigo(), menor.momento(), false,
+					false, false, false, "Tempestade de menor intensidade ignorada (Muito quieto)", List.of()));
+			return new ResultadoEfeito(true, false,
+					"Dois eventos comprados e resolvidos; apenas a tempestade de maior intensidade aplicada");
+		}
+		resolverEventoDaRodada(primeiro, true, ativacoesPrimeiro);
+		resolverEventoDaRodada(segundo, true, ativacoesSegundo);
+		return new ResultadoEfeito(true, false, "Dois eventos comprados e resolvidos");
+	}
+
+	private ResultadoEfeito aplicarForteNoCrime(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		int aumentos = 0;
+		for (String jogador : jogadores) {
+			if (tabuleiro == null) {
+				break;
+			}
+			if (tabuleiro.recompensa(jogador, Nacao.INGLATERRA) > 0) {
+				adicionarRecompensa(jogador, Nacao.INGLATERRA, 1, "EVENTO_FORTE_NO_CRIME");
+				aumentos++;
+			}
+			if (tabuleiro.recompensa(jogador, Nacao.HOLANDA) > 0) {
+				adicionarRecompensa(jogador, Nacao.HOLANDA, 1, "EVENTO_FORTE_NO_CRIME");
+				aumentos++;
+			}
+		}
+		return new ResultadoEfeito(true, false,
+				"Recompensas inglesas e holandesas existentes aumentadas (" + aumentos + " aumento(s))");
+	}
+
+	private ResultadoEfeito aplicarPraga(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		int quantidade = evento.parametroInteiro("fichas", 4);
+		if (preparacao == null || quantidade <= 0) {
+			return new ResultadoEfeito(false, false, "Fichas de demanda insuficientes para Praga");
+		}
+		List<Ficha> fichas = preparacao.retirarFichasDemandaReserva(quantidade);
+		if (fichas.size() < quantidade) {
+			return new ResultadoEfeito(false, false, "Fichas de demanda insuficientes para Praga");
+		}
+		List<String> ids = fichas.stream().map(Ficha::id).toList();
+		demandasPragaPorEvento.put(evento.id(), ids);
+		return new ResultadoEfeito(true, false,
+				"Praga: " + ids.size() + " fichas de demanda sorteadas; portos correspondentes inacessíveis");
+	}
+
+	private ResultadoEfeito aplicarTempestade(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		int intensidade = evento.parametroInteiro("intensidade", 0);
+		if (intensidade <= 0) {
+			return new ResultadoEfeito(false, false,
+					"Tempestade sem intensidade confirmada (parâmetro 'intensidade')");
+		}
+		return new ResultadoEfeito(true, false,
+				"Tempestade intensidade " + intensidade + " ativa até o fim da rodada");
+	}
+
+	private ResultadoEfeito aplicarEntradaNpcEvento(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		Optional<EntradaNpc> entradaOpt = evento.entradaNpc();
+		if (entradaOpt.isEmpty()) {
+			return new ResultadoEfeito(false, true,
+					"Carta de NPC " + evento.id() + " sem dados de entrada confirmados");
+		}
+		EntradaNpc entrada = entradaOpt.get();
+		if (entrada.placeholder()) {
+			return new ResultadoEfeito(false, true,
+					"Carta de NPC " + evento.id() + " em placeholder; entrada bloqueada");
+		}
+		if (entrada.zonaId().isBlank()) {
+			return new ResultadoEfeito(false, false,
+					"Carta de NPC " + evento.id() + " sem zona de entrada");
+		}
+		if (tabuleiro != null && tabuleiro.zona(entrada.zonaId()) == null) {
+			return new ResultadoEfeito(false, false,
+					"Zona de entrada do NPC não confirmada no tabuleiro: " + entrada.zonaId());
+		}
+		int rodadaEntrada = entrada.rodada() <= 0
+				? (rodadaAtual == null ? 0 : rodadaAtual.numero())
+				: entrada.rodada();
+		entradasNpcAgendadas.add(new EntradaNpcAgendada(rodadaEntrada, entrada));
+		return new ResultadoEfeito(true, false,
+				"NPC " + entrada.id() + " agendado para o final da rodada " + rodadaEntrada
+						+ " em " + entrada.zonaId());
+	}
+
+	private String portoDoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		String porto = evento.parametro("porto");
+		if (porto == null || porto.isBlank()) {
+			porto = evento.local();
+		}
+		return porto == null || porto.isBlank() ? null : porto.trim();
+	}
+
+	private void aplicarInicioDeTurno(String jogadorId) {
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null) {
+			return;
+		}
+		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosVigentes()) {
+			if (!evento.confirmado()) {
+				continue;
+			}
+			if (EfeitoCarta.ATAQUE_SAN_JUAN.equals(evento.efeitoCodigo())) {
+				String portoId = portoDoEvento(evento);
+				Porto porto = tabuleiro == null || portoId == null ? null : tabuleiro.porto(portoId);
+				if (porto != null && posicao.emPorto() && posicao.portoId().equals(portoId)) {
+					PosicaoNavio destino = PosicaoNavio.noMar(porto.zonaId());
+					posicoesNavios.put(jogadorId, destino);
+					posicao = destino;
+					registrarEventoPublico(jogadorId, "EVENTO",
+							"Ataque em San Juan: capitão deslocado do porto " + portoId + " para o mar da zona "
+									+ porto.zonaId());
+				}
+			}
+			if (EfeitoCarta.PRAGA.equals(evento.efeitoCodigo()) && posicao.emPorto()
+					&& portaBloqueadaPorPraga(posicao.portoId())) {
+				int atual = danoDe(jogadorId, LocalImpacto.TRIPULACAO);
+				definirDano(jogadorId, LocalImpacto.TRIPULACAO, atual + 1);
+				registrarEventoPublico(jogadorId, "EVENTO",
+						"Praga: impacto em tripulação no porto " + posicao.portoId());
+			}
+		}
+		int intensidade = intensidadeTempestadeAtual();
+		if (intensidade > 0 && !posicao.emPorto() && turnoAtual != null) {
+			turnoAtual.reduzirAcoes(1);
+			registrarEventoPublico(jogadorId, "TEMPESTADE",
+					"Tempestade (intensidade " + intensidade + "): uma ação a menos neste turno");
+		}
+	}
+
+	private int intensidadeTempestadeAtual() {
+		int maior = 0;
+		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosVigentes()) {
+			if (evento.confirmado() && EfeitoCarta.TEMPESTADE.equals(evento.efeitoCodigo())) {
+				maior = Math.max(maior, evento.parametroInteiro("intensidade", 0));
+			}
+		}
+		return maior;
+	}
+
+	private void aplicarFimDeTurno(String jogadorId) {
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		int intensidade = intensidadeTempestadeAtual();
+		if (posicao == null || posicao.emPorto() || intensidade <= 0) {
+			return;
+		}
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.NAVEGACAO, "TEMPESTADE");
+		int impactos = Math.max(0, intensidade - teste.sucessos());
+		List<String> locais = new ArrayList<>();
+		for (int i = 0; i < impactos; i++) {
+			LocalImpacto local = LocalImpacto.values()[aleatoriedade().proximoInt(LocalImpacto.values().length)];
+			if (local != LocalImpacto.CASCO && localDestruido(jogadorId, local)) {
+				local = LocalImpacto.CASCO;
+			}
+			definirDano(jogadorId, local, danoDe(jogadorId, local) + 1);
+			locais.add(local.name());
+		}
+		String detalhe = "Fim de turno no mar durante tempestade: " + impactos + " impacto(s)"
+				+ (locais.isEmpty() ? "" : " em " + String.join(", ", locais));
+		registrarEventoPublico(jogadorId, "TEMPESTADE", detalhe);
+		registrarMensagemPrivada(jogadorId, detalhe + " (sucessos de Navegação: " + teste.sucessos() + ")");
+	}
+
+	private void finalizarRodadaAtual() {
+		int numero = rodadaAtual == null ? 0 : rodadaAtual.numero();
+		List<EntradaNpcAgendada> paraAplicar = new ArrayList<>();
+		for (EntradaNpcAgendada agendada : entradasNpcAgendadas) {
+			if (agendada.rodada() <= numero) {
+				paraAplicar.add(agendada);
+			}
+		}
+		entradasNpcAgendadas.removeAll(paraAplicar);
+		for (EntradaNpcAgendada agendada : paraAplicar) {
+			processarEntradaNpc(agendada.entrada());
+		}
+		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosDaRodada) {
+			if (evento.confirmado() && evento.manter()) {
+				boolean existente = eventosAtivos.stream().anyMatch(ativo -> ativo.id().equals(evento.id()));
+				if (!existente) {
+					eventosAtivos.add(evento);
+				}
+			} else {
+				if (preparacao != null) {
+					preparacao.descartarCartaEvento(evento.carta());
+				}
+				demandasPragaPorEvento.remove(evento.id());
+				Nacao anterior = nacaoPortoAnteriorEvento.remove(evento.id());
+				if (anterior != null && tabuleiro != null) {
+					String portoId = portoDoEvento(evento);
+					if (portoId != null && tabuleiro.porto(portoId) != null) {
+						tabuleiro.definirNacaoPorto(portoId, anterior);
+					}
+				}
+			}
+		}
+		eventosDaRodada.clear();
+	}
+
+	public synchronized Optional<Npc> npcPorId(String npcId) {
+		if (npcId == null) {
+			return Optional.empty();
+		}
+		return npcsAtivos.values().stream().filter(npc -> npc.id().equals(npcId)).findFirst();
+	}
+
+	public synchronized Optional<Npc> npcPorChave(String chave) {
+		return chave == null ? Optional.empty() : Optional.ofNullable(npcsAtivos.get(chave));
+	}
+
+	public synchronized List<Npc> npcs() {
+		return List.copyOf(npcsAtivos.values());
+	}
+
+	public synchronized List<Npc> pilhaNpc(String chave) {
+		Deque<Npc> pilha = chave == null ? null : pilhasNpc.get(chave);
+		return pilha == null ? List.of() : List.copyOf(pilha);
+	}
+
+	public synchronized void inserirNpc(Npc npc) {
+		Objects.requireNonNull(npc, "NPC é obrigatório");
+		if (tabuleiro != null && tabuleiro.zona(npc.zonaId()) == null) {
+			throw new RegraJogoException(RegraJogoException.EVENTO_INVALIDO,
+					"Zona do NPC não existe no tabuleiro: " + npc.zonaId());
+		}
+		String chave = npc.chave();
+		Npc anterior = npcsAtivos.put(chave, npc);
+		if (anterior != null) {
+			pilhasNpc.computeIfAbsent(chave, valor -> new ArrayDeque<>()).push(anterior.copia());
+		}
+		registrarEventoPublico(jogadores.get(0), "NPC_ENTRADA",
+				"NPC " + npc.id() + " (" + npc.capitao() + ") entrou na zona " + npc.zonaId());
+		versao++;
+	}
+
+	public synchronized void processarEntradaNpc(EntradaNpc entrada) {
+		Objects.requireNonNull(entrada, "Entrada de NPC é obrigatória");
+		boolean emGuerra = entrada.categoria() == CategoriaNpc.NAVAL && nacaoEmGuerra(entrada.nacao());
+		inserirNpc(entrada.criarNpc(emGuerra));
+	}
+
+	public synchronized boolean removerNpcDerrotado(String npcId) {
+		Npc npc = npcPorId(npcId).orElse(null);
+		if (npc == null) {
+			return false;
+		}
+		String chave = npc.chave();
+		npcsAtivos.remove(chave);
+		Deque<Npc> pilha = pilhasNpc.get(chave);
+		if (pilha != null && !pilha.isEmpty()) {
+			Npc retorno = pilha.pop();
+			npcsAtivos.put(chave, retorno);
+			registrarEventoPublico(jogadores.get(0), "NPC_RETORNO",
+					"NPC " + retorno.id() + " retorna à zona " + retorno.zonaId());
+		}
+		controlesNpc.remove(npcId);
+		versao++;
+		return true;
+	}
+
+	public synchronized ResultadoAtivacaoNpc ativarNpc(String npcId, Direcao direcao) {
+		Npc npc = npcPorId(npcId).orElse(null);
+		return npc == null ? null : ativarNpcPorChaveInterno(npc.chave(), direcao);
+	}
+
+	public synchronized ResultadoAtivacaoNpc ativarNpcPorChave(String chave, Direcao direcao) {
+		return ativarNpcPorChaveInterno(chave, direcao);
+	}
+
+	private ResultadoAtivacaoNpc ativarNpcPorChaveInterno(String chave, Direcao direcao) {
+		Npc npc = npcsAtivos.get(chave);
+		if (npc == null) {
+			return null;
+		}
+		String origem = npc.zonaId();
+		List<String> alvos = alvosEmPrioridadeInterno(npc);
+		String alvo = alvos.isEmpty() ? null : alvos.get(0);
+		String destino = null;
+		Direcao usada = null;
+		if (alvo != null) {
+			PosicaoNavio posicaoAlvo = posicoesNavios.get(alvo);
+			if (posicaoAlvo != null) {
+				destino = posicaoAlvo.zonaId();
+			}
+		}
+		if (destino == null && tabuleiro != null) {
+			Direcao tentativa = direcao == null ? Direcao.NORTE : direcao;
+			for (int i = 0; i < Direcao.values().length; i++) {
+				String candidato = tabuleiro.destinoNaDirecao(origem, tentativa);
+				if (candidato != null && !candidato.isBlank()) {
+					destino = candidato;
+					usada = tentativa;
+					break;
+				}
+				tentativa = tentativa.horaria();
+			}
+		}
+		if (destino == null) {
+			return new ResultadoAtivacaoNpc(npc.id(), origem, origem, null, alvo);
+		}
+		if (!destino.equals(origem)) {
+			npc.moverPara(destino);
+		}
+		String detalhe = alvo != null
+				? "NPC " + npc.id() + " perseguiu alvo na zona " + npc.zonaId()
+				: "NPC " + npc.id() + " moveu para " + npc.zonaId()
+						+ (usada == null ? "" : " (direção " + usada.name() + ")");
+		registrarEventoPublico(jogadores.get(0), "NPC_MOVIMENTO", detalhe);
+		versao++;
+		return new ResultadoAtivacaoNpc(npc.id(), origem, npc.zonaId(), usada, alvo);
+	}
+
+	public synchronized List<String> alvosEmPrioridade(String npcId) {
+		Npc npc = npcPorId(npcId).orElse(null);
+		return npc == null ? List.of() : alvosEmPrioridadeInterno(npc);
+	}
+
+	private List<String> alvosEmPrioridadeInterno(Npc npc) {
+		if (tabuleiro == null) {
+			return List.of();
+		}
+		ZonaMaritima zonaNpc = tabuleiro.zona(npc.zonaId());
+		List<AlvoPriorizado> candidatos = new ArrayList<>();
+		for (String jogador : jogadores) {
+			PosicaoNavio posicao = posicoesNavios.get(jogador);
+			if (posicao == null) {
+				continue;
+			}
+			boolean mesmaOuAdjacente = posicao.zonaId().equals(npc.zonaId())
+					|| (zonaNpc != null && zonaNpc.adjacenteA(posicao.zonaId()));
+			if (!mesmaOuAdjacente || !alvoElegivel(npc, jogador)) {
+				continue;
+			}
+			candidatos.add(new AlvoPriorizado(jogador, prioridadeAlvo(npc, jogador)));
+		}
+		candidatos.sort((a, b) -> compararPrioridade(b.prioridade(), a.prioridade()));
+		List<AlvoPriorizado> ordenados = new ArrayList<>();
+		int inicio = 0;
+		while (inicio < candidatos.size()) {
+			int fim = inicio + 1;
+			while (fim < candidatos.size()
+					&& compararPrioridade(candidatos.get(inicio).prioridade(), candidatos.get(fim).prioridade()) == 0) {
+				fim++;
+			}
+			List<AlvoPriorizado> grupo = new ArrayList<>(candidatos.subList(inicio, fim));
+			aleatoriedade().embaralhar(grupo);
+			ordenados.addAll(grupo);
+			inicio = fim;
+		}
+		return ordenados.stream().map(AlvoPriorizado::jogadorId).toList();
+	}
+
+	private record AlvoPriorizado(String jogadorId, int[] prioridade) {
+	}
+
+	private static int compararPrioridade(int[] primeiro, int[] segundo) {
+		int limite = Math.min(primeiro.length, segundo.length);
+		for (int i = 0; i < limite; i++) {
+			int comparacao = Integer.compare(primeiro[i], segundo[i]);
+			if (comparacao != 0) {
+				return comparacao;
+			}
+		}
+		return 0;
+	}
+
+	private boolean alvoElegivel(Npc npc, String jogadorId) {
+		if (npc.categoria() == CategoriaNpc.NAVAL) {
+			int propria = tabuleiro == null ? 0 : tabuleiro.recompensa(jogadorId, npc.nacao());
+			int outras = recompensasDeOutrasNacoes(jogadorId, npc.nacao());
+			return propria > 0 || outras > 0 || capitaoEmGuerraCom(jogadorId, npc.nacao());
+		}
+		return !ehPirata(jogadorId);
+	}
+
+	private int[] prioridadeAlvo(Npc npc, String jogadorId) {
+		if (npc.categoria() == CategoriaNpc.NAVAL) {
+			int propria = tabuleiro == null ? 0 : tabuleiro.recompensa(jogadorId, npc.nacao());
+			int outras = recompensasDeOutrasNacoes(jogadorId, npc.nacao());
+			int guerra = capitaoEmGuerraCom(jogadorId, npc.nacao()) ? 1 : 0;
+			return new int[] { propria, outras, guerra };
+		}
+		int ouro = ouroDe(jogadorId);
+		int carga = cargaDe(jogadorId).size();
+		return new int[] { ouro, carga, 0 };
+	}
+
+	private int recompensasDeOutrasNacoes(String jogadorId, Nacao nacaoIgnorada) {
+		if (tabuleiro == null) {
+			return 0;
+		}
+		int total = 0;
+		for (Nacao nacao : Nacao.values()) {
+			if (nacao == Nacao.DESCONHECIDA || nacao == nacaoIgnorada) {
+				continue;
+			}
+			total += tabuleiro.recompensa(jogadorId, nacao);
+		}
+		return total;
+	}
+
+	private boolean capitaoEmGuerraCom(String jogadorId, Nacao nacaoNpc) {
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		if (capitao == null || capitao.nacionalidade() == null
+				|| capitao.nacionalidade() == Nacao.DESCONHECIDA || nacaoNpc == null) {
+			return false;
+		}
+		return emGuerra(capitao.nacionalidade(), nacaoNpc);
+	}
+
+	public synchronized int valorRastreioNpc(String npcId, String jogadorAlvo) {
+		Npc npc = npcPorId(npcId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.EVENTO_INVALIDO, "NPC desconhecido: " + npcId));
+		validarJogador(jogadorAlvo);
+		int pericia = npc.pericias().rastrear();
+		if (npc.categoria() == CategoriaNpc.NAVAL && tabuleiro != null) {
+			return Math.max(pericia, tabuleiro.recompensa(jogadorAlvo, npc.nacao()));
+		}
+		return pericia;
+	}
+
+	public synchronized List<Npc> npcsHostisNaZona(String jogadorId) {
+		validarJogador(jogadorId);
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null) {
+			return List.of();
+		}
+		List<Npc> hostis = new ArrayList<>();
+		for (Npc npc : npcsAtivos.values()) {
+			if (npc.zonaId().equals(posicao.zonaId()) && alvoElegivel(npc, jogadorId)) {
+				hostis.add(npc);
+			}
+		}
+		return hostis;
+	}
+
+	private boolean rastreioPermitido(Npc npc, String jogadorId) {
+		if (npc.categoria() == CategoriaNpc.PIRATA) {
+			for (Npc outro : npcsAtivos.values()) {
+				if (outro != npc && outro.categoria() == CategoriaNpc.NAVAL
+						&& outro.zonaId().equals(npc.zonaId())) {
+					return false;
+				}
+			}
+		}
+		if (npc.embarcacao() == TipoNavio.MAN_O_WAR) {
+			long manOWars = npcsAtivos.values().stream()
+					.filter(outro -> outro.zonaId().equals(npc.zonaId())
+							&& outro.embarcacao() == TipoNavio.MAN_O_WAR)
+					.count();
+			if (manOWars >= 2) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private boolean verificarRastreioNpcs(String jogadorId, String contexto) {
+		if (tabuleiro == null || preparacao == null || decisaoPendente != null) {
+			return false;
+		}
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null || posicao.emPorto()) {
+			return false;
+		}
+		List<Npc> candidatos = new ArrayList<>();
+		for (Npc npc : npcsAtivos.values()) {
+			if (!npc.zonaId().equals(posicao.zonaId())) {
+				continue;
+			}
+			if (!alvoElegivel(npc, jogadorId) || !rastreioPermitido(npc, jogadorId)) {
+				continue;
+			}
+			candidatos.add(npc);
+		}
+		if (candidatos.isEmpty()) {
+			return false;
+		}
+		List<Npc> encontraram = new ArrayList<>();
+		for (Npc npc : candidatos) {
+			int valor = valorRastreioNpc(npc.id(), jogadorId);
+			String idTeste = "T" + (proximoTesteId++);
+			TestePericia teste = TestePericia.executar(idTeste, "NPC:" + npc.id(), Pericia.RASTREAR, valor,
+					List.of(), TestePericia.Criterio.SUCESSO, "NPC_RASTREIO:" + contexto, dado);
+			testesPericia.add(teste);
+			if (teste.sucesso()) {
+				encontraram.add(npc);
+				registrarEventoPublico(jogadores.get(0), "NPC_RASTREIO",
+						"NPC " + npc.id() + " rastreou " + jogadorId + " (" + contexto + ")");
+			}
+		}
+		if (encontraram.isEmpty()) {
+			return false;
+		}
+		aleatoriedade().embaralhar(encontraram);
+		for (int i = 0; i < encontraram.size(); i++) {
+			Npc npc = encontraram.get(i);
+			int ordem = i + 1;
+			encontrosNpc.add(new EncontroNpc(jogadorId, npc.id(), ordem, contexto));
+			encontrosNpcPendentes.add(new EncontroNpcPendente(jogadorId, npc.id(), ordem, contexto));
+		}
+		return processarProximosEncontrosNpc();
+	}
+
+	private boolean processarProximosEncontrosNpc() {
+		while (!encontrosNpcPendentes.isEmpty()) {
+			EncontroNpcPendente encontro = encontrosNpcPendentes.remove(0);
+			Optional<JanelaSuspensao> janela = ganchos.aoEncontrarNpc(this, encontro.jogadorId(),
+					encontro.npcId(), encontro.ordem());
+			if (janela.isPresent()) {
+				abrirJanelaSuspensao(janela.get(), () -> processarProximosEncontrosNpc());
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public synchronized List<EncontroNpc> encontrosNpc() {
+		return List.copyOf(encontrosNpc);
+	}
+
+	public synchronized ControleNpc designarControleNpc(String npcId, String controladorId, String oponenteId) {
+		validarJogador(controladorId);
+		validarJogador(oponenteId);
+		Npc npc = npcPorId(npcId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.EVENTO_INVALIDO, "NPC desconhecido: " + npcId));
+		ControleNpc controle = new ControleNpc(npc.id(), oponenteId, controladorId);
+		controlesNpc.put(npc.id(), controle);
+		registrarEventoPublico(jogadores.get(0), "NPC_CONTROLE",
+				"NPC " + npc.id() + " controlado por " + controladorId + " contra " + oponenteId);
+		versao++;
+		return controle;
+	}
+
+	public synchronized Optional<ControleNpc> controleNpc(String npcId) {
+		return npcId == null ? Optional.empty() : Optional.ofNullable(controlesNpc.get(npcId.trim()));
+	}
+
+	public synchronized List<ControleNpc> controlesNpc() {
+		return List.copyOf(controlesNpc.values());
+	}
+
+	public synchronized void marcarControladorNpcDesconectado(String npcId) {
+		ControleNpc controle = exigirControleNpc(npcId);
+		controle.marcarDesconectado();
+		versao++;
+	}
+
+	public synchronized void reconectarControladorNpc(String npcId) {
+		ControleNpc controle = exigirControleNpc(npcId);
+		controle.reconectar();
+		versao++;
+	}
+
+	public synchronized void validarEscolhaNpc(String npcId, String acao, int canhoesOponente,
+			int tripulacaoOponente) {
+		ControleNpc controle = exigirControleNpc(npcId);
+		Npc npc = npcPorId(npcId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.EVENTO_INVALIDO, "NPC desconhecido: " + npcId));
+		controle.validarEscolha(acao, npc.canhoesAtuais(), npc.tripulacaoAtual(), canhoesOponente,
+				tripulacaoOponente);
+	}
+
+	public synchronized void restaurarDanosNpcSobrevivente(String npcId) {
+		Npc npc = npcPorId(npcId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.EVENTO_INVALIDO, "NPC desconhecido: " + npcId));
+		npc.restaurarDanos();
+		versao++;
+	}
+
+	private ControleNpc exigirControleNpc(String npcId) {
+		return controleNpc(npcId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.CONTROLADOR_INVALIDO, "NPC sem controlador designado: " + npcId));
+	}
+
+	/** Pagamento de perdão durante o próximo turno de cada capitão (evento Clemência). */
+	public synchronized int pagarPerdao(String jogadorId, Nacao nacao) {
+		validarJogador(jogadorId);
+		if (nacao == null || nacao == Nacao.DESCONHECIDA) {
+			throw new RegraJogoException(RegraJogoException.RECOMPENSA_INVALIDA,
+					"Nacionalidade do perdão é obrigatória");
+		}
+		com.dsg.nexusmod.mermar.dominio.Evento clemencia = eventosVigentes().stream()
+				.filter(evento -> evento.confirmado() && EfeitoCarta.CLEMENCIA.equals(evento.efeitoCodigo()))
+				.findFirst().orElse(null);
+		if (clemencia == null) {
+			throw new RegraJogoException(RegraJogoException.EVENTO_INVALIDO,
+					"Não há evento de Clemência ativo");
+		}
+		if (turnoAtual == null || !turnoAtual.jogadorId().equals(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.FORA_DO_TURNO,
+					"Perdão só pode ser usado durante o próprio turno");
+		}
+		String chaveUso = clemencia.id() + ":" + jogadorId;
+		if (perdoesUsados.contains(chaveUso)) {
+			throw new RegraJogoException(RegraJogoException.EVENTO_INVALIDO,
+					"Perdão desta carta já utilizado por " + jogadorId);
+		}
+		int nivel = tabuleiro == null ? 0 : tabuleiro.recompensa(jogadorId, nacao);
+		if (nivel < 1 || nivel > 1) {
+			throw new RegraJogoException(RegraJogoException.RECOMPENSA_INVALIDA,
+					"Perdão exige exatamente uma recompensa da nação escolhida");
+		}
+		if (ouroDe(jogadorId) < 5) {
+			throw new RegraJogoException(RegraJogoException.OURO_INSUFICIENTE,
+					"Perdão exige 5 ouros");
+		}
+		definirOuro(jogadorId, ouroDe(jogadorId) - 5);
+		removerRecompensa(jogadorId, nacao, 1);
+		perdoesUsados.add(chaveUso);
+		registrarEventoPublico(jogadorId, "PERDAO",
+				"Perdão obtido da nação " + nacao.name() + " por 5 ouros");
+		versao++;
+		return 0;
+	}
+
 	private void iniciarNovaRodada() {
 		int numero = rodadaAtual == null ? 1 : rodadaAtual.numero() + 1;
 		Rodada nova = new Rodada(numero, ordemDeTurnos());
@@ -3220,6 +4154,7 @@ public final class Partida {
 		Optional<Carta> evento = preparacao.comprarCarta(TipoCarta.EVENTO);
 		if (evento.isEmpty()) {
 			nova.registrarEtapa(Rodada.Etapa.COMPRAR_EVENTO, "sem_carta");
+			eventosDaRodada.clear();
 			motivoEncerramento = MOTIVO_SEM_EVENTO;
 			encerrada = true;
 			versao++;
@@ -3228,8 +4163,13 @@ public final class Partida {
 		Carta cartaEvento = evento.get();
 		nova.definirEvento(cartaEvento);
 		nova.registrarEtapa(Rodada.Etapa.COMPRAR_EVENTO, cartaEvento.id());
+		eventosDaRodada.clear();
+		com.dsg.nexusmod.mermar.dominio.Evento eventoRodada = new com.dsg.nexusmod.mermar.dominio.Evento(
+				cartaEvento);
+		List<String> ativacoes = ativarNpcsDoEvento(eventoRodada);
 		ganchos.ativarNpcs(this, numero, cartaEvento);
-		nova.registrarEtapa(Rodada.Etapa.ATIVAR_NPCS, "");
+		nova.registrarEtapa(Rodada.Etapa.ATIVAR_NPCS, String.join(",", ativacoes));
+		resolverEventoDaRodada(eventoRodada, false, ativacoes);
 		Optional<JanelaSuspensao> suspensao = ganchos.resolverEvento(this, numero, cartaEvento);
 		if (suspensao.isPresent()) {
 			abrirJanelaSuspensao(suspensao.get(), () -> concluirRodadaEIniciarTurnos(nova, cartaEvento));
@@ -3592,6 +4532,7 @@ public final class Partida {
 		}
 		guerras.computeIfAbsent(primeira, chave -> new LinkedHashSet<>()).add(segunda);
 		guerras.computeIfAbsent(segunda, chave -> new LinkedHashSet<>()).add(primeira);
+		atualizarEmbarcacoesNavaisPorGuerra();
 		registrarEventoPublico(jogadores.get(0), "GUERRA",
 				"Guerra entre " + primeira.name() + " e " + segunda.name());
 		versao++;
@@ -3609,6 +4550,7 @@ public final class Partida {
 		if (contraSegunda != null) {
 			contraSegunda.remove(primeira);
 		}
+		atualizarEmbarcacoesNavaisPorGuerra();
 		versao++;
 	}
 
@@ -3618,6 +4560,23 @@ public final class Partida {
 		}
 		Set<Nacao> contra = guerras.get(primeira);
 		return contra != null && contra.contains(segunda);
+	}
+
+	public synchronized boolean nacaoEmGuerra(Nacao nacao) {
+		if (nacao == null || nacao == Nacao.DESCONHECIDA) {
+			return false;
+		}
+		Set<Nacao> contra = guerras.get(nacao);
+		return contra != null && !contra.isEmpty();
+	}
+
+	private void atualizarEmbarcacoesNavaisPorGuerra() {
+		for (Npc npc : npcsAtivos.values()) {
+			if (npc.categoria() != CategoriaNpc.NAVAL) {
+				continue;
+			}
+			npc.definirEmbarcacao(nacaoEmGuerra(npc.nacao()) ? TipoNavio.MAN_O_WAR : TipoNavio.FRAGATA);
+		}
 	}
 
 	public synchronized List<MensagemPrivada> mensagensPrivadas() {

@@ -60,4 +60,12 @@ public interface GanchosPartida {
 			String alvo, boolean npc) {
 		return aoRastrear(partida, jogadorId, teste);
 	}
+
+	/**
+	 * Gancho quando um NPC hostil encontra um jogador; a fase 11 abre o
+	 * combate correspondente na ordem informada.
+	 */
+	default Optional<JanelaSuspensao> aoEncontrarNpc(Partida partida, String jogadorId, String npcId, int ordem) {
+		return Optional.empty();
+	}
 }

@@ -152,6 +152,13 @@ final class InformacoesPanel extends JPanel {
 		if (evento != null && !evento.isEmpty()) {
 			texto.append("\nEvento: ").append(evento.getString("id").orElse("?"))
 					.append(evento.getBoolean("placeholder").orElse(false) ? " (placeholder)" : "");
+			String efeitoCodigo = evento.getString("efeitoCodigo").orElse("");
+			if (!efeitoCodigo.isBlank()) {
+				texto.append(" [").append(efeitoCodigo).append("]");
+				if (!evento.getBoolean("efeitoConfirmado").orElse(false)) {
+					texto.append(" (efeito bloqueado)");
+				}
+			}
 		}
 		String motivoEncerramento = publica.getString("motivoEncerramento").orElse("");
 		if (!motivoEncerramento.isBlank()) {
@@ -237,6 +244,19 @@ final class InformacoesPanel extends JPanel {
 		});
 		if (!navios.isEmpty()) {
 			texto.append("\nNavios públicos: ").append(String.join(", ", navios));
+		}
+		List<String> npcs = new ArrayList<>();
+		publica.getArray("npcs").ifPresent(array -> {
+			for (JsonValue valor : array.values()) {
+				if (valor instanceof JsonObject npc) {
+					npcs.add(npc.getString("id").orElse("?") + "="
+							+ npc.getString("embarcacao").orElse("?") + " em "
+							+ npc.getString("zona").orElse("?"));
+				}
+			}
+		});
+		if (!npcs.isEmpty()) {
+			texto.append("\nNPCs públicos: ").append(String.join(", ", npcs));
 		}
 		mesaArea.setText(texto.toString());
 	}

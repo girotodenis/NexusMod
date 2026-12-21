@@ -120,13 +120,22 @@ public final class Rodada {
 		if (evento == null) {
 			return null;
 		}
-		return JsonObject.builder()
+		JsonObject.Builder builder = JsonObject.builder()
 				.put("id", evento.id())
 				.put("tipo", evento.tipo().name())
 				.put("texto", evento.texto())
 				.put("efeitoResolvido", evento.efeitoResolvido())
 				.put("placeholder", evento.placeholder())
-				.build();
+				.put("efeitoCodigo", evento.detalhes().efeito().codigo())
+				.put("efeitoConfirmado", evento.detalhes().possuiEfeitoConfirmado())
+				.put("manterEvento", evento.detalhes().evento().manter());
+		if (evento.detalhes().evento().momento() != null) {
+			builder.put("momento", evento.detalhes().evento().momento().name());
+		}
+		if (evento.detalhes().temDados()) {
+			builder.put("detalhes", evento.detalhes().paraJson());
+		}
+		return builder.build();
 	}
 
 	public synchronized JsonArray etapasJson() {

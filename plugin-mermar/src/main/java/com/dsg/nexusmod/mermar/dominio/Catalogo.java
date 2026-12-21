@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -328,7 +329,90 @@ public final class Catalogo {
 				enumAtributoOpcional(detalhes, "especialista", TipoEspecialista.class, contexto),
 				impactos,
 				inteiroAtributoOpcional(detalhes, "saque-ouro", 0, contexto),
-				inteiroAtributoOpcional(detalhes, "fuga", 0, contexto));
+				inteiroAtributoOpcional(detalhes, "fuga", 0, contexto),
+				carregarEventoDetalhes(item, detalhes, contexto));
+	}
+
+	private static EventoDetalhes carregarEventoDetalhes(Element item, Element detalhes, String contexto) {
+		MomentoEvento momento = null;
+		String textoMomento = atributoOpcional(detalhes, "momento");
+		if (!textoMomento.isEmpty()) {
+			momento = MomentoEvento.de(textoMomento);
+		}
+		boolean manter = booleanoAtributoOpcional(detalhes, "manter", false);
+		List<AtivacaoNpc> ativacoes = new ArrayList<>();
+		for (Element ativacao : filhos(detalhes, "ativacao")) {
+			String textoTipo = atributoOpcional(ativacao, "tipo");
+			String textoCategoria = atributoOpcional(ativacao, "categoria");
+			String tipo = textoCategoria.isEmpty() ? textoTipo : textoCategoria;
+			CategoriaNpc categoria = CategoriaNpc.de(tipo);
+			Direcao direcao = Direcao.de(atributo(ativacao, "direcao"));
+			Nacao nacao = Nacao.DESCONHECIDA;
+			String textoNacao = atributoOpcional(ativacao, "nacao");
+			if (!textoNacao.isEmpty()) {
+				nacao = Nacao.valueOf(textoNacao.toUpperCase(Locale.ROOT));
+			}
+			TipoNavio embarcacao = null;
+			String textoEmbarcacao = atributoOpcional(ativacao, "embarcacao");
+			if (!textoEmbarcacao.isEmpty()) {
+				embarcacao = TipoNavio.valueOf(textoEmbarcacao.toUpperCase(Locale.ROOT));
+			}
+			ativacoes.add(new AtivacaoNpc(categoria, nacao, embarcacao, direcao));
+		}
+		EntradaNpc entradaNpc = null;
+		List<Element> npcs = filhos(detalhes, "npc");
+		if (npcs.size() > 1) {
+			throw new IllegalStateException("Elemento <npc> repetido em " + contexto);
+		}
+		if (!npcs.isEmpty()) {
+			Element npc = npcs.get(0);
+			String id = atributoOpcional(npc, "id");
+			if (id.isEmpty()) {
+				id = atributo(item, "id");
+			}
+			String capitao = atributoOpcional(npc, "capitao");
+			if (capitao.isEmpty()) {
+				capitao = "NPC " + id;
+			}
+			String textoTipo = atributoOpcional(npc, "tipo");
+			if (textoTipo.isEmpty()) {
+				textoTipo = atributoOpcional(npc, "categoria");
+			}
+			CategoriaNpc categoria = CategoriaNpc.de(textoTipo);
+			Nacao nacao = Nacao.DESCONHECIDA;
+			String textoNacao = atributoOpcional(npc, "nacao");
+			if (!textoNacao.isEmpty()) {
+				nacao = Nacao.valueOf(textoNacao.toUpperCase(Locale.ROOT));
+			}
+			TipoNavio embarcacao = null;
+			String textoEmbarcacao = atributoOpcional(npc, "embarcacao");
+			if (!textoEmbarcacao.isEmpty()) {
+				embarcacao = TipoNavio.valueOf(textoEmbarcacao.toUpperCase(Locale.ROOT));
+			} else if (categoria == CategoriaNpc.NAVAL) {
+				embarcacao = TipoNavio.FRAGATA;
+			}
+			String zona = atributoOpcional(npc, "zona");
+			if (zona.isEmpty()) {
+				zona = atributoOpcional(detalhes, "local");
+			}
+			Pericias pericias = new Pericias(
+					inteiroAtributoOpcional(npc, "navegacao", 0, contexto),
+					inteiroAtributoOpcional(npc, "rastrear", 0, contexto),
+					inteiroAtributoOpcional(npc, "lideranca", 0, contexto),
+					inteiroAtributoOpcional(npc, "influencia", 0, contexto));
+			int rodada = inteiroAtributoOpcional(npc, "rodada", 0, contexto);
+			boolean placeholderNpc = booleanoAtributoOpcional(npc, "placeholder", false);
+			entradaNpc = new EntradaNpc(id, capitao, categoria, nacao, embarcacao, zona, pericias, rodada,
+					placeholderNpc);
+		}
+		Map<String, String> parametros = new LinkedHashMap<>();
+		for (Element parametro : filhos(detalhes, "parametro")) {
+			String nome = atributo(parametro, "nome");
+			String valor = atributo(parametro, "valor");
+			parametros.put(nome, valor);
+		}
+		EventoDetalhes evento = new EventoDetalhes(momento, manter, ativacoes, entradaNpc, parametros);
+		return evento.temDados() ? evento : EventoDetalhes.vazio();
 	}
 
 	private static Set<ContextoUso> janelasAtributo(Element elemento, String contexto) {

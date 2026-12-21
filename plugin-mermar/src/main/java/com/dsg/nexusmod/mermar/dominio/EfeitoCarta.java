@@ -12,6 +12,14 @@ public record EfeitoCarta(String codigo, boolean confirmado) {
 	public static final String MISSAO_PADRAO = "MISSAO_PADRAO";
 	public static final String RUMOR_PADRAO = "RUMOR_PADRAO";
 	public static final String NAVEGAR_PERFEITAMENTE = "NAVEGAR_PERFEITAMENTE";
+	public static final String GUERRA_E_PAZ = "GUERRA_E_PAZ";
+	public static final String CLEMENCIA = "CLEMENCIA";
+	public static final String ATAQUE_SAN_JUAN = "ATAQUE_SAN_JUAN";
+	public static final String MUITO_QUIETO = "MUITO_QUIETO";
+	public static final String FORTE_NO_CRIME = "FORTE_NO_CRIME";
+	public static final String PRAGA = "PRAGA";
+	public static final String TEMPESTADE = "TEMPESTADE";
+	public static final String NPC_ENTRADA = "NPC_ENTRADA";
 
 	public EfeitoCarta {
 		codigo = codigo == null ? "" : codigo.trim();

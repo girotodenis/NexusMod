@@ -37,6 +37,7 @@ public final class Tabuleiro {
 
 	private final List<ZonaMaritima> zonas;
 	private final Map<String, ZonaMaritima> zonaPorId;
+	private final Map<String, Map<Direcao, String>> direcoesPorZona = new LinkedHashMap<>();
 	private final Map<String, Porto> portoPorId;
 	private final Map<String, Porto> portoPorZona;
 	private final Map<String, Ficha> mercadorPorZona;
@@ -97,6 +98,7 @@ public final class Tabuleiro {
 
 		this.zonas = List.copyOf(zonasConstruidas);
 		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
+		configurarDirecoesPlaceholder();
 		this.portoPorId = mapaPortos;
 		this.portoPorZona = mapaPortosPorZona;
 		this.mercadorPorZona = new LinkedHashMap<>(preparacao.mercadorPorZona());
@@ -121,6 +123,50 @@ public final class Tabuleiro {
 		reservasIniciais.put("gloria", preparacao.cartasRestantes(TipoCarta.GLORIA));
 		reservasIniciais.put("recompensas", preparacao.fichasRestantes(TipoFicha.RECOMPENSA));
 		this.reservas = new LinkedHashMap<>(reservasIniciais);
+	}
+
+	private void configurarDirecoesPlaceholder() {
+		for (ZonaMaritima zona : zonas) {
+			Map<Direcao, String> direcoes = new java.util.EnumMap<>(Direcao.class);
+			List<String> adjacentes = zona.adjacentes();
+			if (!adjacentes.isEmpty()) {
+				direcoes.put(Direcao.LESTE, adjacentes.get(0));
+			}
+			if (adjacentes.size() > 1) {
+				direcoes.put(Direcao.OESTE, adjacentes.get(1));
+			}
+			if (adjacentes.size() > 2) {
+				direcoes.put(Direcao.SUL, adjacentes.get(2));
+			}
+			if (adjacentes.size() > 3) {
+				direcoes.put(Direcao.NORTE, adjacentes.get(3));
+			}
+			direcoesPorZona.put(zona.id(), direcoes);
+		}
+	}
+
+	/** Associa uma direção cardeal a uma zona adjacente (topologia em confirmação). */
+	public synchronized void definirDirecaoZona(String zonaId, Direcao direcao, String destinoId) {
+		ZonaMaritima zona = zona(zonaId);
+		if (zona == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Zona desconhecida no tabuleiro: " + zonaId);
+		}
+		if (direcao == null) {
+			throw new IllegalArgumentException("Direção é obrigatória");
+		}
+		if (destinoId == null || !zona.adjacenteA(destinoId)) {
+			throw new RegraJogoException(RegraJogoException.MOVIMENTO_INVALIDO,
+					"Destino não é adjacente à zona " + zonaId + ": " + destinoId);
+		}
+		direcoesPorZona.computeIfAbsent(zona.id(), chave -> new java.util.EnumMap<>(Direcao.class))
+				.put(direcao, destinoId);
+	}
+
+	/** Zona adjacente na direção solicitada, ou nulo quando indisponível. */
+	public synchronized String destinoNaDirecao(String zonaId, Direcao direcao) {
+		Map<Direcao, String> direcoes = zonaId == null ? null : direcoesPorZona.get(zonaId);
+		return direcoes == null || direcao == null ? null : direcoes.get(direcao);
 	}
 
 	/** Topologia placeholder simples em anel, isolada para edição/substituição. */
