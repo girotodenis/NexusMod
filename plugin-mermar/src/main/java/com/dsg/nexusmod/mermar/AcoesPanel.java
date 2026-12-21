@@ -4,23 +4,26 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
+import java.awt.Rectangle;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.Scrollable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -220,244 +223,235 @@ final class AcoesPanel extends JPanel {
 		habilitarControles();
 	}
 
-	private static JPanel novaLinha() {
-		JPanel linha = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
-		linha.setAlignmentX(Component.LEFT_ALIGNMENT);
-		return linha;
+	private static final class PainelAba extends JPanel implements Scrollable {
+
+		private static final long serialVersionUID = 1L;
+
+		PainelAba() {
+			setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+		}
+
+		@Override
+		public Dimension getPreferredScrollableViewportSize() {
+			return getPreferredSize();
+		}
+
+		@Override
+		public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+			return 16;
+		}
+
+		@Override
+		public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+			return 64;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportHeight() {
+			return false;
+		}
+	}
+
+	private static JPanel painelVertical() {
+		return new PainelAba();
+	}
+
+	private static void adicionarCampo(JPanel pai, String rotulo, JComponent controle) {
+		JLabel label = new JLabel(rotulo);
+		label.setAlignmentX(Component.LEFT_ALIGNMENT);
+		pai.add(label);
+		controle.setAlignmentX(Component.LEFT_ALIGNMENT);
+		if (controle instanceof JComboBox<?> || controle instanceof JTextField) {
+			controle.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		}
+		pai.add(controle);
+		pai.add(Box.createVerticalStrut(4));
+	}
+
+	private static void adicionarVertical(JPanel pai, Component... componentes) {
+		for (Component componente : componentes) {
+			if (componente instanceof JComponent jc) {
+				jc.setAlignmentX(Component.LEFT_ALIGNMENT);
+			}
+			pai.add(componente);
+			pai.add(Box.createVerticalStrut(4));
+		}
 	}
 
 	private static JScrollPane rolagemAba(Component conteudo) {
 		JScrollPane rolagem = new JScrollPane(conteudo);
 		rolagem.setBorder(null);
-		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 		rolagem.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
 		rolagem.getVerticalScrollBar().setUnitIncrement(16);
 		return rolagem;
 	}
 
 	private JPanel criarAbaTurno() {
-		JPanel painel = new JPanel();
-		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		JPanel painel = painelVertical();
+		adicionarVertical(painel, turnoLabel);
 
-		JPanel linha1 = novaLinha();
-		linha1.add(new JLabel("Mover para zona:"));
-		zonaCombo.setPreferredSize(new Dimension(64, 26));
-		linha1.add(zonaCombo);
-		linha1.add(new JLabel("porto:"));
-		portoCombo.setPreferredSize(new Dimension(120, 26));
-		linha1.add(portoCombo);
-		linha1.add(moverButton);
-		linha1.add(new JLabel("   Rastrear alvo:"));
-		alvoCombo.setPreferredSize(new Dimension(160, 26));
+		zonaCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(painel, "Mover para zona:", zonaCombo);
+		portoCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(painel, "Porto:", portoCombo);
+		adicionarVertical(painel, moverButton);
+
+		alvoCombo.setPreferredSize(new Dimension(180, 26));
 		alvoCombo.setToolTipText("Alvos elegíveis na zona atual: jogador no mar, NPC ou ficha de mercador");
-		linha1.add(alvoCombo);
-		linha1.add(rastrearButton);
-		linha1.add(investigarRumorMarButton);
-		painel.add(linha1);
+		adicionarCampo(painel, "Rastrear alvo:", alvoCombo);
+		adicionarVertical(painel, rastrearButton, investigarRumorMarButton);
 
-		JPanel linha0 = novaLinha();
-		linha0.add(turnoLabel);
-		painel.add(linha0);
+		adicionarVertical(painel, passarButton, declararButton, aposentarButton);
 
-		JPanel linha2 = novaLinha();
-		linha2.add(passarButton);
-		linha2.add(declararButton);
-		linha2.add(aposentarButton);
-		linha2.add(new JLabel("   Carta de glória:"));
 		gloriaCombo.setPreferredSize(new Dimension(180, 26));
-		linha2.add(gloriaCombo);
-		linha2.add(usarGloriaButton);
-		linha2.add(new JLabel("   Ouro a enterrar:"));
-		linha2.add(ouroField);
-		linha2.add(enterrarButton);
-		painel.add(linha2);
+		adicionarCampo(painel, "Carta de glória:", gloriaCombo);
+		adicionarVertical(painel, usarGloriaButton);
+
+		ouroField.setPreferredSize(new Dimension(120, 26));
+		adicionarCampo(painel, "Ouro a enterrar:", ouroField);
+		adicionarVertical(painel, enterrarButton);
 		return painel;
 	}
 
 	private JPanel criarAbaDecisao() {
-		JPanel painel = new JPanel();
-		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		JPanel painel = painelVertical();
 		decisaoDescricaoArea.setEditable(false);
 		decisaoDescricaoArea.setLineWrap(true);
 		decisaoDescricaoArea.setWrapStyleWord(true);
 		decisaoDescricaoArea.setOpaque(false);
 		decisaoDescricaoArea.setBorder(null);
-		JPanel linha = novaLinha();
-		linha.add(decisaoStatusLabel);
-		painel.add(linha);
-		JPanel linha2 = novaLinha();
+		adicionarVertical(painel, decisaoStatusLabel);
+
 		JScrollPane rolagem = new JScrollPane(decisaoDescricaoArea);
-		rolagem.setPreferredSize(new Dimension(260, 46));
+		rolagem.setPreferredSize(new Dimension(240, 70));
+		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
 		rolagem.setBorder(null);
-		linha2.add(rolagem);
-		linha2.add(new JLabel("Opção:"));
-		decisaoOpcoesCombo.setPreferredSize(new Dimension(160, 26));
-		linha2.add(decisaoOpcoesCombo);
-		linha2.add(responderDecisaoButton);
-		painel.add(linha2);
-		JPanel linha3 = novaLinha();
-		linha3.add(new JLabel("Dados a repetir (vazio = todos):"));
+		adicionarCampo(painel, "Descrição:", rolagem);
+
+		decisaoOpcoesCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(painel, "Opção:", decisaoOpcoesCombo);
+		adicionarVertical(painel, responderDecisaoButton);
+
 		decisaoDadosList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-		decisaoDadosList.setVisibleRowCount(2);
+		decisaoDadosList.setVisibleRowCount(3);
 		JScrollPane rolagemDados = new JScrollPane(decisaoDadosList);
-		rolagemDados.setPreferredSize(new Dimension(160, 44));
-		linha3.add(rolagemDados);
-		painel.add(linha3);
+		rolagemDados.setPreferredSize(new Dimension(240, 70));
+		rolagemDados.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+		adicionarCampo(painel, "Dados a repetir (vazio = todos):", rolagemDados);
 		return painel;
 	}
 
 	private JPanel criarAbaPorto() {
-		JPanel painel = new JPanel(new BorderLayout(4, 2));
-		JPanel topo = novaLinha();
-		topo.add(portoStatusLabel);
-		topo.add(abrirPortoButton);
-		painel.add(topo, BorderLayout.NORTH);
+		JPanel painel = painelVertical();
+		adicionarVertical(painel, portoStatusLabel, abrirPortoButton);
 
-		JPanel vender = novaLinha();
+		JPanel vender = painelVertical();
 		cargoList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-		cargoList.setVisibleRowCount(3);
-		JScrollPane rolagemCarga = new JScrollPane(cargoList);
-		rolagemCarga.setPreferredSize(new Dimension(180, 58));
-		vender.add(new JLabel("Carga:"));
-		vender.add(rolagemCarga);
-		vender.add(venderButton);
-		portoAbas.addTab("Vender", vender);
+		cargoList.setVisibleRowCount(4);
+		adicionarCampo(vender, "Carga:", criarListaSaque(cargoList, new Dimension(240, 80)));
+		adicionarVertical(vender, venderButton);
+		portoAbas.addTab("Vender", rolagemAba(vender));
 
-		JPanel comprar = novaLinha();
+		JPanel comprar = painelVertical();
 		ofertaList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-		ofertaList.setVisibleRowCount(3);
-		JScrollPane rolagemOferta = new JScrollPane(ofertaList);
-		rolagemOferta.setPreferredSize(new Dimension(180, 58));
-		comprar.add(new JLabel("Oferta:"));
-		comprar.add(rolagemOferta);
-		comprar.add(consultarButton);
-		comprar.add(comprarButton);
-		portoAbas.addTab("Comprar", comprar);
+		ofertaList.setVisibleRowCount(4);
+		adicionarCampo(comprar, "Oferta:", criarListaSaque(ofertaList, new Dimension(240, 80)));
+		adicionarVertical(comprar, consultarButton, comprarButton);
+		portoAbas.addTab("Comprar", rolagemAba(comprar));
 
-		JPanel estaleiro = new JPanel();
-		estaleiro.setLayout(new BoxLayout(estaleiro, BoxLayout.Y_AXIS));
-		JPanel linhaEst = novaLinha();
-		linhaEst.add(new JLabel("Serviço:"));
-		linhaEst.add(servicoCombo);
-		linhaEst.add(new JLabel("Navio:"));
-		navioCombo.setPreferredSize(new Dimension(90, 26));
-		linhaEst.add(navioCombo);
-		linhaEst.add(new JLabel("Local:"));
-		localCombo.setPreferredSize(new Dimension(90, 26));
-		linhaEst.add(localCombo);
-		linhaEst.add(new JLabel("Pontos:"));
-		linhaEst.add(pontosField);
-		linhaEst.add(new JLabel("Arma:"));
-		armaCombo.setPreferredSize(new Dimension(160, 26));
-		linhaEst.add(armaCombo);
-		linhaEst.add(operacaoArmaCombo);
-		linhaEst.add(estaleiroButton);
-		estaleiro.add(linhaEst);
-		portoAbas.addTab("Estaleiro", estaleiro);
+		JPanel estaleiro = painelVertical();
+		servicoCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(estaleiro, "Serviço:", servicoCombo);
+		navioCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(estaleiro, "Navio:", navioCombo);
+		localCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(estaleiro, "Local:", localCombo);
+		pontosField.setPreferredSize(new Dimension(120, 26));
+		adicionarCampo(estaleiro, "Pontos:", pontosField);
+		armaCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(estaleiro, "Arma:", armaCombo);
+		operacaoArmaCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(estaleiro, "Operação da arma:", operacaoArmaCombo);
+		adicionarVertical(estaleiro, estaleiroButton);
+		portoAbas.addTab("Estaleiro", rolagemAba(estaleiro));
 
-		JPanel tripulacao = new JPanel();
-		tripulacao.setLayout(new BoxLayout(tripulacao, BoxLayout.Y_AXIS));
-		JPanel linhaTrip = novaLinha();
-		linhaTrip.add(new JLabel("Tripulantes a recrutar:"));
-		linhaTrip.add(tripulantesField);
-		linhaTrip.add(recrutarButton);
-		linhaTrip.add(new JLabel("   Missão:"));
-		missaoCombo.setPreferredSize(new Dimension(150, 26));
-		linhaTrip.add(missaoCombo);
-		linhaTrip.add(operacaoMissaoCombo);
-		linhaTrip.add(missaoButton);
-		tripulacao.add(linhaTrip);
-		JPanel linhaRumor = novaLinha();
-		linhaRumor.add(rumorButton);
-		linhaRumor.add(investigarRumorPortoButton);
-		tripulacao.add(linhaRumor);
-		portoAbas.addTab("Tripulação/Missão/Rumor", tripulacao);
+		JPanel tripulacao = painelVertical();
+		tripulantesField.setPreferredSize(new Dimension(120, 26));
+		adicionarCampo(tripulacao, "Tripulantes a recrutar:", tripulantesField);
+		adicionarVertical(tripulacao, recrutarButton);
+		missaoCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(tripulacao, "Missão:", missaoCombo);
+		operacaoMissaoCombo.setPreferredSize(new Dimension(180, 26));
+		adicionarCampo(tripulacao, "Operação da missão:", operacaoMissaoCombo);
+		adicionarVertical(tripulacao, missaoButton, rumorButton, investigarRumorPortoButton);
+		portoAbas.addTab("Tripulação/Missão/Rumor", rolagemAba(tripulacao));
 
-		portoAbas.addTab("Especialista/Ouro", combinacaoEspecialistaOuro());
-		painel.add(portoAbas, BorderLayout.CENTER);
+		portoAbas.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
+		portoAbas.addTab("Especialista/Ouro", rolagemAba(combinacaoEspecialistaOuro()));
+		portoAbas.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+		painel.add(portoAbas);
 		return painel;
 	}
 
 	private JPanel combinacaoEspecialistaOuro() {
-		JPanel painel = new JPanel();
-		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
-		JPanel linha = novaLinha();
-		linha.add(new JLabel("Especialista:"));
+		JPanel painel = painelVertical();
 		especialistaCombo.setPreferredSize(new Dimension(180, 26));
-		linha.add(especialistaCombo);
-		linha.add(especialistaButton);
-		painel.add(linha);
-		JPanel ouro = novaLinha();
-		ouro.add(new JLabel("Ouro a enterrar no porto de origem:"));
-		ouro.add(enterrarQtdField);
-		ouro.add(new JButton("Enterrar no porto"));
-		((JButton) ouro.getComponent(ouro.getComponentCount() - 1)).addActionListener(evento -> enviarEnterroPorto());
-		painel.add(ouro);
+		adicionarCampo(painel, "Especialista:", especialistaCombo);
+		adicionarVertical(painel, especialistaButton);
+		enterrarQtdField.setPreferredSize(new Dimension(120, 26));
+		adicionarCampo(painel, "Ouro a enterrar no porto de origem:", enterrarQtdField);
+		JButton enterrarPortoButton = new JButton("Enterrar no porto");
+		enterrarPortoButton.addActionListener(evento -> enviarEnterroPorto());
+		adicionarVertical(painel, enterrarPortoButton);
 		return painel;
 	}
 
 	private JPanel criarAbaSaque() {
-		JPanel painel = new JPanel();
-		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		JPanel painel = painelVertical();
 		saqueInfoArea.setEditable(false);
 		saqueInfoArea.setLineWrap(true);
 		saqueInfoArea.setWrapStyleWord(true);
 		saqueInfoArea.setOpaque(false);
 		saqueInfoArea.setBorder(null);
-		JPanel linha = novaLinha();
 		JScrollPane rolagem = new JScrollPane(saqueInfoArea);
-		rolagem.setPreferredSize(new Dimension(280, 58));
+		rolagem.setPreferredSize(new Dimension(240, 70));
+		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
 		rolagem.setBorder(null);
-		linha.add(rolagem);
-		linha.add(saquearTudoButton);
-		linha.add(capturarNavioButton);
-		linha.add(ignorarSaqueButton);
-		painel.add(linha);
-		painel.add(criarSelecaoSaque());
+		adicionarVertical(painel, rolagem, saquearTudoButton, capturarNavioButton, ignorarSaqueButton);
+		adicionarSelecaoSaque(painel);
 		return painel;
 	}
 
-	private JPanel criarSelecaoSaque() {
-		JPanel painel = new JPanel();
-		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
-		JPanel linhaOuro = novaLinha();
-		linhaOuro.add(new JLabel("Ouro a saquear:"));
-		linhaOuro.add(saqueOuroField);
-		linhaOuro.add(saqueRumorCheck);
-		linhaOuro.add(saqueCapturarCheck);
-		linhaOuro.add(aplicarSelecaoSaqueButton);
-		painel.add(linhaOuro);
-		JPanel linhaListas = novaLinha();
-		linhaListas.add(new JLabel("Cargas:"));
-		linhaListas.add(criarListaSaque(saqueCargasList, new Dimension(110, 46)));
-		linhaListas.add(new JLabel("Cartas:"));
-		linhaListas.add(criarListaSaque(saqueCartasList, new Dimension(110, 46)));
-		linhaListas.add(new JLabel("Armas:"));
-		linhaListas.add(criarListaSaque(saqueArmasList, new Dimension(100, 46)));
-		linhaListas.add(new JLabel("Especialistas:"));
-		linhaListas.add(criarListaSaque(saqueEspecialistasList, new Dimension(110, 46)));
-		painel.add(linhaListas);
-		return painel;
+	private void adicionarSelecaoSaque(JPanel painel) {
+		saqueOuroField.setPreferredSize(new Dimension(120, 26));
+		adicionarCampo(painel, "Ouro a saquear:", saqueOuroField);
+		adicionarVertical(painel, saqueRumorCheck, saqueCapturarCheck, aplicarSelecaoSaqueButton);
+		adicionarCampo(painel, "Cargas:", criarListaSaque(saqueCargasList, new Dimension(240, 64)));
+		adicionarCampo(painel, "Cartas:", criarListaSaque(saqueCartasList, new Dimension(240, 64)));
+		adicionarCampo(painel, "Armas:", criarListaSaque(saqueArmasList, new Dimension(240, 64)));
+		adicionarCampo(painel, "Especialistas:", criarListaSaque(saqueEspecialistasList, new Dimension(240, 64)));
 	}
 
 	private static JScrollPane criarListaSaque(JList<Opcao> lista, Dimension dimensao) {
 		lista.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-		lista.setVisibleRowCount(2);
+		lista.setVisibleRowCount(3);
 		JScrollPane rolagem = new JScrollPane(lista);
 		rolagem.setPreferredSize(dimensao);
+		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, dimensao.height));
 		return rolagem;
 	}
 
 	private JPanel criarAbaBarco() {
-		JPanel painel = new JPanel();
-		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		JPanel painel = painelVertical();
 		barcoStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 		barcoStatusLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 6, 2));
-		painel.add(barcoStatusLabel);
-		JPanel linha = novaLinha();
-		linha.add(escolherEscunaButton);
-		linha.add(escolherCaravelaButton);
-		painel.add(linha);
+		adicionarVertical(painel, barcoStatusLabel, escolherEscunaButton, escolherCaravelaButton);
 		JLabel aviso = new JLabel("Escolha secreta da preparação (Escuna ou Caravela).");
 		aviso.setAlignmentX(Component.LEFT_ALIGNMENT);
 		aviso.setBorder(BorderFactory.createEmptyBorder(6, 2, 2, 2));
