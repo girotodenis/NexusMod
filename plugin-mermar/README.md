@@ -1,0 +1,210 @@
+# plugin-mermar
+
+Plugin PF4J do NexusMod para o jogo de tabuleiro **Merchants & Marauders**
+(jogo base) em rede local. A interface usa **Swing + Java2D** (tela central do
+NexusMod, sem engine externa) e a comunicação usa exclusivamente
+**`java.net.Socket`/`ServerSocket`** (servidor autoritativo no anfitrião).
+
+> **Status da entrega (fase 14): validação técnica e documentação concluídas,
+> com pendências registradas. O produto NÃO pode ser declarado completo.**
+> Os 343 itens dos catálogos e o mapa (17 zonas/16 portos) continuam em
+> placeholder, há decisões de regra em aberto (seção 19 das regras) e a janela
+> atual não expõe todos os comandos de jogo. Ver
+> [Limitações e pendências](#limitações-e-pendências) e o
+> [relatório de validação da fase 14](../docs/plano-plugin-mermar/relatorio-validacao-fase-14.md).
+
+## Requisitos
+
+- **JDK 25+** (`maven.compiler.release=25`) e **Apache Maven 3.9+**.
+- Host **NexusMod** para carregar o plugin (PF4J) e exibir a tela.
+- **Nenhuma engine externa**: o tabuleiro é pintado com `Graphics2D`; a rede
+  usa a biblioteca padrão. Dependências em tempo de execução: apenas o
+  `nexusmod-api` do host; `slf4j-api` e `flatlaf` são `provided` pelo host.
+- Para partidas em rede: todos os jogadores na mesma rede local (o jogo pela
+  internet está fora do escopo) e a porta TCP do anfitrião liberada no
+  firewall (padrão `45213`).
+
+## Compilar e testar
+
+Na raiz do repositório:
+
+```bash
+# Testes do plugin (isolados)
+mvn -pl plugin-mermar test
+
+# Apenas o plugin e sua dependência de API
+mvn -pl plugin-mermar -am clean package -DskipTests
+# gera plugin-mermar/target/plugin-mermar-1.0.0.jar
+
+# Aplicação completa do NexusMod (inclui o plugin em dist/target/NexusMod-app/plugins/)
+mvn clean install
+```
+
+Na validação da fase 14, `mvn -pl plugin-mermar test` executou **225 testes**
+com 0 falhas (inclusive em um cache Maven local vazio:
+`mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
+
+## Instalar no NexusMod (hot deploy)
+
+O host monitora a pasta `plugins/` e instala/inicia automaticamente qualquer
+`.jar` copiado para lá (hot deploy); ao remover o arquivo, o plugin é
+desinstalado.
+
+```bash
+mvn -pl plugin-mermar -am clean package -DskipTests
+cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
+   dist/target/NexusMod-app/plugins/
+```
+
+- Para iniciar a aplicação montada: `cd dist && ./executar.sh`.
+- Também é possível rodar o host e copiar o `.jar` com a aplicação aberta: o
+  monitor instala e inicia o plugin sem reiniciar o NexusMod (comportamento
+  verificado na fase 14).
+- No AppImage, a pasta de plugins do usuário fica em
+  `~/.local/share/nexusmod/plugins` (ou `${XDG_DATA_HOME}/nexusmod/plugins`);
+  remova o `.jar` de lá para desinstalar.
+- Descritor embutido em `plugin.properties` (`plugin.id=mermar`,
+  `plugin.class=com.dsg.nexusmod.mermar.MermarPlugin`).
+
+## Iniciar e conectar na rede local
+
+1. Abra o NexusMod e entre na tela **Mermar** (menu registrado pelo plugin).
+2. **Anfitrião:** informe o nome da sala, o nome do anfitrião e a porta (padrão
+   `45213`) e clique em **Criar sala e aguardar**. A tela exibe os endereços
+   IPv4 locais e a porta a compartilhar.
+3. **Convidados:** informe o IP do anfitrião, a porta e o nome e clique em
+   **Entrar na sala**.
+4. Cada participante clica em **Estou pronto**; o anfitrião inicia com
+   **Iniciar partida** (somente com todos prontos, conectados e dentro do
+   intervalo configurado).
+5. Na preparação, cada jogador escolhe **Escuna** ou **Caravela** em segredo;
+   com todas as escolhas, capitães, navios, posições e o primeiro jogador são
+   revelados. A tela central mostra o tabuleiro e o painel lateral mostra as
+   visões pública e privada.
+6. Use **Reconectar** para retomar a conexão com a mesma identidade/token
+   enquanto a aplicação e o anfitrião estiverem ativos.
+
+Observações de operação:
+
+- Falhas de conexão e recusas do servidor (sala cheia, partida já iniciada,
+  jogador fora do turno etc.) são exibidas sem afirmar sucesso.
+- O intervalo de participantes padrão é **2–5** e permanece **provisório**
+  (`mermar.sala.intervaloConfirmado=false`); ajuste em
+  `plugin-mermar/src/main/resources/mermar/rede.properties` antes de empacotar.
+  A tela sinaliza que o intervalo não foi confirmado.
+- Não há descoberta automática de sala: o IP/porta são informados manualmente.
+- Se a porta estiver bloqueada, libere TCP `45213` no firewall do anfitrião ou
+  configure outra porta nas duas pontas.
+
+## O que a tela atual faz (e o que não faz)
+
+A tela Mermar implementa:
+
+- criação/entrada de sala, lista de participantes, prontidão, validação de
+  início, reconexão e saída;
+- escolha secreta de embarcação e exibição pública/privada da preparação;
+- tabuleiro Java2D com 17 zonas/16 portos marcados como **MAPA PLACEHOLDER**,
+  posições públicas, demandas/modificações viradas para baixo, navios e HUD;
+- painel de informações com indicadores, recursos privados do jogador,
+  decisões pendentes, eventos/histórico, mensagens privadas, declaração de
+  vitória e resultado/encerramento.
+
+**Limitação de interface:** os comandos de jogo além da preparação (mover,
+rastrear, ação de porto, combate e saque, aposentar, enterrar ouro etc.) são
+validados no domínio/servidor e exercitados por testes de rede, mas **não têm
+botões próprios na janela atual**. Com o catálogo placeholder, a origem do
+capitão nem corresponde a um porto do mapa, e o servidor recusa movimento
+como “pendente de confirmação do mapa”. Portanto, uma partida humana completa
+pela janela do NexusMod ainda depende de conteúdo confirmado e dos controles
+de jogo; ver o relatório de validação.
+
+## Rede, visões e consistência
+
+- **Servidor autoritativo:** o anfitrião roda `ServidorPartida`; o cliente só
+  envia intenções e recebe a visão autorizada.
+- **Framing:** 4 bytes big-endian com o tamanho + envelope JSON UTF-8 usando o
+  modelo `com.dsg.nexusmod.json.*` do host (sem biblioteca externa).
+- **Mensagens:** `ENTRAR`, `PRONTO`, `INICIAR`, `COMANDO`,
+  `RESULTADO_COMANDO`, `ESTADO_SALA`, `ESTADO_PARTIDA`, `BEM_VINDO`, `PING`,
+  `PONG`, `SAIR`, `ERRO`.
+- **Visões:** a visão pública é igual para todos e não contém segredos; cada
+  jogador recebe apenas a própria visão privada. Tokens de reconexão não
+  entram no snapshot público.
+- **Heartbeat:** ping/pong periódico com detecção de inatividade
+  (`intervaloHeartbeatMs=2000`, `timeoutInatividadeMs=7000` por padrão).
+- **Idempotência:** cada comando tem sequência por jogador; reenviar a mesma
+  sequência retorna `duplicado=true` sem aplicar o comando duas vezes.
+- **Reconexão:** restaura a visão autorizada e a decisão pendente no servidor
+  sem avançar nem rerrolar dados. Decisões pendentes aguardam pelo jogador;
+  não há avanço automático.
+- **Perda do anfitrião (limitação real):** o anfitrião é o servidor. Se o
+  processo do anfitrião cair ou sair, os clientes detectam a desconexão e não
+  conseguem reconectar; **não há migração de anfitrião nem persistência da
+  partida em disco**. O comportamento foi definido como limitação, não como
+  capacidade coberta.
+- **Abandono (limitação real):** após o início, um jogador que sai ou cai
+  permanece na sala como desconectado (o assento não é expulso, substituído
+  por bot nem reiniciado). A decisão pendente e a partida aguardam; a mesma
+  identidade/token pode retomar enquanto o servidor estiver ativo. Abandono
+  permanente/desistência não foi decidido nem implementado.
+- **Reinício da aplicação:** identidade/token e sequências ficam apenas na
+  memória da sessão do cliente; não há persistência em disco.
+
+## Conteúdo autorizado e direitos
+
+- **Nenhum PDF, texto, imagem ou dado oficial protegido é distribuído no
+  JAR.** Os recursos em `src/main/resources/mermar/catalogos/` contêm apenas
+  exemplos marcados com `data-placeholder="true"` e as quantidades oficiais
+  citadas no manual (p. 2); o `Catalogo` gera os itens faltantes como
+  placeholders identificados (`343` itens no total) e registra avisos no log.
+- O mapa é uma topologia placeholder em anel; a interface exibe
+  `MAPA PLACEHOLDER` e não o apresenta como oficial.
+- Fixtures determinísticas existem somente em `src/test` e são marcadas como
+  conteúdo de teste (`fixture-teste-*`), sem valor de regra oficial.
+- Não há licença que autorize distribuir conteúdo do jogo base; qualquer
+  catálogo oficial futuro depende de conferência e autorização prévias. Ver
+  [relatório de pendências de conteúdo](../docs/plano-plugin-mermar/relatorio-pendencias-conteudo.md).
+
+## Testes e evidências
+
+Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
+
+- `rede/PartidaCompletaRedeTest` — partida completa sala → preparação →
+  rodadas → resultado em sockets reais, com visões autorizadas, e encerramento
+  por declaração de vitória ou por ausência de carta de evento;
+- `rede/ConsistenciaRedeFase14Test` — reconexão durante turno, reação e
+  combate sem duplicação nem rerrolagem, perda do anfitrião e comportamento de
+  abandono;
+- `rede/RedeFase14Fixture` — apoio de teste com catálogo de capitães marcado
+  como fixture.
+
+A cobertura cenário → teste e catálogo → evidência, os comandos executados e
+as limitações do ambiente estão em
+[relatório de validação da fase 14](../docs/plano-plugin-mermar/relatorio-validacao-fase-14.md).
+
+## Limitações e pendências
+
+1. **Conteúdo:** todos os 343 itens dos catálogos e todo o mapa estão em
+   placeholder; atributos, efeitos, fichas, textos e direitos individuais
+   dependem de conferência autorizada.
+2. **Regras:** permanecem divergências da seção 19 (interpretação do preço de
+   compra, manobrabilidade +2 provisória, quantidade de jogadores, exaustão e
+   colisão de efeitos etc.), além dos efeitos bloqueados registrados em cada
+   fase no relatório de pendências.
+3. **Intervalo de jogadores:** 2–5 é provisório e configurável; a confirmação
+   oficial está pendente.
+4. **Interface:** sem controles para os comandos de jogo além da preparação;
+   sem tela de escolha de saque/captura; sem persistência; sem descoberta de
+   sala.
+5. **Rede:** perda definitiva do anfitrião não tem migração; abandono
+   permanente não foi implementado; reconexão exige o processo do cliente
+   ainda com a identidade/token em memória; não há jogo pela internet.
+6. **Protocolo:** o saque/captura (`Partida.aplicarSaque`/`saquearTudo`/
+   `capturarNavio`) é validado no domínio, mas não está exposto como comando
+   do protocolo de rede.
+7. **Validação física:** a fase 14 não teve segundo dispositivo físico
+   disponível; os testes de rede abrem `ServerSocket`/`Socket` reais em
+   loopback e o host foi iniciado com o plugin instalado/hot deployado. O
+   roteiro para dois dispositivos está acima, na seção de conexão.
+8. **Fora do escopo:** expansões, módulos caseiros, variante solo, combate
+   simplificado e bots para substituir jogadores.

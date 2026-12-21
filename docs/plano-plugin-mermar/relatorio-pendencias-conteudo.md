@@ -559,3 +559,42 @@ duplicar a família.
   enterrado por local/tipo de compra e as exceções locais de enterro (por
   exemplo, portos especiais citados nas fichas de capitão) antes de ampliar as
   regras além do porto de origem.
+
+## Validação final e entrega (fase 14)
+
+- **Validação técnica concluída com bloqueios:** a regressão
+  `mvn -pl plugin-mermar test` passou com **225 testes** (inclusive com cache
+  Maven local vazio), o build completo do NexusMod passou e o host iniciou e
+  aplicou hot deploy do plugin sem exceções. Detalhes e evidências em
+  [relatório de validação da fase 14](relatorio-validacao-fase-14.md).
+- **Partida completa em rede:** comprovada por testes com `ServerSocket`/`Socket`
+  reais (`PartidaCompletaRedeTest`), incluindo sala → preparação secreta →
+  rodadas → resultado por declaração de vitória e por ausência de carta de
+  evento. Não houve segundo dispositivo físico no ambiente de validação; a
+  observação manual em duas máquinas permanece pendente.
+- **Consistência na rede:** `ConsistenciaRedeFase14Test` cobre reconexão em
+  turno, reação e combate sem duplicação nem rerrolagem, além de:
+  - **perda do anfitrião:** o servidor é o anfitrião; clientes detectam a
+    desconexão e não reconectam. Não há migração de anfitrião nem persistência
+    da partida — limitação real registrada, não capacidade coberta;
+  - **abandono:** após o início, o jogador permanece na sala como desconectado
+    (sem expulsão, substituição por bot ou reinício); decisões e turnos
+    aguardam e a mesma identidade/token pode retomar. Abandono permanente não
+    foi decidido nem implementado.
+- **Interface:** a tela atual cobre sala, prontidão, início, escolha secreta,
+  tabuleiro Java2D e painel de informações, mas **não expõe controles para os
+  comandos de jogo** além da preparação (mover, porto, combate, saque etc.).
+  Com o catálogo placeholder de capitães, a origem não corresponde a um porto
+  do mapa e o movimento é recusado como pendente de mapa confirmado. O saque
+  (`aplicarSaque`/`saquearTudo`/`capturarNavio`) tampouco está exposto como
+  comando do protocolo de rede, apenas no domínio/testes.
+- **Reconexão:** preserva identidade/token/sequências na mesma instância de
+  cliente; não há persistência em disco (reiniciar a aplicação perde a sessão).
+- **Documentação de uso e operação:** criada em
+  [plugin-mermar/README.md](../../plugin-mermar/README.md), com instalação,
+  hot deploy, conexão, testes, requisitos (JDK 25, sem engine externa),
+  conteúdo autorizado (nenhum recurso protegido distribuído) e limitações.
+- **Conclusão:** produto **não** declarado completo; permanecem os bloqueios de
+  conteúdo/mapa/catálogos placeholder (343 itens), decisões da seção 19,
+  intervalo de jogadores provisório, controles de jogo na interface e
+  comportamentos de perda do anfitrião/abandono permanente/persistência.

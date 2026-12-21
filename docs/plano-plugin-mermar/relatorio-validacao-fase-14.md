@@ -1,0 +1,157 @@
+# Relatório de validação — Fase 14
+
+> Registrado em 21/12/2026. Este relatório registra o que foi executado, as
+> evidências automatizadas, as limitações reais e o que permanece pendente.
+> **O produto não é declarado completo**: catálogos e mapa continuam em
+> placeholder, há decisões de regra em aberto e a interface não expõe todos os
+> comandos de jogo. Ver [Definição de pronto](README.md#definição-de-pronto-produto)
+> e [pendências de conteúdo](relatorio-pendencias-conteudo.md).
+
+## 1. Ambiente e comandos executados
+
+- Linux, OpenJDK 25.0.4 (Amazon Corretto), Apache Maven 3.9.16.
+- `mvn -pl plugin-mermar test` → **225 testes, 0 falhas, 0 erros**.
+- Cache Maven local vazio (`rm -rf /tmp/m2-fase14-clean`):
+  `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`
+  → **225 testes, 0 falhas** (instalação reproduzida sem depender do cache da
+  máquina).
+- `mvn clean install -DskipTests` na raiz → **BUILD SUCCESS** nos 9 módulos,
+  com `plugin-mermar-1.0.0.jar` em `dist/target/NexusMod-app/plugins/`.
+- Inicialização do host montado (`cd dist && ./executar.sh`): log confirma
+  `PluginLoader - install: .../plugin-mermar-1.0.0.jar`,
+  `Plugin Mermar iniciado com catálogo placeholder: 343 de 343 itens
+  pendentes; conteúdo completo não confirmado` e
+  `Registrando menu mermar.jogo (plugin=mermar)`; sem exceções.
+- **Hot deploy**: com o host em execução e sem o `.jar` na pasta `plugins/`,
+  a cópia do JAR durante a execução gerou
+  `install: .../plugin-mermar-1.0.0.jar`, `Plugin Mermar iniciado...` e
+  `plugin instalado: mermar` pelo `plugin-monitor`, sem reiniciar o host.
+- JAR inspecionado: `plugin.properties` e `META-INF/extensions.idx` presentes;
+  nenhum PDF, imagem ou recurso oficial embutido (somente XMLs de catálogo
+  placeholder e `mermar/rede.properties`).
+
+## 2. UC-14.1 — Partida completa em rede
+
+**Evidência automatizada (sockets reais, servidor autoritativo):**
+
+- `rede/PartidaCompletaRedeTest.partidaCompletaDaSalaAoResultadoEmRede`:
+  cria sala como anfitrião, recebe convidado, valida prontidão, inicia,
+  verifica escolha secreta sem vazamento de capitães/navios, revela
+  simultaneamente, aplica movimento e passagem de turno de J1 e J2 por
+  comandos de rede até a rodada 2, vale-se de glória/ouro enterrado
+  injetados pelo teste para atingir a meta rapidamente (o caminho normal de
+  obtenção está coberto pelas fases 07–13), envia `DECLARAR_VITORIA`, conclui
+  a rodada com os dois jogadores e confirma que **ambos** recebem o mesmo
+  `resultado` público (`DECLARACAO_VITORIA`, vencedor, pontuação pública +
+  secreta) e que comandos posteriores são recusados com `PARTIDA_ENCERRADA`.
+- `rede/PartidaCompletaRedeTest.partidaCompletaEncerraPorAusenciaDeEventoNoInicioDaSegundaRodada`:
+  mesma sala/preparação, joga a rodada 1 por comandos de rede (J1 move e
+  passa, J2 passa), esgota o baralho de eventos no servidor e confirma que o
+  início da rodada 2 encerra por `SEM_CARTA_EVENTO`, com resultado e vencedores
+  conjuntos (`VENCEDORES_CONJUNTOS`) publicados aos dois clientes e bloqueio de
+  novas ações. Esse encerramento não depende de pontuação injetada.
+
+**Limitações registradas:**
+
+- Não houve segundo dispositivo físico no ambiente de validação; os testes
+  abrem `ServerSocket`/`Socket` reais em `127.0.0.1`. O roteiro para duas
+  máquinas está no [README do plugin](../../plugin-mermar/README.md#iniciar-e-conectar-na-rede-local)
+  e a observação manual em dispositivos distintos permanece pendente.
+- A janela atual permite criar/entrar sala, prontidão, início, escolha secreta
+  e visualização do tabuleiro/HUD; **não há controles para os comandos de
+  jogo**. A partida completa acima comprova o servidor/protocolo e o domínio,
+  não a operação humana integral pela janela.
+- Com o catálogo placeholder, a origem do capitão não é um porto do mapa e o
+  movimento é recusado como pendente de mapa confirmado.
+
+## 3. UC-14.2 — Caminhos alternativos e cobertura do catálogo
+
+### 3.1 Cenários controlados executados
+
+| Cenário | Testes principais |
+| --- | --- |
+| Comércio, compra secreta e preços flagados | `ComercioPortoTest`, `ComercioRedeTest` |
+| Estaleiro, modificações, armas e redistribuição | `EstaleiroTest` |
+| Recrutamento | `RecrutamentoTest` |
+| Missões | `MissaoTest` |
+| Rumores (verdadeiro/falso/limite) | `RumorTest` |
+| Glória, cartas, especialistas e janelas de uso | `GloriaEspecialistaTest` |
+| Rastreio e ataque mercante | `RastreioMercanteTest` |
+| Recompensas e prêmios | `RecompensaPremioTest` |
+| Eventos e NPCs (prioridade, rastreio, controle) | `EventoNpcTest` |
+| Combate naval, dano, armas, abordagem e tripulação | `CombateNavalTest`, `CombateRegrasTest` |
+| Saque, captura, morte, sucessão e aposentadoria | `SaqueSucessaoTest` |
+| Vitória, encerramentos imediatos e desempates | `VitoriaEncerramentoTest` |
+| Rodadas, turnos, movimento e perícias | `RodadaTurnoTest`, `MovimentoTest`, `TestePericiaTest` |
+| Preparação e distribuição secreta | `PreparacaoTest`, `PreparacaoRedeTest` |
+| Sala, protocolo, heartbeat e visões | `SalaTest`, `ProtocoloTest`, `HeartbeatTest`, `ServidorClienteTest`, `TabuleiroRedeTest`, `TurnoRedeTest` |
+| Interações entre cartas, habilidades, modificações e regras locais | `GloriaEspecialistaTest` (janelas/efeitos bloqueados), `EstaleiroTest` (modificações + naufrágio/venda), `EventoNpcTest` (Praga, ataque a porto, guerra, clemência, tempestade), `RastreioMercanteTest` (armas em ataque mercante), `CombateNavalTest` (modificações em combate) |
+
+### 3.2 Rastreio catálogo → evidência
+
+Todos os itens reais dos catálogos estão marcados `data-placeholder="true"` e
+a auditoria `GloriaEspecialistaTest.auditoriaDeCatalogoClassificaEfeitosComoConfirmadosOuPlaceholder`
+confirma que o catálogo oficial carregado é integralmente placeholder
+(`conteudoCompleto() == false`). Efeitos não confirmados ficam bloqueados e
+identificados em jogo, sem fallback inventado.
+
+| Família / componente | Quantidade oficial | Evidência de teste | Situação |
+| --- | ---: | --- | --- |
+| Capitães | 16 | `CatalogoTest`, `ModeloDominioTest`, `PreparacaoTest` | Placeholder; atributos/habilidades pendentes |
+| Embarcações | 20 | `CatalogoTest`, `EstaleiroTest`, `CombateNavalTest`, `SaqueSucessaoTest` | Placeholder; tipos/regras cobertos por fixtures; catálogo oficial pendente |
+| Eventos | 34 | `EventoNpcTest`, `RodadaTurnoTest`, `VitoriaEncerramentoTest` | Placeholder; efeitos confirmados testados, demais bloqueados |
+| Glória | 70 | `GloriaEspecialistaTest`, `CatalogoTest` | Placeholder; janelas/hand limit/efeitos bloqueados testados |
+| Missões | 25 | `MissaoTest` | Placeholder; reivindicação, tentativa e bloqueio testados |
+| Rumores | 25 | `RumorTest` | Placeholder; obtenção, investigação e segredo testados |
+| Carga | 64 | `ComercioPortoTest`, `RastreioMercanteTest`, `SaqueSucessaoTest` | Placeholder; limites/descarte/fluxos testados sem inventar ícones |
+| Modificações | 16 | `EstaleiroTest`, `CombateNavalTest` | Placeholder; efeitos confirmados e limites testados; restantes pendentes |
+| Armas especiais | 12 | `EstaleiroTest`, `CombateNavalTest`, `RastreioMercanteTest` | Placeholder; categorias e efeitos confirmados testados |
+| Fichas de demanda | 24 | `ComercioPortoTest`, `CatalogoTest` | Placeholder; venda em demanda e reposição testadas |
+| Fichas de mercador | 17 | `RastreioMercanteTest`, `EventoNpcTest` | Placeholder; ataque/cargas bloqueados quando aplicável |
+| Fichas de recompensa | 20 | `RecompensaPremioTest`, `EventoNpcTest` | Placeholder; limites e elegibilidade testados |
+| Mapa (17 zonas/16 portos) | 17/16 | `TabuleiroTest`, `TabuleiroPanelTest`, `MovimentoTest`, `TabuleiroRedeTest` | Topologia placeholder em anel; `MAPA PLACEHOLDER` exibido |
+
+Fixtures de teste (`FixtureFase*`, `RedeFase14Fixture`) usam dados artificiais
+marcados (`fixture-teste-*`) e não substituem o catálogo oficial.
+
+## 4. UC-14.3 — Consistência na rede
+
+**Evidências automatizadas:** `rede/ConsistenciaRedeFase14Test` e os testes de
+rede das fases 03–13.
+
+| Situação | Evidência | Resultado observado |
+| --- | --- | --- |
+| Preparação: desconexão/reconexão durante escolha | `PreparacaoRedeTest.revelacaoSimultaneaNaoVazaSegredosEReconexaoRestauraDecisaoSemDuplicar` | Revelação só ocorre com todos; reconexão restaura decisão/capitão privado; escolha repetida não é reaplicada |
+| Turno: desconexão/reconexão e comando repetido | `ConsistenciaRedeFase14Test.reconexaoDuranteTurnoRestauraVisaoEAcaoNaoDuplicada` | Visão privada/pública restaurada, ação contada uma vez, reenvio retorna `duplicado=true` |
+| Reação: janela pendente | `ConsistenciaRedeFase14Test.reconexaoDuranteReacaoRestauraDecisaoSemAvancarNemDuplicar` e `ServidorClienteTest.reconexaoRestauraVisaoDecisaoPendenteEAplicacaoUnica` | Decisão aguarda sem avançar, não vaza ao outro jogador, é restaurada e aplicada uma vez |
+| Combate: declaração sem rerrolar | `ConsistenciaRedeFase14Test.reconexaoDuranteCombateNaoRerrolaNemDuplicaDeclaracao` e `CombateNavalTest.reconexaoDuranteEscolhaMantemDecisaoEReentregaNaoDuplicaEfeito` | Reconexão restaura declaração, não rerrola dados, duplicata não aplica impacto |
+| Visões autorizadas | `ServidorClienteTest.visaoAutorizadaNaoVazaDadosPrivadosDeOutroJogador`, `TabuleiroRedeTest`, `PartidaVisaoTest` | Cada cliente recebe apenas a própria visão privada e a pública comum |
+| Perda do anfitrião | `ConsistenciaRedeFase14Test.perdaDoAnfitriaoEncerraConexaoSemMigracaoNemReconexao` | Cliente detecta desconexão e não reconecta; **sem migração/persistência — limitação real** |
+| Abandono | `ConsistenciaRedeFase14Test.abandonoMantemAssentoEDecisaoAguardandoEAceitaRetornoComIdentidade` | Assento permanece (sem expulsão/bot), decisão aguarda, outro jogador não resolve; retorno com identidade/token restaura e aplica uma vez; **abandono permanente não implementado** |
+
+Comportamento registrado para a decisão da fase 03 sobre perda do anfitrião
+e abandono: **não decididos/implementados**; mantido o comportamento seguro
+descrito acima (não expulsar, não substituir por bot, não reiniciar, não
+revelar segredos, aguardar decisão pendente), com a limitação documentada no
+README do plugin.
+
+## 5. UC-14.4 — Entrega e operação
+
+- [README do plugin](../../plugin-mermar/README.md): instalação, compilação,
+  testes, requisitos (JDK 25, sem engine externa), hot deploy no NexusMod,
+  início/conexão, conteúdo/ direitos, limitações e pendências.
+- Instruções testadas: build do módulo, build completo da aplicação, execução
+  do host com o plugin e hot deploy com o host aberto (seção 1).
+- Nenhum recurso protegido foi distribuído; catálogos permanecem em
+  placeholder e o relatório de pendências foi preservado/atualizado.
+
+## 6. Conclusão
+
+A fase 14 entregou evidências automatizadas de partida completa em rede,
+caminhos alternativos, consistência de reconexão, perda do anfitrião/abandono
+(documentados como limitação real) e documentação de entrega. **A declaração
+de produto completo permanece bloqueada** por: catálogo e mapa em placeholder,
+decisões de regra pendentes (seção 19), intervalo de jogadores provisório,
+interface sem controles de jogo, ausência de persistência/migração de
+anfitrião/abandono permanente e falta de validação manual em dois dispositivos
+físicos.

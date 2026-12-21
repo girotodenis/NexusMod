@@ -40,6 +40,8 @@
 ## Sequência de fases
 
 Pendências de conteúdo atuais: [Relatório de pendências de conteúdo](relatorio-pendencias-conteudo.md).
+Validação da fase 14: [Relatório de validação](relatorio-validacao-fase-14.md).
+Uso e operação do plugin: [plugin-mermar/README.md](../../plugin-mermar/README.md).
 
 | Fase | Arquivo | Entrega |
 | --- | --- | --- |
