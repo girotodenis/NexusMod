@@ -1,0 +1,335 @@
+package com.dsg.nexusmod.mermar.dominio;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
+
+/**
+ * Tabuleiro canônico do servidor. Enquanto o mapa oficial não é
+ * disponibilizado (regras, seção 19), usa uma malha placeholder explicitamente
+ * marcada: 17 zonas em anel, 16 portos provisórios, fichas viradas para baixo e
+ * trilhas indicadas como pendentes. A topologia fica isolada em
+ * {@link #criarTopologiaPlaceholder()} para ser substituída pelo catálogo
+ * conferido sem alterar as visões.
+ */
+public final class Tabuleiro {
+
+	public static final int QUANTIDADE_ZONAS = 17;
+	public static final int QUANTIDADE_PORTOS = 16;
+	public static final int META_GLORIA_PADRAO = 10;
+	public static final String AVISO_MAPA_PLACEHOLDER = "MAPA PLACEHOLDER — topologia provisória; "
+			+ "adjacências, nomes, portos e nacionalidades oficiais pendentes (regras, seção 19)";
+
+	private static final List<String> ZONAS_PADRAO = List.of(
+			"Z01", "Z02", "Z03", "Z04", "Z05", "Z06", "Z07", "Z08", "Z09",
+			"Z10", "Z11", "Z12", "Z13", "Z14", "Z15", "Z16", "Z17");
+	private static final Map<String, List<String>> TOPOLOGIA_PLACEHOLDER = criarTopologiaPlaceholder();
+
+	private final List<ZonaMaritima> zonas;
+	private final List<Porto> portos;
+	private final Map<String, ZonaMaritima> zonaPorId;
+	private final Map<String, Porto> portoPorId;
+	private final Map<String, Porto> portoPorZona;
+	private final Map<String, Ficha> mercadorPorZona;
+	private final List<Carta> missoesReveladas;
+	private final Map<String, Integer> gloriaPorJogador;
+	private final Map<String, List<String>> recompensasPorJogador;
+	private final Map<String, Integer> reservas;
+	private final boolean placeholder;
+	private final Set<String> demandasReveladas = new LinkedHashSet<>();
+	private final Set<String> modificacoesReveladas = new LinkedHashSet<>();
+
+	public Tabuleiro(Preparacao preparacao) {
+		Objects.requireNonNull(preparacao, "preparação é obrigatória");
+		List<String> zonasInformadas = preparacao.zonas();
+		if (zonasInformadas.size() != QUANTIDADE_ZONAS) {
+			throw new IllegalArgumentException("Tabuleiro exige " + QUANTIDADE_ZONAS + " zonas, recebido "
+					+ zonasInformadas.size());
+		}
+		Map<String, List<String>> topologia = topologiaPara(zonasInformadas);
+		Map<String, String> zonaPorPorto = new LinkedHashMap<>();
+		for (String porto : preparacao.portos()) {
+			zonaPorPorto.put(porto, preparacao.zonaDoPorto(porto));
+		}
+
+		List<ZonaMaritima> zonasConstruidas = new ArrayList<>(zonasInformadas.size());
+		Map<String, ZonaMaritima> mapaZonas = new LinkedHashMap<>();
+		for (String zonaId : zonasInformadas) {
+			List<String> adjacentes = topologia.get(zonaId);
+			if (adjacentes == null) {
+				throw new IllegalStateException("Topologia placeholder sem adjacências para " + zonaId);
+			}
+			ZonaMaritima zona = new ZonaMaritima(zonaId, "Zona " + zonaId + " (placeholder)", adjacentes,
+					zonaPorPorto.containsValue(zonaId), true);
+			zonasConstruidas.add(zona);
+			mapaZonas.put(zonaId, zona);
+		}
+
+		Map<String, Ficha> demandas = preparacao.demandaPorPorto();
+		Map<String, Carta> modificacoes = preparacao.modificacaoPorPorto();
+		List<Porto> portosConstruidos = new ArrayList<>(preparacao.portos().size());
+		Map<String, Porto> mapaPortos = new LinkedHashMap<>();
+		Map<String, Porto> mapaPortosPorZona = new LinkedHashMap<>();
+		for (String portoId : preparacao.portos()) {
+			String zonaId = zonaPorPorto.get(portoId);
+			if (zonaId == null || zonaId.isBlank()) {
+				throw new IllegalStateException("Porto sem zona no tabuleiro: " + portoId);
+			}
+			Porto porto = new Porto(portoId, "Porto " + portoId + " (placeholder)", zonaId, Nacao.DESCONHECIDA,
+					demandas.get(portoId), modificacoes.get(portoId), true);
+			portosConstruidos.add(porto);
+			mapaPortos.put(portoId, porto);
+			mapaPortosPorZona.put(zonaId, porto);
+		}
+
+		this.zonas = List.copyOf(zonasConstruidas);
+		this.portos = List.copyOf(portosConstruidos);
+		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
+		this.portoPorId = Collections.unmodifiableMap(mapaPortos);
+		this.portoPorZona = Collections.unmodifiableMap(mapaPortosPorZona);
+		this.mercadorPorZona = Collections.unmodifiableMap(new LinkedHashMap<>(preparacao.mercadorPorZona()));
+		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
+		this.placeholder = true;
+
+		Map<String, Integer> gloria = new LinkedHashMap<>();
+		Map<String, List<String>> recompensas = new LinkedHashMap<>();
+		for (String jogador : preparacao.jogadores()) {
+			gloria.put(jogador, preparacao.gloriaPublica(jogador));
+			recompensas.put(jogador, List.of());
+		}
+		this.gloriaPorJogador = Collections.unmodifiableMap(gloria);
+		this.recompensasPorJogador = Collections.unmodifiableMap(recompensas);
+
+		Map<String, Integer> reservasIniciais = new LinkedHashMap<>();
+		reservasIniciais.put("demandas", preparacao.fichasRestantes(TipoFicha.DEMANDA));
+		reservasIniciais.put("modificacoes", preparacao.cartasRestantes(TipoCarta.MODIFICACAO));
+		reservasIniciais.put("mercadores", preparacao.fichasRestantes(TipoFicha.MERCADOR));
+		reservasIniciais.put("missoes", preparacao.cartasRestantes(TipoCarta.MISSAO));
+		reservasIniciais.put("gloria", preparacao.cartasRestantes(TipoCarta.GLORIA));
+		reservasIniciais.put("recompensas", preparacao.fichasRestantes(TipoFicha.RECOMPENSA));
+		this.reservas = Collections.unmodifiableMap(reservasIniciais);
+	}
+
+	/** Topologia placeholder simples em anel, isolada para edição/substituição. */
+	public static Map<String, List<String>> criarTopologiaPlaceholder() {
+		Map<String, List<String>> mapa = new LinkedHashMap<>();
+		int total = ZONAS_PADRAO.size();
+		for (int i = 0; i < total; i++) {
+			String id = ZONAS_PADRAO.get(i);
+			String proxima = ZONAS_PADRAO.get((i + 1) % total);
+			String anterior = ZONAS_PADRAO.get((i - 1 + total) % total);
+			mapa.put(id, List.of(proxima, anterior));
+		}
+		return Collections.unmodifiableMap(mapa);
+	}
+
+	private static Map<String, List<String>> topologiaPara(List<String> zonas) {
+		if (zonas.equals(ZONAS_PADRAO)) {
+			return TOPOLOGIA_PLACEHOLDER;
+		}
+		Map<String, List<String>> mapa = new LinkedHashMap<>();
+		int total = zonas.size();
+		for (int i = 0; i < total; i++) {
+			mapa.put(zonas.get(i), List.of(zonas.get((i + 1) % total), zonas.get((i - 1 + total) % total)));
+		}
+		return mapa;
+	}
+
+	public synchronized JsonObject visaoPublicaJson() {
+		List<JsonValue> zonasJson = new ArrayList<>(zonas.size());
+		for (ZonaMaritima zona : zonas) {
+			zonasJson.add(JsonObject.builder()
+					.put("id", zona.id())
+					.put("nome", zona.nome())
+					.putStrings("adjacentes", zona.adjacentes())
+					.put("possuiPorto", zona.possuiPorto())
+					.put("placeholder", zona.placeholder())
+					.build());
+		}
+
+		List<JsonValue> portosJson = new ArrayList<>(portos.size());
+		for (Porto porto : portos) {
+			boolean demandaRevelada = demandasReveladas.contains(porto.id());
+			boolean modificacaoRevelada = modificacoesReveladas.contains(porto.id());
+			JsonObject.Builder portoJson = JsonObject.builder()
+					.put("id", porto.id())
+					.put("nome", porto.nome())
+					.put("zona", porto.zonaId())
+					.put("nacionalidade", porto.nacao().name())
+					.put("nacao", porto.nacao().name())
+					.put("placeholder", porto.placeholder())
+					.put("demanda", fichaOcultaOuRevelada(porto.demanda(), demandaRevelada))
+					.put("modificacao", cartaOcultaOuRevelada(porto.modificacao(), modificacaoRevelada));
+			portosJson.add(portoJson.build());
+		}
+
+		List<JsonValue> mercadoresJson = new ArrayList<>(mercadorPorZona.size());
+		for (String zona : mercadorPorZona.keySet()) {
+			mercadoresJson.add(JsonObject.builder()
+					.put("zona", zona)
+					.put("viradaParaBaixo", true)
+					.put("placeholder", true)
+					.build());
+		}
+
+		List<JsonValue> missoesJson = new ArrayList<>(missoesReveladas.size());
+		for (Carta missao : missoesReveladas) {
+			missoesJson.add(cartaJson(missao));
+		}
+
+		JsonObject.Builder gloriaValores = JsonObject.builder();
+		JsonObject.Builder recompensasPorJogadorJson = JsonObject.builder();
+		for (String jogador : gloriaPorJogador.keySet()) {
+			gloriaValores.put(jogador, BigDecimal.valueOf(gloriaPorJogador.get(jogador)));
+			recompensasPorJogadorJson.putStrings(jogador, recompensasPorJogador.getOrDefault(jogador, List.of()));
+		}
+
+		JsonObject.Builder reservasJson = JsonObject.builder();
+		for (Map.Entry<String, Integer> entrada : reservas.entrySet()) {
+			reservasJson.put(entrada.getKey(), BigDecimal.valueOf(entrada.getValue()));
+		}
+
+		JsonArray mercadoresArray = JsonArray.of(mercadoresJson.toArray(JsonValue[]::new));
+		return JsonObject.builder()
+				.put("mapaPlaceholder", placeholder)
+				.put("placeholder", placeholder)
+				.put("avisoMapa", AVISO_MAPA_PLACEHOLDER)
+				.put("zonas", JsonArray.of(zonasJson.toArray(JsonValue[]::new)))
+				.put("portos", JsonArray.of(portosJson.toArray(JsonValue[]::new)))
+				.put("gloriaPublica", gloriaValores.build())
+				.put("trilhaGloria", JsonObject.builder()
+						.put("meta", BigDecimal.valueOf(META_GLORIA_PADRAO))
+						.put("valores", gloriaValores.build())
+						.put("placeholder", false)
+						.build())
+				.put("trilhaRecompensas", JsonObject.builder()
+						.put("placeholder", true)
+						.put("fichasOficiais", BigDecimal.valueOf(reservas.getOrDefault("recompensas", 0)))
+						.put("porJogador", recompensasPorJogadorJson.build())
+						.put("aviso", "Trilha de recompensas pendente de valores/posições oficiais (seção 19)")
+						.build())
+				.put("trilhaMercadores", mercadoresArray)
+				.put("mercadoresPorZona", mercadoresArray)
+				.put("missoesReveladas", JsonArray.of(missoesJson.toArray(JsonValue[]::new)))
+				.put("reservas", reservasJson.build())
+				.build();
+	}
+
+	private static JsonObject fichaOcultaOuRevelada(Ficha ficha, boolean revelada) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("viradaParaBaixo", !revelada)
+				.put("revelada", revelada);
+		if (revelada && ficha != null) {
+			builder.put("id", ficha.id())
+					.put("tipo", ficha.tipo().name())
+					.put("descricao", ficha.descricao())
+					.put("placeholder", ficha.placeholder());
+		}
+		return builder.build();
+	}
+
+	private static JsonObject cartaOcultaOuRevelada(Carta carta, boolean revelada) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("viradaParaBaixo", !revelada)
+				.put("revelada", revelada);
+		if (revelada && carta != null) {
+			builder.put("id", carta.id())
+					.put("tipo", carta.tipo().name())
+					.put("texto", carta.texto())
+					.put("efeitoResolvido", carta.efeitoResolvido())
+					.put("placeholder", carta.placeholder());
+		}
+		return builder.build();
+	}
+
+	private static JsonObject cartaJson(Carta carta) {
+		return JsonObject.builder()
+				.put("id", carta.id())
+				.put("tipo", carta.tipo().name())
+				.put("texto", carta.texto())
+				.put("efeitoResolvido", carta.efeitoResolvido())
+				.put("placeholder", carta.placeholder())
+				.build();
+	}
+
+	public synchronized Ficha revelarDemanda(String portoId) {
+		Porto porto = exigirPorto(portoId);
+		demandasReveladas.add(porto.id());
+		return porto.demanda();
+	}
+
+	public synchronized Carta revelarModificacao(String portoId) {
+		Porto porto = exigirPorto(portoId);
+		modificacoesReveladas.add(porto.id());
+		return porto.modificacao();
+	}
+
+	public synchronized boolean demandaRevelada(String portoId) {
+		exigirPorto(portoId);
+		return demandasReveladas.contains(portoId);
+	}
+
+	public synchronized boolean modificacaoRevelada(String portoId) {
+		exigirPorto(portoId);
+		return modificacoesReveladas.contains(portoId);
+	}
+
+	private Porto exigirPorto(String portoId) {
+		Porto porto = portoId == null ? null : portoPorId.get(portoId);
+		if (porto == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Porto desconhecido no tabuleiro: " + portoId);
+		}
+		return porto;
+	}
+
+	public List<ZonaMaritima> zonas() {
+		return zonas;
+	}
+
+	public List<Porto> portos() {
+		return portos;
+	}
+
+	public ZonaMaritima zona(String zonaId) {
+		return zonaId == null ? null : zonaPorId.get(zonaId);
+	}
+
+	public Porto porto(String portoId) {
+		return portoId == null ? null : portoPorId.get(portoId);
+	}
+
+	public Porto portoDaZona(String zonaId) {
+		return zonaId == null ? null : portoPorZona.get(zonaId);
+	}
+
+	public Map<String, Ficha> mercadorPorZona() {
+		return mercadorPorZona;
+	}
+
+	public Map<String, Integer> reservas() {
+		return reservas;
+	}
+
+	public Map<String, Integer> gloriaPorJogador() {
+		return gloriaPorJogador;
+	}
+
+	public boolean placeholder() {
+		return placeholder;
+	}
+
+	public String avisoMapa() {
+		return AVISO_MAPA_PLACEHOLDER;
+	}
+}

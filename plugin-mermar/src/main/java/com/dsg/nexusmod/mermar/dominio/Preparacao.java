@@ -226,7 +226,8 @@ public final class Preparacao {
 		return zonaPorPorto.getOrDefault(porto, "");
 	}
 
-	private String zonaDoPorto(String porto) {
+	/** Zona associada ao porto placeholder; vazia quando o porto não existe. */
+	public synchronized String zonaDoPorto(String porto) {
 		return porto == null ? "" : zonaDoPortoConhecido(porto);
 	}
 

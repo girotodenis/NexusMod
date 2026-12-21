@@ -1,0 +1,87 @@
+package com.dsg.nexusmod.mermar;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.Preparacao;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
+
+class TabuleiroPanelVisaoTest {
+
+	private static final class AleatoriedadeFixa implements Aleatoriedade {
+
+		@Override
+		public <T> void embaralhar(List<T> lista) {
+			Collections.reverse(lista);
+		}
+
+		@Override
+		public int proximoInt(int limite) {
+			return 0;
+		}
+	}
+
+	private static Partida partidaRevelada() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new AleatoriedadeFixa());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		return new Partida("M-PANEL", List.of("J1", "J2"), preparacao);
+	}
+
+	@Test
+	void renderizaZonasPortosENaviosPublicosMarcandoMapaPlaceholder() {
+		Partida partida = partidaRevelada();
+		partida.registrarMovimento("J2", "Z02", "");
+		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();
+
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(publica, "J1");
+
+		assertTrue(panel.isMapaPlaceholder());
+		assertTrue(panel.avisoMapa().contains("MAPA PLACEHOLDER"));
+		assertEquals(17, panel.zonasRenderizadas().size());
+		assertEquals(16, panel.portosRenderizados().size());
+		assertEquals(2, panel.naviosRenderizados().size());
+
+		TabuleiroPanel.NavioRender j1 = panel.naviosRenderizados().stream()
+				.filter(navio -> navio.jogador().equals("J1")).findFirst().orElseThrow();
+		TabuleiroPanel.NavioRender j2 = panel.naviosRenderizados().stream()
+				.filter(navio -> navio.jogador().equals("J2")).findFirst().orElseThrow();
+		assertEquals("PORTO", j1.local());
+		assertTrue(j1.proprio());
+		assertEquals("MAR", j2.local());
+		assertEquals("Z02", j2.zona());
+		assertFalse(j2.proprio());
+
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		assertNotEquals(0, imagem.getRGB(0, 0));
+		assertNotEquals(0, imagem.getRGB(450, 300));
+
+		panel.limparVisao();
+		assertTrue(panel.naviosRenderizados().isEmpty());
+		assertEquals(17, panel.zonasRenderizadas().size());
+		assertTrue(panel.isMapaPlaceholder());
+		panel.liberarRecursos();
+	}
+}

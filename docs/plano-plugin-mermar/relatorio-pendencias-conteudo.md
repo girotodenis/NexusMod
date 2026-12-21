@@ -99,3 +99,39 @@ duplicar a família.
   injetada nos testes. O sorteio do primeiro jogador é registrado no estado da
   preparação, e a revelação de capitães e embarcações só ocorre quando todos
   concluem a escolha secreta.
+
+## Tabuleiro e informações (fase 05)
+
+- O **mapa oficial continua pendente** (seção 19): `Tabuleiro` usa uma topologia
+  placeholder em anel com as 17 zonas (`Z01..Z17`), 16 portos provisórios
+  (`P01..P16`, `Z17` sem porto), nacionalidade `DESCONHECIDA` e todas as fichas
+  marcadas com `placeholder=true`. A malha fica isolada em
+  `Tabuleiro.criarTopologiaPlaceholder()` para troca futura; a visão pública
+  expõe `mapaPlaceholder=true` e `avisoMapa`, e o tabuleiro Java2D exibe a marca
+  `MAPA PLACEHOLDER` — o mapa nunca é apresentado como oficial.
+- Demandas e modificações por porto permanecem **viradas para baixo** até uma
+  revelação explícita no servidor (`revelarDemanda`/`revelarModificacao`); os
+  identificadores e textos ocultos não entram na visão pública.
+- A trilha de glória usa os valores públicos já existentes e a meta padrão 10
+  das regras. A trilha de recompensas permanece marcada como placeholder
+  (`trilhaRecompensas.placeholder=true`) até valores/posições oficiais; as
+  trilhas de mercadores mostram as 17 fichas viradas para baixo e as reservas
+  vêm das quantidades oficiais dos catálogos.
+- As posições públicas distinguem **porto** (`local=PORTO`, com porto e zona) e
+  **mar** (`local=MAR`). Enquanto os capitães estiverem em placeholder, o porto
+  de origem não corresponde a um porto do mapa; a posição é exibida como
+  pendente, sem inventar uma zona de origem.
+- `VisaoPublica` é calculada de forma idêntica para todos os participantes;
+  `VisaoPrivada` contém somente os recursos do destinatário (capitão, navio,
+  danos/localizações, ouro exato, carga, cartas, missão, rumor, ouro enterrado),
+  decisão pendente com opções legais e mensagens privadas. O histórico público
+  só recebe ações/efeitos públicos; enterro de ouro é anunciado sem a quantia.
+- Após a revelação da preparação, os indicadores públicos exibem rodada 1,
+  primeiro jogador sorteado e 3 ações restantes como estado inicial; a transição
+  real de rodadas/turnos e o consumo de ações pertencem à fase 06.
+- A reconexão reenvia a visão pública e a visão privada autorizada do jogador a
+  partir do estado canônico do servidor, sem duplicar ações nem revelar dados
+  alheios.
+- Continua pendente o catálogo oficial do mapa (adjacências, portos,
+  nacionalidades, efeitos locais, locais de missão) e a definição textual das
+  trilhas de recompensas/mercadores.
