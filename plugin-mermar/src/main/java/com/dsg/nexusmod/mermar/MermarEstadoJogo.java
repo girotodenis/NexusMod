@@ -2,7 +2,9 @@ package com.dsg.nexusmod.mermar;
 
 import java.util.Objects;
 
+import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
 import com.dsg.nexusmod.mermar.rede.SessaoRede;
 import com.dsg.nexusmod.osgi.PluginServices;
@@ -29,7 +31,8 @@ final class MermarEstadoJogo {
 	MermarEstadoJogo(Catalogo catalogo, ConfiguracaoRede configuracaoRede) {
 		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
 		this.configuracaoRede = Objects.requireNonNull(configuracaoRede, "configuração de rede é obrigatória");
-		this.sessaoRede = new SessaoRede(configuracaoRede);
+		this.sessaoRede = new SessaoRede(configuracaoRede, new BarramentoRede(), catalogo,
+				Aleatoriedade.deProducao());
 	}
 
 	static MermarEstadoJogo obter(PluginServices services) {

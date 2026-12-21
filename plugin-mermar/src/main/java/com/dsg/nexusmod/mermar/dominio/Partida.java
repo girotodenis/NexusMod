@@ -71,6 +71,7 @@ public final class Partida {
 
 	private final String id;
 	private final List<String> jogadores;
+	private final Preparacao preparacao;
 	private final Map<String, Long> ultimaSequenciaPorJogador = new LinkedHashMap<>();
 	private final Map<String, Map<Long, JsonObject>> resultadosPorJogador = new LinkedHashMap<>();
 	private final List<Evento> eventos = new ArrayList<>();
@@ -80,6 +81,10 @@ public final class Partida {
 	private boolean encerrada;
 
 	public Partida(String id, Collection<String> jogadores) {
+		this(id, jogadores, null);
+	}
+
+	public Partida(String id, Collection<String> jogadores, Preparacao preparacao) {
 		if (id == null || id.isBlank()) {
 			throw new IllegalArgumentException("id da partida é obrigatório");
 		}
@@ -97,6 +102,10 @@ public final class Partida {
 		}
 		this.id = id;
 		this.jogadores = List.copyOf(unicos);
+		if (preparacao != null && !preparacao.jogadores().equals(this.jogadores)) {
+			throw new IllegalArgumentException("Jogadores da preparação não correspondem aos da partida");
+		}
+		this.preparacao = preparacao;
 	}
 
 	public synchronized ResultadoComando aplicarComando(String jogadorId, long sequencia, JsonObject comando) {
@@ -128,6 +137,13 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 					"Comando deve informar 'acao'");
 		}
+		if (preparacao != null && Preparacao.ACAO_ESCOLHER_NAVIO.equals(acao)) {
+			if (!preparacao.revelada()) {
+				return aplicarComandoPreparacao(jogadorId, sequencia, acao, comando);
+			}
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
+					"A escolha secreta de embarcação já foi revelada");
+		}
 		if (decisaoPendente != null) {
 			boolean resolve = ACAO_RESOLVER_DECISAO.equals(acao)
 					&& decisaoPendente.jogadorId().equals(jogadorId)
@@ -148,6 +164,47 @@ public final class Partida {
 		resultadosPorJogador.computeIfAbsent(jogadorId, chave -> new LinkedHashMap<>()).put(sequencia, resultado);
 		ultimaSequenciaPorJogador.put(jogadorId, sequencia);
 		versao++;
+		return new ResultadoComando(true, false, sequencia, resultado);
+	}
+
+	private ResultadoComando aplicarComandoPreparacao(String jogadorId, long sequencia, String acao,
+			JsonObject comando) {
+		String tipoTexto = comando.getString("navio")
+				.or(() -> comando.getString("tipoNavio"))
+				.map(String::trim)
+				.orElse("");
+		TipoNavio tipo;
+		try {
+			tipo = TipoNavio.valueOf(tipoTexto);
+		} catch (IllegalArgumentException e) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
+					"Escolha inicial inválida: informe ESCUNA ou CARAVELA");
+		}
+		Preparacao.ResultadoEscolha escolha;
+		try {
+			escolha = preparacao.escolherNavio(jogadorId, tipo);
+		} catch (RegraJogoException e) {
+			throw registrarRejeicao(jogadorId, sequencia, e.codigo(), e.getMessage());
+		}
+		JsonObject resultado = JsonObject.builder()
+				.put("sequencia", BigDecimal.valueOf(sequencia))
+				.put("jogador", jogadorId)
+				.put("acao", acao)
+				.put("navio", tipo.name())
+				.put("aplicado", escolha.aplicado())
+				.put("duplicado", escolha.duplicado())
+				.put("revelada", preparacao.revelada())
+				.build();
+		resultadosPorJogador.computeIfAbsent(jogadorId, chave -> new LinkedHashMap<>()).put(sequencia, resultado);
+		ultimaSequenciaPorJogador.put(jogadorId, sequencia);
+		if (escolha.duplicado()) {
+			return new ResultadoComando(false, true, sequencia, resultado);
+		}
+		eventos.add(new Evento(sequencia, jogadorId, acao));
+		versao++;
+		if (escolha.revelou()) {
+			versao++;
+		}
 		return new ResultadoComando(true, false, sequencia, resultado);
 	}
 
@@ -199,6 +256,9 @@ public final class Partida {
 				.putStrings("jogadores", jogadores)
 				.put("eventos", JsonArray.of(eventosJson.toArray(JsonValue[]::new)))
 				.put("privado", estadosPrivados.getOrDefault(jogadorId, JsonObject.empty()));
+		if (preparacao != null) {
+			builder.put("preparacao", preparacao.visaoPara(jogadorId).paraJson());
+		}
 		if (decisaoPendente != null) {
 			if (decisaoPendente.jogadorId().equals(jogadorId)) {
 				builder.put("decisaoPendente", decisaoPendente.paraJson());
@@ -242,6 +302,10 @@ public final class Partida {
 
 	public synchronized DecisaoPendente decisaoPendente() {
 		return decisaoPendente;
+	}
+
+	public Preparacao preparacao() {
+		return preparacao;
 	}
 
 	public synchronized JsonObject estadoPrivado(String jogadorId) {

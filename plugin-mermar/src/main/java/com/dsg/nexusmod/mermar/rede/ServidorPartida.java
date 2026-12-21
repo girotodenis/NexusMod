@@ -28,8 +28,11 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.MembroSala;
 import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.Preparacao;
 import com.dsg.nexusmod.mermar.dominio.RegraJogoException;
 import com.dsg.nexusmod.mermar.dominio.Sala;
 import com.dsg.nexusmod.mermar.dominio.SalaSnapshot;
@@ -50,6 +53,8 @@ public final class ServidorPartida implements AutoCloseable {
 	private final Sala sala;
 	private final BarramentoRede barramento;
 	private final ConfiguracaoRede configuracao;
+	private final Catalogo catalogo;
+	private final Aleatoriedade aleatoriedade;
 	private final ServerSocket serverSocket;
 	private final ScheduledExecutorService agendador;
 	private final Object lock = new Object();
@@ -62,6 +67,13 @@ public final class ServidorPartida implements AutoCloseable {
 
 	public ServidorPartida(String partidaId, String nomeSala, String anfitriaoNome, int porta,
 			ConfiguracaoRede configuracao, BarramentoRede barramento) throws IOException {
+		this(partidaId, nomeSala, anfitriaoNome, porta, configuracao, barramento, Catalogo.carregar(),
+				Aleatoriedade.deProducao());
+	}
+
+	public ServidorPartida(String partidaId, String nomeSala, String anfitriaoNome, int porta,
+			ConfiguracaoRede configuracao, BarramentoRede barramento, Catalogo catalogo,
+			Aleatoriedade aleatoriedade) throws IOException {
 		if (partidaId == null || partidaId.isBlank()) {
 			throw new IllegalArgumentException("id da partida é obrigatório");
 		}
@@ -71,6 +83,8 @@ public final class ServidorPartida implements AutoCloseable {
 		this.partidaId = partidaId;
 		this.configuracao = Objects.requireNonNull(configuracao, "configuração é obrigatória");
 		this.barramento = Objects.requireNonNull(barramento, "barramento é obrigatório");
+		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
+		this.aleatoriedade = Objects.requireNonNull(aleatoriedade, "aleatoriedade é obrigatória");
 		this.anfitriaoId = "J1";
 		this.anfitriaoToken = UUID.randomUUID().toString();
 		this.sala = new Sala(partidaId, nomeSala, anfitriaoId, anfitriaoNome, anfitriaoToken,
@@ -254,10 +268,12 @@ public final class ServidorPartida implements AutoCloseable {
 
 	private void tratarIniciar(ConexaoServidor conexao) {
 		String jogadorId = exigirAutenticado(conexao);
-		sala.iniciar(jogadorId);
+		sala.validarInicio(jogadorId);
 		if (partida == null) {
-			partida = new Partida(partidaId, sala.idsParticipantes());
+			Preparacao preparacao = new Preparacao(catalogo, sala.idsParticipantes(), aleatoriedade);
+			partida = new Partida(partidaId, sala.idsParticipantes(), preparacao);
 		}
+		sala.iniciar(jogadorId);
 		publicarSala();
 		publicarEstadoPartida();
 	}

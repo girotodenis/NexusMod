@@ -5,6 +5,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 
 /**
  * Coordena a sessão de rede do plugin: cria o servidor anfitrião (com cliente
@@ -15,6 +18,8 @@ public final class SessaoRede implements AutoCloseable {
 
 	private final ConfiguracaoRede configuracao;
 	private final BarramentoRede barramento;
+	private final Catalogo catalogo;
+	private final Aleatoriedade aleatoriedade;
 	private final Object lock = new Object();
 
 	private volatile ServidorPartida servidor;
@@ -26,8 +31,15 @@ public final class SessaoRede implements AutoCloseable {
 	}
 
 	public SessaoRede(ConfiguracaoRede configuracao, BarramentoRede barramento) {
+		this(configuracao, barramento, Catalogo.carregar(), Aleatoriedade.deProducao());
+	}
+
+	public SessaoRede(ConfiguracaoRede configuracao, BarramentoRede barramento, Catalogo catalogo,
+			Aleatoriedade aleatoriedade) {
 		this.configuracao = Objects.requireNonNull(configuracao, "configuração é obrigatória");
 		this.barramento = Objects.requireNonNull(barramento, "barramento é obrigatório");
+		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
+		this.aleatoriedade = Objects.requireNonNull(aleatoriedade, "aleatoriedade é obrigatória");
 	}
 
 	public ConfiguracaoRede configuracao() {
@@ -56,7 +68,7 @@ public final class SessaoRede implements AutoCloseable {
 			fecharSessaoAtual();
 			String partidaId = "M-" + UUID.randomUUID().toString().substring(0, 8);
 			ServidorPartida novo = new ServidorPartida(partidaId, nomeSala.trim(), nomeAnfitriao.trim(), porta,
-					configuracao, barramento);
+					configuracao, barramento, catalogo, aleatoriedade);
 			ClientePartida novoCliente = null;
 			try {
 				novo.iniciar();
@@ -118,6 +130,10 @@ public final class SessaoRede implements AutoCloseable {
 
 	public Envelope enviarComando(JsonObject comando) throws IOException {
 		return requireCliente().enviarComando(comando);
+	}
+
+	public Envelope escolherNavio(TipoNavio navio) throws IOException {
+		return requireCliente().escolherNavio(navio);
 	}
 
 	public void reenviar(Envelope envelope) throws IOException {

@@ -76,3 +76,26 @@ duplicar a família.
 - Continuam **não decididos e não implementados** nesta fase: descoberta
   automática de sala, perda definitiva do anfitrião, abandono permanente de
   jogador e persistência da sessão em disco.
+
+## Preparação da partida (fase 04)
+
+- A **quantidade de jogadores** segue pendente (seção 19). A fase 04 reutiliza
+  o intervalo configurável de `rede.properties` e continua recusando início
+  fora dele, sem inferir limites pela quantidade de cartas, fichas ou outros
+  componentes.
+- A distribuição inicial usa o **mapa placeholder** da fase 01: 17 zonas
+  (`Z01..Z17`) e 16 portos provisórios (`P01..P16`), ficando `Z17` como zona
+  sem porto. A identificação real dos portos, zonas e locais das missões
+  permanece dependente do catálogo oficial do mapa.
+- Os atributos iniciais de escuna e caravela usados na preparação vêm de
+  `navios.md` (escuna 2/2/2/1/4; caravela 3/4/1/1/2 para rigidez, carga,
+  tripulação, canhões e manobrabilidade) e continuam marcados como
+  placeholder até a conferência autoritativa das embarcações. O catálogo de
+  capitães, cartas e fichas também permanece integralmente em placeholder.
+- As duas missões reveladas são sorteadas do baralho, mas seus **locais
+  indicados** ainda não são associados porque dependem do conteúdo estruturado
+  das cartas e do mapa confirmado.
+- A aleatoriedade de produção (`ThreadLocalRandom`) é separada da aleatoriedade
+  injetada nos testes. O sorteio do primeiro jogador é registrado no estado da
+  preparação, e a revelação de capitães e embarcações só ocorre quando todos
+  concluem a escolha secreta.

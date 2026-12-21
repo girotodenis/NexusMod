@@ -24,9 +24,11 @@ import javax.swing.JTextField;
 import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
 
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Sala;
 import com.dsg.nexusmod.mermar.dominio.SalaSnapshot;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ClientePartida;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
@@ -75,6 +77,11 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private final JLabel enderecoLabel = new JLabel();
 	private final JLabel decisaoLabel = new JLabel();
 	private final JTextArea statusArea = new JTextArea(3, 26);
+	private final JPanel preparacaoPanel = new JPanel();
+	private final JTextArea preparacaoPrivadaArea = new JTextArea(4, 26);
+	private final JTextArea preparacaoPublicaArea = new JTextArea(3, 26);
+	private final JButton escolherEscunaButton = new JButton("Escolher Escuna");
+	private final JButton escolherCaravelaButton = new JButton("Escolher Caravela");
 
 	private final Color corNormal;
 	private final Color corErro = new Color(0xD9534F);
@@ -84,6 +91,8 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private boolean operacaoEmAndamento;
 	private SalaSnapshot ultimaSala;
 	private boolean partidaIniciada;
+	private boolean escolhaNavioPendente;
+	private boolean preparacaoRevelada;
 
 	SalaPanel(SessaoRede sessao) {
 		this.sessao = Objects.requireNonNull(sessao, "sessão de rede é obrigatória");
@@ -132,11 +141,15 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		iniciarButton.addActionListener(evento -> acaoIniciar());
 		reconectarButton.addActionListener(evento -> acaoReconectar());
 		sairButton.addActionListener(evento -> acaoSair());
+		escolherEscunaButton.addActionListener(evento -> acaoEscolherNavio(TipoNavio.ESCUNA));
+		escolherCaravelaButton.addActionListener(evento -> acaoEscolherNavio(TipoNavio.CARAVELA));
 
 		lobbyPanel.setVisible(false);
 		reconectarButton.setVisible(false);
 		prontoButton.setEnabled(false);
 		iniciarButton.setEnabled(false);
+		escolherEscunaButton.setEnabled(false);
+		escolherCaravelaButton.setEnabled(false);
 		atualizarStatus("Sem conexão — crie uma sala como anfitrião ou entre em uma sala existente.", corNormal);
 	}
 
@@ -187,6 +200,8 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		lobbyPanel.add(Box.createVerticalStrut(4));
 		lobbyPanel.add(decisaoLabel);
 		lobbyPanel.add(Box.createVerticalStrut(4));
+		lobbyPanel.add(criarSecaoPreparacao());
+		lobbyPanel.add(Box.createVerticalStrut(4));
 
 		JPanel botoes = new JPanel(new GridLayout(0, 2, 4, 4));
 		botoes.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -196,6 +211,29 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		botoes.add(sairButton);
 		lobbyPanel.add(botoes);
 		return lobbyPanel;
+	}
+
+	private JPanel criarSecaoPreparacao() {
+		preparacaoPanel.setLayout(new BoxLayout(preparacaoPanel, BoxLayout.Y_AXIS));
+		preparacaoPanel.setBorder(BorderFactory.createTitledBorder("Preparação"));
+		preparacaoPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+		for (JTextArea area : List.of(preparacaoPrivadaArea, preparacaoPublicaArea)) {
+			area.setEditable(false);
+			area.setLineWrap(true);
+			area.setWrapStyleWord(true);
+			area.setOpaque(false);
+			area.setBorder(null);
+			area.setAlignmentX(Component.LEFT_ALIGNMENT);
+			area.setFont(area.getFont().deriveFont(area.getFont().getSize2D() - 1f));
+			preparacaoPanel.add(area);
+		}
+		JPanel escolhas = new JPanel(new GridLayout(0, 2, 4, 4));
+		escolhas.setAlignmentX(Component.LEFT_ALIGNMENT);
+		escolhas.add(escolherEscunaButton);
+		escolhas.add(escolherCaravelaButton);
+		preparacaoPanel.add(escolhas);
+		preparacaoPanel.setVisible(false);
+		return preparacaoPanel;
 	}
 
 	private void adicionarCampo(JPanel pai, String rotulo, JTextField campo) {
@@ -278,6 +316,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		case CONECTADO -> {
 			atualizarStatus(detalhe, corOk);
 			reconectarButton.setEnabled(false);
+			atualizarBotoesEscolhaNavio();
 			atualizarBotoesAcesso();
 		}
 		case DESCONECTADO -> {
@@ -288,6 +327,8 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			reconectarButton.setEnabled(podeReconectar);
 			prontoButton.setEnabled(false);
 			iniciarButton.setEnabled(false);
+			escolherEscunaButton.setEnabled(false);
+			escolherCaravelaButton.setEnabled(false);
 			atualizarBotoesAcesso();
 		}
 		case ERRO -> {
@@ -390,7 +431,112 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		} else {
 			decisaoLabel.setText("Partida iniciada — estado autorizado recebido.");
 		}
+		payload.getObject("preparacao").ifPresent(this::atualizarPreparacao);
 		atualizarStatus("Partida em andamento.", corOk);
+	}
+
+	private void atualizarPreparacao(JsonObject preparacao) {
+		JsonObject publica = preparacao.getObject("publica").orElse(JsonObject.empty());
+		JsonObject privada = preparacao.getObject("privada").orElse(JsonObject.empty());
+		preparacaoRevelada = publica.getBoolean("revelada").orElse(false);
+		preparacaoPanel.setVisible(true);
+		preparacaoPrivadaArea.setText(textoPreparacaoPrivada(privada, preparacaoRevelada));
+		preparacaoPublicaArea.setText(textoPreparacaoPublica(publica));
+		escolhaNavioPendente = !preparacaoRevelada && privada.getObject("decisaoPendente").isPresent();
+		atualizarBotoesEscolhaNavio();
+		if (escolhaNavioPendente) {
+			decisaoLabel.setText("Escolha secreta pendente: selecione escuna ou caravela.");
+		}
+	}
+
+	private void atualizarBotoesEscolhaNavio() {
+		ClientePartida cliente = sessao.cliente();
+		boolean habilitado = escolhaNavioPendente && !preparacaoRevelada && cliente != null && cliente.conectado();
+		escolherEscunaButton.setEnabled(habilitado);
+		escolherCaravelaButton.setEnabled(habilitado);
+	}
+
+	private String textoPreparacaoPrivada(JsonObject privada, boolean revelada) {
+		StringBuilder texto = new StringBuilder("Privado — ");
+		JsonObject capitao = privada.getObject("capitao").orElse(null);
+		if (capitao != null) {
+			texto.append("capitão ").append(capitao.getString("nome").orElse("?"))
+					.append(" (").append(capitao.getString("portoOrigem").orElse("?")).append(")");
+			JsonObject pericias = capitao.getObject("pericias").orElse(null);
+			if (pericias != null) {
+				texto.append(" | N").append(numero(pericias, "navegacao"))
+						.append(" R").append(numero(pericias, "rastrear"))
+						.append(" L").append(numero(pericias, "lideranca"))
+						.append(" I").append(numero(pericias, "influencia"));
+			}
+		}
+		JsonObject navio = privada.getObject("navio").orElse(null);
+		if (navio != null) {
+			texto.append("\nEmbarcação: ").append(navio.getString("tipoRotulo")
+					.orElse(navio.getString("tipo").orElse("?")));
+			if (revelada) {
+				texto.append(" | tripulação ").append(numero(navio, "tripulacao"))
+						.append(" | casco ").append(numero(navio, "rigidez"))
+						.append(" | carga ").append(numero(navio, "carga"))
+						.append(" | canhões ").append(numero(navio, "canhoes"));
+			} else {
+				texto.append(" (escolha secreta registrada)");
+			}
+		} else if (!revelada) {
+			texto.append("\nEscolha sua embarcação em segredo (escuna ou caravela).");
+		}
+		if (revelada) {
+			texto.append("\nOuro: ").append(numero(privada, "ouro"))
+					.append(" | Cartas de glória: ")
+					.append(privada.getArray("cartasGloria").map(JsonArray::size).orElse(0));
+		}
+		return texto.toString();
+	}
+
+	private String textoPreparacaoPublica(JsonObject publica) {
+		StringBuilder texto = new StringBuilder();
+		texto.append("Mesa: ").append(publica.getArray("zonas").map(JsonArray::size).orElse(0))
+				.append(" zonas, ").append(publica.getArray("portos").map(JsonArray::size).orElse(0))
+				.append(" portos | missões reveladas: ")
+				.append(publica.getArray("missoesReveladas").map(JsonArray::size).orElse(0));
+		boolean revelada = publica.getBoolean("revelada").orElse(false);
+		if (!revelada) {
+			List<String> aguardando = new ArrayList<>();
+			publica.getArray("aguardandoEscolha").ifPresent(array -> array.values()
+					.forEach(valor -> aguardando.add(String.valueOf(valor.toJavaObject()))));
+			texto.append("\nEscolha secreta em andamento; aguardando: ")
+					.append(aguardando.isEmpty() ? "todos confirmaram" : String.join(", ", aguardando));
+		} else {
+			texto.append("\nRevelação simultânea concluída. Primeiro jogador: ")
+					.append(publica.getString("primeiroJogador").orElse("?"));
+			JsonObject capitaes = publica.getObject("capitaes").orElse(JsonObject.empty());
+			JsonObject navios = publica.getObject("navios").orElse(JsonObject.empty());
+			for (String jogador : capitaes.keys()) {
+				JsonObject capitao = capitaes.getObject(jogador).orElse(JsonObject.empty());
+				JsonObject navio = navios.getObject(jogador).orElse(JsonObject.empty());
+				texto.append("\n").append(jogador).append(": ")
+						.append(capitao.getString("nome").orElse("?"))
+						.append(" — ").append(navio.getString("tipoRotulo").orElse("?"));
+			}
+		}
+		JsonObject gloria = publica.getObject("gloriaPublica").orElse(JsonObject.empty());
+		texto.append("\nGlória pública: ");
+		if (gloria.isEmpty()) {
+			texto.append("0");
+		} else {
+			List<String> partes = new ArrayList<>();
+			for (String jogador : gloria.keys()) {
+				partes.add(jogador + "=" + numero(gloria, jogador));
+			}
+			texto.append(String.join(", ", partes));
+		}
+		return texto.toString();
+	}
+
+	private static String numero(JsonObject objeto, String chave) {
+		return objeto.getNumber(chave)
+				.map(valor -> valor.stripTrailingZeros().toPlainString())
+				.orElse("?");
 	}
 
 	private void mostrarErroServidor(JsonObject payload) {
@@ -473,6 +619,13 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		});
 	}
 
+	private void acaoEscolherNavio(TipoNavio tipo) {
+		executarAssincrono("Registrando escolha secreta: " + tipo.rotulo() + "...", () -> {
+			sessao.escolherNavio(tipo);
+			return null;
+		});
+	}
+
 	private void acaoSair() {
 		executarAssincrono("Saindo da sala...", () -> {
 			sessao.sair();
@@ -484,11 +637,18 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private void limparSala() {
 		ultimaSala = null;
 		partidaIniciada = false;
+		escolhaNavioPendente = false;
+		preparacaoRevelada = false;
 		modeloParticipantes.clear();
 		lobbyPanel.setVisible(false);
+		preparacaoPanel.setVisible(false);
+		preparacaoPrivadaArea.setText("");
+		preparacaoPublicaArea.setText("");
 		reconectarButton.setVisible(false);
 		prontoButton.setEnabled(false);
 		iniciarButton.setEnabled(false);
+		escolherEscunaButton.setEnabled(false);
+		escolherCaravelaButton.setEnabled(false);
 		enderecoLabel.setText("");
 		decisaoLabel.setText("");
 		atualizarBotoesAcesso();

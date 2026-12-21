@@ -12,6 +12,8 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.Preparacao;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede.EstadoConexao;
 
 /**
@@ -366,6 +368,17 @@ public final class ClientePartida implements AutoCloseable {
 		Envelope envelope = new Envelope(TipoMensagem.COMANDO, partidaId, idJogador, sequencia, comando);
 		escrever(ativo, envelope);
 		return envelope;
+	}
+
+	public Envelope escolherNavio(TipoNavio navio) throws IOException {
+		Objects.requireNonNull(navio, "embarcação é obrigatória");
+		if (!navio.escolhaInicial()) {
+			throw new IllegalArgumentException("Escolha inicial deve ser escuna ou caravela");
+		}
+		return enviarComando(JsonObject.builder()
+				.put("acao", Preparacao.ACAO_ESCOLHER_NAVIO)
+				.put("navio", navio.name())
+				.build());
 	}
 
 	public void reenviar(Envelope envelope) throws IOException {

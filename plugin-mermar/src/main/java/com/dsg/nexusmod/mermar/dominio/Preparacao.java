@@ -1,0 +1,603 @@
+package com.dsg.nexusmod.mermar.dominio;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
+
+/**
+ * Preparação canônica da partida no servidor: embaralha os baralhos, distribui
+ * fichas viradas para baixo, revela duas missões, sorteia capitães e conduz a
+ * escolha secreta de escuna/caravela até a revelação simultânea. Cada jogador
+ * recebe apenas a própria visão privada; capitães e embarcações alheios só
+ * entram na visão pública depois que todos escolhem.
+ */
+public final class Preparacao {
+
+	public static final String ACAO_ESCOLHER_NAVIO = "ESCOLHER_NAVIO";
+	public static final String ID_DECISAO_ESCOLHA_NAVIO = "PREPARACAO_ESCOLHA_NAVIO";
+	public static final int QUANTIDADE_ZONAS = 17;
+	public static final int QUANTIDADE_PORTOS = 16;
+	public static final int OURO_INICIAL = 10;
+	public static final int GLORIA_PUBLICA_INICIAL = 0;
+	public static final int MISSOES_REVELADAS = 2;
+	public static final String METODO_SORTEIO_PRIMEIRO_JOGADOR = "ALEATORIO_EQUIVALENTE";
+
+	private static final List<String> ZONAS_PADRAO = List.of(
+			"Z01", "Z02", "Z03", "Z04", "Z05", "Z06", "Z07", "Z08", "Z09",
+			"Z10", "Z11", "Z12", "Z13", "Z14", "Z15", "Z16", "Z17");
+	private static final List<String> PORTOS_PADRAO = List.of(
+			"P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08",
+			"P09", "P10", "P11", "P12", "P13", "P14", "P15", "P16");
+
+	public enum Fase {
+		ESCOLHA_NAVIO, REVELADA
+	}
+
+	public record ResultadoEscolha(boolean aplicado, boolean duplicado, boolean revelou) {
+	}
+
+	public record PosicaoInicial(String porto, String zona) {
+
+		public PosicaoInicial {
+			Objects.requireNonNull(porto, "porto é obrigatório");
+			zona = zona == null ? "" : zona;
+		}
+
+		public JsonObject paraJson() {
+			return JsonObject.builder().put("porto", porto).put("zona", zona).build();
+		}
+	}
+
+	public record Sorteio(String finalidade, List<String> candidatos, String resultado, String metodo) {
+
+		public Sorteio {
+			Objects.requireNonNull(finalidade, "finalidade é obrigatória");
+			candidatos = List.copyOf(Objects.requireNonNull(candidatos, "candidatos são obrigatórios"));
+			Objects.requireNonNull(resultado, "resultado é obrigatório");
+			Objects.requireNonNull(metodo, "método é obrigatório");
+		}
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("finalidade", finalidade)
+					.putStrings("candidatos", candidatos)
+					.put("resultado", resultado)
+					.put("metodo", metodo)
+					.build();
+		}
+	}
+
+	private final Catalogo catalogo;
+	private final List<String> jogadores;
+	private final List<String> zonas;
+	private final List<String> portos;
+	private final Map<String, String> zonaPorPorto = new LinkedHashMap<>();
+	private final Aleatoriedade aleatoriedade;
+
+	private final Map<TipoCarta, List<Carta>> baralhosCartas = new LinkedHashMap<>();
+	private final Map<TipoFicha, List<Ficha>> baralhosFichas = new LinkedHashMap<>();
+	private final Map<String, Ficha> demandaPorPorto = new LinkedHashMap<>();
+	private final Map<String, Carta> modificacaoPorPorto = new LinkedHashMap<>();
+	private final Map<String, Ficha> mercadorPorZona = new LinkedHashMap<>();
+	private final List<Carta> missoesReveladas = new ArrayList<>();
+
+	private final Map<String, Capitao> capitaes = new LinkedHashMap<>();
+	private final Map<String, TipoNavio> escolhas = new LinkedHashMap<>();
+	private final Map<String, Navio> navios = new LinkedHashMap<>();
+	private final Map<String, List<Carta>> cartasGloria = new LinkedHashMap<>();
+	private final Map<String, Integer> ouro = new LinkedHashMap<>();
+	private final Map<String, PosicaoInicial> posicoes = new LinkedHashMap<>();
+	private final Map<String, Integer> gloriaPublica = new LinkedHashMap<>();
+	private final List<Sorteio> sorteios = new ArrayList<>();
+
+	private Fase fase = Fase.ESCOLHA_NAVIO;
+	private String primeiroJogador;
+
+	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade) {
+		this(catalogo, jogadores, aleatoriedade, ZONAS_PADRAO, PORTOS_PADRAO);
+	}
+
+	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade,
+			List<String> zonas, List<String> portos) {
+		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
+		this.aleatoriedade = Objects.requireNonNull(aleatoriedade, "aleatoriedade é obrigatória");
+		this.jogadores = validarJogadores(jogadores);
+		this.zonas = validarNomes(zonas, "zona");
+		if (this.zonas.size() != QUANTIDADE_ZONAS) {
+			throw new IllegalArgumentException(
+					"Preparação exige " + QUANTIDADE_ZONAS + " zonas marítimas, recebido " + this.zonas.size());
+		}
+		this.portos = validarNomes(portos, "porto");
+		if (this.portos.isEmpty() || this.portos.size() > this.zonas.size()) {
+			throw new IllegalArgumentException("Quantidade de portos inválida: " + this.portos.size());
+		}
+		for (int i = 0; i < this.portos.size(); i++) {
+			zonaPorPorto.put(this.portos.get(i), this.zonas.get(i));
+		}
+		for (String jogador : this.jogadores) {
+			gloriaPublica.put(jogador, GLORIA_PUBLICA_INICIAL);
+		}
+		prepararBaralhos();
+		distribuirMesa();
+		sortearCapitaes();
+	}
+
+	private static List<String> validarJogadores(List<String> jogadores) {
+		if (jogadores == null || jogadores.isEmpty()) {
+			throw new IllegalArgumentException("Preparação exige ao menos um jogador");
+		}
+		LinkedHashSet<String> unicos = new LinkedHashSet<>();
+		for (String jogador : jogadores) {
+			if (jogador == null || jogador.isBlank()) {
+				throw new IllegalArgumentException("Identificação de jogador inválida");
+			}
+			if (!unicos.add(jogador)) {
+				throw new IllegalArgumentException("Jogador duplicado na preparação: " + jogador);
+			}
+		}
+		return List.copyOf(unicos);
+	}
+
+	private static List<String> validarNomes(List<String> nomes, String tipo) {
+		if (nomes == null || nomes.isEmpty()) {
+			throw new IllegalArgumentException("Lista de " + tipo + "s é obrigatória");
+		}
+		LinkedHashSet<String> unicos = new LinkedHashSet<>();
+		for (String nome : nomes) {
+			if (nome == null || nome.isBlank()) {
+				throw new IllegalArgumentException("Identificação de " + tipo + " inválida");
+			}
+			if (!unicos.add(nome)) {
+				throw new IllegalArgumentException(tipo + " duplicado na preparação: " + nome);
+			}
+		}
+		return List.copyOf(unicos);
+	}
+
+	private void prepararBaralhos() {
+		for (TipoCarta tipo : TipoCarta.values()) {
+			List<Carta> deck = new ArrayList<>(catalogo.cartas(tipo));
+			aleatoriedade.embaralhar(deck);
+			baralhosCartas.put(tipo, deck);
+		}
+		for (TipoFicha tipo : TipoFicha.values()) {
+			List<Ficha> deck = new ArrayList<>(catalogo.fichas(tipo));
+			aleatoriedade.embaralhar(deck);
+			baralhosFichas.put(tipo, deck);
+		}
+	}
+
+	private void distribuirMesa() {
+		List<Ficha> demandas = baralhosFichas.get(TipoFicha.DEMANDA);
+		List<Carta> modificacoes = baralhosCartas.get(TipoCarta.MODIFICACAO);
+		List<Ficha> mercadores = baralhosFichas.get(TipoFicha.MERCADOR);
+		List<Carta> missoes = baralhosCartas.get(TipoCarta.MISSAO);
+		List<Carta> gloria = baralhosCartas.get(TipoCarta.GLORIA);
+
+		exigirConteudo("fichas de demanda", demandas.size(), portos.size());
+		exigirConteudo("modificações", modificacoes.size(), portos.size());
+		exigirConteudo("fichas de mercador", mercadores.size(), zonas.size());
+		exigirConteudo("cartas de missão", missoes.size(), MISSOES_REVELADAS);
+		exigirConteudo("cartas de glória", gloria.size(), jogadores.size());
+
+		for (String porto : portos) {
+			demandaPorPorto.put(porto, demandas.remove(0));
+			modificacaoPorPorto.put(porto, modificacoes.remove(0));
+		}
+		for (String zona : zonas) {
+			mercadorPorZona.put(zona, mercadores.remove(0));
+		}
+		for (int i = 0; i < MISSOES_REVELADAS; i++) {
+			missoesReveladas.add(missoes.remove(0));
+		}
+	}
+
+	private void sortearCapitaes() {
+		List<Capitao> disponiveis = new ArrayList<>(catalogo.capitaes());
+		exigirConteudo("capitães", disponiveis.size(), jogadores.size());
+		aleatoriedade.embaralhar(disponiveis);
+		for (int i = 0; i < jogadores.size(); i++) {
+			String jogador = jogadores.get(i);
+			Capitao capitao = disponiveis.get(i);
+			capitaes.put(jogador, capitao);
+			posicoes.put(jogador, new PosicaoInicial(capitao.portoOrigem(), zonaDoPorto(capitao.portoOrigem())));
+		}
+	}
+
+	private static void exigirConteudo(String componente, int disponivel, int necessario) {
+		if (disponivel < necessario) {
+			throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+					"Conteúdo insuficiente para preparar a partida: " + componente + " disponíveis " + disponivel
+							+ ", necessários " + necessario);
+		}
+	}
+
+	private String zonaDoPortoConhecido(String porto) {
+		return zonaPorPorto.getOrDefault(porto, "");
+	}
+
+	private String zonaDoPorto(String porto) {
+		return porto == null ? "" : zonaDoPortoConhecido(porto);
+	}
+
+	public synchronized ResultadoEscolha escolherNavio(String jogadorId, TipoNavio tipo) {
+		validarJogador(jogadorId);
+		if (tipo == null || !tipo.escolhaInicial()) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"A escolha inicial deve ser escuna ou caravela");
+		}
+		TipoNavio existente = escolhas.get(jogadorId);
+		if (existente != null) {
+			if (existente == tipo) {
+				return new ResultadoEscolha(false, true, false);
+			}
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"Escolha secreta de embarcação já registrada para " + jogadorId);
+		}
+		if (fase == Fase.REVELADA) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"A preparação já foi revelada; escolha não é mais aceita");
+		}
+		escolhas.put(jogadorId, tipo);
+		boolean todosEscolheram = escolhas.size() == jogadores.size();
+		if (todosEscolheram) {
+			revelar();
+		}
+		return new ResultadoEscolha(true, false, todosEscolheram);
+	}
+
+	private void revelar() {
+		for (String jogador : jogadores) {
+			TipoNavio tipo = escolhas.get(jogador);
+			navios.put(jogador, NaviosIniciais.criar("NAVIO-" + jogador, tipo));
+			List<Carta> deckGloria = baralhosCartas.get(TipoCarta.GLORIA);
+			if (deckGloria.isEmpty()) {
+				throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+						"Conteúdo insuficiente de cartas de glória para distribuir na preparação");
+			}
+			cartasGloria.put(jogador, List.of(deckGloria.remove(0)));
+			ouro.put(jogador, OURO_INICIAL);
+		}
+		int indicePrimeiro = aleatoriedade.proximoInt(jogadores.size());
+		if (indicePrimeiro < 0 || indicePrimeiro >= jogadores.size()) {
+			throw new IllegalStateException("Índice sorteado fora do intervalo: " + indicePrimeiro);
+		}
+		primeiroJogador = jogadores.get(indicePrimeiro);
+		sorteios.add(new Sorteio("PRIMEIRO_JOGADOR", jogadores, primeiroJogador,
+				METODO_SORTEIO_PRIMEIRO_JOGADOR));
+		fase = Fase.REVELADA;
+	}
+
+	public synchronized boolean revelada() {
+		return fase == Fase.REVELADA;
+	}
+
+	public synchronized Fase fase() {
+		return fase;
+	}
+
+	public synchronized List<String> jogadores() {
+		return jogadores;
+	}
+
+	public synchronized List<String> zonas() {
+		return zonas;
+	}
+
+	public synchronized List<String> portos() {
+		return portos;
+	}
+
+	public synchronized List<String> jogadoresAguardando() {
+		List<String> pendentes = new ArrayList<>();
+		for (String jogador : jogadores) {
+			if (!escolhas.containsKey(jogador)) {
+				pendentes.add(jogador);
+			}
+		}
+		return List.copyOf(pendentes);
+	}
+
+	public synchronized boolean aguardandoEscolha(String jogadorId) {
+		validarJogador(jogadorId);
+		return !revelada() && !escolhas.containsKey(jogadorId);
+	}
+
+	/** Decisão pendente apenas do próprio jogador que ainda não escolheu. */
+	public synchronized Optional<JsonObject> decisaoPendenteJson(String jogadorId) {
+		validarJogador(jogadorId);
+		if (!aguardandoEscolha(jogadorId)) {
+			return Optional.empty();
+		}
+		return Optional.of(JsonObject.builder()
+				.put("id", ID_DECISAO_ESCOLHA_NAVIO)
+				.put("jogador", jogadorId)
+				.put("descricao", "Escolher secretamente entre escuna e caravela")
+				.putStrings("opcoes", List.of(TipoNavio.ESCUNA.name(), TipoNavio.CARAVELA.name()))
+				.build());
+	}
+
+	public synchronized VisaoPreparacao visaoPara(String jogadorId) {
+		validarJogador(jogadorId);
+		return new VisaoPreparacao(visaoPublicaJson(), visaoPrivadaJson(jogadorId));
+	}
+
+	private JsonObject visaoPublicaJson() {
+		List<JsonValue> demandas = new ArrayList<>(portos.size());
+		List<JsonValue> modificacoes = new ArrayList<>(portos.size());
+		for (String porto : portos) {
+			demandas.add(JsonObject.builder()
+					.put("porto", porto)
+					.put("zona", zonaDoPorto(porto))
+					.put("viradaParaBaixo", true)
+					.build());
+			modificacoes.add(JsonObject.builder()
+					.put("porto", porto)
+					.put("zona", zonaDoPorto(porto))
+					.put("viradaParaBaixo", true)
+					.build());
+		}
+		List<JsonValue> mercadores = new ArrayList<>(zonas.size());
+		for (String zona : zonas) {
+			mercadores.add(JsonObject.builder()
+					.put("zona", zona)
+					.put("viradaParaBaixo", true)
+					.build());
+		}
+		List<JsonValue> missoesJson = new ArrayList<>(missoesReveladas.size());
+		for (Carta missao : missoesReveladas) {
+			missoesJson.add(cartaJson(missao));
+		}
+		JsonObject reservas = JsonObject.builder()
+				.put("demandas", BigDecimal.valueOf(fichasRestantes(TipoFicha.DEMANDA)))
+				.put("modificacoes", BigDecimal.valueOf(cartasRestantes(TipoCarta.MODIFICACAO)))
+				.put("mercadores", BigDecimal.valueOf(fichasRestantes(TipoFicha.MERCADOR)))
+				.put("missoes", BigDecimal.valueOf(cartasRestantes(TipoCarta.MISSAO)))
+				.put("gloria", BigDecimal.valueOf(cartasRestantes(TipoCarta.GLORIA)))
+				.build();
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("fase", fase.name())
+				.put("revelada", revelada())
+				.put("zonas", JsonArray.ofStrings(zonas))
+				.put("portos", JsonArray.ofStrings(portos))
+				.putStrings("aguardandoEscolha", jogadoresAguardando())
+				.put("demandasPorPorto", JsonArray.of(demandas.toArray(JsonValue[]::new)))
+				.put("modificacoesPorPorto", JsonArray.of(modificacoes.toArray(JsonValue[]::new)))
+				.put("mercadoresPorZona", JsonArray.of(mercadores.toArray(JsonValue[]::new)))
+				.put("missoesReveladas", JsonArray.of(missoesJson.toArray(JsonValue[]::new)))
+				.put("reservas", reservas)
+				.put("gloriaPublica", gloriaPublicaJson());
+		if (revelada()) {
+			JsonObject.Builder capitaesJson = JsonObject.builder();
+			JsonObject.Builder naviosJson = JsonObject.builder();
+			JsonObject.Builder posicoesJson = JsonObject.builder();
+			for (String jogador : jogadores) {
+				capitaesJson.put(jogador, capitaoJson(capitaes.get(jogador)));
+				PosicaoInicial posicao = posicoes.get(jogador);
+				naviosJson.put(jogador, navioJson(navios.get(jogador), posicao));
+				posicoesJson.put(jogador, posicao.paraJson());
+			}
+			builder.put("capitaes", capitaesJson.build())
+					.put("navios", naviosJson.build())
+					.put("posicoes", posicoesJson.build())
+					.put("primeiroJogador", primeiroJogador);
+			if (!sorteios.isEmpty()) {
+				builder.put("sorteioPrimeiroJogador", sorteios.get(sorteios.size() - 1).paraJson());
+			}
+		}
+		return builder.build();
+	}
+
+	private JsonObject visaoPrivadaJson(String jogadorId) {
+		Capitao capitao = capitaes.get(jogadorId);
+		PosicaoInicial posicao = posicoes.get(jogadorId);
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("jogador", jogadorId)
+				.put("fase", fase.name())
+				.put("capitao", capitaoJson(capitao))
+				.put("posicao", posicao.paraJson());
+		TipoNavio escolha = escolhas.get(jogadorId);
+		if (!revelada()) {
+			builder.put("aguardandoEscolha", escolha == null)
+					.put("escolhaNavio", escolha == null ? null : escolha.name())
+					.putStrings("opcoesNavio", List.of(TipoNavio.ESCUNA.name(), TipoNavio.CARAVELA.name()));
+			if (escolha != null) {
+				Navio navioEscolhido = NaviosIniciais.criar("NAVIO-" + jogadorId, escolha);
+				builder.put("navio", navioJson(navioEscolhido, posicao));
+			}
+			decisaoPendenteJson(jogadorId).ifPresent(decisao -> builder.put("decisaoPendente", decisao));
+		} else {
+			Navio navio = navios.get(jogadorId);
+			List<JsonValue> cartas = new ArrayList<>();
+			for (Carta carta : cartasGloria.getOrDefault(jogadorId, List.of())) {
+				cartas.add(cartaJson(carta));
+			}
+			builder.put("aguardandoEscolha", false)
+					.put("navio", navioJson(navio, posicao))
+					.put("locaisImpacto", locaisImpactoJson(navio))
+					.put("tripulacao", BigDecimal.valueOf(navio.tripulacao()))
+					.put("ouro", BigDecimal.valueOf(ouro.getOrDefault(jogadorId, 0)))
+					.put("cartasGloria", JsonArray.of(cartas.toArray(JsonValue[]::new)))
+					.put("primeiroJogador", primeiroJogador);
+		}
+		return builder.build();
+	}
+
+	private JsonObject capitaoJson(Capitao capitao) {
+		return JsonObject.builder()
+				.put("id", capitao.id())
+				.put("nome", capitao.nome())
+				.put("nacionalidade", capitao.nacionalidade().name())
+				.put("portoOrigem", capitao.portoOrigem())
+				.put("pericias", JsonObject.builder()
+						.put("navegacao", BigDecimal.valueOf(capitao.pericias().navegacao()))
+						.put("rastrear", BigDecimal.valueOf(capitao.pericias().rastrear()))
+						.put("lideranca", BigDecimal.valueOf(capitao.pericias().lideranca()))
+						.put("influencia", BigDecimal.valueOf(capitao.pericias().influencia()))
+						.build())
+				.put("habilidadeEspecial", capitao.habilidadeEspecial())
+				.put("placeholder", capitao.placeholder())
+				.build();
+	}
+
+	private JsonObject navioJson(Navio navio, PosicaoInicial posicao) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("id", navio.id())
+				.put("tipo", navio.tipo().name())
+				.put("tipoRotulo", navio.tipo().rotulo())
+				.put("rigidez", BigDecimal.valueOf(navio.rigidez()))
+				.put("carga", BigDecimal.valueOf(navio.carga()))
+				.put("tripulacao", BigDecimal.valueOf(navio.tripulacao()))
+				.put("canhoes", BigDecimal.valueOf(navio.canhoes()))
+				.put("manobrabilidade", BigDecimal.valueOf(navio.manobrabilidade()))
+				.put("placeholder", navio.placeholder())
+				.put("locaisImpacto", locaisImpactoJson(navio));
+		if (posicao != null) {
+			builder.put("posicao", posicao.paraJson());
+		}
+		return builder.build();
+	}
+
+	private static JsonObject locaisImpactoJson(Navio navio) {
+		Map<LocalImpacto, Integer> locais = NaviosIniciais.locaisImpacto(navio);
+		return JsonObject.builder()
+				.put("casco", BigDecimal.valueOf(locais.get(LocalImpacto.CASCO)))
+				.put("carga", BigDecimal.valueOf(locais.get(LocalImpacto.CARGA)))
+				.put("mastros", BigDecimal.valueOf(locais.get(LocalImpacto.MASTROS)))
+				.put("tripulacao", BigDecimal.valueOf(locais.get(LocalImpacto.TRIPULACAO)))
+				.put("canhoes", BigDecimal.valueOf(locais.get(LocalImpacto.CANHOES)))
+				.build();
+	}
+
+	private static JsonObject cartaJson(Carta carta) {
+		return JsonObject.builder()
+				.put("id", carta.id())
+				.put("tipo", carta.tipo().name())
+				.put("texto", carta.texto())
+				.put("efeitoResolvido", carta.efeitoResolvido())
+				.put("placeholder", carta.placeholder())
+				.build();
+	}
+
+	private JsonObject gloriaPublicaJson() {
+		JsonObject.Builder builder = JsonObject.builder();
+		for (String jogador : jogadores) {
+			builder.put(jogador, BigDecimal.valueOf(gloriaPublica.getOrDefault(jogador, GLORIA_PUBLICA_INICIAL)));
+		}
+		return builder.build();
+	}
+
+	private void validarJogador(String jogadorId) {
+		if (jogadorId == null || !jogadores.contains(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
+					"Jogador não pertence à preparação: " + jogadorId);
+		}
+	}
+
+	public synchronized Map<String, Ficha> demandaPorPorto() {
+		return copiaOrdenada(demandaPorPorto);
+	}
+
+	public synchronized Map<String, Carta> modificacaoPorPorto() {
+		return copiaOrdenada(modificacaoPorPorto);
+	}
+
+	public synchronized Map<String, Ficha> mercadorPorZona() {
+		return copiaOrdenada(mercadorPorZona);
+	}
+
+	private static <K, V> Map<K, V> copiaOrdenada(Map<K, V> origem) {
+		return Collections.unmodifiableMap(new LinkedHashMap<>(origem));
+	}
+
+	public synchronized List<Carta> missoesReveladas() {
+		return List.copyOf(missoesReveladas);
+	}
+
+	public synchronized List<Ficha> demandasReserva() {
+		return List.copyOf(baralhosFichas.get(TipoFicha.DEMANDA));
+	}
+
+	public synchronized List<Carta> modificacoesReserva() {
+		return List.copyOf(baralhosCartas.get(TipoCarta.MODIFICACAO));
+	}
+
+	public synchronized int cartasRestantes(TipoCarta tipo) {
+		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");
+		return baralhosCartas.getOrDefault(tipo, List.of()).size();
+	}
+
+	public synchronized int fichasRestantes(TipoFicha tipo) {
+		Objects.requireNonNull(tipo, "tipo de ficha é obrigatório");
+		return baralhosFichas.getOrDefault(tipo, List.of()).size();
+	}
+
+	public synchronized Map<String, Capitao> capitaesPorJogador() {
+		return copiaOrdenada(capitaes);
+	}
+
+	public synchronized Capitao capitao(String jogadorId) {
+		validarJogador(jogadorId);
+		return capitaes.get(jogadorId);
+	}
+
+	public synchronized Map<String, TipoNavio> escolhas() {
+		return copiaOrdenada(escolhas);
+	}
+
+	public synchronized TipoNavio escolhaNavio(String jogadorId) {
+		validarJogador(jogadorId);
+		return escolhas.get(jogadorId);
+	}
+
+	public synchronized Map<String, Navio> naviosPorJogador() {
+		return copiaOrdenada(navios);
+	}
+
+	public synchronized Navio navio(String jogadorId) {
+		validarJogador(jogadorId);
+		return navios.get(jogadorId);
+	}
+
+	public synchronized int ouro(String jogadorId) {
+		validarJogador(jogadorId);
+		return ouro.getOrDefault(jogadorId, 0);
+	}
+
+	public synchronized List<Carta> cartasGloria(String jogadorId) {
+		validarJogador(jogadorId);
+		return List.copyOf(cartasGloria.getOrDefault(jogadorId, List.of()));
+	}
+
+	public synchronized PosicaoInicial posicao(String jogadorId) {
+		validarJogador(jogadorId);
+		return posicoes.get(jogadorId);
+	}
+
+	public synchronized int gloriaPublica(String jogadorId) {
+		validarJogador(jogadorId);
+		return gloriaPublica.getOrDefault(jogadorId, GLORIA_PUBLICA_INICIAL);
+	}
+
+	public synchronized String primeiroJogador() {
+		return primeiroJogador;
+	}
+
+	public synchronized List<Sorteio> sorteios() {
+		return List.copyOf(sorteios);
+	}
+
+	public Catalogo catalogo() {
+		return catalogo;
+	}
+}

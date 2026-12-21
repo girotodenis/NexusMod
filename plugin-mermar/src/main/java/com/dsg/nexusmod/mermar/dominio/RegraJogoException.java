@@ -23,6 +23,7 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String AGUARDANDO_DECISAO = "AGUARDANDO_DECISAO";
 	public static final String DECISAO_INVALIDA = "DECISAO_INVALIDA";
 	public static final String PARTIDA_ENCERRADA = "PARTIDA_ENCERRADA";
+	public static final String CONTEUDO_INSUFICIENTE = "CONTEUDO_INSUFICIENTE";
 
 	private final String codigo;
 
