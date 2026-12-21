@@ -164,6 +164,15 @@ final class InformacoesPanel extends JPanel {
 		if (!motivoEncerramento.isBlank()) {
 			texto.append("\nEncerrada: ").append(motivoEncerramento);
 		}
+		JsonObject combate = publica.getObject("combate").orElse(null);
+		if (combate != null && !combate.isEmpty()) {
+			boolean encerrado = combate.getBoolean("encerrado").orElse(false);
+			texto.append("\nCombate: ").append(combate.getString("agressor").orElse("?"))
+					.append(" x ").append(combate.getString("defensor").orElse("?"))
+					.append(" | rodada ").append(numeroInteiro(combate, "rodada"))
+					.append(" | ").append(combate.getString("desfecho").orElse(""))
+					.append(encerrado ? " (encerrado)" : " (em andamento)");
+		}
 		JsonObject decisao = privada.getObject("decisaoPendente").orElse(null);
 		if (decisao != null) {
 			texto.append("\nDecisão pendente: SUA — ")

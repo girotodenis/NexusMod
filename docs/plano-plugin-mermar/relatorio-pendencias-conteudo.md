@@ -419,3 +419,57 @@ duplicar a família.
   capitães NPC, topologia oficial com direções, duração/detalhes pendentes das
   cartas de evento, resolução completa dos combates e sucessão por casco
   destruído.
+
+## Combate (fase 11)
+
+- **Catálogo de armas especiais:** as 12 armas continuam em placeholder no
+  catálogo oficial. `ArmasEspeciais` classifica a ficha pelo código do efeito,
+  identificador ou texto confirmado (ganchos, tiros de corrente e tiros de
+  estilhaços); armas genéricas em placeholder continuam válidas apenas para a
+  conversão de falha em sucesso do ataque mercante. Nomes e efeitos individuais
+  oficiais permanecem pendentes.
+- **Combate naval (`Combate`):** agressor declara primeiro; na primeira rodada
+  só é permitido atirar; depois atirar, abordar e fugir conforme as restrições
+  de tripulação e mastros destruídos. A diferença de manobrabilidade ≥ 2 concede
+  um dado adicional como referência provisória (seção 19). Sucessos e soma
+  numérica definem o vencedor da disputa; empate persistente ou ausência de
+  sucessos não elege vencedor e os tiros devidos são aplicados antes da rodada
+  seguinte. Impactos da mesma rodada são calculados simultaneamente.
+- **Localização e dano (`LocalizacaoDano`):** dado 1–4 mapeia carga, mastros,
+  tripulação e canhões; sucesso permite ao alvo escolher entre os cinco locais,
+  incluindo casco. Impactos numéricos são aplicados antes dos de sucesso.
+  Local já destruído redireciona ao casco, salvo a exceção de tiros de corrente
+  e estilhaços em mastros/tripulação destruídos na rodada de uso. Dano em carga
+  reduz a capacidade e descarta cargas excedentes aleatoriamente; tripulação
+  reduzida a zero impede abordagem e perde automaticamente o combate de
+  tripulação; mastros destruídos limitam a Navegação a um dado e somente a
+  atirar; canhões destruídos não causam impactos; casco destruído marca a morte
+  do capitão (sucessão fica para a fase 12).
+- **Armas especiais:** ganchos podem ser gastos após a declaração de abordar
+  para repetir os dados de Navegação; tiros de corrente e de estilhaços são
+  oferecidos após rolar as localizações e direcionam os impactos de sucesso a
+  mastros/tripulação. A oferta usa a janela de suspensão e o consumo do token.
+  A repetição parcial de dados existe em `ArmasEspeciais.repetirDados`; a
+  janela digital atual oferece repetir todos os dados.
+- **Abordagem e tripulação (`Abordagem`/`Tripulacao`):** impactos devidos são
+  aplicados antes da abordagem; afundar encerra a tentativa, enquanto perder a
+  última tripulação mantém a batalha naval. O combate de tripulação resolve
+  liderança simultânea, limita cada lado à própria tripulação antes da rolagem,
+  aplica dano simultâneo e desempata por sucessos e soma das faces numéricas.
+  Combate de tripulação avulso pode ser iniciado por missões/rumores via
+  `Partida.iniciarCombateTripulacao`, inclusive com as janelas de contexto
+  `COMBATE_TRIPULACAO`.
+- **Puas e modificações:** a modificação `PUAS` é oferecida após declaração de
+  fuga (inclusive dupla fuga) e produz um impacto; fica indisponível apenas no
+  combate corrente. Demais modificações de combate (`CASCO_REFORCADO`,
+  `CANHOES_GIRATORIOS` e `ARMAS_DE_LONGO_ALCANCE`) continuam sem detalhamento
+  confirmado no catálogo e não foram automatizadas nesta fase.
+- **Reconexão e controle:** decisões de combate usam as janelas de suspensão
+  existentes; visões de reconexão não rerrolam dados e sequências repetidas
+  retornam o resultado armazenado sem aplicar impactos duas vezes. O NPC em
+  combate é controlado por outro jogador via `ControleNpc`; controlador
+  desconectado mantém a decisão aguardando (`AGUARDANDO_CONTROLADOR`).
+- **Bloqueios mantidos:** efeitos individuais das armas especiais, detalhes das
+  modificações de combate, sucessão/morte completa por casco destruído, saque,
+  captura de navio, prêmios e glória de combate (fase 12) e cartas de reação de
+  glória específicas de combate ainda dependem de conteúdo confirmado.

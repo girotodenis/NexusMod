@@ -75,6 +75,9 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String AGUARDANDO_CONTROLADOR = "AGUARDANDO_CONTROLADOR";
 	public static final String FUGA_NPC_PROIBIDA = "FUGA_NPC_PROIBIDA";
 	public static final String EVENTO_INVALIDO = "EVENTO_INVALIDO";
+	public static final String COMBATE_INVALIDO = "COMBATE_INVALIDO";
+	public static final String COMBATE_EM_ANDAMENTO = "COMBATE_EM_ANDAMENTO";
+	public static final String SEM_COMBATE = "SEM_COMBATE";
 
 	private final String codigo;
 

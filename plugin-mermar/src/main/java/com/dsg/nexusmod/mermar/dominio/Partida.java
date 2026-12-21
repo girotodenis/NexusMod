@@ -55,6 +55,11 @@ public final class Partida {
 	public static final int VALOR_PREMIO_POR_NIVEL = 5;
 	public static final int VALOR_PREMIO_NPC_ESCUNA = 5;
 	public static final int VALOR_PREMIO_NPC_FRAGATA = 15;
+	public static final String CONTEXTO_COMBATE_NAVAL = Combate.CONTEXTO_NAVEGACAO;
+	public static final String CONTEXTO_COMBATE_TRIPULACAO = Combate.CONTEXTO_TRIPULACAO;
+	public static final String OPCAO_USAR_PUAS = "USAR_PUAS";
+	public static final String OPCAO_USAR_GANCHOS = "USAR_GANCHOS";
+	public static final String OPCAO_NAO_USAR = "NAO_USAR";
 
 	public record Evento(long sequencia, String jogadorId, String acao, String detalhePublico) {
 
@@ -192,6 +197,74 @@ public final class Partida {
 	private record ResultadoEfeito(boolean aplicado, boolean placeholderBloqueado, String detalhe) {
 	}
 
+	/** Impacto de combate já resolvido, preservado para auditoria e reconexão. */
+	public record ImpactoCombate(int ordem, String origemId, String alvoId, FaceDado faceLocalizacao,
+			LocalImpacto localRolado, LocalImpacto localFinal, boolean escolhaDoAlvo, boolean redirecionadoCasco,
+			boolean anulado, boolean absorvido, String armaEspecial) {
+
+		public JsonObject paraJson() {
+			JsonObject.Builder builder = JsonObject.builder()
+					.put("ordem", BigDecimal.valueOf(ordem))
+					.put("origem", origemId)
+					.put("alvo", alvoId)
+					.put("faceLocalizacao", faceLocalizacao == null ? "" : faceLocalizacao.name())
+					.put("escolhaDoAlvo", escolhaDoAlvo)
+					.put("redirecionadoCasco", redirecionadoCasco)
+					.put("anulado", anulado)
+					.put("absorvido", absorvido);
+			if (localRolado != null) {
+				builder.put("localRolado", localRolado.name());
+			}
+			if (localFinal != null) {
+				builder.put("localFinal", localFinal.name());
+			}
+			if (armaEspecial != null && !armaEspecial.isBlank()) {
+				builder.put("armaEspecial", armaEspecial);
+			}
+			return builder.build();
+		}
+	}
+
+	private enum EtapaCombate {
+		DECLARACAO, PUAS, NAVEGACAO, GANCHOS, RESOLUCAO, ARMA_ESPECIAL, IMPACTOS, POS_IMPACTOS
+	}
+
+	private static final class ImpactoPendente {
+		final int ordem;
+		final String origemId;
+		final String alvoId;
+		final LocalizacaoDano.RolagemLocal rolagem;
+		LocalImpacto localEscolhido;
+		boolean redirecionadoPorArma;
+		LocalImpacto localArma;
+		String armaEspecial;
+
+		ImpactoPendente(int ordem, String origemId, String alvoId, LocalizacaoDano.RolagemLocal rolagem) {
+			this.ordem = ordem;
+			this.origemId = origemId;
+			this.alvoId = alvoId;
+			this.rolagem = rolagem;
+		}
+
+		boolean precisaEscolha() {
+			return rolagem.escolhaDoAlvo() && !redirecionadoPorArma && localEscolhido == null;
+		}
+
+		LocalImpacto localPretendido() {
+			if (redirecionadoPorArma) {
+				return localArma;
+			}
+			return rolagem.escolhaDoAlvo() ? localEscolhido : rolagem.local();
+		}
+	}
+
+	private record PuaOportunidade(String donoId, String alvoId) {
+	}
+
+	private record ArmaOportunidadeCombate(String donoId, String alvoId, String armaId,
+			ArmasEspeciais.Tipo tipo) {
+	}
+
 	public record ResultadoComando(boolean aplicado, boolean duplicado, long sequencia, JsonObject resultado) {
 
 		public JsonObject paraJson() {
@@ -256,6 +329,23 @@ public final class Partida {
 	private boolean missoesInicializadas;
 	private long versao;
 	private boolean encerrada;
+	private Combate combateAtual;
+	private final List<Combate> combates = new ArrayList<>();
+	private Tripulacao tripulacaoCombateAtual;
+	private final List<Tripulacao> combatesTripulacao = new ArrayList<>();
+	private final List<ImpactoPendente> impactosPendentesCombate = new ArrayList<>();
+	private final List<ImpactoCombate> impactosCombateAtual = new ArrayList<>();
+	private final Set<String> locaisDestruidosNaRodada = new LinkedHashSet<>();
+	private final Set<String> capitaesMortos = new LinkedHashSet<>();
+	private final Set<String> puasUsadasNoCombate = new LinkedHashSet<>();
+	private final Set<String> ganchosUsadosNoCombate = new LinkedHashSet<>();
+	private final List<PuaOportunidade> puasOportunidades = new ArrayList<>();
+	private final List<ArmaOportunidadeCombate> armasOportunidades = new ArrayList<>();
+	private final List<String> ganchosOportunidades = new ArrayList<>();
+	private EtapaCombate etapaCombate;
+	private EtapaCombate aposFilaImpactos;
+	private int indiceImpactoAtual;
+	private Runnable aoTerminarCombate;
 
 	public Partida(String id, Collection<String> jogadores) {
 		this(id, jogadores, null, Dado.aleatorio());
@@ -662,7 +752,10 @@ public final class Partida {
 			return Integer.MAX_VALUE;
 		}
 		Navio navio = preparacao.navio(jogadorId);
-		return navio == null ? Integer.MAX_VALUE : navio.carga();
+		if (navio == null) {
+			return Integer.MAX_VALUE;
+		}
+		return Math.max(0, navio.carga() - danoDe(jogadorId, LocalImpacto.CARGA));
 	}
 
 	private enum TipoAlvoRastreio {
@@ -740,6 +833,12 @@ public final class Partida {
 		}
 		if (ganchos.alvoNpcNaZona(this, zonaAtual, alvo)) {
 			return new AlvoRastreio(TipoAlvoRastreio.NPC, alvo);
+		}
+		Npc npcAlvo = npcsAtivos.values().stream()
+				.filter(npc -> npc.id().equals(alvo) && npc.zonaId().equals(zonaAtual))
+				.findFirst().orElse(null);
+		if (npcAlvo != null) {
+			return new AlvoRastreio(TipoAlvoRastreio.NPC, npcAlvo.id());
 		}
 		Ficha fichaZona = tabuleiro.mercadorDaZona(zonaAtual);
 		if (fichaZona != null && fichaZona.id().equals(alvo)) {
@@ -826,6 +925,10 @@ public final class Partida {
 							: ganchos.aoRastrear(this, jogadorId, teste);
 			if (suspensao.isPresent()) {
 				abrirJanelaSuspensao(suspensao.get(), this::avancarTurnoSeSemAcoes);
+			} else if ((combateAtual == null || combateAtual.encerrado()) && alvoValidado != null
+					&& (alvoValidado.tipo() == TipoAlvoRastreio.JOGADOR
+							|| alvoValidado.tipo() == TipoAlvoRastreio.NPC)) {
+				abrirCombateInterno(jogadorId, alvoValidado.identificador(), this::avancarTurnoSeSemAcoes);
 			}
 		}
 		return new ResultadoAcao(detalhe, extra, false);
@@ -950,7 +1053,13 @@ public final class Partida {
 		}
 		Navio navio = preparacao.navio(jogadorId);
 		int valorLocal = navio == null ? 0 : navio.valorInicial(local);
-		return valorLocal > 0 && danoDe(jogadorId, local) >= valorLocal;
+		if (valorLocal <= 0) {
+			return false;
+		}
+		if (local == LocalImpacto.TRIPULACAO) {
+			return tripulacaoAtualDe(jogadorId) <= 0;
+		}
+		return danoDe(jogadorId, local) >= valorLocal;
 	}
 
 	private void iniciarAtaqueMercante(String jogadorId, String zonaId, Ficha ficha, Nacao nacionalidade) {
@@ -1934,12 +2043,14 @@ public final class Partida {
 			contratados = faltantes;
 			if (contratados > 0) {
 				definirTripulacaoAtual(jogadorId, capacidade);
+				sincronizarDanoTripulacao(jogadorId);
 			}
 		} else if (solicitados > 0) {
 			contratados = Math.min(solicitados, ouro / 2);
 			custo = contratados * 2;
 			if (contratados > 0) {
 				definirTripulacaoAtual(jogadorId, atual + contratados);
+				sincronizarDanoTripulacao(jogadorId);
 				definirOuro(jogadorId, ouro - custo);
 			}
 		}
@@ -2263,13 +2374,31 @@ public final class Partida {
 			}
 		}
 		Navio navio = preparacao == null ? null : preparacao.navio(jogadorId);
-		return navio == null ? 0 : navio.tripulacao();
+		if (navio == null) {
+			return 0;
+		}
+		return Math.max(0, navio.tripulacao() - danoDe(jogadorId, LocalImpacto.TRIPULACAO));
 	}
 
 	private void definirTripulacaoAtual(String jogadorId, int tripulacao) {
 		Map<String, JsonValue> estado = mapaEstado(jogadorId);
 		estado.put("tripulacaoAtual", new JsonNumber(BigDecimal.valueOf(Math.max(0, tripulacao))));
 		salvarEstado(jogadorId, estado);
+	}
+
+	private void sincronizarDanoTripulacao(String jogadorId) {
+		Navio navio = preparacao == null ? null : preparacao.navio(jogadorId);
+		if (navio == null) {
+			return;
+		}
+		int dano = Math.max(0, navio.tripulacao() - tripulacaoAtualDe(jogadorId));
+		definirDano(jogadorId, LocalImpacto.TRIPULACAO, dano);
+	}
+
+	private void aplicarUmPontoDanoTripulacaoJogador(String jogadorId) {
+		int atual = tripulacaoAtualDe(jogadorId);
+		definirTripulacaoAtual(jogadorId, Math.max(0, atual - 1));
+		sincronizarDanoTripulacao(jogadorId);
 	}
 
 	private static JsonObject danosZeradosJson() {
@@ -3088,6 +3217,10 @@ public final class Partida {
 		builder.put("navios", naviosPublicosJson());
 		builder.put("posicoes", posicoesPublicasJson());
 		builder.put("npcs", npcsPublicosJson());
+		builder.put("emCombate", emCombate());
+		builder.put("combate", combateAtual == null ? JsonNull.INSTANCE : combateAtual.paraJson());
+		builder.put("combateTripulacao",
+				tripulacaoCombateAtual == null ? JsonNull.INSTANCE : tripulacaoCombateAtual.paraJson());
 		builder.put("eventosResolvidos", JsonArray.of(resolucoesEvento.stream()
 				.map(ResolucaoEvento::paraJson).toArray(JsonValue[]::new)));
 		builder.put("encontrosNpc", JsonArray.of(encontrosNpc.stream()
@@ -3642,8 +3775,7 @@ public final class Partida {
 			}
 			if (EfeitoCarta.PRAGA.equals(evento.efeitoCodigo()) && posicao.emPorto()
 					&& portaBloqueadaPorPraga(posicao.portoId())) {
-				int atual = danoDe(jogadorId, LocalImpacto.TRIPULACAO);
-				definirDano(jogadorId, LocalImpacto.TRIPULACAO, atual + 1);
+				aplicarUmPontoDanoTripulacaoJogador(jogadorId);
 				registrarEventoPublico(jogadorId, "EVENTO",
 						"Praga: impacto em tripulação no porto " + posicao.portoId());
 			}
@@ -3680,7 +3812,11 @@ public final class Partida {
 			if (local != LocalImpacto.CASCO && localDestruido(jogadorId, local)) {
 				local = LocalImpacto.CASCO;
 			}
-			definirDano(jogadorId, local, danoDe(jogadorId, local) + 1);
+			if (local == LocalImpacto.TRIPULACAO) {
+				aplicarUmPontoDanoTripulacaoJogador(jogadorId);
+			} else {
+				definirDano(jogadorId, local, danoDe(jogadorId, local) + 1);
+			}
 			locais.add(local.name());
 		}
 		String detalhe = "Fim de turno no mar durante tempestade: " + impactos + " impacto(s)"
@@ -4038,12 +4174,1086 @@ public final class Partida {
 				abrirJanelaSuspensao(janela.get(), () -> processarProximosEncontrosNpc());
 				return true;
 			}
+			if (combateAtual == null || combateAtual.encerrado()) {
+				abrirCombateInterno(encontro.npcId(), encontro.jogadorId(), () -> {
+					processarProximosEncontrosNpc();
+					avancarTurnoSeSemAcoes();
+				});
+				return true;
+			}
 		}
 		return false;
 	}
 
 	public synchronized List<EncontroNpc> encontrosNpc() {
 		return List.copyOf(encontrosNpc);
+	}
+
+	// ---- Fase 11: combate naval, localização de dano, armas e tripulação ----
+
+	public synchronized Optional<Combate> combateAtual() {
+		return Optional.ofNullable(combateAtual);
+	}
+
+	public synchronized List<Combate> combates() {
+		return List.copyOf(combates);
+	}
+
+	public synchronized Optional<Tripulacao> tripulacaoCombateAtual() {
+		return Optional.ofNullable(tripulacaoCombateAtual);
+	}
+
+	public synchronized List<Tripulacao> combatesTripulacao() {
+		return List.copyOf(combatesTripulacao);
+	}
+
+	public synchronized List<ImpactoCombate> impactosCombateAtual() {
+		return List.copyOf(impactosCombateAtual);
+	}
+
+	public synchronized boolean emCombate() {
+		return combateAtual != null && !combateAtual.encerrado();
+	}
+
+	public synchronized boolean capitaoMorto(String jogadorId) {
+		validarJogador(jogadorId);
+		return capitaesMortos.contains(jogadorId);
+	}
+
+	public synchronized java.util.Set<String> capitaesMortos() {
+		return java.util.Collections.unmodifiableSet(new LinkedHashSet<>(capitaesMortos));
+	}
+
+	public synchronized Combate iniciarCombate(String agressorId, String defensorId) {
+		return iniciarCombateNaval(agressorId, defensorId);
+	}
+
+	public synchronized Combate iniciarCombateNaval(String agressorId, String defensorId) {
+		if (decisaoPendente != null) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"Existe decisão pendente: conclua a janela atual antes de iniciar combate");
+		}
+		if (combateAtual != null && !combateAtual.encerrado()) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_EM_ANDAMENTO,
+					"Já existe combate em andamento");
+		}
+		Combate combate = prepararCombateNaval(agressorId, defensorId);
+		aoTerminarCombate = null;
+		continuarCombate();
+		return combate;
+	}
+
+	public synchronized Tripulacao iniciarCombateTripulacao(String jogadorId, int tripulacaoAdversario,
+			int liderancaAdversario) {
+		return iniciarCombateTripulacao(jogadorId, "ADVERSARIO", tripulacaoAdversario, liderancaAdversario);
+	}
+
+	/**
+	 * Inicia combate de tripulação avulso, como os previstos em missões e
+	 * rumores confirmados. O adversário genérico não possui estado de jogo.
+	 */
+	public synchronized Tripulacao iniciarCombateTripulacao(String jogadorId, String adversarioId,
+			int tripulacaoAdversario, int liderancaAdversario) {
+		validarJogador(jogadorId);
+		String adversario = adversarioId == null || adversarioId.isBlank() ? "ADVERSARIO" : adversarioId.trim();
+		if (adversario.equals(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_INVALIDO,
+					"Adversário do combate de tripulação deve ser distinto do jogador");
+		}
+		if (tripulacaoAdversario < 0) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_INVALIDO,
+					"Tripulação do adversário não pode ser negativa");
+		}
+		if (combateAtual != null && !combateAtual.encerrado()) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_EM_ANDAMENTO,
+					"Já existe combate naval em andamento");
+		}
+		ContextoUso contextoAnterior = contextoUso;
+		contextoUso = ContextoUso.COMBATE_TRIPULACAO;
+		Tripulacao tripulacao = new Tripulacao(jogadorId, tripulacaoAtualDe(jogadorId),
+				liderancaParticipante(jogadorId), adversario, tripulacaoAdversario, liderancaAdversario);
+		combatesTripulacao.add(tripulacao);
+		tripulacaoCombateAtual = tripulacao;
+		executarRodadasTripulacao(tripulacao);
+		definirTripulacaoAtual(jogadorId, tripulacao.tripulacaoDe(jogadorId));
+		sincronizarDanoTripulacao(jogadorId);
+		if (jogadorId.equals(tripulacao.perdedorId())) {
+			capitaesMortos.add(jogadorId);
+		}
+		registrarEventoCombate(jogadorId, "COMBATE_TRIPULACAO_FIM",
+				"Combate de tripulação contra " + adversario + ": " + tripulacao.desfecho().name()
+						+ (tripulacao.vencedorId() == null ? "" : " (vencedor " + tripulacao.vencedorId() + ")"));
+		tripulacaoCombateAtual = null;
+		contextoUso = contextoAnterior;
+		versao++;
+		return tripulacao;
+	}
+
+	public synchronized Tripulacao iniciarCombateTripulacaoEntreJogadores(String primeiroId, String segundoId) {
+		validarJogador(primeiroId);
+		validarJogador(segundoId);
+		if (primeiroId.equals(segundoId)) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_INVALIDO,
+					"Jogadores do combate de tripulação devem ser distintos");
+		}
+		if (decisaoPendente != null) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"Existe decisão pendente: conclua a janela atual antes de iniciar combate");
+		}
+		if (combateAtual != null && !combateAtual.encerrado()) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_EM_ANDAMENTO,
+					"Já existe combate em andamento");
+		}
+		ContextoUso contextoAnterior = contextoUso;
+		contextoUso = ContextoUso.COMBATE_TRIPULACAO;
+		Tripulacao tripulacao = new Tripulacao(primeiroId, tripulacaoAtualDe(primeiroId),
+				liderancaParticipante(primeiroId), segundoId, tripulacaoAtualDe(segundoId),
+				liderancaParticipante(segundoId));
+		combatesTripulacao.add(tripulacao);
+		tripulacaoCombateAtual = tripulacao;
+		executarRodadasTripulacao(tripulacao);
+		definirTripulacaoAtual(primeiroId, tripulacao.tripulacaoDe(primeiroId));
+		sincronizarDanoTripulacao(primeiroId);
+		definirTripulacaoAtual(segundoId, tripulacao.tripulacaoDe(segundoId));
+		sincronizarDanoTripulacao(segundoId);
+		if (tripulacao.perdedorId() != null && jogadores.contains(tripulacao.perdedorId())) {
+			capitaesMortos.add(tripulacao.perdedorId());
+		}
+		registrarEventoCombate(primeiroId, "COMBATE_TRIPULACAO_FIM",
+				"Combate de tripulação entre " + primeiroId + " e " + segundoId + ": "
+						+ tripulacao.desfecho().name());
+		tripulacaoCombateAtual = null;
+		contextoUso = contextoAnterior;
+		versao++;
+		return tripulacao;
+	}
+
+	private Combate prepararCombateNaval(String agressorId, String defensorId) {
+		validarParticipanteCombate(agressorId);
+		validarParticipanteCombate(defensorId);
+		if (agressorId.equals(defensorId)) {
+			throw new RegraJogoException(RegraJogoException.COMBATE_INVALIDO,
+					"Combatentes devem ser distintos");
+		}
+		Combate combate = new Combate(agressorId, tipoParticipanteCombate(agressorId), defensorId,
+				tipoParticipanteCombate(defensorId));
+		combateAtual = combate;
+		combates.add(combate);
+		impactosPendentesCombate.clear();
+		impactosCombateAtual.clear();
+		locaisDestruidosNaRodada.clear();
+		puasUsadasNoCombate.clear();
+		ganchosUsadosNoCombate.clear();
+		puasOportunidades.clear();
+		armasOportunidades.clear();
+		ganchosOportunidades.clear();
+		etapaCombate = EtapaCombate.DECLARACAO;
+		aposFilaImpactos = null;
+		indiceImpactoAtual = 0;
+		contextoUso = ContextoUso.COMBATE_NAVAL;
+		garantirControladorNpcEmCombate(combate);
+		registrarEventoCombate(agressorId, "COMBATE_INICIO",
+				"Combate naval entre " + agressorId + " (agressor) e " + defensorId + " (defensor)");
+		versao++;
+		return combate;
+	}
+
+	private void abrirCombateInterno(String agressorId, String defensorId, Runnable aoTerminar) {
+		if (combateAtual != null && !combateAtual.encerrado()) {
+			return;
+		}
+		if (decisaoPendente != null) {
+			return;
+		}
+		prepararCombateNaval(agressorId, defensorId);
+		aoTerminarCombate = aoTerminar;
+		continuarCombate();
+	}
+
+	private void validarParticipanteCombate(String participanteId) {
+		if (participanteId != null && jogadores.contains(participanteId)) {
+			return;
+		}
+		if (participanteId != null && npcPorId(participanteId).isPresent()) {
+			return;
+		}
+		throw new RegraJogoException(RegraJogoException.ALVO_INVALIDO,
+				"Participante de combate desconhecido: " + participanteId);
+	}
+
+	private Combate.TipoParticipante tipoParticipanteCombate(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			return Combate.TipoParticipante.JOGADOR;
+		}
+		if (npcPorId(participanteId).isPresent()) {
+			return Combate.TipoParticipante.NPC;
+		}
+		return Combate.TipoParticipante.ADVERSARIO;
+	}
+
+	private void garantirControladorNpcEmCombate(Combate combate) {
+		for (String participante : List.of(combate.agressorId(), combate.defensorId())) {
+			if (!combate.tipoDo(participante).equals(Combate.TipoParticipante.NPC)) {
+				continue;
+			}
+			String oponente = combate.oponenteDe(participante);
+			ControleNpc existente = controlesNpc.get(participante);
+			if (existente != null && existente.oponenteId().equals(oponente)) {
+				continue;
+			}
+			String controlador = null;
+			for (String jogador : jogadores) {
+				if (!jogador.equals(oponente)) {
+					controlador = jogador;
+					break;
+				}
+			}
+			if (controlador == null) {
+				throw new RegraJogoException(RegraJogoException.CONTROLADOR_INVALIDO,
+						"Nenhum jogador disponível para controlar o NPC " + participante
+								+ " em combate (oponente: " + oponente + ")");
+			}
+			designarControleNpc(participante, controlador, oponente);
+		}
+	}
+
+	private void continuarCombate() {
+		if (combateAtual == null) {
+			return;
+		}
+		while (true) {
+			if (combateAtual == null) {
+				return;
+			}
+			if (combateAtual.encerrado()) {
+				finalizarCombateAtual();
+				return;
+			}
+			if (etapaCombate == null) {
+				etapaCombate = EtapaCombate.DECLARACAO;
+			}
+			switch (etapaCombate) {
+				case DECLARACAO -> {
+					if (abrirJanelaDeclaracaoCombate()) {
+						return;
+					}
+					prepararOportunidadesPuas();
+					etapaCombate = EtapaCombate.PUAS;
+				}
+				case PUAS -> {
+					if (processarProximaPua()) {
+						return;
+					}
+					if (alguemAfundouEmCombate()) {
+						etapaCombate = EtapaCombate.POS_IMPACTOS;
+					} else if (ambosEscolheramFugir()) {
+						encerrarCombate(Combate.Desfecho.FUGA_DUPLA, null, null,
+								"Ambos escolheram fugir; combate encerrado sem disputa");
+					} else {
+						etapaCombate = EtapaCombate.NAVEGACAO;
+					}
+				}
+				case NAVEGACAO -> {
+					if (combateAtual.testeAgressor() == null || combateAtual.testeDefensor() == null) {
+						rolarTestesNavegacao();
+					}
+					prepararOportunidadesGanchos();
+					etapaCombate = EtapaCombate.GANCHOS;
+				}
+				case GANCHOS -> {
+					if (processarProximoGancho()) {
+						return;
+					}
+					etapaCombate = EtapaCombate.RESOLUCAO;
+				}
+				case RESOLUCAO -> {
+					resolverRodadaERolarLocalizacoes();
+					etapaCombate = EtapaCombate.ARMA_ESPECIAL;
+				}
+				case ARMA_ESPECIAL -> {
+					if (processarProximaArmaEspecial()) {
+						return;
+					}
+					indiceImpactoAtual = 0;
+					aposFilaImpactos = EtapaCombate.POS_IMPACTOS;
+					etapaCombate = EtapaCombate.IMPACTOS;
+				}
+				case IMPACTOS -> {
+					if (processarFilaImpactos()) {
+						return;
+					}
+					etapaCombate = aposFilaImpactos == null ? EtapaCombate.POS_IMPACTOS : aposFilaImpactos;
+				}
+				case POS_IMPACTOS -> {
+					processarPosImpactos();
+				}
+				default -> throw new IllegalStateException("Etapa de combate desconhecida: " + etapaCombate);
+			}
+		}
+	}
+
+	private boolean abrirJanelaDeclaracaoCombate() {
+		String declarante = combateAtual.proximoDeclarante();
+		if (declarante == null) {
+			return false;
+		}
+		String dono = donoDecisaoParticipante(declarante);
+		List<String> opcoes = acoesLegaisParticipante(declarante).stream().map(Enum::name).toList();
+		String idDecisao = "COMBATE_DECLARACAO_" + (proximoIdDecisao++);
+		String descricao = "Combate naval (rodada " + combateAtual.rodada() + "): " + declarante
+				+ " declara sua ação";
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, dono, descricao, opcoes,
+				opcao -> {
+					Combate.Acao acao = Combate.Acao.interpretar(opcao).orElseThrow(
+							() -> new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+									"Ação de combate inválida: " + opcao));
+					combateAtual.declarar(declarante, acao, mastrosDestruidosParticipante(declarante),
+							tripulacaoAtualParticipante(declarante) <= 0,
+							podeFugirParticipante(declarante));
+					registrarEventoCombate(declarante, "COMBATE_DECLARACAO",
+							declarante + " declarou " + acao.name() + " na rodada " + combateAtual.rodada());
+					continuarCombate();
+				}, opcao -> validarDecisaoParticipante(declarante, opcao, true)), null);
+		return true;
+	}
+
+	private List<Combate.Acao> acoesLegaisParticipante(String participanteId) {
+		return combateAtual.acoesLegaisPara(participanteId, mastrosDestruidosParticipante(participanteId),
+				tripulacaoAtualParticipante(participanteId) <= 0, podeFugirParticipante(participanteId));
+	}
+
+	private boolean podeFugirParticipante(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			return true;
+		}
+		Npc npc = npcPorId(participanteId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.ALVO_INVALIDO, "NPC desconhecido no combate: " + participanteId));
+		String oponente = combateAtual.oponenteDe(participanteId);
+		return ControleNpc.podeFugir(npc.canhoesAtuais(), npc.tripulacaoAtual(),
+				canhoesAtuaisParticipante(oponente), tripulacaoAtualParticipante(oponente));
+	}
+
+	private String donoDecisaoParticipante(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			return participanteId;
+		}
+		Npc npc = npcPorId(participanteId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.ALVO_INVALIDO, "NPC desconhecido no combate: " + participanteId));
+		String oponente = combateAtual.oponenteDe(participanteId);
+		ControleNpc controle = controlesNpc.get(npc.id());
+		if (controle == null || !controle.oponenteId().equals(oponente)) {
+			String controlador = null;
+			for (String jogador : jogadores) {
+				if (!jogador.equals(oponente)) {
+					controlador = jogador;
+					break;
+				}
+			}
+			if (controlador == null) {
+				throw new RegraJogoException(RegraJogoException.CONTROLADOR_INVALIDO,
+						"Nenhum jogador disponível para controlar o NPC " + participanteId);
+			}
+			controle = designarControleNpc(participanteId, controlador, oponente);
+		}
+		return controle.controladorId();
+	}
+
+	private void validarDecisaoParticipante(String participanteId, String opcao, boolean acaoDeCombate) {
+		if (jogadores.contains(participanteId)) {
+			return;
+		}
+		ControleNpc controle = controlesNpc.get(participanteId);
+		if (controle == null) {
+			throw new RegraJogoException(RegraJogoException.CONTROLADOR_INVALIDO,
+					"NPC sem controlador designado: " + participanteId);
+		}
+		if (controle.controladorDesconectado()) {
+			throw new RegraJogoException(RegraJogoException.AGUARDANDO_CONTROLADOR,
+					"Controlador do NPC desconectado: decisão aguarda reconexão");
+		}
+		if (acaoDeCombate) {
+			Npc npc = npcPorId(participanteId).orElseThrow(() -> new RegraJogoException(
+					RegraJogoException.ALVO_INVALIDO, "NPC desconhecido no combate: " + participanteId));
+			String oponente = combateAtual.oponenteDe(participanteId);
+			controle.validarEscolha(opcao, npc.canhoesAtuais(), npc.tripulacaoAtual(),
+					canhoesAtuaisParticipante(oponente), tripulacaoAtualParticipante(oponente));
+		}
+	}
+
+	private void prepararOportunidadesPuas() {
+		puasOportunidades.clear();
+		for (String participante : List.of(combateAtual.agressorId(), combateAtual.defensorId())) {
+			if (!jogadores.contains(participante) || puasUsadasNoCombate.contains(participante)) {
+				continue;
+			}
+			if (!modificacoesDe(participante).contains(TipoModificacao.PUAS)) {
+				continue;
+			}
+			String oponente = combateAtual.oponenteDe(participante);
+			if (combateAtual.acaoDe(oponente) == Combate.Acao.FUGIR) {
+				puasOportunidades.add(new PuaOportunidade(participante, oponente));
+			}
+		}
+	}
+
+	private boolean processarProximaPua() {
+		if (puasOportunidades.isEmpty()) {
+			return false;
+		}
+		PuaOportunidade oportunidade = puasOportunidades.remove(0);
+		String idDecisao = "COMBATE_PUAS_" + (proximoIdDecisao++);
+		List<String> opcoes = List.of(OPCAO_USAR_PUAS, OPCAO_NAO_USAR);
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, donoDecisaoParticipante(oportunidade.donoId()),
+				"Puas de " + oportunidade.donoId() + ": causar um impacto em " + oportunidade.alvoId()
+						+ " após a declaração de fuga?",
+				opcoes, opcao -> {
+					if (OPCAO_USAR_PUAS.equals(opcao)) {
+						puasUsadasNoCombate.add(oportunidade.donoId());
+						registrarEventoCombate(oportunidade.donoId(), "COMBATE_PUAS",
+								"Puas de " + oportunidade.donoId() + " acionadas contra "
+										+ oportunidade.alvoId());
+						impactosPendentesCombate.clear();
+						impactosPendentesCombate.add(new ImpactoPendente(1, oportunidade.donoId(),
+								oportunidade.alvoId(), LocalizacaoDano.rolar(dado, 1)));
+						indiceImpactoAtual = 0;
+						aposFilaImpactos = EtapaCombate.PUAS;
+						etapaCombate = EtapaCombate.IMPACTOS;
+					}
+					continuarCombate();
+				}, opcao -> validarDecisaoParticipante(oportunidade.donoId(), opcao, false)), null);
+		return true;
+	}
+
+	private boolean ambosEscolheramFugir() {
+		return combateAtual.acaoDe(combateAtual.agressorId()) == Combate.Acao.FUGIR
+				&& combateAtual.acaoDe(combateAtual.defensorId()) == Combate.Acao.FUGIR;
+	}
+
+	private void rolarTestesNavegacao() {
+		String agressor = combateAtual.agressorId();
+		String defensor = combateAtual.defensorId();
+		Combate.CombatenteNaval estadoAgressor = estadoNaval(agressor);
+		Combate.CombatenteNaval estadoDefensor = estadoNaval(defensor);
+		String idA = "T" + (proximoTesteId++);
+		String idD = "T" + (proximoTesteId++);
+		TestePericia testeA = Combate.executarTesteNavegacao(idA, estadoAgressor, estadoDefensor, dado,
+				CONTEXTO_COMBATE_NAVAL);
+		TestePericia testeD = Combate.executarTesteNavegacao(idD, estadoDefensor, estadoAgressor, dado,
+				CONTEXTO_COMBATE_NAVAL);
+		testesPericia.add(testeA);
+		testesPericia.add(testeD);
+		combateAtual.registrarTestes(testeA, testeD);
+		registrarEventoCombate(agressor, "COMBATE_NAVEGACAO",
+				"Navegação: " + agressor + " " + testeA.sucessos() + " sucesso(s) / soma "
+						+ testeA.somaNumerica() + "; " + defensor + " " + testeD.sucessos()
+						+ " sucesso(s) / soma " + testeD.somaNumerica());
+	}
+
+	private Combate.CombatenteNaval estadoNaval(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			Capitao capitao = preparacao == null ? null : preparacao.capitao(participanteId);
+			int navegacao = capitao == null ? 0 : capitao.valor(Pericia.NAVEGACAO);
+			Navio navio = preparacao == null ? null : preparacao.navio(participanteId);
+			List<TestePericia.Modificador> mods = ganchos.modificadoresTeste(this, participanteId,
+					Pericia.NAVEGACAO, CONTEXTO_COMBATE_NAVAL);
+			return new Combate.CombatenteNaval(participanteId, navegacao,
+					navio == null ? 0 : navio.manobrabilidade(), canhoesAtuaisParticipante(participanteId),
+					tripulacaoAtualDe(participanteId), mastrosDestruidosParticipante(participanteId), mods);
+		}
+		Npc npc = npcPorId(participanteId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.ALVO_INVALIDO, "NPC desconhecido no combate: " + participanteId));
+		Navio navio = npc.navioBase();
+		return new Combate.CombatenteNaval(participanteId, npc.pericias().navegacao(),
+				navio.manobrabilidade(), npc.canhoesAtuais(), npc.tripulacaoAtual(),
+				mastrosDestruidosParticipante(participanteId), List.of());
+	}
+
+	private void prepararOportunidadesGanchos() {
+		ganchosOportunidades.clear();
+		for (String participante : List.of(combateAtual.agressorId(), combateAtual.defensorId())) {
+			if (!jogadores.contains(participante)) {
+				continue;
+			}
+			if (combateAtual.acaoDe(participante) != Combate.Acao.ABORDAR) {
+				continue;
+			}
+			for (String armaId : armasDe(participante)) {
+				String chave = participante + ":" + armaId;
+				if (ganchosUsadosNoCombate.contains(chave)) {
+					continue;
+				}
+				Optional<ArmasEspeciais.Tipo> tipo = tipoArmaEspecial(armaId);
+				if (tipo.isPresent() && tipo.get() == ArmasEspeciais.Tipo.GANCHOS) {
+					ganchosOportunidades.add(participante);
+					break;
+				}
+			}
+		}
+	}
+
+	private Optional<ArmasEspeciais.Tipo> tipoArmaEspecial(String armaId) {
+		Optional<ArmasEspeciais.Tipo> direto = ArmasEspeciais.classificarId(armaId);
+		if (direto.isPresent() || preparacao == null || armaId == null) {
+			return direto;
+		}
+		for (Carta carta : preparacao.catalogo().cartas(TipoCarta.ARMA_ESPECIAL)) {
+			if (carta.id().equals(armaId)) {
+				return ArmasEspeciais.classificar(carta);
+			}
+		}
+		return Optional.empty();
+	}
+
+	private boolean processarProximoGancho() {
+		while (!ganchosOportunidades.isEmpty()) {
+			String participante = ganchosOportunidades.remove(0);
+			String armaId = null;
+			for (String idArma : armasDe(participante)) {
+				if (ganchosUsadosNoCombate.contains(participante + ":" + idArma)) {
+					continue;
+				}
+				Optional<ArmasEspeciais.Tipo> tipo = tipoArmaEspecial(idArma);
+				if (tipo.isPresent() && tipo.get() == ArmasEspeciais.Tipo.GANCHOS) {
+					armaId = idArma;
+					break;
+				}
+			}
+			if (armaId == null) {
+				continue;
+			}
+			String idDecisao = "COMBATE_GANCHOS_" + (proximoIdDecisao++);
+			String armaEscolhida = armaId;
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, donoDecisaoParticipante(participante),
+					"Ganchos de " + participante + " após escolher abordar: repetir todos os dados de Navegação?",
+					List.of(OPCAO_USAR_GANCHOS, OPCAO_NAO_USAR), opcao -> {
+						if (OPCAO_USAR_GANCHOS.equals(opcao)) {
+							gastarArma(participante, armaEscolhida);
+							ganchosUsadosNoCombate.add(participante + ":" + armaEscolhida);
+							TestePericia original = participante.equals(combateAtual.agressorId())
+									? combateAtual.testeAgressor()
+									: combateAtual.testeDefensor();
+							TestePericia repetido = repetirTesteComNovoId(
+									ArmasEspeciais.repetirTodos(original, dado));
+							testesPericia.add(repetido);
+							if (participante.equals(combateAtual.agressorId())) {
+								combateAtual.registrarTestes(repetido, combateAtual.testeDefensor());
+							} else {
+								combateAtual.registrarTestes(combateAtual.testeAgressor(), repetido);
+							}
+							registrarEventoCombate(participante, "COMBATE_GANCHOS",
+									"Ganchos usados por " + participante + ": dados de Navegação repetidos ("
+											+ repetido.sucessos() + " sucesso(s))");
+						}
+						continuarCombate();
+					}, opcao -> validarDecisaoParticipante(participante, opcao, false)), null);
+			return true;
+		}
+		return false;
+	}
+
+	private TestePericia repetirTesteComNovoId(TestePericia repetido) {
+		return new TestePericia("T" + (proximoTesteId++), repetido.jogadorId(), repetido.pericia(),
+				repetido.valorPericia(), repetido.modificadores(), repetido.criterio(), repetido.contexto(),
+				repetido.quantidadeDados(), repetido.rolagem());
+	}
+
+	private void gastarArma(String jogadorId, String armaId) {
+		List<String> armas = new ArrayList<>(armasDe(jogadorId));
+		if (armas.remove(armaId)) {
+			definirArmas(jogadorId, armas);
+		}
+	}
+
+	private void resolverRodadaERolarLocalizacoes() {
+		String agressor = combateAtual.agressorId();
+		String defensor = combateAtual.defensorId();
+		Combate.CombatenteNaval estadoAgressor = estadoNaval(agressor);
+		Combate.CombatenteNaval estadoDefensor = estadoNaval(defensor);
+		Combate.ResultadoRodadaNaval resultado = combateAtual.resolverRodadaComTestes(null, null,
+				estadoAgressor, estadoDefensor);
+		StringBuilder detalhe = new StringBuilder("Rodada naval ").append(resultado.rodada()).append(": ")
+				.append(agressor).append("=").append(resultado.acaoAgressor()).append(", ")
+				.append(defensor).append("=").append(resultado.acaoDefensor());
+		if (resultado.disputa().houveVencedor()) {
+			detalhe.append("; vencedor ").append(resultado.disputa().vencedorId());
+		} else {
+			detalhe.append("; ninguém venceu a disputa");
+		}
+		detalhe.append("; impactos devidos: ").append(agressor).append("=")
+				.append(resultado.impactosAgressor()).append(", ").append(defensor).append("=")
+				.append(resultado.impactosDefensor());
+		registrarEventoCombate(agressor, "COMBATE_RODADA", detalhe.toString());
+		impactosPendentesCombate.clear();
+		impactosCombateAtual.clear();
+		locaisDestruidosNaRodada.clear();
+		armasOportunidades.clear();
+		int ordem = 1;
+		for (int i = 0; i < resultado.impactosAgressor(); i++) {
+			impactosPendentesCombate.add(new ImpactoPendente(ordem++, agressor, defensor,
+					LocalizacaoDano.rolar(dado, ordem - 1)));
+		}
+		for (int i = 0; i < resultado.impactosDefensor(); i++) {
+			impactosPendentesCombate.add(new ImpactoPendente(ordem++, defensor, agressor,
+					LocalizacaoDano.rolar(dado, ordem - 1)));
+		}
+		impactosPendentesCombate.sort((a, b) -> Boolean.compare(a.rolagem.escolhaDoAlvo(),
+				b.rolagem.escolhaDoAlvo()));
+		prepararOportunidadesArmasEspeciais();
+	}
+
+	private void prepararOportunidadesArmasEspeciais() {
+		for (String participante : List.of(combateAtual.agressorId(), combateAtual.defensorId())) {
+			if (!jogadores.contains(participante)) {
+				continue;
+			}
+			boolean possuiSucesso = impactosPendentesCombate.stream()
+					.anyMatch(imp -> imp.origemId.equals(participante) && imp.rolagem.escolhaDoAlvo());
+			if (!possuiSucesso) {
+				continue;
+			}
+			for (String armaId : armasDe(participante)) {
+				Optional<ArmasEspeciais.Tipo> tipo = tipoArmaEspecial(armaId);
+				if (tipo.isEmpty()) {
+					continue;
+				}
+				LocalImpacto redirecionado = tipo.get().localRedirecionado();
+				if (redirecionado == null) {
+					continue;
+				}
+				armasOportunidades.add(new ArmaOportunidadeCombate(participante,
+						combateAtual.oponenteDe(participante), armaId, tipo.get()));
+			}
+		}
+	}
+
+	private boolean processarProximaArmaEspecial() {
+		while (!armasOportunidades.isEmpty()) {
+			ArmaOportunidadeCombate oportunidade = armasOportunidades.remove(0);
+			if (!armasDe(oportunidade.donoId()).contains(oportunidade.armaId())) {
+				continue;
+			}
+			boolean possuiSucesso = impactosPendentesCombate.stream()
+					.anyMatch(imp -> imp.origemId.equals(oportunidade.donoId())
+							&& imp.rolagem.escolhaDoAlvo() && !imp.redirecionadoPorArma);
+			if (!possuiSucesso) {
+				continue;
+			}
+			String idDecisao = "COMBATE_ARMA_" + (proximoIdDecisao++);
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, donoDecisaoParticipante(oportunidade.donoId()),
+					"Arma especial após rolar localizações: usar " + oportunidade.armaId() + " ("
+							+ oportunidade.tipo().rotulo() + ") para direcionar sucessos a "
+							+ oportunidade.tipo().localRedirecionado().name() + "?",
+					List.of(oportunidade.armaId(), OPCAO_NAO_USAR), opcao -> {
+						if (oportunidade.armaId().equals(opcao)) {
+							gastarArma(oportunidade.donoId(), oportunidade.armaId());
+							for (ImpactoPendente imp : impactosPendentesCombate) {
+								if (imp.origemId.equals(oportunidade.donoId())
+										&& imp.rolagem.escolhaDoAlvo() && !imp.redirecionadoPorArma) {
+									imp.redirecionadoPorArma = true;
+									imp.localArma = oportunidade.tipo().localRedirecionado();
+									imp.armaEspecial = oportunidade.armaId();
+								}
+							}
+							registrarEventoCombate(oportunidade.donoId(), "COMBATE_ARMA_ESPECIAL",
+									"Arma especial " + oportunidade.armaId() + " usada por "
+											+ oportunidade.donoId() + ": sucessos direcionados a "
+											+ oportunidade.tipo().localRedirecionado().name());
+						}
+						continuarCombate();
+					}, opcao -> validarDecisaoParticipante(oportunidade.donoId(), opcao, false)), null);
+			return true;
+		}
+		return false;
+	}
+
+	private boolean processarFilaImpactos() {
+		while (indiceImpactoAtual < impactosPendentesCombate.size()) {
+			ImpactoPendente imp = impactosPendentesCombate.get(indiceImpactoAtual);
+			if (imp.precisaEscolha()) {
+				String dono = donoDecisaoParticipante(imp.alvoId);
+				List<String> opcoes = LocalizacaoDano.locaisDeEscolha().stream().map(Enum::name).toList();
+				String idDecisao = "COMBATE_LOCAL_" + (proximoIdDecisao++);
+				abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, dono,
+						"Impacto de sucesso em " + imp.alvoId + ": escolha o local atingido",
+						opcoes, opcao -> {
+							imp.localEscolhido = LocalImpacto.valueOf(opcao);
+							continuarCombate();
+						}, opcao -> validarDecisaoParticipante(imp.alvoId, opcao, false)), null);
+				return true;
+			}
+			aplicarImpacto(imp);
+			indiceImpactoAtual++;
+		}
+		return false;
+	}
+
+	private void aplicarImpacto(ImpactoPendente imp) {
+		LocalImpacto local = imp.localPretendido();
+		if (local == null) {
+			return;
+		}
+		String alvo = imp.alvoId;
+		boolean destruidoAntes = localDestruidoParticipante(alvo, local);
+		LocalImpacto destino = local;
+		boolean redirecionadoCasco = false;
+		boolean anulado = false;
+		if (local != LocalImpacto.CASCO && destruidoAntes) {
+			boolean impedirTransferencia = imp.redirecionadoPorArma
+					&& locaisDestruidosNaRodada.contains(chaveLocal(alvo, local));
+			LocalImpacto efetivo = LocalizacaoDano.destinoEfetivo(local, true, impedirTransferencia);
+			if (efetivo == null) {
+				anulado = true;
+			} else {
+				destino = efetivo;
+				redirecionadoCasco = efetivo != local;
+			}
+		}
+		int cargasDescartadas = 0;
+		if (!anulado) {
+			cargasDescartadas = aplicarUmPontoDanoParticipante(alvo, destino);
+			if (localDestruidoParticipante(alvo, destino)) {
+				locaisDestruidosNaRodada.add(chaveLocal(alvo, destino));
+			}
+			if (destino == LocalImpacto.CASCO && localDestruidoParticipante(alvo, LocalImpacto.CASCO)) {
+				capitaesMortos.add(alvo);
+			}
+		}
+		impactosCombateAtual.add(new ImpactoCombate(imp.ordem, imp.origemId, alvo,
+				imp.rolagem.face(), imp.rolagem.local(), anulado ? null : destino,
+				imp.rolagem.escolhaDoAlvo(), redirecionadoCasco, anulado, false, imp.armaEspecial));
+		StringBuilder detalhe = new StringBuilder("Impacto de ").append(imp.origemId).append(" em ")
+				.append(alvo).append(": ");
+		if (anulado) {
+			detalhe.append("anulado por exceção de arma especial em ").append(local.name());
+		} else {
+			detalhe.append(destino.name());
+			if (redirecionadoCasco) {
+				detalhe.append(" (redirecionado ao casco)");
+			}
+			if (cargasDescartadas > 0) {
+				detalhe.append("; cargas descartadas: ").append(cargasDescartadas);
+			}
+		}
+		registrarEventoCombate(imp.origemId, "COMBATE_IMPACTO", detalhe.toString());
+	}
+
+	private String chaveLocal(String participanteId, LocalImpacto local) {
+		return participanteId + ":" + local.name();
+	}
+
+	private int aplicarUmPontoDanoParticipante(String participanteId, LocalImpacto local) {
+		if (jogadores.contains(participanteId)) {
+			if (local == LocalImpacto.TRIPULACAO) {
+				int atual = tripulacaoAtualDe(participanteId);
+				definirTripulacaoAtual(participanteId, Math.max(0, atual - 1));
+				sincronizarDanoTripulacao(participanteId);
+				return 0;
+			}
+			definirDano(participanteId, local, danoDe(participanteId, local) + 1);
+			if (local == LocalImpacto.CARGA) {
+				return descartarCargaExcedenteAleatoria(participanteId);
+			}
+			return 0;
+		}
+		Npc npc = npcPorId(participanteId).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.ALVO_INVALIDO, "Participante desconhecido no combate: " + participanteId));
+		npc.aplicarDano(local, 1);
+		return 0;
+	}
+
+	private int descartarCargaExcedenteAleatoria(String jogadorId) {
+		List<Carga> cargas = new ArrayList<>(cargaDe(jogadorId));
+		int capacidade = capacidadeDeCarga(jogadorId);
+		int descartadas = 0;
+		while (cargas.size() > capacidade) {
+			int indice = aleatoriedade().proximoInt(cargas.size());
+			Carga descartada = cargas.remove(indice);
+			if (preparacao != null) {
+				preparacao.descartarCartaCarga(cartaCargaPorId(descartada.id()));
+			}
+			descartadas++;
+		}
+		if (descartadas > 0) {
+			definirCarga(jogadorId, cargas);
+			registrarMensagemPrivada(jogadorId,
+					"Dano em carga: " + descartadas + " carga(s) descartada(s) aleatoriamente");
+		}
+		return descartadas;
+	}
+
+	private void processarPosImpactos() {
+		if (alguemAfundouEmCombate()) {
+			String agressor = combateAtual.agressorId();
+			String defensor = combateAtual.defensorId();
+			boolean agressorAfundou = participanteAfundado(agressor);
+			boolean defensorAfundou = participanteAfundado(defensor);
+			if (agressorAfundou && defensorAfundou) {
+				encerrarCombate(Combate.Desfecho.EMPATE, null, null,
+						"Ambos os navios afundaram na mesma rodada");
+			} else if (agressorAfundou) {
+				encerrarCombate(Combate.Desfecho.VITORIA_NAVAL, defensor, agressor,
+						"Navio do agressor afundou");
+			} else {
+				encerrarCombate(Combate.Desfecho.VITORIA_NAVAL, agressor, defensor,
+						"Navio do defensor afundou");
+			}
+			return;
+		}
+		Combate.ResultadoRodadaNaval resultado = combateAtual.ultimaRodada();
+		if (resultado == null) {
+			iniciarProximaRodadaCombate();
+			return;
+		}
+		if (resultado.fugaDupla()) {
+			encerrarCombate(Combate.Desfecho.FUGA_DUPLA, null, null,
+					"Ambos escolheram fugir; combate encerrado sem disputa");
+			return;
+		}
+		String vencedor = resultado.disputa() == null ? null : resultado.disputa().vencedorId();
+		if (resultado.fugaBemSucedida() && vencedor != null) {
+			encerrarCombateComFuga(vencedor, "Fuga bem-sucedida de " + vencedor);
+			return;
+		}
+		if (resultado.fugaBloqueada()) {
+			registrarEventoCombate(vencedor == null ? combateAtual.agressorId() : vencedor,
+					"COMBATE_FUGA_BLOQUEADA",
+					"Fuga de " + vencedor + " bloqueada: o oponente obteve sucesso");
+			iniciarProximaRodadaCombate();
+			return;
+		}
+		if (resultado.abordagem() && vencedor != null) {
+			String alvo = combateAtual.oponenteDe(vencedor);
+			if (Abordagem.batalhaNavalContinua(participanteAfundado(vencedor),
+					tripulacaoAtualParticipante(vencedor))) {
+				registrarEventoCombate(vencedor, "COMBATE_ABORDAGEM_CANCELADA",
+						"Abordagem de " + vencedor + " cancelada: tripulação reduzida a zero; batalha naval continua");
+				iniciarProximaRodadaCombate();
+				return;
+			}
+			if (!Abordagem.podeIniciarCombateTripulacao(participanteAfundado(vencedor),
+					tripulacaoAtualParticipante(vencedor))) {
+				iniciarProximaRodadaCombate();
+				return;
+			}
+			iniciarCombateTripulacaoPorAbordagem(vencedor, alvo);
+			return;
+		}
+		iniciarProximaRodadaCombate();
+	}
+
+	private void iniciarProximaRodadaCombate() {
+		combateAtual.proximaRodada();
+		puasOportunidades.clear();
+		armasOportunidades.clear();
+		ganchosOportunidades.clear();
+		impactosPendentesCombate.clear();
+		locaisDestruidosNaRodada.clear();
+		indiceImpactoAtual = 0;
+		aposFilaImpactos = null;
+		etapaCombate = EtapaCombate.DECLARACAO;
+		registrarEventoCombate(combateAtual.agressorId(), "COMBATE_NOVA_RODADA",
+				"Combate naval entra na rodada " + combateAtual.rodada());
+	}
+
+	private void iniciarCombateTripulacaoPorAbordagem(String abordadorId, String alvoId) {
+		int tripulacaoAbordador = tripulacaoAtualParticipante(abordadorId);
+		int tripulacaoAlvo = tripulacaoAtualParticipante(alvoId);
+		contextoUso = ContextoUso.COMBATE_TRIPULACAO;
+		Tripulacao tripulacao = new Tripulacao(abordadorId, tripulacaoAbordador,
+				liderancaParticipante(abordadorId), alvoId, tripulacaoAlvo, liderancaParticipante(alvoId));
+		combatesTripulacao.add(tripulacao);
+		tripulacaoCombateAtual = tripulacao;
+		executarRodadasTripulacao(tripulacao);
+		aplicarTripulacaoAoParticipante(abordadorId, tripulacao.tripulacaoDe(abordadorId));
+		aplicarTripulacaoAoParticipante(alvoId, tripulacao.tripulacaoDe(alvoId));
+		if (tripulacao.vencedorId() != null) {
+			capitaesMortos.add(tripulacao.perdedorId());
+			encerrarCombate(Combate.Desfecho.VITORIA_TRIPULACAO, tripulacao.vencedorId(),
+					tripulacao.perdedorId(), "Combate de tripulação vencido por " + tripulacao.vencedorId());
+		} else {
+			encerrarCombate(Combate.Desfecho.SEM_VENCEDOR, null, null,
+					"Combate de tripulação encerrado sem vencedor");
+		}
+	}
+
+	private void executarRodadasTripulacao(Tripulacao tripulacao) {
+		while (!tripulacao.encerrado()) {
+			int antesPrimeiro = tripulacao.tripulacaoDe(tripulacao.primeiroId());
+			int antesSegundo = tripulacao.tripulacaoDe(tripulacao.segundoId());
+			if (antesPrimeiro <= 0 || antesSegundo <= 0) {
+				encerrarTripulacaoSemRodada(tripulacao, antesPrimeiro, antesSegundo);
+				break;
+			}
+			String idPrimeiro = "T" + (proximoTesteId++);
+			String idSegundo = "T" + (proximoTesteId++);
+			TestePericia testePrimeiro = Tripulacao.executarTesteLideranca(idPrimeiro,
+					tripulacao.primeiroId(), tripulacao.liderancaDe(tripulacao.primeiroId()),
+					modificadoresLideranca(tripulacao.primeiroId()), dado, CONTEXTO_COMBATE_TRIPULACAO);
+			TestePericia testeSegundo = Tripulacao.executarTesteLideranca(idSegundo,
+					tripulacao.segundoId(), tripulacao.liderancaDe(tripulacao.segundoId()),
+					modificadoresLideranca(tripulacao.segundoId()), dado, CONTEXTO_COMBATE_TRIPULACAO);
+			testesPericia.add(testePrimeiro);
+			testesPericia.add(testeSegundo);
+			Tripulacao.Rodada rodada = Tripulacao.calcularRodada(tripulacao.numeroRodada() + 1,
+					tripulacao.primeiroId(), antesPrimeiro, tripulacao.liderancaDe(tripulacao.primeiroId()),
+					tripulacao.segundoId(), antesSegundo, tripulacao.liderancaDe(tripulacao.segundoId()),
+					testePrimeiro, testeSegundo);
+			tripulacao.aplicarRodada(rodada);
+			registrarEventoCombate(tripulacao.primeiroId(), "COMBATE_TRIPULACAO",
+					"Liderança: " + tripulacao.primeiroId() + " " + testePrimeiro.sucessos()
+							+ " sucesso(s), " + tripulacao.segundoId() + " " + testeSegundo.sucessos()
+							+ " sucesso(s); tripulação " + rodada.tripulacaoDepoisPrimeiro() + " x "
+							+ rodada.tripulacaoDepoisSegundo());
+		}
+	}
+
+	private void encerrarTripulacaoSemRodada(Tripulacao tripulacao, int antesPrimeiro, int antesSegundo) {
+		if (antesPrimeiro <= 0 && antesSegundo <= 0) {
+			tripulacao.encerrar(Tripulacao.Desfecho.SEM_VENCEDOR, null, null,
+					"Ambos sem tripulação");
+		} else if (antesPrimeiro <= 0) {
+			tripulacao.encerrar(Tripulacao.Desfecho.VITORIA_SEGUNDO, tripulacao.segundoId(),
+					tripulacao.primeiroId(), "Tripulação do primeiro combatente já estava a zero");
+		} else {
+			tripulacao.encerrar(Tripulacao.Desfecho.VITORIA_PRIMEIRO, tripulacao.primeiroId(),
+					tripulacao.segundoId(), "Tripulação do segundo combatente já estava a zero");
+		}
+	}
+
+	private List<TestePericia.Modificador> modificadoresLideranca(String participanteId) {
+		if (!jogadores.contains(participanteId)) {
+			return List.of();
+		}
+		return ganchos.modificadoresTeste(this, participanteId, Pericia.LIDERANCA, CONTEXTO_COMBATE_TRIPULACAO);
+	}
+
+	private void aplicarTripulacaoAoParticipante(String participanteId, int tripulacaoFinal) {
+		if (jogadores.contains(participanteId)) {
+			definirTripulacaoAtual(participanteId, tripulacaoFinal);
+			sincronizarDanoTripulacao(participanteId);
+			return;
+		}
+		Npc npc = npcPorId(participanteId).orElse(null);
+		if (npc == null) {
+			return;
+		}
+		int atual = npc.tripulacaoAtual();
+		if (tripulacaoFinal < atual) {
+			npc.aplicarDano(LocalImpacto.TRIPULACAO, atual - tripulacaoFinal);
+		}
+	}
+
+	private boolean alguemAfundouEmCombate() {
+		return participanteAfundado(combateAtual.agressorId())
+				|| participanteAfundado(combateAtual.defensorId());
+	}
+
+	private boolean participanteAfundado(String participanteId) {
+		return localDestruidoParticipante(participanteId, LocalImpacto.CASCO);
+	}
+
+	private void encerrarCombate(Combate.Desfecho desfecho, String vencedorId, String perdedorId, String motivo) {
+		if (combateAtual == null || combateAtual.encerrado()) {
+			return;
+		}
+		combateAtual.encerrar(desfecho, vencedorId, perdedorId, motivo);
+		if (perdedorId != null) {
+			capitaesMortos.add(perdedorId);
+		}
+		registrarEventoCombate(combateAtual.agressorId(), "COMBATE_FIM",
+				motivo + (vencedorId == null ? "" : " (vencedor: " + vencedorId + ")"));
+		etapaCombate = null;
+	}
+
+	private void encerrarCombateComFuga(String fugitivoId, String motivo) {
+		if (combateAtual == null || combateAtual.encerrado()) {
+			return;
+		}
+		combateAtual.encerrarComFuga(fugitivoId, motivo);
+		registrarEventoCombate(fugitivoId, "COMBATE_FIM", motivo);
+		etapaCombate = null;
+	}
+
+	private void finalizarCombateAtual() {
+		if (combateAtual == null) {
+			return;
+		}
+		for (String participante : List.of(combateAtual.agressorId(), combateAtual.defensorId())) {
+			if (!npcPorId(participante).isPresent()) {
+				continue;
+			}
+			boolean derrotado = participante.equals(combateAtual.perdedorId())
+					|| participanteAfundado(participante)
+					|| tripulacaoAtualParticipante(participante) <= 0
+					|| capitaesMortos.contains(participante);
+			if (derrotado) {
+				removerNpcDerrotado(participante);
+			} else if (npcPorId(participante).isPresent()) {
+				restaurarDanosNpcSobrevivente(participante);
+			}
+		}
+		contextoUso = ContextoUso.FORA_COMBATE;
+		tripulacaoCombateAtual = null;
+		etapaCombate = null;
+		Runnable continuacao = aoTerminarCombate;
+		aoTerminarCombate = null;
+		versao++;
+		if (continuacao != null) {
+			continuacao.run();
+		}
+	}
+
+	private void registrarEventoCombate(String atorId, String acao, String detalhe) {
+		String ator = jogadores.contains(atorId) ? atorId : jogadores.get(0);
+		registrarEventoPublico(ator, acao, detalhe);
+	}
+
+	private boolean mastrosDestruidosParticipante(String participanteId) {
+		return localDestruidoParticipante(participanteId, LocalImpacto.MASTROS);
+	}
+
+	private boolean localDestruidoParticipante(String participanteId, LocalImpacto local) {
+		if (jogadores.contains(participanteId)) {
+			return localDestruido(participanteId, local);
+		}
+		Npc npc = npcPorId(participanteId).orElse(null);
+		if (npc == null) {
+			return false;
+		}
+		if (local == LocalImpacto.TRIPULACAO) {
+			return npc.navioBase().tripulacao() > 0 && npc.tripulacaoAtual() <= 0;
+		}
+		int valor = npc.navioBase().valorInicial(local);
+		return LocalizacaoDano.localDestruido(valor, npc.dano(local));
+	}
+
+	private int tripulacaoAtualParticipante(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			return tripulacaoAtualDe(participanteId);
+		}
+		Npc npc = npcPorId(participanteId).orElse(null);
+		return npc == null ? 0 : npc.tripulacaoAtual();
+	}
+
+	private int canhoesAtuaisParticipante(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			Navio navio = preparacao == null ? null : preparacao.navio(participanteId);
+			if (navio == null) {
+				return 0;
+			}
+			return Math.max(0, navio.canhoes() - danoDe(participanteId, LocalImpacto.CANHOES));
+		}
+		Npc npc = npcPorId(participanteId).orElse(null);
+		return npc == null ? 0 : npc.canhoesAtuais();
+	}
+
+	private int liderancaParticipante(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			Capitao capitao = preparacao == null ? null : preparacao.capitao(participanteId);
+			return capitao == null ? 0 : capitao.valor(Pericia.LIDERANCA);
+		}
+		Npc npc = npcPorId(participanteId).orElse(null);
+		return npc == null ? 0 : npc.pericias().lideranca();
 	}
 
 	public synchronized ControleNpc designarControleNpc(String npcId, String controladorId, String oponenteId) {
