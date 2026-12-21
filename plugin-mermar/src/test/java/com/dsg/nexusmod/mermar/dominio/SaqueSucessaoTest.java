@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 
 class SaqueSucessaoTest {
@@ -124,6 +126,120 @@ class SaqueSucessaoTest {
 				.put("modo", "TUDO")
 				.build());
 		assertEquals(RegraJogoException.SEM_SAQUE, semSaque.codigo());
+	}
+
+	@Test
+	void comandoDeSaqueSelecionaItensIndividualmenteERespeitaLimites() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirOuro(partida, "J2", 7);
+		FixtureFase12.definirCarga(partida, "J1", new Carga("CARGA-10", "ACUCAR"));
+		FixtureFase12.definirCarga(partida, "J2", new Carga("CARGA-01", "ACUCAR"),
+				new Carga("CARGA-02", "RUM"));
+		FixtureFase12.definirArmas(partida, "J2", "ARMA-01");
+		String cartaJ2 = partida.preparacao().cartasGloria("J2").get(0).id();
+		partida.iniciarCombateTripulacaoEntreJogadores("J1", "J2");
+		int ouroAntes = partida.ouro("J1");
+
+		Partida.ResultadoComando comando = enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", "SELECAO")
+				.put("ouro", BigDecimal.valueOf(3))
+				.put("cargas", JsonArray.ofStrings(List.of("CARGA-02")))
+				.put("cartas", JsonArray.ofStrings(List.of(cartaJ2)))
+				.put("armas", JsonArray.ofStrings(List.of("ARMA-01")))
+				.put("rumor", false)
+				.put("capturarNavio", false)
+				.build());
+		assertTrue(comando.aplicado());
+		assertEquals(ouroAntes + 3, partida.ouro("J1"));
+		assertEquals(List.of("CARGA-10", "CARGA-02"),
+				partida.carga("J1").stream().map(Carga::id).toList());
+		assertTrue(partida.armasEspeciais("J1").contains("ARMA-01"));
+		assertTrue(partida.preparacao().cartasGloria("J1").stream()
+				.anyMatch(carta -> carta.id().equals(cartaJ2)));
+		assertTrue(partida.saquePendente("J1").isEmpty());
+		JsonObject saque = comando.resultado().getObject("saque").orElseThrow();
+		assertEquals(3, saque.getNumber("ouroRecebido").orElseThrow().intValue());
+		assertTrue(saque.getArray("descartados").orElseThrow().toString().contains("CARGA:CARGA-01"),
+				"itens não selecionados são descartados");
+	}
+
+	@Test
+	void comandoDeSaqueRejeitaSelecaoInvalidaEMantemSaquePendente() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirOuro(partida, "J2", 7);
+		partida.iniciarCombateTripulacaoEntreJogadores("J1", "J2");
+
+		RegraJogoException ouroExcedente = recusar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", "SELECAO")
+				.put("ouro", BigDecimal.valueOf(99))
+				.build());
+		assertEquals(RegraJogoException.SAQUE_INVALIDO, ouroExcedente.codigo());
+		assertTrue(partida.saquePendente("J1").isPresent());
+
+		RegraJogoException cargaInexistente = recusar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("cargas", JsonArray.ofStrings(List.of("CARGA-999")))
+				.build());
+		assertEquals(RegraJogoException.SAQUE_INVALIDO, cargaInexistente.codigo());
+		assertTrue(partida.saquePendente("J1").isPresent(), "seleção inválida não consome o saque");
+	}
+
+	@Test
+	void saquePendenteFicaSomenteNaVisaoPrivadaDoVencedor() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirOuro(partida, "J2", 7);
+		FixtureFase12.definirCarga(partida, "J2", new Carga("CARGA-01", "ACUCAR"));
+		partida.iniciarCombateTripulacaoEntreJogadores("J1", "J2");
+
+		JsonObject publica = partida.visaoPublicaPara("J2").paraJson();
+		assertFalse(publica.toString().contains("saquePendente"));
+		assertFalse(partida.visaoPrivadaPara("J2").paraJson().toString().contains("saquePendente"));
+		assertFalse(partida.visaoPara("J2").toString().contains("saquePendente"));
+		JsonObject saque = partida.visaoPrivadaPara("J1").paraJson()
+				.getObject("saquePendente").orElseThrow();
+		assertEquals(7, saque.getNumber("ouroDisponivel").orElseThrow().intValue());
+		assertEquals(1, saque.getArray("cargas").orElseThrow().size());
+	}
+
+	@Test
+	void saqueLimitaUmaArmaEspecialPorTipoClassificado() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirArmas(partida, "J1", "ARMA-GANCHOS-1");
+		FixtureFase12.definirArmas(partida, "J2", "ARMA-GANCHOS-2", "ARMA-CORRENTE-1");
+		partida.iniciarCombateTripulacaoEntreJogadores("J1", "J2");
+
+		RegraJogoException conflito = assertThrows(RegraJogoException.class,
+				() -> partida.aplicarSaque("J1", new Saque.Escolha(0, List.of(), List.of(), false,
+						List.of("ARMA-GANCHOS-2", "ARMA-CORRENTE-1"), List.of(), false)));
+		assertEquals(RegraJogoException.SAQUE_INVALIDO, conflito.codigo());
+		assertTrue(partida.saquePendente("J1").isPresent());
+
+		Saque.Resultado resultado = partida.saquearTudo("J1");
+		assertEquals(List.of("ARMA-CORRENTE-1"), resultado.armasRecebidas(),
+				"arma de tipo já possuído não é transferida");
+		assertEquals(List.of("ARMA-GANCHOS-1", "ARMA-CORRENTE-1"), partida.armasEspeciais("J1"));
+		assertTrue(resultado.descartados().contains("ARMA:ARMA-GANCHOS-2"));
+	}
+
+	@Test
+	void definirNavioSucessaoSobrepoeEscolhaInicialERecusaNavioInvalido() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		assertTrue(enviar(partida, "J1", aposentar()).aplicado());
+		assertTrue(partida.capitaoEmSucessao("J1"));
+
+		RegraJogoException navioInvalido = assertThrows(RegraJogoException.class,
+				() -> partida.definirNavioSucessao("J1", TipoNavio.FRAGATA));
+		assertEquals(RegraJogoException.SUCESSAO_INVALIDA, navioInvalido.codigo());
+
+		partida.definirNavioSucessao("J1", TipoNavio.CARAVELA);
+		enviar(partida, "J2", passar());
+		assertEquals(TipoNavio.CARAVELA, partida.preparacao().navio("J1").tipo(),
+				"o navio definido na sucessão substitui a escolha inicial anterior");
+		RegraJogoException semPendencia = assertThrows(RegraJogoException.class,
+				() -> partida.definirNavioSucessao("J1", TipoNavio.ESCUNA));
+		assertEquals(RegraJogoException.SUCESSAO_INVALIDA, semPendencia.codigo());
 	}
 
 	@Test

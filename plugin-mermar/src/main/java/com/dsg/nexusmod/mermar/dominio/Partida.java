@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.dsg.nexusmod.json.JsonArray;
@@ -117,13 +118,20 @@ public final class Partida {
 		}
 	}
 
-	public record DecisaoPendente(String id, String jogadorId, String descricao, List<String> opcoes) {
+	public record DecisaoPendente(String id, String jogadorId, String descricao, List<String> opcoes,
+			List<Integer> dadosSelecionaveis) {
 
 		public DecisaoPendente {
 			Objects.requireNonNull(id, "id é obrigatório");
 			Objects.requireNonNull(jogadorId, "jogador é obrigatório");
 			Objects.requireNonNull(descricao, "descrição é obrigatória");
 			opcoes = List.copyOf(Objects.requireNonNull(opcoes, "opções são obrigatórias"));
+			dadosSelecionaveis = List.copyOf(
+					Objects.requireNonNull(dadosSelecionaveis, "dados selecionáveis são obrigatórios"));
+		}
+
+		public DecisaoPendente(String id, String jogadorId, String descricao, List<String> opcoes) {
+			this(id, jogadorId, descricao, opcoes, List.of());
 		}
 
 		public JsonObject paraJson() {
@@ -131,12 +139,19 @@ public final class Partida {
 			for (String opcao : opcoes) {
 				valores.add(new com.dsg.nexusmod.json.JsonString(opcao));
 			}
-			return JsonObject.builder()
+			JsonObject.Builder builder = JsonObject.builder()
 					.put("id", id)
 					.put("jogador", jogadorId)
 					.put("descricao", descricao)
-					.put("opcoes", JsonArray.of(valores.toArray(JsonValue[]::new)))
-					.build();
+					.put("opcoes", JsonArray.of(valores.toArray(JsonValue[]::new)));
+			if (!dadosSelecionaveis.isEmpty()) {
+				List<JsonValue> dados = new ArrayList<>(dadosSelecionaveis.size());
+				for (Integer indice : dadosSelecionaveis) {
+					dados.add(new JsonNumber(BigDecimal.valueOf(indice)));
+				}
+				builder.put("dadosSelecionaveis", JsonArray.of(dados.toArray(JsonValue[]::new)));
+			}
+			return builder.build();
 		}
 	}
 
@@ -406,7 +421,7 @@ public final class Partida {
 	private final List<TestePericia> testesPericia = new ArrayList<>();
 	private GanchosPartida ganchos = GanchosPartida.NENHUM;
 	private DecisaoPendente decisaoPendente;
-	private Consumer<String> continuacaoDecisao;
+	private BiConsumer<String, List<Integer>> continuacaoDecisao;
 	private Consumer<String> validadorDecisao;
 	private AtaqueMercante ataqueMercante;
 	private Rodada rodadaAtual;
@@ -530,7 +545,8 @@ public final class Partida {
 			sincronizarAndamentoComPreparacao();
 		}
 		String opcaoEscolhida = null;
-		Consumer<String> continuacaoARetomar = null;
+		List<Integer> dadosEscolhidos = List.of();
+		BiConsumer<String, List<Integer>> continuacaoARetomar = null;
 		boolean decisaoResolvida = false;
 		if (decisaoPendente != null) {
 			boolean resolve = ACAO_RESOLVER_DECISAO.equals(acao)
@@ -546,6 +562,26 @@ public final class Partida {
 					&& !decisaoPendente.opcoes().contains(opcaoEscolhida)) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
 						"Opção ilegal para a decisão " + decisaoPendente.id() + ": " + opcaoEscolhida);
+			}
+			if (comando.contains("dados")) {
+				if (decisaoPendente.dadosSelecionaveis().isEmpty()) {
+					throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
+							"Decisão " + decisaoPendente.id() + " não aceita seleção de dados");
+				}
+				List<Integer> lidos = dadosArrayOpcional(comando, "dados");
+				if (lidos == null) {
+					throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
+							"Campo 'dados' deve conter índices numéricos");
+				}
+				List<Integer> unicos = new ArrayList<>(new LinkedHashSet<>(lidos));
+				for (Integer indice : unicos) {
+					if (!decisaoPendente.dadosSelecionaveis().contains(indice)) {
+						throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
+								"Índice de dado não disponível na decisão " + decisaoPendente.id() + ": "
+										+ indice);
+					}
+				}
+				dadosEscolhidos = List.copyOf(unicos);
 			}
 			if (validadorDecisao != null) {
 				if (opcaoEscolhida == null) {
@@ -608,6 +644,9 @@ public final class Partida {
 		if (opcaoEscolhida != null) {
 			resultadoBuilder.put("opcao", opcaoEscolhida);
 		}
+		if (!dadosEscolhidos.isEmpty()) {
+			resultadoBuilder.put("dados", inteirosJson(dadosEscolhidos));
+		}
 		if (!detalhePublico.isBlank()) {
 			resultadoBuilder.put("detalhe", detalhePublico);
 		}
@@ -621,7 +660,7 @@ public final class Partida {
 			encerrarTurnoAtual();
 		}
 		if (decisaoResolvida && continuacaoARetomar != null) {
-			continuacaoARetomar.accept(opcaoEscolhida == null ? "" : opcaoEscolhida);
+			continuacaoARetomar.accept(opcaoEscolhida == null ? "" : opcaoEscolhida, dadosEscolhidos);
 		}
 		encerrarTurnoSeJogadorMorto();
 		resultadoBuilder.put("rodada", BigDecimal.valueOf(rodadaAtual == null ? 0 : rodadaAtual.numero()))
@@ -2412,6 +2451,43 @@ public final class Partida {
 		return valores;
 	}
 
+	private static List<Integer> dadosArrayOpcional(JsonObject comando, String chave) {
+		if (comando == null || !comando.contains(chave)) {
+			return null;
+		}
+		JsonArray array = comando.getArray(chave).orElse(null);
+		if (array == null) {
+			return null;
+		}
+		List<Integer> valores = new ArrayList<>();
+		for (JsonValue valor : array.values()) {
+			if (valor instanceof JsonNumber numero) {
+				try {
+					valores.add(numero.value().intValueExact());
+				} catch (ArithmeticException e) {
+					return null;
+				}
+			} else if (valor instanceof JsonString texto) {
+				try {
+					valores.add(Integer.parseInt(texto.value().trim()));
+				} catch (NumberFormatException e) {
+					return null;
+				}
+			} else {
+				return null;
+			}
+		}
+		return valores;
+	}
+
+	private static JsonArray inteirosJson(List<Integer> valores) {
+		List<JsonValue> elementos = new ArrayList<>(valores.size());
+		for (Integer valor : valores) {
+			elementos.add(new JsonNumber(BigDecimal.valueOf(valor)));
+		}
+		return JsonArray.of(elementos.toArray(JsonValue[]::new));
+	}
+
 	private Map<String, JsonValue> mapaEstado(String jogadorId) {
 		Map<String, JsonValue> valores = new LinkedHashMap<>();
 		JsonObject estado = estadosPrivados.get(jogadorId);
@@ -3374,10 +3450,10 @@ public final class Partida {
 					"Já existe decisão pendente " + decisaoPendente.id());
 		}
 		decisaoPendente = janela.decisaoPendente();
-		Consumer<String> continuacao = janela.continuacao();
+		BiConsumer<String, List<Integer>> continuacao = janela.continuacao();
 		validadorDecisao = janela.validador();
-		continuacaoDecisao = opcao -> {
-			continuacao.accept(opcao);
+		continuacaoDecisao = (opcao, dadosSelecionados) -> {
+			continuacao.accept(opcao, dadosSelecionados);
 			if (aposResolver != null && !encerrada && decisaoPendente == null) {
 				aposResolver.run();
 			}
@@ -3395,13 +3471,13 @@ public final class Partida {
 			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
 					"Somente " + decisaoPendente.jogadorId() + " pode resolver esta decisão");
 		}
-		Consumer<String> continuacao = continuacaoDecisao;
+		BiConsumer<String, List<Integer>> continuacao = continuacaoDecisao;
 		decisaoPendente = null;
 		continuacaoDecisao = null;
 		validadorDecisao = null;
 		versao++;
 		if (continuacao != null) {
-			continuacao.accept("");
+			continuacao.accept("", List.of());
 		}
 	}
 
@@ -5037,17 +5113,28 @@ public final class Partida {
 			}
 			String idDecisao = "COMBATE_GANCHOS_" + (proximoIdDecisao++);
 			String armaEscolhida = armaId;
+			TestePericia original = participante.equals(combateAtual.agressorId())
+					? combateAtual.testeAgressor()
+					: combateAtual.testeDefensor();
+			if (original == null) {
+				continue;
+			}
+			List<Integer> dadosSelecionaveis = new ArrayList<>();
+			for (int i = 0; i < original.quantidadeDados(); i++) {
+				dadosSelecionaveis.add(i);
+			}
 			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, donoDecisaoParticipante(participante),
-					"Ganchos de " + participante + " após escolher abordar: repetir todos os dados de Navegação?",
-					List.of(OPCAO_USAR_GANCHOS, OPCAO_NAO_USAR), opcao -> {
+					"Ganchos de " + participante + " após escolher abordar: repetir dados de Navegação? "
+							+ "Selecione os dados (vazio = todos).",
+					List.of(OPCAO_USAR_GANCHOS, OPCAO_NAO_USAR), dadosSelecionaveis, (opcao, dados) -> {
 						if (OPCAO_USAR_GANCHOS.equals(opcao)) {
 							gastarArma(participante, armaEscolhida);
 							ganchosUsadosNoCombate.add(participante + ":" + armaEscolhida);
-							TestePericia original = participante.equals(combateAtual.agressorId())
-									? combateAtual.testeAgressor()
-									: combateAtual.testeDefensor();
+							List<Integer> indices = dados == null || dados.isEmpty()
+									? java.util.stream.IntStream.range(0, original.quantidadeDados()).boxed().toList()
+									: dados;
 							TestePericia repetido = repetirTesteComNovoId(
-									ArmasEspeciais.repetirTodos(original, dado));
+									ArmasEspeciais.repetirDados(original, indices, dado));
 							testesPericia.add(repetido);
 							if (participante.equals(combateAtual.agressorId())) {
 								combateAtual.registrarTestes(repetido, combateAtual.testeDefensor());
@@ -5056,6 +5143,7 @@ public final class Partida {
 							}
 							registrarEventoCombate(participante, "COMBATE_GANCHOS",
 									"Ganchos usados por " + participante + ": dados de Navegação repetidos ("
+											+ indices.size() + "/" + original.quantidadeDados() + "; "
 											+ repetido.sucessos() + " sucesso(s))");
 						}
 						continuarCombate();
@@ -6032,9 +6120,10 @@ public final class Partida {
 		if (modo == null) {
 			modo = textoObrigatorio(comando, "operacao");
 		}
-		modo = modo == null ? "TUDO" : modo.toUpperCase(Locale.ROOT);
-		if (!List.of("TUDO", "SAQUEAR_TUDO", "CAPTURAR", "CAPTURAR_NAVIO", "NENHUM", "IGNORAR", "DESCARTAR")
-				.contains(modo)) {
+		modo = modo == null ? (possuiCamposSelecaoSaque(comando) ? "SELECAO" : "TUDO")
+				: modo.toUpperCase(Locale.ROOT);
+		if (!List.of("TUDO", "SAQUEAR_TUDO", "CAPTURAR", "CAPTURAR_NAVIO", "NENHUM", "IGNORAR", "DESCARTAR",
+				"SELECAO", "SELECIONAR", "ESCOLHA", "PERSONALIZADO", "MANUAL", "ITENS").contains(modo)) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 					"Modo de saque inválido: " + modo);
 		}
@@ -6047,6 +6136,8 @@ public final class Partida {
 			resultado = switch (modo) {
 				case "TUDO", "SAQUEAR_TUDO" -> saquearTudo(jogadorId);
 				case "CAPTURAR", "CAPTURAR_NAVIO" -> capturarNavio(jogadorId);
+				case "SELECAO", "SELECIONAR", "ESCOLHA", "PERSONALIZADO", "MANUAL", "ITENS" ->
+					aplicarSaque(jogadorId, lerEscolhaSaque(comando));
 				default -> aplicarSaque(jogadorId, Saque.Escolha.nenhuma());
 			};
 		} catch (RegraJogoException e) {
@@ -6061,6 +6152,89 @@ public final class Partida {
 				+ resultado.cargasRecebidas().size() + " carga(s), "
 				+ resultado.cartasRecebidas().size() + " carta(s)"
 				+ (resultado.navioCapturado() ? ", navio capturado" : ""), extra, false);
+	}
+
+	private static boolean possuiCamposSelecaoSaque(JsonObject comando) {
+		if (comando == null) {
+			return false;
+		}
+		for (String chave : List.of("ouro", "ouroSaque", "cargas", "cartas", "cartasGloria", "rumor", "armas",
+				"especialistas", "capturarNavio")) {
+			if (comando.contains(chave)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Saque.Escolha lerEscolhaSaque(JsonObject comando) {
+		JsonObject cmd = comando == null ? JsonObject.empty() : comando;
+		return new Saque.Escolha(ouroSaque(cmd), listaTextoSaque(cmd, "cargas"),
+				listaTextoSaque(cmd, "cartas", "cartasGloria"), booleanoSaque(cmd, "rumor"),
+				listaTextoSaque(cmd, "armas"), listaTextoSaque(cmd, "especialistas"),
+				booleanoSaque(cmd, "capturarNavio"));
+	}
+
+	private static int ouroSaque(JsonObject comando) {
+		for (String chave : List.of("ouro", "ouroSaque")) {
+			if (!comando.contains(chave)) {
+				continue;
+			}
+			Optional<BigDecimal> numero = comando.getNumber(chave);
+			if (numero.isPresent()) {
+				try {
+					int valor = numero.get().intValueExact();
+					if (valor < 0) {
+						throw new RegraJogoException(RegraJogoException.SAQUE_INVALIDO,
+								"Ouro do saque não pode ser negativo");
+					}
+					return valor;
+				} catch (ArithmeticException e) {
+					throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+							"Ouro do saque deve ser inteiro em '" + chave + "'");
+				}
+			}
+			Optional<String> texto = comando.getString(chave);
+			if (texto.isPresent()) {
+				try {
+					int valor = new BigDecimal(texto.get().trim()).intValueExact();
+					if (valor < 0) {
+						throw new RegraJogoException(RegraJogoException.SAQUE_INVALIDO,
+								"Ouro do saque não pode ser negativo");
+					}
+					return valor;
+				} catch (NumberFormatException | ArithmeticException e) {
+					throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+							"Ouro do saque deve ser inteiro em '" + chave + "'");
+				}
+			}
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Ouro do saque inválido em '" + chave + "'");
+		}
+		return 0;
+	}
+
+	private static List<String> listaTextoSaque(JsonObject comando, String... chaves) {
+		for (String chave : chaves) {
+			if (!comando.contains(chave)) {
+				continue;
+			}
+			List<String> valores = textoArrayOpcional(comando, chave);
+			if (valores == null) {
+				throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+						"Lista '" + chave + "' deve conter textos");
+			}
+			return valores;
+		}
+		return List.of();
+	}
+
+	private static boolean booleanoSaque(JsonObject comando, String chave) {
+		if (!comando.contains(chave)) {
+			return false;
+		}
+		return comando.getBoolean(chave).orElseThrow(() -> new RegraJogoException(
+				RegraJogoException.COMANDO_INVALIDO, "Campo '" + chave + "' deve ser booleano"));
 	}
 
 	private ResultadoAcao executarDeclaracaoVitoria(String jogadorId, long sequencia) {
@@ -6182,8 +6356,18 @@ public final class Partida {
 		List<String> cargas = op.cargas().stream().map(Carga::id).limit(espacoCarga).toList();
 		int espacoCartas = Math.max(0, Saque.LIMITE_MAO_GLORIA - cartasGloriaDe(vencedorId).size());
 		List<String> cartas = op.cartasGloria().stream().map(Carta::id).limit(espacoCartas).toList();
-		List<String> armasAtuais = armasDe(vencedorId);
-		List<String> armas = op.armas().stream().filter(id -> !armasAtuais.contains(id)).distinct().toList();
+		Set<String> tiposArmas = new LinkedHashSet<>();
+		for (String arma : armasDe(vencedorId)) {
+			tiposArmas.add(chaveTipoArmaEspecial(arma));
+		}
+		List<String> armas = new ArrayList<>();
+		for (String id : op.armas()) {
+			String tipo = chaveTipoArmaEspecial(id);
+			if (armas.contains(id) || !tiposArmas.add(tipo)) {
+				continue;
+			}
+			armas.add(id);
+		}
 		List<Especialista> atuais = especialistasPorJogador.getOrDefault(vencedorId, List.of());
 		List<TipoEspecialista> tipos = new ArrayList<>();
 		List<String> idsEspecialistas = new ArrayList<>();
@@ -6284,16 +6468,21 @@ public final class Partida {
 					"Limite de um rumor: jogador já possui rumor");
 		}
 		validarIdsUnicos(escolha.armas(), "armas");
-		List<String> armasAtuais = new ArrayList<>(armasDe(vencedorId));
+		Set<String> tiposArmas = new LinkedHashSet<>();
+		for (String arma : armasDe(vencedorId)) {
+			tiposArmas.add(chaveTipoArmaEspecial(arma));
+		}
 		for (String id : escolha.armas()) {
 			if (!op.armas().contains(id)) {
 				throw new RegraJogoException(RegraJogoException.SAQUE_INVALIDO,
 						"Arma especial não disponível no saque: " + id);
 			}
-			if (armasAtuais.contains(id)) {
+			String tipo = chaveTipoArmaEspecial(id);
+			if (tiposArmas.contains(tipo)) {
 				throw new RegraJogoException(RegraJogoException.SAQUE_INVALIDO,
-						"Jogador já possui arma especial do tipo " + id);
+						"Jogador já possui arma especial do tipo " + tipo);
 			}
+			tiposArmas.add(tipo);
 		}
 		Map<String, Especialista> especialistasDisponiveis = new LinkedHashMap<>();
 		for (Especialista especialista : op.especialistas()) {

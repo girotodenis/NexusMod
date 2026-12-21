@@ -1167,3 +1167,75 @@ conferido; todas as cartas transcritas seguem `data-placeholder="true"`,
   `cartas.xml`, `fichas.xml`, `eventos.md` e `09-mercantes-recompensas.md`
   documentam a transcrição provisória.
 - `mvn -pl plugin-mermar test`: **278 testes verdes** (269 anteriores + 9).
+
+## Sessão 06 — Combate, saque e vitória (registro)
+
+Executada em 21/12/2026 conforme o protocolo: as Sessões 00–05 estão
+concluídas, mas DR-02/DR-06/DR-07, a decisão de produto de IM-22,
+CM-05/CM-09/CM-10 e direitos CM-14 seguem bloqueados. Nenhum conteúdo ou
+efeito não confirmado foi inventado; placeholders e bloqueios atuais foram
+preservados.
+
+### DR-02, DR-06 e DR-07 — regras provisórias revalidadas
+
+- **DR-02:** `Combate.DIFERENCA_MANOBRABILIDADE_BONUS = 2` permanece no ponto
+  único de cálculo (`bonusManobrabilidade`); testes cobrem diferença 2, diferença
+  1 e desvantagem. Confirmação oficial continua pendente.
+- **DR-06:** `Saque` mantém os limites provisórios e passou a comparar o tipo
+  classificado da arma especial (`chaveTipoArmaEspecial`) para garantir uma por
+  tipo também no saque; `Sucessao` mantém escolha inicial anterior ou
+  `definirNavioSucessao`. `SaqueSucessaoTest` cobre seleção item a item,
+  limites/descartes, espólio privado, captura, sucessão e navio do sucessor.
+- **DR-07:** gasto continua no porto de origem com saldo a bordo/enterrado e
+  fora dele só a bordo; `fonteOuro=ENTERRADO`/`usarOuroEnterrado` preservados;
+  `VitoriaEncerramentoTest` cobre preferência de fonte, limites e saldo fora do
+  porto de origem; `PoliticaOuroEnterrado.EXIGIR_TABELA_LOCAL_E_TIPO` continua
+  bloqueando explicitamente.
+
+### IM-22..IM-27 e CM-09/CM-10
+
+- **IM-22:** comportamento existente preservado (controlador não-oponente,
+  validação de escolhas/fuga, `AGUARDANDO_CONTROLADOR` sem bot) e coberto em
+  `EventoNpcTest`/`CombateNavalTest`/`ConsistenciaRedeFase14Test`; escolha
+  digital de controlador e tratamento de disputa seguem bloqueados por decisão
+  de produto da S00.
+- **IM-23:** CM-09 continua sem classificação/efeitos individuais; não foram
+  automatizados `CASCO_REFORCADO`, `CANHOES_GIRATORIOS` ou
+  `ARMAS_DE_LONGO_ALCANCE`; `MODIFICACAO_PENDENTE` permanece.
+- **IM-24:** implementada a seleção de subconjunto de dados na janela digital:
+  `DecisaoPendente` expõe `dadosSelecionaveis`; `Partida` aceita `dados` na
+  resolução e chama `ArmasEspeciais.repetirDados` apenas nos índices escolhidos
+  (`USAR_GANCHOS` sem `dados` continua repetindo todos); `ClientePartida` ganhou
+  sobrecarga com índices; `AcoesPanel` lista os dados e envia o subconjunto
+  selecionado.
+- **IM-25:** CM-05 segue placeholder com `efeito-confirmado=false`; nenhuma
+  carta reativa de combate foi implementada por suposição.
+- **IM-26:** `Partida.executarSaque` aceita `modo=SELECAO` (e aliases) com os
+  campos `ouro`/`ouroSaque`, `cargas`, `cartas`/`cartasGloria`, `rumor`,
+  `armas`, `especialistas` e `capturarNavio`; limites/validação continuam no
+  domínio e seleção inválida mantém o saque pendente. Espólio continua apenas
+  na visão privada do vencedor. UI item a item permanece para S07/IM-32.
+- **IM-27:** bloqueio DR-07 mantido; nenhum local/tipo novo foi ampliado sem
+  decisão.
+- **CM-10:** arma especial genérica segue apenas com a conversão
+  falha→sucesso do ataque mercante; efeitos individuais das 12 cartas seguem
+  pendentes.
+
+### Testes e arquivos
+
+- `CombateRegrasTest` (limiar/desvantagem de manobrabilidade);
+  `CombateNavalTest` (ganchos com subconjunto de dados e índice inválido).
+- `SaqueSucessaoTest` (+5 casos: comando item a item, seleção inválida, visão
+  privada, arma por tipo, `definirNavioSucessao`).
+- `VitoriaEncerramentoTest` (preferência/fonte do gasto e saldo fora do porto
+  de origem); `AcoesPanelTest` (seleção de dados na decisão).
+- `ConsistenciaRedeFase14Test` (+2 casos: ganchos com subconjunto/reconexão e
+  saque item a item pela rede restrito à visão privada).
+- `mvn -pl plugin-mermar test`: **288 testes verdes** (278 anteriores + 10).
+
+### Bloqueios mantidos na Sessão 06
+
+- Decisões de regra/produto: DR-02, DR-06, DR-07, escolha digital/disputa de
+  controlador de NPC (IM-22) e ampliação do ouro enterrado (IM-27).
+- Conteúdo: CM-05 (glória reativa de combate), CM-09 (modificações de combate),
+  CM-10 (armas especiais), CM-08 (valores de saque) e direitos CM-14.

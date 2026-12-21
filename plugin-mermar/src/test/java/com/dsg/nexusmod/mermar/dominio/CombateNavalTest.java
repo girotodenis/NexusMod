@@ -12,6 +12,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
 
 class CombateNavalTest {
@@ -322,6 +324,59 @@ class CombateNavalTest {
 		assertEquals(2, combate.rodadas().get(1).testeAgressor().sucessos(),
 				"dados foram repetidos antes da comparação");
 		assertEquals(Combate.Desfecho.VITORIA_TRIPULACAO, combate.desfecho());
+	}
+
+	@Test
+	void ganchosPermitemRepetirSubconjuntoDeDadosNaJanelaDigital() {
+		Partida partida = partida(navio(4, 2, 2, 1, 4), navio(4, 4, 1, 1, 4),
+				FaceDado.DOIS, FaceDado.DOIS, FaceDado.DOIS,
+				FaceDado.DOIS, FaceDado.DOIS,
+				FaceDado.UM, FaceDado.UM, FaceDado.DOIS,
+				FaceDado.UM, FaceDado.DOIS,
+				FaceDado.SUCESSO_1,
+				FaceDado.SUCESSO_1, FaceDado.UM, FaceDado.UM, FaceDado.DOIS);
+		FixtureFase11.definirArmas(partida, "J1", "ARMA-GANCHOS");
+
+		Combate combate = partida.iniciarCombateNaval("J1", "J2");
+		declarar(partida, "ATIRAR", "ATIRAR");
+		assertEquals(2, combate.rodada());
+		declarar(partida, "ABORDAR", "ATIRAR");
+
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao);
+		assertEquals("J1", decisao.jogadorId());
+		assertEquals(List.of(Partida.OPCAO_USAR_GANCHOS, Partida.OPCAO_NAO_USAR), decisao.opcoes());
+		assertEquals(List.of(0, 1, 2), decisao.dadosSelecionaveis());
+
+		long sequenciaInvalida = partida.ultimaSequencia("J1") + 1;
+		RegraJogoException indiceInvalido = assertThrows(RegraJogoException.class,
+				() -> partida.aplicarComando("J1", sequenciaInvalida, JsonObject.builder()
+						.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+						.put("decisaoId", decisao.id())
+						.put("opcao", Partida.OPCAO_USAR_GANCHOS)
+						.put("dados", JsonArray.of(new JsonNumber(BigDecimal.valueOf(9))))
+						.build()));
+		assertEquals(RegraJogoException.DECISAO_INVALIDA, indiceInvalido.codigo());
+		assertEquals(decisao.id(), partida.decisaoPendente().id(), "índice inválido não resolve a decisão");
+
+		Partida.ResultadoComando resposta = partida.aplicarComando("J1",
+				partida.ultimaSequencia("J1") + 1, JsonObject.builder()
+						.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+						.put("decisaoId", decisao.id())
+						.put("opcao", Partida.OPCAO_USAR_GANCHOS)
+						.put("dados", JsonArray.of(new JsonNumber(BigDecimal.valueOf(1))))
+						.build());
+		assertTrue(resposta.aplicado());
+		assertEquals(1, resposta.resultado().getArray("dados").orElseThrow().get(0)
+				.toJavaObject() instanceof BigDecimal numero ? numero.intValue() : -1);
+
+		assertTrue(partida.armasEspeciais("J1").isEmpty());
+		assertTrue(combate.encerrado());
+		assertEquals(Combate.Desfecho.VITORIA_TRIPULACAO, combate.desfecho());
+		TestePericia repetido = testeDe(partida, "J1");
+		assertEquals(List.of(FaceDado.UM, FaceDado.SUCESSO_1, FaceDado.DOIS),
+				repetido.rolagem().dados(), "apenas o dado escolhido foi repetido");
+		assertEquals(1, combate.rodadas().get(1).testeAgressor().sucessos());
 	}
 
 	@Test

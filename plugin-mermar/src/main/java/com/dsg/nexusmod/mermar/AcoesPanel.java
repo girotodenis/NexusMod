@@ -26,6 +26,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 
 import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
@@ -83,6 +84,8 @@ final class AcoesPanel extends JPanel {
 	private final JLabel decisaoStatusLabel = new JLabel("Nenhuma decisão pendente.");
 	private final JTextArea decisaoDescricaoArea = new JTextArea(2, 40);
 	private final JComboBox<Opcao> decisaoOpcoesCombo = new JComboBox<>();
+	private final DefaultListModel<Opcao> decisaoDadosModel = new DefaultListModel<>();
+	private final JList<Opcao> decisaoDadosList = new JList<>(decisaoDadosModel);
 	private final JButton responderDecisaoButton = new JButton("Responder decisão");
 
 	private final JLabel portoStatusLabel = new JLabel("Ação de porto não iniciada.");
@@ -149,6 +152,7 @@ final class AcoesPanel extends JPanel {
 		portoCombo.setName("portoCombo");
 		gloriaCombo.setName("gloriaCombo");
 		decisaoOpcoesCombo.setName("decisaoOpcoesCombo");
+		decisaoDadosList.setName("decisaoDadosList");
 		cargoList.setName("cargoList");
 		ofertaList.setName("ofertaList");
 		missaoCombo.setName("missaoCombo");
@@ -226,6 +230,14 @@ final class AcoesPanel extends JPanel {
 		linha2.add(decisaoOpcoesCombo);
 		linha2.add(responderDecisaoButton);
 		painel.add(linha2);
+		JPanel linha3 = novaLinha();
+		linha3.add(new JLabel("Dados a repetir (vazio = todos):"));
+		decisaoDadosList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+		decisaoDadosList.setVisibleRowCount(2);
+		JScrollPane rolagemDados = new JScrollPane(decisaoDadosList);
+		rolagemDados.setPreferredSize(new Dimension(220, 44));
+		linha3.add(rolagemDados);
+		painel.add(linha3);
 		return painel;
 	}
 
@@ -542,6 +554,8 @@ final class AcoesPanel extends JPanel {
 		JsonObject decisao = payload.getObject("decisaoPendente").orElse(null);
 		String aguardando = payload.getString("aguardandoJogador").orElse("");
 		decisaoMinha = decisao != null && !encerrada;
+		decisaoDadosModel.clear();
+		decisaoDadosList.clearSelection();
 		if (decisaoMinha) {
 			decisaoStatusLabel.setText("Sua decisão pendente:");
 			decisaoDescricaoArea.setText(decisao.getString("descricao").orElse("Escolha uma opção"));
@@ -550,6 +564,13 @@ final class AcoesPanel extends JPanel {
 			for (JsonValue valor : opcoes.values()) {
 				String opcao = String.valueOf(valor.toJavaObject());
 				decisaoOpcoesCombo.addItem(new Opcao(opcao, opcao));
+			}
+			JsonArray dados = decisao.getArray("dadosSelecionaveis").orElse(JsonArray.empty());
+			for (JsonValue valor : dados.values()) {
+				Integer indice = indiceDe(valor);
+				if (indice != null) {
+					decisaoDadosModel.addElement(new Opcao(String.valueOf(indice), "Dado " + (indice + 1)));
+				}
 			}
 			selecionarAba(2);
 		} else if (!aguardando.isBlank()) {
@@ -562,6 +583,20 @@ final class AcoesPanel extends JPanel {
 			decisaoDescricaoArea.setText("");
 			decisaoOpcoesCombo.removeAllItems();
 		}
+	}
+
+	private static Integer indiceDe(JsonValue valor) {
+		try {
+			if (valor instanceof JsonNumber numero) {
+				return numero.value().intValueExact();
+			}
+			if (valor instanceof JsonString texto) {
+				return Integer.parseInt(texto.value().trim());
+			}
+		} catch (RuntimeException e) {
+			return null;
+		}
+		return null;
 	}
 
 	private void atualizarPorto() {
@@ -662,6 +697,7 @@ final class AcoesPanel extends JPanel {
 		portoCombo.setEnabled(podeAgir);
 		responderDecisaoButton.setEnabled(decisaoMinha && emPartida);
 		decisaoOpcoesCombo.setEnabled(decisaoMinha);
+		decisaoDadosList.setEnabled(decisaoMinha && decisaoDadosModel.getSize() > 0);
 		abrirPortoButton.setEnabled(podeAgir && !portoAberto && emPorto()
 				&& !publica.getBoolean("acaoPortoUtilizada").orElse(false));
 		portoAbas.setEnabled(podeAgir && portoAberto);
@@ -736,6 +772,17 @@ final class AcoesPanel extends JPanel {
 				.put("decisaoId", decisao.getString("id").orElse(""));
 		if (decisaoOpcoesCombo.getSelectedItem() instanceof Opcao opcao) {
 			comando.put("opcao", opcao.id());
+		}
+		List<JsonValue> dados = new ArrayList<>();
+		for (Opcao selecionado : decisaoDadosList.getSelectedValuesList()) {
+			try {
+				dados.add(new JsonNumber(BigDecimal.valueOf(Integer.parseInt(selecionado.id()))));
+			} catch (NumberFormatException ignored) {
+				// índice inválido não é enviado
+			}
+		}
+		if (!dados.isEmpty()) {
+			comando.put("dados", JsonArray.of(dados.toArray(JsonValue[]::new)));
 		}
 		enviar(comando.build(), "Resolver decisão");
 	}

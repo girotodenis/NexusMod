@@ -19,6 +19,7 @@ import javax.swing.JList;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
@@ -177,6 +178,48 @@ class AcoesPanelTest {
 				comando -> Partida.ACAO_RESOLVER_DECISAO.equals(comando.getString("acao").orElse("")));
 		assertEquals("DEC-TESTE", decisao.getString("decisaoId").orElse(""));
 		assertEquals("B", decisao.getString("opcao").orElse(""));
+	}
+
+	@Test
+	void decisaoComDadosSelecionaveisEnviaSubconjuntoEscolhido() {
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(1))
+						.build())
+				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
+				.put("decisaoPendente", JsonObject.builder()
+						.put("id", "COMBATE_GANCHOS_1")
+						.put("jogador", "J1")
+						.put("descricao", "Escolha os dados a repetir")
+						.put("opcoes", JsonArray.ofStrings(List.of(Partida.OPCAO_USAR_GANCHOS,
+								Partida.OPCAO_NAO_USAR)))
+						.put("dadosSelecionaveis", JsonArray.of(new JsonNumber(BigDecimal.ZERO),
+								new JsonNumber(BigDecimal.ONE), new JsonNumber(BigDecimal.valueOf(2))))
+						.build())
+				.build();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(payload);
+
+		JList<?> dados = achar(painel, JList.class, "decisaoDadosList");
+		assertNotNull(dados);
+		assertEquals(3, dados.getModel().getSize());
+		assertEquals("Dado 1", String.valueOf(dados.getModel().getElementAt(0)));
+		dados.setSelectedIndices(new int[] { 1, 2 });
+		JButton responder = achar(painel, JButton.class, "Responder decisão");
+		assertNotNull(responder);
+		assertTrue(responder.isEnabled());
+		responder.doClick();
+		JsonObject comando = aguardarComando(enviados,
+				enviado -> Partida.ACAO_RESOLVER_DECISAO.equals(enviado.getString("acao").orElse("")));
+		assertEquals("COMBATE_GANCHOS_1", comando.getString("decisaoId").orElse(""));
+		assertEquals(Partida.OPCAO_USAR_GANCHOS, comando.getString("opcao").orElse(""));
+		JsonArray array = comando.getArray("dados").orElseThrow();
+		assertEquals(2, array.size());
+		assertEquals(1, ((JsonNumber) array.get(0)).value().intValue());
+		assertEquals(2, ((JsonNumber) array.get(1)).value().intValue());
 	}
 
 	@Test

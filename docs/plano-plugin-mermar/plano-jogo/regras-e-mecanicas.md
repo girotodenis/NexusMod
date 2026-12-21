@@ -519,6 +519,14 @@ base.
 | DR-07 | Ouro enterrado: gasto e exceções locais | Gasto no porto de origem pode consumir ouro a bordo e saldo enterrado; fora dele só a bordo; `fonteOuro=ENTERRADO` opcional. | Limites por local/tipo de compra e exceções locais de enterro (portos de capitães). |
 | DR-08 | Port Royal e exceções de porto proibido | `portoPermitido` usa porto de origem, `ehPortRoyal` (id/nome) e `excecaoPortoProibido`; guerra tratada separadamente. | Regra exata de Port Royal e demais exceções, após CM-01. |
 
+**Revisão da Sessão 06 (21/12/2026):** as decisões DR-02, DR-06 e DR-07
+continuam bloqueadas. A regra provisória de manobrabilidade (diferença ≥ 2),
+os limites de saque/sucessão e o gasto do ouro enterrado no porto de origem
+foram revalidados com testes; a seleção item a item de saque (domínio/rede) e a
+escolha de subconjunto de dados por ganchos foram implementadas sem alterar os
+bloqueios de conteúdo (CM-05/CM-09/CM-10) nem ampliar locais/tipos do ouro
+enterrado.
+
 ### 19.2 Divergências de identidade e grafia (CM-15)
 
 Registradas com IDs e alternativas; nenhuma correção foi aplicada sem fonte

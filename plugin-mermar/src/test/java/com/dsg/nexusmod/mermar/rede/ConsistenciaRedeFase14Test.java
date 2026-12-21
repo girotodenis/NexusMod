@@ -8,13 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.Carga;
 import com.dsg.nexusmod.mermar.dominio.CategoriaNpc;
 import com.dsg.nexusmod.mermar.dominio.Nacao;
+import com.dsg.nexusmod.mermar.dominio.Navio;
 import com.dsg.nexusmod.mermar.dominio.Npc;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.Pericias;
@@ -48,6 +53,43 @@ class ConsistenciaRedeFase14Test {
 		hostBus.limpar();
 		guestBus.limpar();
 		return revelada;
+	}
+
+	private static void definirEstado(Partida partida, String jogadorId, JsonObject extras) {
+		JsonObject atual = partida.estadoPrivado(jogadorId);
+		JsonObject.Builder builder = JsonObject.builder();
+		if (atual != null) {
+			for (String chave : atual.keys()) {
+				builder.put(chave, atual.get(chave));
+			}
+		}
+		if (extras != null) {
+			for (String chave : extras.keys()) {
+				builder.put(chave, extras.get(chave));
+			}
+		}
+		partida.definirEstadoPrivado(jogadorId, builder.build());
+	}
+
+	private static JsonObject aguardarDecisaoRede(Coletor bus, Partida partida) {
+		Partida.DecisaoPendente atual = partida.decisaoPendente();
+		assertNotNull(atual, "esperava decisão pendente na partida");
+		JsonObject payload = bus.aguardarPartida(visao -> {
+			JsonObject decisao = RedeFase14Fixture.decisaoPendente(visao);
+			return decisao != null && atual.id().equals(decisao.getString("id").orElse(""));
+		}, 3000);
+		return RedeFase14Fixture.decisaoPendente(payload);
+	}
+
+	private static JsonObject resolverDecisaoRede(ClientePartida cliente, Coletor bus, String id, String opcao,
+			List<Integer> dados) throws IOException {
+		Envelope envelope = dados == null ? cliente.resolverDecisao(id, opcao)
+				: cliente.resolverDecisao(id, opcao, dados);
+		Envelope resultado = bus.aguardar(TipoMensagem.RESULTADO_COMANDO,
+				evento -> evento.payload().getNumber("sequencia")
+						.map(numero -> numero.longValue() == envelope.sequencia()).orElse(false)
+						&& evento.payload().getBoolean("aplicado").orElse(false), 3000);
+		return resultado.payload();
 	}
 
 	@Test
@@ -277,6 +319,131 @@ class ConsistenciaRedeFase14Test {
 							&& !envelope.payload().getBoolean("aplicado").orElse(true), 3000);
 			assertEquals(testesAposResolucao, servidor.partida().testesPericia().size(),
 					"declaração repetida não rerrola dados");
+
+			host.fechar();
+			guest.fechar();
+		}
+	}
+
+	@Test
+	void selecaoParcialDeDadosDeGanchosPelaRedeEConservadaNaReconexao() throws IOException {
+		ConfiguracaoRede configuracao = RedeFase14Fixture.configuracao();
+		Coletor hostBus = new Coletor();
+		Coletor guestBus = new Coletor();
+		try (ServidorPartida servidor = servidor("P-14-10", configuracao)) {
+			ClientePartida host = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, hostBus);
+			host.conectar("Anfitriao", servidor.anfitriaoId(), servidor.anfitriaoToken());
+			ClientePartida guest = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, guestBus);
+			guest.conectar("Convidado");
+			String hostId = host.idJogador();
+			String guestId = guest.idJogador();
+			iniciarComPreparacaoRevelada(servidor, host, guest, hostBus, guestBus);
+
+			servidor.partida().preparacao().substituirNavio(hostId,
+					new Navio("NAVIO-" + hostId, TipoNavio.ESCUNA, 5, 2, 5, 0, 4, false));
+			servidor.partida().preparacao().substituirNavio(guestId,
+					new Navio("NAVIO-" + guestId, TipoNavio.CARAVELA, 5, 4, 5, 0, 2, false));
+			definirEstado(servidor.partida(), hostId, JsonObject.builder()
+					.put("armasEspeciais", JsonArray.ofStrings(List.of("ARMA-GANCHOS")))
+					.build());
+			servidor.partida().iniciarCombateNaval(hostId, guestId);
+			servidor.publicarEstadoPartida();
+
+			JsonObject hostDeclara = aguardarDecisaoRede(hostBus, servidor.partida());
+			assertEquals(hostId, hostDeclara.getString("jogador").orElse(""));
+			resolverDecisaoRede(host, hostBus, hostDeclara.getString("id").orElse(""), "ATIRAR", null);
+			JsonObject guestDeclara = aguardarDecisaoRede(guestBus, servidor.partida());
+			assertEquals(guestId, guestDeclara.getString("jogador").orElse(""));
+			resolverDecisaoRede(guest, guestBus, guestDeclara.getString("id").orElse(""), "ATIRAR", null);
+
+			JsonObject hostRodada2 = aguardarDecisaoRede(hostBus, servidor.partida());
+			resolverDecisaoRede(host, hostBus, hostRodada2.getString("id").orElse(""), "ABORDAR", null);
+			JsonObject guestRodada2 = aguardarDecisaoRede(guestBus, servidor.partida());
+			resolverDecisaoRede(guest, guestBus, guestRodada2.getString("id").orElse(""), "ATIRAR", null);
+
+			JsonObject ganchos = aguardarDecisaoRede(hostBus, servidor.partida());
+			String idGanchos = ganchos.getString("id").orElse("");
+			assertTrue(idGanchos.startsWith("COMBATE_GANCHOS_"), "esperava janela de ganchos: " + idGanchos);
+			JsonArray dados = ganchos.getArray("dadosSelecionaveis").orElseThrow();
+			assertTrue(dados.size() >= 2, "host deve ter ao menos dois dados de Navegação no fixture");
+			int indice = ((JsonNumber) dados.get(0)).value().intValue();
+
+			host.desconectar();
+			guestBus.aguardarSala(sala -> sala.participante(hostId) != null
+					&& !sala.participante(hostId).conectado(), 3000);
+			assertEquals(idGanchos, servidor.partida().decisaoPendente().id());
+			hostBus.limpar();
+			host.reconectar();
+			JsonObject reconectado = aguardarDecisaoRede(hostBus, servidor.partida());
+			assertEquals(idGanchos, reconectado.getString("id").orElse(""));
+			assertEquals(dados, reconectado.getArray("dadosSelecionaveis").orElseThrow(),
+					"seleção de dados é preservada na reconexão");
+
+			JsonObject resultado = resolverDecisaoRede(host, hostBus, idGanchos, Partida.OPCAO_USAR_GANCHOS,
+					List.of(indice));
+			JsonObject interno = resultado.getObject("resultado").orElseThrow();
+			JsonArray dadosEnviados = interno.getArray("dados").orElseThrow();
+			assertEquals(1, dadosEnviados.size());
+			assertEquals(indice, ((JsonNumber) dadosEnviados.get(0)).value().intValue());
+			assertTrue(servidor.partida().armasEspeciais(hostId).isEmpty(),
+					"ganchos são consumidos ao repetir o subconjunto escolhido");
+
+			host.fechar();
+			guest.fechar();
+		}
+	}
+
+	@Test
+	void saqueComSelecaoItemAItemPelaRedeFicaRestritoAVisaoPrivada() throws IOException {
+		ConfiguracaoRede configuracao = RedeFase14Fixture.configuracao();
+		Coletor hostBus = new Coletor();
+		Coletor guestBus = new Coletor();
+		try (ServidorPartida servidor = servidor("P-14-11", configuracao)) {
+			ClientePartida host = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, hostBus);
+			host.conectar("Anfitriao", servidor.anfitriaoId(), servidor.anfitriaoToken());
+			ClientePartida guest = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, guestBus);
+			guest.conectar("Convidado");
+			String hostId = host.idJogador();
+			String guestId = guest.idJogador();
+			iniciarComPreparacaoRevelada(servidor, host, guest, hostBus, guestBus);
+
+			Partida partida = servidor.partida();
+			definirEstado(partida, guestId, JsonObject.builder()
+					.put("tripulacaoAtual", BigDecimal.ZERO)
+					.put("ouro", BigDecimal.valueOf(7))
+					.put("carga", JsonArray.of(new Carga("CARGA-01", "ACUCAR").paraJson(),
+							new Carga("CARGA-02", "RUM").paraJson()))
+					.build());
+			hostBus.limpar();
+			guestBus.limpar();
+			partida.iniciarCombateTripulacaoEntreJogadores(hostId, guestId);
+			servidor.publicarEstadoPartida();
+
+			JsonObject visaoHost = hostBus.aguardarPartida(payload -> RedeFase14Fixture.visaoPrivada(payload)
+					.getObject("saquePendente").isPresent(), 3000);
+			JsonObject saque = RedeFase14Fixture.visaoPrivada(visaoHost).getObject("saquePendente").orElseThrow();
+			assertEquals(2, saque.getArray("cargas").orElseThrow().size());
+			JsonObject visaoGuest = guestBus.aguardarPartida(payload -> true, 3000);
+			assertTrue(RedeFase14Fixture.visaoPrivada(visaoGuest).getObject("saquePendente").isEmpty());
+			assertFalse(RedeFase14Fixture.publica(visaoGuest).toString().contains("saquePendente"));
+			assertFalse(RedeFase14Fixture.publica(visaoHost).toString().contains("saquePendente"));
+
+			int ouroAntes = partida.ouro(hostId);
+			Envelope comando = host.enviarComando(JsonObject.builder()
+					.put("acao", Partida.ACAO_APLICAR_SAQUE)
+					.put("modo", "SELECAO")
+					.put("ouro", BigDecimal.valueOf(3))
+					.put("cargas", JsonArray.ofStrings(List.of("CARGA-02")))
+					.build());
+			hostBus.aguardar(TipoMensagem.RESULTADO_COMANDO,
+					evento -> evento.payload().getNumber("sequencia")
+							.map(numero -> numero.longValue() == comando.sequencia()).orElse(false)
+							&& evento.payload().getBoolean("aplicado").orElse(false), 3000);
+			assertEquals(ouroAntes + 3, partida.ouro(hostId));
+			assertTrue(partida.carga(hostId).stream().anyMatch(carga -> carga.id().equals("CARGA-02")));
+			assertTrue(partida.saquePendente(hostId).isEmpty());
+			assertEquals(0, partida.ouro(guestId));
+			assertTrue(partida.carga(guestId).isEmpty());
 
 			host.fechar();
 			guest.fechar();

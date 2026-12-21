@@ -2,14 +2,19 @@ package com.dsg.nexusmod.mermar.rede;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
@@ -467,6 +472,10 @@ public final class ClientePartida implements AutoCloseable {
 	}
 
 	public Envelope resolverDecisao(String decisaoId, String opcao) throws IOException {
+		return resolverDecisao(decisaoId, opcao, null);
+	}
+
+	public Envelope resolverDecisao(String decisaoId, String opcao, List<Integer> dados) throws IOException {
 		if (decisaoId == null || decisaoId.isBlank()) {
 			throw new IllegalArgumentException("Identificação da decisão é obrigatória");
 		}
@@ -475,6 +484,16 @@ public final class ClientePartida implements AutoCloseable {
 				.put("decisaoId", decisaoId.trim());
 		if (opcao != null && !opcao.isBlank()) {
 			comando.put("opcao", opcao.trim());
+		}
+		if (dados != null && !dados.isEmpty()) {
+			List<JsonValue> valores = new ArrayList<>(dados.size());
+			for (Integer indice : dados) {
+				if (indice == null || indice < 0) {
+					throw new IllegalArgumentException("Índice de dado inválido para seleção: " + indice);
+				}
+				valores.add(new JsonNumber(BigDecimal.valueOf(indice)));
+			}
+			comando.put("dados", JsonArray.of(valores.toArray(JsonValue[]::new)));
 		}
 		return enviarComando(comando.build());
 	}

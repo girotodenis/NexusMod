@@ -188,6 +188,33 @@ class VitoriaEncerramentoTest {
 	}
 
 	@Test
+	void gastoDeOuroEnterradoRespeitaPreferenciaEPreservaSaldoForaDoPortoOrigem() {
+		OuroEnterrado.Gasto aBordoPrimeiro = OuroEnterrado.gastar(3, 10, 5, true, false);
+		assertEquals(3, aBordoPrimeiro.usadoABordo());
+		assertEquals(2, aBordoPrimeiro.usadoEnterrado());
+		assertEquals(0, aBordoPrimeiro.ouroABordoRestante());
+		assertEquals(8, aBordoPrimeiro.ouroEnterradoRestante());
+
+		OuroEnterrado.Gasto preferiuEnterrado = OuroEnterrado.gastar(3, 10, 5, true, true);
+		assertEquals(0, preferiuEnterrado.usadoABordo());
+		assertEquals(5, preferiuEnterrado.usadoEnterrado());
+		assertEquals(3, preferiuEnterrado.ouroABordoRestante());
+		assertEquals(5, preferiuEnterrado.ouroEnterradoRestante());
+
+		assertThrows(IllegalArgumentException.class,
+				() -> OuroEnterrado.gastar(3, 10, 5, false, true),
+				"fora do porto de origem o ouro enterrado não pode ser usado");
+
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirOuro(partida, "J1", 5);
+		partida.anunciarEnterroOuro("J1", 10);
+		partida.registrarMovimento("J1", "Z02", "P02");
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals(3, partida.ouro("J1"));
+		assertEquals(10, partida.ouroEnterrado("J1"), "fora do porto de origem só usa ouro a bordo");
+	}
+
+	@Test
 	void declaracaoExigeMetaRevelaNecessarioESoConcluiNoFimDaRodada() {
 		Partida partida = FixtureFase12.partida(5, dadoSucesso());
 		partida.tabuleiro().adicionarGloria("J1", 8);

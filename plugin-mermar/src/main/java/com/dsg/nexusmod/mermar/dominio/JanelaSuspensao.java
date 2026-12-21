@@ -1,7 +1,9 @@
 package com.dsg.nexusmod.mermar.dominio;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -17,7 +19,8 @@ public final class JanelaSuspensao {
 	private final String jogadorId;
 	private final String descricao;
 	private final List<String> opcoes;
-	private final Consumer<String> continuacao;
+	private final List<Integer> dadosSelecionaveis;
+	private final BiConsumer<String, List<Integer>> continuacao;
 	private final Consumer<String> validador;
 
 	public JanelaSuspensao(String id, String jogadorId, String descricao, List<String> opcoes,
@@ -27,6 +30,13 @@ public final class JanelaSuspensao {
 
 	public JanelaSuspensao(String id, String jogadorId, String descricao, List<String> opcoes,
 			Consumer<String> continuacao, Consumer<String> validador) {
+		this(id, jogadorId, descricao, opcoes, List.of(),
+				continuacao == null ? null : (opcao, dados) -> continuacao.accept(opcao), validador);
+	}
+
+	public JanelaSuspensao(String id, String jogadorId, String descricao, List<String> opcoes,
+			List<Integer> dadosSelecionaveis, BiConsumer<String, List<Integer>> continuacao,
+			Consumer<String> validador) {
 		if (id == null || id.isBlank()) {
 			throw new IllegalArgumentException("id da janela de suspensão é obrigatório");
 		}
@@ -40,8 +50,19 @@ public final class JanelaSuspensao {
 		this.jogadorId = jogadorId.trim();
 		this.descricao = descricao.trim();
 		this.opcoes = opcoes == null ? List.of() : List.copyOf(opcoes);
-		this.continuacao = Objects.requireNonNullElse(continuacao, opcao -> {
-		});
+		LinkedHashSet<Integer> dados = new LinkedHashSet<>();
+		if (dadosSelecionaveis != null) {
+			for (Integer indice : dadosSelecionaveis) {
+				if (indice == null || indice < 0) {
+					throw new IllegalArgumentException("Índice de dado inválido na janela: " + indice);
+				}
+				dados.add(indice);
+			}
+		}
+		this.dadosSelecionaveis = List.copyOf(dados);
+		this.continuacao = Objects.requireNonNullElse(continuacao,
+				(opcao, selecionados) -> {
+				});
 		this.validador = validador;
 	}
 
@@ -65,7 +86,11 @@ public final class JanelaSuspensao {
 		return opcoes;
 	}
 
-	Consumer<String> continuacao() {
+	public List<Integer> dadosSelecionaveis() {
+		return dadosSelecionaveis;
+	}
+
+	BiConsumer<String, List<Integer>> continuacao() {
 		return continuacao;
 	}
 
@@ -74,6 +99,6 @@ public final class JanelaSuspensao {
 	}
 
 	Partida.DecisaoPendente decisaoPendente() {
-		return new Partida.DecisaoPendente(id, jogadorId, descricao, opcoes);
+		return new Partida.DecisaoPendente(id, jogadorId, descricao, opcoes, dadosSelecionaveis);
 	}
 }

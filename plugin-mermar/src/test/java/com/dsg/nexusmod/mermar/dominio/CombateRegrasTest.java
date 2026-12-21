@@ -101,6 +101,9 @@ class CombateRegrasTest {
 		Combate.CombatenteNaval quaseIgual = new Combate.CombatenteNaval("J3", 2, 3, 1, 2, false);
 		TestePericia semBonus = Combate.executarTesteNavegacao("T3", quaseIgual, lento, dado, "COMBATE_NAVAL");
 		assertEquals(2, semBonus.quantidadeDados(), "diferença de 1 não concede dado adicional");
+		assertEquals(1, Combate.bonusManobrabilidade(4, 2));
+		assertEquals(1, Combate.bonusManobrabilidade(5, 3));
+		assertEquals(0, Combate.bonusManobrabilidade(2, 4), "desvantagem não concede bônus");
 	}
 
 	@Test

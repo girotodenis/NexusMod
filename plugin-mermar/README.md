@@ -122,11 +122,15 @@ A tela Mermar implementa:
     missão (reivindicar/concluir), obter/investigar rumor, especialista e
     enterrar ouro;
   - **Decisão:** opções legais de qualquer janela pendente (combate, reação,
-    escolha de evento, rumor, especialista etc.);
+    escolha de evento, rumor, especialista etc.), incluindo a seleção de um
+    subconjunto de dados quando a decisão expõe `dadosSelecionaveis`;
   - **Saque:** saquear tudo, capturar navio ou ignorar espólio pendente.
 
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
-`NENHUM`) para completar o fluxo de saque pela rede. Com o perfil provisório,
+`NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
+podem ser informados `ouro`, `cargas`, `cartas`, `rumor`, `armas`,
+`especialistas` e `capturarNavio` para escolha item a item (a UI guiada fica
+para a Sessão 07). Com o perfil provisório,
 capitães placeholder usam portos provisórios `P01..P16` do mapa placeholder,
 permitindo movimento e porto; os efeitos de cartas/fichas não confirmados
 continuam bloqueados e as respostas do servidor aparecem no painel de ações.
@@ -222,9 +226,9 @@ as limitações do ambiente estão em
    permanente não foi implementado; reconexão exige o processo do cliente
    ainda com a identidade/token em memória; não há jogo pela internet.
 6. **Protocolo:** o saque/captura está exposto por `APLICAR_SAQUE` com os
-   modos `TUDO`/`CAPTURAR`/`NENHUM`; a escolha individual item a item de saque
-   ainda depende do domínio (`Partida.aplicarSaque`), além dos comportamentos
-   de perda do anfitrião/abandono permanente já registrados.
+   modos `TUDO`/`CAPTURAR`/`NENHUM` e `SELECAO` (seleção item a item no
+   domínio/rede); a UI guiada dessa seleção fica para a Sessão 07, além dos
+   comportamentos de perda do anfitrião/abandono permanente já registrados.
 7. **Validação física:** a fase 14 não teve segundo dispositivo físico
    disponível; os testes de rede abrem `ServerSocket`/`Socket` reais em
    loopback e o host foi iniciado com o plugin instalado/hot deployado. O
