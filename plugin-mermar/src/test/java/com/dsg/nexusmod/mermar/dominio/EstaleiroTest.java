@@ -80,6 +80,14 @@ class EstaleiroTest {
 	}
 
 	@Test
+	void modificacaoSemClassificacaoConfirmadaFicaBloqueadaComoPendente() {
+		Partida partida = FixtureFase07.partidaSemClassificacaoModificacao();
+		RegraJogoException pendente = recusar(partida, "J1",
+				estaleiro(AcaoPorto.SERVICO_MODIFICACAO));
+		assertEquals(RegraJogoException.MODIFICACAO_PENDENTE, pendente.codigo());
+	}
+
+	@Test
 	void manOWarNaoPodeSerComprado() {
 		Partida partida = FixtureFase07.partida();
 		definir(partida, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(100)).build());

@@ -29,7 +29,8 @@ public final class Captura {
 			throw new IllegalArgumentException("vencedor é obrigatório");
 		}
 		return new Navio("NAVIO-" + vencedorId, capturado.tipo(), capturado.rigidez(), capturado.carga(),
-				capturado.tripulacao(), capturado.canhoes(), capturado.manobrabilidade(), capturado.placeholder());
+				capturado.tripulacao(), capturado.canhoes(), capturado.manobrabilidade(), capturado.placeholder(),
+				capturado.miniaturas());
 	}
 
 	public static int tripulacaoTransferida(int tripulacaoAtualVencedor, Navio capturado) {

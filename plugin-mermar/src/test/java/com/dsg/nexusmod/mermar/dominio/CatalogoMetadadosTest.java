@@ -1,0 +1,182 @@
+package com.dsg.nexusmod.mermar.dominio;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class CatalogoMetadadosTest {
+
+	@Test
+	void carregaMapaPlaceholderDaFonteEstruturadaCom17ZonasESimetriaConhecida() {
+		MapaCatalogo mapa = Catalogo.carregar().mapa();
+
+		assertTrue(mapa.placeholder());
+		assertEquals(17, mapa.zonas().size());
+		assertEquals(16, mapa.zonasComPorto().size());
+		assertEquals(1, mapa.zonasSemPorto().size());
+		assertEquals("Z17", mapa.zonasSemPorto().get(0).id());
+		assertEquals("Mar do Caribe", mapa.zonasSemPorto().get(0).nome());
+		assertEquals(Nacao.DESCONHECIDA, mapa.zonasSemPorto().get(0).nacao());
+		assertFalse(mapa.zonasSemPorto().get(0).possuiPorto());
+
+		ZonaMapa nassau = mapa.zona("Z01").orElseThrow();
+		assertEquals("Nassau", nassau.nome());
+		assertEquals("Nassau", nassau.porto());
+		assertEquals(Nacao.INGLATERRA, nassau.nacao());
+		assertTrue(nassau.adjacenteA("Z02"));
+		assertTrue(nassau.adjacenteA("Z04"));
+		assertEquals("SO", nassau.adjacenciaPara("Z02").orElseThrow().borda());
+		assertEquals(DirecaoMapa.SUDOESTE, nassau.adjacenciaPara("Z02").orElseThrow().direcao());
+		assertTrue(nassau.efeitoConfirmado());
+
+		assertEquals(5, mapa.zonas().stream().filter(ZonaMapa::efeitoConfirmado).count(),
+				"apenas Nassau, Havana, Old Providence, Tortuga e Port Royal têm efeito parcialmente confirmado");
+		assertFalse(mapa.zona("Z05").orElseThrow().efeitoConfirmado());
+
+		assertEquals(1, mapa.divergenciasSimetria().size(),
+				"apenas a adjacência assimétrica já registrada na planilha deve divergir");
+		assertTrue(mapa.divergenciasSimetria().get(0).contains("Z04 -> Z09"));
+		assertTrue(mapa.divergenciasSimetria().get(0).contains("Z09 -> Z04"));
+		assertFalse(mapa.simetriaValida());
+	}
+
+	@Test
+	void carregaMapaConfirmadoDaFixtureEValidaSimetriaNosDoisSentidos() {
+		Catalogo catalogo = FixtureMetadados.catalogo();
+		MapaCatalogo mapa = catalogo.mapa();
+
+		assertFalse(mapa.placeholder());
+		assertEquals("fixture-teste-mapa", mapa.fonte());
+		assertEquals(2, mapa.zonas().size());
+		assertEquals(2, mapa.zonasComPorto().size());
+		assertTrue(mapa.simetriaValida());
+		assertTrue(mapa.divergenciasSimetria().isEmpty());
+		assertEquals(Nacao.ESPANHA, mapa.zona("Z01").orElseThrow().nacao());
+		assertEquals(DirecaoMapa.LESTE, mapa.zona("Z01").orElseThrow().adjacenciaPara("Z02").orElseThrow()
+				.direcao());
+		assertEquals(DirecaoMapa.OESTE, mapa.zona("Z02").orElseThrow().adjacenciaPara("Z01").orElseThrow()
+				.direcao());
+		assertFalse(mapa.zona("Z02").orElseThrow().efeitoConfirmado());
+	}
+
+	@Test
+	void mapaNaoPlaceholderExigeFonteNoCatalogo() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" data-placeholder="false">
+					<zona id="Z01" nome="Zona sem fonte" nacionalidade="DESCONHECIDA" />
+				</catalogo>
+				""";
+		IllegalStateException erro = assertThrows(IllegalStateException.class,
+				() -> FixtureMetadados.catalogoComMapa(xml));
+		assertTrue(erro.getMessage().contains("fonte"));
+	}
+
+	@Test
+	void leMetadadosOpcionaisDeCapitaesNaviosCartasEFichas() {
+		Catalogo catalogo = FixtureMetadados.catalogo();
+
+		Capitao capitao = catalogo.capitaes().get(0);
+		assertNotNull(capitao.habilidade());
+		assertEquals("HABILIDADE_TESTE", capitao.habilidade().codigo());
+		assertEquals("2", capitao.habilidade().parametro("dados"));
+		assertEquals("RASTREAR", capitao.habilidade().parametro("pericia"));
+		assertEquals(Integer.valueOf(2), catalogo.navios().get(0).miniaturas());
+
+		Carta evento = catalogo.cartas(TipoCarta.EVENTO).get(0);
+		assertEquals(MomentoEvento.IMEDIATO, evento.detalhes().evento().momento());
+		assertTrue(evento.detalhes().evento().manter());
+		assertEquals("2", evento.detalhes().evento().parametro("intensidade"));
+
+		Carta gloria = catalogo.cartas(TipoCarta.GLORIA).get(0);
+		assertEquals("DESCARTA", gloria.detalhes().destinoCarta());
+		assertEquals("1", gloria.detalhes().metadado("limiteUso"));
+		assertTrue(gloria.detalhes().janelaPermitida(ContextoUso.ATAQUE_MERCANTE));
+
+		Carta missao = catalogo.cartas(TipoCarta.MISSAO).get(0);
+		assertEquals("P01", missao.detalhes().local());
+		assertEquals("P02", missao.detalhes().localConclusao());
+		assertEquals(Pericia.RASTREAR, missao.detalhes().pericia());
+		assertEquals(TipoConclusaoMissao.ACAO_PORTO, missao.detalhes().conclusaoMissao());
+		assertEquals(5, missao.detalhes().recompensaOuro());
+		assertEquals("2", missao.detalhes().metadado("etapas"));
+
+		Carta rumor = catalogo.cartas(TipoCarta.RUMOR).get(0);
+		assertEquals("P01", rumor.detalhes().local());
+		assertEquals(TipoAcaoRumor.PORTO, rumor.detalhes().acaoRumor());
+		assertEquals(Pericia.INFLUENCIA, rumor.detalhes().pericia());
+		assertTrue(rumor.detalhes().revelarAoInvestigar());
+		assertTrue(rumor.detalhes().manterVisivelAposInvestigar());
+		assertTrue(rumor.detalhes().permiteOutroRumor());
+
+		Carta carga = catalogo.cartas(TipoCarta.CARGA).get(0);
+		assertEquals("TESTE_MERCADORIA", catalogo.mercadoriaDaCarta(carga.id()).orElse(""));
+		assertEquals(12, carga.detalhes().saqueOuro());
+		assertEquals(1, carga.detalhes().iconeFuga());
+		assertEquals(1, carga.detalhes().impacto(LocalImpacto.CASCO));
+		assertEquals(1, carga.detalhes().impacto(LocalImpacto.CARGA));
+		assertEquals("fixture", carga.detalhes().metadado("origem"));
+
+		Carta modificacao = catalogo.cartas(TipoCarta.MODIFICACAO).get(0);
+		assertEquals("P01", modificacao.detalhes().localExcecao());
+		assertEquals(TipoModificacao.PORAO_ESTENDIDO,
+				catalogo.tipoModificacaoDaCarta(modificacao.id()).orElseThrow());
+
+		Carta arma = catalogo.cartas(TipoCarta.ARMA_ESPECIAL).get(0);
+		assertEquals("TESTE_ARMA", arma.detalhes().tipoArma());
+
+		Ficha demanda = catalogo.fichas(TipoFicha.DEMANDA).get(0);
+		assertEquals("TESTE_MERCADORIA", catalogo.mercadoriaDaFicha(demanda.id()).orElse(""));
+		assertEquals("P01", demanda.posicao());
+		assertEquals(Integer.valueOf(7), demanda.valor());
+		assertEquals("1", demanda.metadado("bonus"));
+
+		Ficha mercador = catalogo.fichas(TipoFicha.MERCADOR).get(0);
+		assertEquals(Nacao.ESPANHA, mercador.nacionalidade());
+		assertEquals("TESTE", mercador.metadado("efeito"));
+
+		Ficha recompensa = catalogo.fichas(TipoFicha.RECOMPENSA).get(0);
+		assertEquals("TRILHA-1", recompensa.posicao());
+		assertEquals(Integer.valueOf(5), recompensa.valor());
+		assertEquals("ESPANHA", recompensa.metadado("nacao"));
+	}
+
+	@Test
+	void cartaSemMetadadoConfirmadoContinuaEmPlaceholderBloqueado() {
+		Catalogo fixture = FixtureMetadados.catalogo();
+		Carta placeholder = fixture.cartas(TipoCarta.CARGA).get(1);
+		assertTrue(placeholder.placeholder());
+		assertTrue(placeholder.detalhes().placeholder());
+		assertFalse(placeholder.detalhes().possuiEfeitoConfirmado());
+
+		Catalogo real = Catalogo.carregar();
+		Carta modificacaoPlaceholder = real.cartas(TipoCarta.MODIFICACAO).get(0);
+		assertTrue(modificacaoPlaceholder.placeholder());
+		assertTrue(real.tipoModificacaoDaCarta(modificacaoPlaceholder.id()).isEmpty(),
+				"modificação sem classificação confirmada continua sujeita a MODIFICACAO_PENDENTE");
+		assertFalse(real.mercadoriaDaCarta(real.cartas(TipoCarta.CARGA).get(0).id()).isPresent(),
+				"carga sem mercadoria confirmada permanece sem classificação");
+	}
+
+	@Test
+	void itemNaoPlaceholderSemFonteEContinuaRecusadoNoCatalogo() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="false" fonte="fixture-teste-cartas">
+					<familia tipo="CARGA" quantidade-oficial="1" data-placeholder="false">
+						<item id="CARTA-SEM-FONTE" data-placeholder="false">
+							<texto>[fixture] sem fonte</texto>
+							<efeito-resolvido>true</efeito-resolvido>
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erro = assertThrows(IllegalStateException.class,
+				() -> FixtureMetadados.catalogoComCartas(xml));
+		assertTrue(erro.getMessage().contains("fonte"));
+	}
+}

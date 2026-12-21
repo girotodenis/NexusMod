@@ -49,6 +49,7 @@ public final class Tabuleiro {
 	private final Map<String, Map<Nacao, Integer>> recompensasPorJogador;
 	private final Map<String, Integer> reservas;
 	private final boolean placeholder;
+	private final MapaCatalogo mapaCatalogo;
 	private final Set<String> demandasReveladas = new LinkedHashSet<>();
 	private final Set<String> modificacoesReveladas = new LinkedHashSet<>();
 
@@ -104,6 +105,9 @@ public final class Tabuleiro {
 		this.mercadorPorZona = new LinkedHashMap<>(preparacao.mercadorPorZona());
 		this.aleatoriedade = preparacao.aleatoriedade();
 		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
+		this.mapaCatalogo = preparacao.catalogo().mapa();
+		// Enquanto o catálogo de mapa estiver em placeholder (CM-01 pendente de
+		// conferência visual), a topologia placeholder em anel permanece em uso.
 		this.placeholder = true;
 
 		Map<String, Integer> gloria = new LinkedHashMap<>();
@@ -650,6 +654,11 @@ public final class Tabuleiro {
 
 	public boolean placeholder() {
 		return placeholder;
+	}
+
+	/** Catálogo estruturado do mapa consumido pelo tabuleiro (ainda placeholder). */
+	public MapaCatalogo mapaCatalogo() {
+		return mapaCatalogo;
 	}
 
 	public String avisoMapa() {

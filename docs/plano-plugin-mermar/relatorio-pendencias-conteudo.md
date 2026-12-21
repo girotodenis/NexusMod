@@ -58,6 +58,14 @@ duplicar a família.
 - O domínio fornece apenas o esqueleto `Nacao`, `ZonaMaritima` e `Porto`.
 - A tela atual continua usando o mapa placeholder de 17 zonas da fase 01; ele
   não deve ser apresentado como mapa oficial.
+- **Sessão 01:** a planilha [zonas-e-vizinhos.md](plano-jogo/zonas-e-vizinhos.md)
+  foi convertida para
+  [`mapa.xml`](../../plugin-mermar/src/main/resources/mermar/catalogos/mapa.xml)
+  (`data-placeholder="true"`), com `MapaCatalogo`/`ZonaMapa`/`AdjacenciaMapa`
+  lidos por `Catalogo` e consultados pelo `Tabuleiro`. A simetria das
+  adjacências é validada nos dois sentidos; permanece registrada uma divergência
+  (`Z04` Tortuga → `Z09` Port Royal sem a recíproca `NE`). Nenhum dado oficial
+  foi confirmado e a topologia placeholder em anel continua em uso.
 
 ## Pendências que bloqueiam a partida fiel completa
 
@@ -704,9 +712,9 @@ Verificação de **21/12/2026**:
 
 - [x] Nenhum PDF no repositório (`find` sem resultados de `*.pdf`) nem no JAR.
 - [x] `jar tf plugin-mermar/target/plugin-mermar-1.0.0.jar` contém somente
-      classes compiladas, `META-INF/`, os quatro catálogos XML e os dois
-      `.properties`; nenhum PDF, imagem, texto de carta ou dado oficial
-      protegido.
+      classes compiladas, `META-INF/`, os cinco catálogos XML (incluindo
+      `mapa.xml` placeholder da Sessão 01) e os dois `.properties`; nenhum PDF,
+      imagem, texto de carta ou dado oficial protegido.
 - [x] `plugin-mermar/src/main/resources/mermar/catalogos/` contém apenas os
       exemplos placeholder (`data-placeholder="true"`) e quantidades oficiais do
       manual (p. 2); o `Catalogo` gera os 343 itens faltantes como placeholders.
@@ -721,7 +729,7 @@ Verificação de **21/12/2026**:
 
 | Família | Conteúdo oficial no JAR | Autorização registrada | Situação |
 |---|---|---|---|
-| CM-01 Mapa | Nenhum; topologia placeholder em anel (`Z01..Z17`, `P01..P16`) | Não registrada | Bloqueado para dados oficiais |
+| CM-01 Mapa | Nenhum; `mapa.xml` placeholder (17 zonas da planilha) e topologia placeholder em anel (`Z01..Z17`, `P01..P16`) | Não registrada | Bloqueado para dados oficiais |
 | CM-02 Capitães | Nenhum; 16 placeholders | Não registrada | Bloqueado |
 | CM-03 Embarcações | Nenhum; 20 placeholders | Não registrada | Bloqueado |
 | CM-04 Eventos | Nenhum; 34 placeholders | Não registrada | Bloqueado |
@@ -757,3 +765,68 @@ Todas registradas sem correção no catálogo/fixtures (sem fonte autorizada).
 para CM-01..CM-13 e para direitos CM-14; as correções de CM-15 permanecem
 condicionadas à mesma fonte. Nenhum teste foi alterado ou executado nesta
 sessão porque não houve mudança de código.
+
+## Sessão 01 — Infraestrutura de catálogo e fixtures (registro)
+
+Registro executado em **21/12/2026**, conforme a
+[Sessão 01](plano-implementacao-pendencias/01-infra-catalogo-fixtures.md).
+Nenhum conteúdo real foi inventado ou incorporado; todos os itens oficiais
+continuam em placeholder (`343` itens nas 12 famílias) e o mapa permanece
+placeholder.
+
+### CM-01 (passos 1–2) — estrutura e leitura do mapa
+
+- `zonas-e-vizinhos.md` foi convertido em fonte estruturada:
+  [`mapa.xml`](../../plugin-mermar/src/main/resources/mermar/catalogos/mapa.xml),
+  com 17 zonas (`Z01..Z17`), 16 portos, nacionalidade, `<vizinho borda direcao
+  zona>`, efeito local e `data-placeholder="true"`.
+- `Catalogo` passou a carregar o mapa em `MapaCatalogo` (`ZonaMapa` +
+  `AdjacenciaMapa` + `DirecaoMapa`), validando `fonte` obrigatória quando o
+  mapa deixar de ser placeholder e registrando divergências de simetria em
+  `WARN`.
+- A validação de simetria nos dois sentidos (`divergenciasSimetria`) encontrou
+  exatamente a divergência conhecida: `Z04` Tortuga → `Z09` Port Royal sem a
+  recíproca `NE`; as demais são simétricas. A duplicata `O - Petite Goave` foi
+  reduzida e as grafias divergentes foram ligadas aos ids canônicos, sem
+  confirmar a grafia oficial.
+- `Tabuleiro` consome o catálogo (`Tabuleiro.mapaCatalogo()`), mas mantém a
+  topologia placeholder em anel enquanto `mapa.placeholder() == true`; nenhuma
+  mudança visual ou de comportamento ocorreu.
+- **Continuação/bloqueio:** conferência visual das adjacências, correção oficial
+  das grafias, `Maracaibo` e efeitos locais pendentes seguem na S02 (CM-01
+  passos 3–6/IM-01).
+
+### Extensão de metadados e fixtures
+
+| Família | Metadado opcional lido | Onde |
+|---|---|---|
+| CM-02 Capitães | Habilidade estruturada por `codigo` + `<parametro>` | `Capitao.habilidade()` / `HabilidadeCapitao` |
+| CM-03 Embarcações | `<miniaturas>` | `Navio.miniaturas()` |
+| CM-04 Eventos | `momento`, `manter`, `<ativacao>`, `<npc>`, `<parametro>` (já existentes) | `EventoDetalhes` |
+| CM-05..CM-10 Cartas | `destino-carta`, `local-excecao`, `arma-tipo`, `<meta nome valor>` e metadados já existentes (`efeito`, `janelas`, `local`, `acao`, `pericia`, `saque-ouro`, `fuga`, `impacto-*`, `modificacao`, etc.) | `DetalhesCarta` / `Catalogo` |
+| CM-11..CM-13 Fichas | `<posicao>`, `<valor>`, `<meta nome valor>`, além de `nacionalidade`/`mercadoria` já lidos | `Ficha` / `Catalogo` |
+
+- Fixtures de teste `fixture-teste-mapa/capitaes/navios/cartas/fichas.xml`
+  exercitam todos os novos metadados; testes negativos confirmam que item não
+  placeholder sem `fonte` é recusado e que carta/classificação não confirmada
+  continua bloqueada (`EFEITO_PLACEHOLDER`, `MODIFICACAO_PENDENTE`,
+  `placeholderBloqueado` permanecem cobertos).
+
+### Isolamento de pontos de decisão (troca única)
+
+| ID | Ponto isolado (padrão atual preservado) | Hipotese alternativa bloqueada |
+|---|---|---|
+| IM-05 | `PoliticaRevelacaoPorto.PADRAO` (`REVELAR_DEMANDA_E_MODIFICACAO_AO_ABRIR`) | `MANTER_DEMANDA_OCULTA_ATE_VENDA` (demanda revelada só na venda) |
+| IM-06 | `PoliticaDescarteCarga.PADRAO` (`AUTOMATICO_MANTEM_PRIMEIRAS`) | `ESCOLHA_MANUAL` (exige seleção explícita; bloqueada) |
+| IM-10 | `PoliticaTrocaNavio.PADRAO` (`PADRAO_TABELA_8_3`: limite à capacidade + valor `base + mods − dano`) | `EXIGIR_REGRA_DE_EXCEDENTE_E_VALOR` |
+| IM-11 | `PoliticaTripulantesPerdidos.PADRAO` (`VAGAS_ABERTAS_PARA_RECRUTAMENTO`) | `PERDA_BLOQUEIA_RECRUTAMENTO` |
+| IM-18 | `PoliticaCargasAtaqueMercante.PADRAO` (`MANTER_PRIMEIRAS_NA_ORDEM`) | `ESCOLHA_MANUAL` (exige seleção explícita; bloqueada) |
+| IM-27 | `PoliticaOuroEnterrado.PADRAO` (`SOMENTE_PORTO_ORIGEM`; `podeEnterrar`/`podeUsarOuroEnterrado` por local/tipo) | `EXIGIR_TABELA_LOCAL_E_TIPO` (DR-07 pendente) |
+
+- **Bloqueios mantidos:** IM-05/06/10/11 permanecem pendentes das decisões da
+  S00 (conclusão em S03); IM-18 em S05; IM-27/DR-07 em S06. Nenhuma regra foi
+  alterada sem confirmação; cada política tem teste que distingue as hipóteses e
+  falha se o padrão for trocado.
+- **Testes:** `mvn -pl plugin-mermar test` verde, incluindo
+  `CatalogoMetadadosTest`, `PoliticasDecisaoTest` e os novos casos em
+  `ComercioPortoTest`, `EstaleiroTest` e `TabuleiroTest`.

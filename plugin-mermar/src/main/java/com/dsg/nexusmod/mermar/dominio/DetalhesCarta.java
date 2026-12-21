@@ -3,6 +3,7 @@ package com.dsg.nexusmod.mermar.dominio;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,11 +23,12 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		TipoConclusaoMissao conclusaoMissao, int recompensaOuro, EfeitoCarta efeito, boolean placeholder,
 		boolean revelarAoInvestigar, boolean manterVisivelAposInvestigar, boolean permiteOutroRumor,
 		Set<ContextoUso> janelas, TipoEspecialista especialista, Map<LocalImpacto, Integer> impactos,
-		int saqueOuro, int iconeFuga, EventoDetalhes evento) {
+		int saqueOuro, int iconeFuga, EventoDetalhes evento, String localExcecao, String tipoArma,
+		String destinoCarta, Map<String, String> metadados) {
 
 	private static final DetalhesCarta PENDENTE = new DetalhesCarta("", "", null, null, null, 0,
 			EfeitoCarta.pendente(), true, false, false, false, Set.of(), null, Map.of(), 0, 0,
-			EventoDetalhes.vazio());
+			EventoDetalhes.vazio(), "", "", "", Map.of());
 
 	public DetalhesCarta {
 		local = local == null ? "" : local.trim();
@@ -55,9 +57,31 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		}
 		impactos = Collections.unmodifiableMap(copiaImpactos);
 		evento = evento == null ? EventoDetalhes.vazio() : evento;
+		localExcecao = localExcecao == null ? "" : localExcecao.trim();
+		tipoArma = tipoArma == null ? "" : tipoArma.trim();
+		destinoCarta = destinoCarta == null ? "" : destinoCarta.trim();
+		Map<String, String> copiaMetadados = new LinkedHashMap<>();
+		if (metadados != null) {
+			metadados.forEach((chave, valor) -> {
+				if (chave != null && !chave.isBlank() && valor != null && !valor.isBlank()) {
+					copiaMetadados.put(chave.trim(), valor.trim());
+				}
+			});
+		}
+		metadados = Map.copyOf(copiaMetadados);
 		if (placeholder && efeito.confirmado()) {
 			throw new IllegalArgumentException("Detalhes placeholder não podem declarar efeito confirmado");
 		}
+	}
+
+	public DetalhesCarta(String local, String localConclusao, TipoAcaoRumor acaoRumor, Pericia pericia,
+			TipoConclusaoMissao conclusaoMissao, int recompensaOuro, EfeitoCarta efeito, boolean placeholder,
+			boolean revelarAoInvestigar, boolean manterVisivelAposInvestigar, boolean permiteOutroRumor,
+			Set<ContextoUso> janelas, TipoEspecialista especialista, Map<LocalImpacto, Integer> impactos,
+			int saqueOuro, int iconeFuga, EventoDetalhes evento) {
+		this(local, localConclusao, acaoRumor, pericia, conclusaoMissao, recompensaOuro, efeito, placeholder,
+				revelarAoInvestigar, manterVisivelAposInvestigar, permiteOutroRumor, janelas, especialista, impactos,
+				saqueOuro, iconeFuga, evento, "", "", "", Map.of());
 	}
 
 	public DetalhesCarta(String local, String localConclusao, TipoAcaoRumor acaoRumor, Pericia pericia,
@@ -100,7 +124,12 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 				|| conclusaoMissao != null || recompensaOuro > 0 || !efeito.estaPendente() || !placeholder
 				|| revelarAoInvestigar || manterVisivelAposInvestigar || permiteOutroRumor || !janelas.isEmpty()
 				|| especialista != null || !impactos.isEmpty() || saqueOuro > 0 || iconeFuga > 0
-				|| (evento != null && evento.temDados());
+				|| (evento != null && evento.temDados()) || !localExcecao.isEmpty() || !tipoArma.isEmpty()
+				|| !destinoCarta.isEmpty() || !metadados.isEmpty();
+	}
+
+	public String metadado(String nome) {
+		return nome == null ? null : metadados.get(nome.trim());
 	}
 
 	public int impacto(LocalImpacto local) {
@@ -155,6 +184,22 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		}
 		if (evento != null && evento.temDados()) {
 			builder.put("evento", evento.paraJson());
+		}
+		if (!localExcecao.isEmpty()) {
+			builder.put("localExcecao", localExcecao);
+		}
+		if (!tipoArma.isEmpty()) {
+			builder.put("tipoArma", tipoArma);
+		}
+		if (!destinoCarta.isEmpty()) {
+			builder.put("destinoCarta", destinoCarta);
+		}
+		if (!metadados.isEmpty()) {
+			JsonObject.Builder metadadosJson = JsonObject.builder();
+			for (Map.Entry<String, String> entrada : metadados.entrySet()) {
+				metadadosJson.put(entrada.getKey(), entrada.getValue());
+			}
+			builder.put("metadados", metadadosJson.build());
 		}
 		return builder.build();
 	}

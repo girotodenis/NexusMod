@@ -39,6 +39,7 @@ public final class Catalogo {
 	private static final String ARQUIVO_NAVIOS = "navios.xml";
 	private static final String ARQUIVO_CARTAS = "cartas.xml";
 	private static final String ARQUIVO_FICHAS = "fichas.xml";
+	private static final String ARQUIVO_MAPA = "mapa.xml";
 
 	private final int quantidadeOficialCapitaes;
 	private final int quantidadeOficialNavios;
@@ -51,12 +52,13 @@ public final class Catalogo {
 	private final Map<String, String> mercadoriaPorCarta;
 	private final Map<String, TipoModificacao> modificacaoPorCarta;
 	private final Map<String, String> mercadoriaPorFicha;
+	private final MapaCatalogo mapa;
 
 	private Catalogo(int quantidadeOficialCapitaes, int quantidadeOficialNavios, List<Capitao> capitaes,
 			List<Navio> navios, List<Carta> cartas, List<Ficha> fichas,
 			Map<TipoCarta, Integer> quantidadesOficiaisCartas, Map<TipoFicha, Integer> quantidadesOficiaisFichas,
 			Map<String, String> mercadoriaPorCarta, Map<String, TipoModificacao> modificacaoPorCarta,
-			Map<String, String> mercadoriaPorFicha) {
+			Map<String, String> mercadoriaPorFicha, MapaCatalogo mapa) {
 		this.quantidadeOficialCapitaes = quantidadeOficialCapitaes;
 		this.quantidadeOficialNavios = quantidadeOficialNavios;
 		this.capitaes = List.copyOf(capitaes);
@@ -68,6 +70,7 @@ public final class Catalogo {
 		this.mercadoriaPorCarta = Map.copyOf(mercadoriaPorCarta);
 		this.modificacaoPorCarta = Map.copyOf(modificacaoPorCarta);
 		this.mercadoriaPorFicha = Map.copyOf(mercadoriaPorFicha);
+		this.mapa = java.util.Objects.requireNonNull(mapa, "mapa é obrigatório");
 	}
 
 	public static Catalogo carregar() {
@@ -95,9 +98,11 @@ public final class Catalogo {
 		Map<String, String> mercadoriaPorFicha = new HashMap<>();
 		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas, mercadoriaPorFicha);
 
+		MapaCatalogo mapa = carregarMapa(raiz(classLoader, ARQUIVO_MAPA), ARQUIVO_MAPA);
+
 		Catalogo catalogo = new Catalogo(quantidadeOficialCapitaes, quantidadeOficialNavios, capitaes, navios, cartas,
 				fichas, quantidadesCartas, quantidadesFichas, mercadoriaPorCarta, modificacaoPorCarta,
-				mercadoriaPorFicha);
+				mercadoriaPorFicha, mapa);
 		if (catalogo.contemPlaceholders()) {
 			LOG.warn("Catálogo Mermar carregado com {} de {} itens em placeholder; conteúdo completo pendente de conferência",
 					catalogo.totalPlaceholders(), catalogo.totalItens());
@@ -124,7 +129,8 @@ public final class Catalogo {
 		for (Capitao capitao : base.capitaes) {
 			if (capitao.placeholder()) {
 				capitaes.add(new Capitao(capitao.id(), capitao.nome(), capitao.nacionalidade(),
-						capitao.portoOrigem(), new Pericias(2, 2, 2, 2), capitao.habilidadeEspecial(), true));
+						capitao.portoOrigem(), new Pericias(2, 2, 2, 2), capitao.habilidadeEspecial(), true,
+						capitao.habilidade()));
 			} else {
 				capitaes.add(capitao);
 			}
@@ -132,7 +138,7 @@ public final class Catalogo {
 		LOG.info("Catálogo Mermar em perfil provisório de jogo: perícias 2/2/2/2 em capitães placeholder (valores não oficiais)");
 		return new Catalogo(base.quantidadeOficialCapitaes, base.quantidadeOficialNavios, capitaes, base.navios,
 				base.cartas, base.fichas, base.quantidadesOficiaisCartas, base.quantidadesOficiaisFichas,
-				base.mercadoriaPorCarta, base.modificacaoPorCarta, base.mercadoriaPorFicha);
+				base.mercadoriaPorCarta, base.modificacaoPorCarta, base.mercadoriaPorFicha, base.mapa);
 	}
 
 	public int quantidadeOficialCapitaes() {
@@ -162,6 +168,11 @@ public final class Catalogo {
 
 	public List<Ficha> fichas() {
 		return fichas;
+	}
+
+	/** Catálogo estruturado do mapa; ainda placeholder até a conferência visual (CM-01). */
+	public MapaCatalogo mapa() {
+		return mapa;
 	}
 
 	public List<Ficha> fichas(TipoFicha tipo) {
@@ -225,6 +236,111 @@ public final class Catalogo {
 		return totalPlaceholders() > 0;
 	}
 
+	private static MapaCatalogo carregarMapa(Element raiz, String arquivo) {
+		boolean placeholderRaiz = booleanoAtributo(raiz, "data-placeholder");
+		String fonteRaiz = atributoOpcional(raiz, "fonte");
+		if (!placeholderRaiz && fonteRaiz.isEmpty()) {
+			throw new IllegalStateException("Mapa não placeholder exige atributo fonte: " + arquivo);
+		}
+		String tipo = atributoOpcional(raiz, "tipo");
+		if (!tipo.isEmpty() && !"MAPA".equalsIgnoreCase(tipo)) {
+			throw new IllegalStateException("Tipo inválido no catálogo de mapa: " + tipo);
+		}
+		int quantidadeOficial = inteiroAtributoOpcional(raiz, "quantidade-oficial", -1, arquivo);
+		List<ZonaMapa> zonas = new ArrayList<>();
+		Set<String> ids = new HashSet<>();
+		for (Element elemento : filhos(raiz, "zona")) {
+			String id = registrarId(ids, elemento, arquivo);
+			String nome = atributo(elemento, "nome");
+			String porto = atributoOpcional(elemento, "porto");
+			Nacao nacao = nacionalidadeMapa(atributoOpcional(elemento, "nacionalidade"), id);
+			boolean placeholder = booleanoAtributoOpcional(elemento, "data-placeholder", placeholderRaiz);
+			if (!placeholder && fonteRaiz.isEmpty() && atributoOpcional(elemento, "fonte").isEmpty()) {
+				throw new IllegalStateException("Zona não placeholder exige atributo fonte: " + id);
+			}
+			List<AdjacenciaMapa> adjacencias = new ArrayList<>();
+			for (Element vizinho : filhos(elemento, "vizinho")) {
+				String textoDirecao = atributoOpcional(vizinho, "direcao");
+				String borda = atributoOpcional(vizinho, "borda");
+				if (textoDirecao.isEmpty() && borda.isEmpty()) {
+					throw new IllegalStateException("Adjacência sem borda/direção na zona " + id);
+				}
+				DirecaoMapa direcao = DirecaoMapa.de(textoDirecao.isEmpty() ? borda : textoDirecao);
+				if (borda.isEmpty()) {
+					borda = direcao.letra();
+				}
+				adjacencias.add(new AdjacenciaMapa(borda, direcao, atributo(vizinho, "zona")));
+			}
+			String efeitoLocal = "";
+			boolean efeitoConfirmado = false;
+			List<Element> efeitos = filhos(elemento, "efeito");
+			if (efeitos.size() > 1) {
+				throw new IllegalStateException("Elemento <efeito> repetido na zona " + id);
+			}
+			if (!efeitos.isEmpty()) {
+				Element efeito = efeitos.get(0);
+				efeitoLocal = efeito.getTextContent().trim();
+				efeitoConfirmado = booleanoAtributoOpcional(efeito, "confirmado", false);
+			}
+			zonas.add(new ZonaMapa(id, nome, porto, nacao, adjacencias, efeitoLocal, efeitoConfirmado, placeholder));
+		}
+		if (quantidadeOficial >= 0 && zonas.size() != quantidadeOficial) {
+			throw new IllegalStateException("Mapa " + arquivo + " possui " + zonas.size()
+					+ " zonas, divergente da quantidade oficial " + quantidadeOficial);
+		}
+		MapaCatalogo mapa = new MapaCatalogo(zonas, placeholderRaiz, fonteRaiz);
+		List<String> divergencias = mapa.divergenciasSimetria();
+		if (!divergencias.isEmpty()) {
+			LOG.warn("Catálogo de mapa carregado com {} divergência(s) de simetria: {}", divergencias.size(),
+					divergencias);
+		}
+		return mapa;
+	}
+
+	private static Nacao nacionalidadeMapa(String texto, String zonaId) {
+		if (texto == null || texto.isBlank()) {
+			return Nacao.DESCONHECIDA;
+		}
+		String normalizado = texto.trim().toUpperCase(Locale.ROOT);
+		return switch (normalizado) {
+			case "DESCONHECIDA", "SEM NACIONALIDADE" -> Nacao.DESCONHECIDA;
+			case "INGLESA" -> Nacao.INGLATERRA;
+			case "ESPANHOLA" -> Nacao.ESPANHA;
+			case "FRANCESA" -> Nacao.FRANCA;
+			case "HOLANDESA" -> Nacao.HOLANDA;
+			default -> {
+				try {
+					yield Nacao.valueOf(normalizado);
+				} catch (IllegalArgumentException e) {
+					throw new IllegalStateException("Nacionalidade inválida na zona " + zonaId + ": " + texto, e);
+				}
+			}
+		};
+	}
+
+	private static Map<String, String> carregarParametros(Element pai, String nomeFilho, String contexto) {
+		Map<String, String> parametros = new LinkedHashMap<>();
+		for (Element elemento : filhos(pai, nomeFilho)) {
+			String nome = atributo(elemento, "nome");
+			String valor = atributo(elemento, "valor");
+			parametros.put(nome, valor);
+		}
+		return parametros;
+	}
+
+	private static HabilidadeCapitao carregarHabilidade(Element item, String id) {
+		List<Element> encontradas = filhos(item, "habilidade");
+		if (encontradas.isEmpty()) {
+			return null;
+		}
+		if (encontradas.size() > 1) {
+			throw new IllegalStateException("Elemento <habilidade> repetido no capitão " + id);
+		}
+		Element habilidade = encontradas.get(0);
+		return new HabilidadeCapitao(atributo(habilidade, "codigo"),
+				carregarParametros(habilidade, "parametro", "capitão " + id));
+	}
+
 	private static List<Capitao> carregarCapitaes(Element raiz, int quantidadeOficial) {
 		List<Capitao> itens = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
@@ -237,7 +353,7 @@ public final class Catalogo {
 					textoFilho(item, "porto-origem"),
 					new Pericias(inteiroAtributo(pericias, "navegacao"), inteiroAtributo(pericias, "rastrear"),
 							inteiroAtributo(pericias, "lideranca"), inteiroAtributo(pericias, "influencia")),
-					textoFilho(item, "habilidade-especial"), placeholder));
+					textoFilho(item, "habilidade-especial"), placeholder, carregarHabilidade(item, id)));
 		}
 		validarQuantidade("CAPITAO", itens.size(), quantidadeOficial);
 		int sequencia = itens.size() + 1;
@@ -261,9 +377,12 @@ public final class Catalogo {
 		for (Element item : filhos(raiz, "item")) {
 			String id = registrarId(ids, item, ARQUIVO_NAVIOS);
 			boolean placeholder = itemPlaceholder(item);
+			String textoMiniaturas = textoFilhoOpcional(item, "miniaturas");
+			Integer miniaturas = textoMiniaturas.isEmpty() ? null
+					: interpretarInteiro(textoMiniaturas, "miniaturas em " + id);
 			itens.add(new Navio(id, TipoNavio.valueOf(textoFilho(item, "tipo")), inteiroFilho(item, "rigidez"),
 					inteiroFilho(item, "carga"), inteiroFilho(item, "tripulacao"), inteiroFilho(item, "canhoes"),
-					inteiroFilho(item, "manobrabilidade"), placeholder));
+					inteiroFilho(item, "manobrabilidade"), placeholder, miniaturas));
 		}
 		validarQuantidade("EMBARCACAO", itens.size(), quantidadeOficial);
 		int sequencia = itens.size() + 1;
@@ -362,7 +481,11 @@ public final class Catalogo {
 				impactos,
 				inteiroAtributoOpcional(detalhes, "saque-ouro", 0, contexto),
 				inteiroAtributoOpcional(detalhes, "fuga", 0, contexto),
-				carregarEventoDetalhes(item, detalhes, contexto));
+				carregarEventoDetalhes(item, detalhes, contexto),
+				atributoOpcional(detalhes, "local-excecao"),
+				atributoOpcional(detalhes, "arma-tipo"),
+				atributoOpcional(detalhes, "destino-carta"),
+				carregarParametros(detalhes, "meta", contexto));
 	}
 
 	private static EventoDetalhes carregarEventoDetalhes(Element item, Element detalhes, String contexto) {
@@ -467,6 +590,11 @@ public final class Catalogo {
 		return janelas;
 	}
 
+	private static Integer valorOpcional(Element item, String id) {
+		String texto = textoFilhoOpcional(item, "valor");
+		return texto.isEmpty() ? null : interpretarInteiro(texto, "valor da ficha " + id);
+	}
+
 	private static String atributoOpcional(Element elemento, String nome) {
 		if (!elemento.hasAttribute(nome)) {
 			return "";
@@ -529,7 +657,9 @@ public final class Catalogo {
 								"Nacionalidade inválida na ficha " + id + ": " + textoNacionalidade, e);
 					}
 				}
-				itens.add(new Ficha(id, tipo, textoFilho(item, "descricao"), placeholder, nacionalidade));
+				itens.add(new Ficha(id, tipo, textoFilho(item, "descricao"), placeholder, nacionalidade,
+						textoFilhoOpcional(item, "posicao"), valorOpcional(item, id),
+						carregarParametros(item, "meta", "ficha " + id)));
 				if (tipo == TipoFicha.DEMANDA) {
 					String mercadoria = textoFilhoOpcional(item, "mercadoria");
 					if (!mercadoria.isEmpty()) {

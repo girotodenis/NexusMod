@@ -47,6 +47,10 @@ class ComercioPortoTest {
 				.build();
 	}
 
+	private static JsonObject abrirPorto() {
+		return JsonObject.builder().put("acao", Partida.ACAO_PORTO).build();
+	}
+
 	private static JsonObject abrirCompra() {
 		return JsonObject.builder()
 				.put("acao", Partida.ACAO_PORTO)
@@ -94,6 +98,25 @@ class ComercioPortoTest {
 			}
 		}
 		return itens;
+	}
+
+	@Test
+	void politicaDeRevelacaoDoPortoMantemPadraoEIsolaHipoteseAlternativa() {
+		Partida padrao = FixtureFase07.partida();
+		assertEquals(PoliticaRevelacaoPorto.PADRAO, padrao.politicaRevelacaoPorto());
+		assertTrue(enviar(padrao, "J1", abrirPorto()).aplicado());
+		assertTrue(padrao.tabuleiro().demandaRevelada("P01"));
+		assertTrue(padrao.tabuleiro().modificacaoRevelada("P01"));
+
+		Partida oculta = FixtureFase07.partida();
+		oculta.definirPoliticaRevelacaoPorto(PoliticaRevelacaoPorto.MANTER_DEMANDA_OCULTA_ATE_VENDA);
+		assertTrue(enviar(oculta, "J1", abrirPorto()).aplicado());
+		assertFalse(oculta.tabuleiro().demandaRevelada("P01"));
+		assertTrue(oculta.tabuleiro().modificacaoRevelada("P01"));
+		definir(oculta, "J1", List.of("CARGA-05"), 10);
+		assertTrue(enviar(oculta, "J1", vender("CARGA-05")).aplicado());
+		assertTrue(oculta.tabuleiro().demandaRevelada("P01"),
+				"na hipótese alternativa a demanda seria revelada apenas na venda");
 	}
 
 	@Test

@@ -48,14 +48,17 @@ public enum TipoModificacao {
 		Objects.requireNonNull(navio, "navio é obrigatório");
 		return switch (this) {
 			case DORMITORIOS_EXTRAS -> new Navio(navio.id(), navio.tipo(), navio.rigidez(), navio.carga(),
-					incrementar(navio.tripulacao()), navio.canhoes(), navio.manobrabilidade(), navio.placeholder());
+					incrementar(navio.tripulacao()), navio.canhoes(), navio.manobrabilidade(), navio.placeholder(),
+					navio.miniaturas());
 			case VELAS_E_AMARRACOES_AVANCADAS -> new Navio(navio.id(), navio.tipo(), navio.rigidez(), navio.carga(),
-					navio.tripulacao(), navio.canhoes(), incrementar(navio.manobrabilidade()), navio.placeholder());
+					navio.tripulacao(), navio.canhoes(), incrementar(navio.manobrabilidade()), navio.placeholder(),
+					navio.miniaturas());
 			case PORAO_ESTENDIDO -> new Navio(navio.id(), navio.tipo(), navio.rigidez(),
 					incrementar(navio.carga()), navio.tripulacao(), navio.canhoes(), navio.manobrabilidade(),
-					navio.placeholder());
+					navio.placeholder(), navio.miniaturas());
 			case ABERTURA_PARA_CANHAO_EXTRA -> new Navio(navio.id(), navio.tipo(), navio.rigidez(), navio.carga(),
-					navio.tripulacao(), incrementar(navio.canhoes()), navio.manobrabilidade(), navio.placeholder());
+					navio.tripulacao(), incrementar(navio.canhoes()), navio.manobrabilidade(), navio.placeholder(),
+					navio.miniaturas());
 			case CASCO_REFORCADO, PUAS, CANHOES_GIRATORIOS, ARMAS_DE_LONGO_ALCANCE -> navio;
 		};
 	}

@@ -4,9 +4,10 @@ import java.util.Objects;
 
 /** Capitão do jogo base com nacionalidade, porto de origem, perícias e habilidade especial. */
 public record Capitao(String id, String nome, Nacao nacionalidade, String portoOrigem, Pericias pericias,
-		String habilidadeEspecial, boolean placeholder) {
+		String habilidadeEspecial, boolean placeholder, HabilidadeCapitao habilidade) {
 
 	public Capitao {
+
 		if (id == null || id.isBlank()) {
 			throw new IllegalArgumentException("id do capitão é obrigatório");
 		}
@@ -21,6 +22,11 @@ public record Capitao(String id, String nome, Nacao nacionalidade, String portoO
 		if (habilidadeEspecial == null || habilidadeEspecial.isBlank()) {
 			throw new IllegalArgumentException("habilidade especial é obrigatória");
 		}
+	}
+
+	public Capitao(String id, String nome, Nacao nacionalidade, String portoOrigem, Pericias pericias,
+			String habilidadeEspecial, boolean placeholder) {
+		this(id, nome, nacionalidade, portoOrigem, pericias, habilidadeEspecial, placeholder, null);
 	}
 
 	public int valor(Pericia pericia) {

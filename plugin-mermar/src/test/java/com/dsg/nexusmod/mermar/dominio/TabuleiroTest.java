@@ -52,6 +52,9 @@ class TabuleiroTest {
 
 		assertTrue(tabuleiro.placeholder());
 		assertTrue(tabuleiro.avisoMapa().contains("MAPA PLACEHOLDER"));
+		assertEquals(preparacao.catalogo().mapa(), tabuleiro.mapaCatalogo());
+		assertTrue(tabuleiro.mapaCatalogo().placeholder(),
+				"mapa.xml ainda placeholder mantém a topologia em anel em uso");
 		assertEquals(Tabuleiro.QUANTIDADE_ZONAS, tabuleiro.zonas().size());
 		assertEquals(Tabuleiro.QUANTIDADE_PORTOS, tabuleiro.portos().size());
 		assertTrue(tabuleiro.zonas().stream().allMatch(ZonaMaritima::placeholder));

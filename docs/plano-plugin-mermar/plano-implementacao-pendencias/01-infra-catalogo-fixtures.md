@@ -80,13 +80,30 @@ aplicada; comportamento atual preservado.
 
 ## Critérios de pronto da sessão
 
-- [ ] `mapa.xml` criado e lido pelo `Catalogo`/`Tabuleiro` (ainda placeholder).
-- [ ] Metadados/extensões necessários às famílias implementados com testes e
+- [x] `mapa.xml` criado e lido pelo `Catalogo`/`Tabuleiro` (ainda placeholder).
+- [x] Metadados/extensões necessários às famílias implementados com testes e
       fixtures próprias.
-- [ ] Pontos de decisão IM-05, IM-06, IM-10, IM-11, IM-18 e IM-27 isolados e
+- [x] Pontos de decisão IM-05, IM-06, IM-10, IM-11, IM-18 e IM-27 isolados e
       testados.
-- [ ] Nenhum conteúdo real inventado ou embutido.
-- [ ] Suíte do plugin verde (mínimo `mvn -pl plugin-mermar test`).
+- [x] Nenhum conteúdo real inventado ou embutido.
+- [x] Suíte do plugin verde (mínimo `mvn -pl plugin-mermar test`).
+
+## Registro de execução (21/12/2026)
+
+- `mapa.xml` placeholder criado com as 17 zonas da planilha; leitura em
+  `MapaCatalogo`/`Catalogo`/`Tabuleiro` e validação de simetria (1 divergência
+  conhecida: `Z04` Tortuga → `Z09` Port Royal sem recíproca `NE`). A topologia
+  placeholder em anel permanece em uso.
+- Metadados opcionais adicionados para habilidade de capitão, miniaturas de
+  navio, cartas (`destino-carta`, `local-excecao`, `arma-tipo`, `<meta>`) e
+  fichas (`posicao`, `valor`, `<meta>`), com fixtures `fixture-teste-*`.
+- Políticas únicas com padrão atual preservado: `PoliticaRevelacaoPorto`
+  (IM-05), `PoliticaDescarteCarga` (IM-06), `PoliticaTrocaNavio` (IM-10),
+  `PoliticaTripulantesPerdidos` (IM-11), `PoliticaCargasAtaqueMercante` (IM-18)
+  e `PoliticaOuroEnterrado` (IM-27/DR-07), todas com testes das hipóteses.
+- Bloqueios registrados no [relatório de pendências](../relatorio-pendencias-conteudo.md):
+  conferência visual do mapa (S02) e decisões da S00 para IM-05/06/10/11 (S03),
+  IM-18 (S05) e IM-27 (S06).
 
 ## Encerramento da sessão (obrigatório)
 

@@ -7,7 +7,7 @@ import java.util.Objects;
  * entre 0 e 5; em registros placeholder, 0 indica valor ainda não conferido.
  */
 public record Navio(String id, TipoNavio tipo, int rigidez, int carga, int tripulacao, int canhoes,
-		int manobrabilidade, boolean placeholder) {
+		int manobrabilidade, boolean placeholder, Integer miniaturas) {
 
 	public static final int VALOR_MAXIMO = 5;
 
@@ -21,6 +21,14 @@ public record Navio(String id, TipoNavio tipo, int rigidez, int carga, int tripu
 		validar("tripulação", tripulacao);
 		validar("canhões", canhoes);
 		validar("manobrabilidade", manobrabilidade);
+		if (miniaturas != null && miniaturas < 0) {
+			throw new IllegalArgumentException("Quantidade de miniaturas não pode ser negativa: " + miniaturas);
+		}
+	}
+
+	public Navio(String id, TipoNavio tipo, int rigidez, int carga, int tripulacao, int canhoes,
+			int manobrabilidade, boolean placeholder) {
+		this(id, tipo, rigidez, carga, tripulacao, canhoes, manobrabilidade, placeholder, null);
 	}
 
 	/** Valor inicial do local de impacto derivado dos atributos do navio. */

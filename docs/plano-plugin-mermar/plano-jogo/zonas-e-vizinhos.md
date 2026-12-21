@@ -61,3 +61,30 @@ Para completar com exatidão, o catálogo deve registrar por zona:
 2. A letra N, S, L ou O impressa em cada borda.
 3. Qual zona é alcançada ao sair pela borda.
 4. O porto associado e sua nacionalidade.
+
+## Fonte estruturada (Sessão 01)
+
+A planilha foi convertida para o catálogo estruturado
+[`mapa.xml`](../../../plugin-mermar/src/main/resources/mermar/catalogos/mapa.xml),
+ainda com `data-placeholder="true"` e `fonte` provisória, consumido por
+`Catalogo.mapa()` e `Tabuleiro.mapaCatalogo()`. Cada `<zona>` registra `id`
+(`Z01..Z17`, na ordem desta tabela), nome, porto (ausente em `Z17` = Mar do
+Caribe), nacionalidade, os `<vizinho borda="..." direcao="..." zona="..."/>` e o
+`<efeito confirmado="...">` local. A topologia placeholder em anel permanece em
+uso no `Tabuleiro` enquanto o catálogo não for conferido visualmente.
+
+A validação de simetria (`MapaCatalogo.divergenciasSimetria()`) compara cada
+adjacência com a recíproca na zona vizinha, exigindo a direção oposta. Estado
+atual da planilha:
+
+- **1 divergência:** `Z04` Tortuga lista `SO -> Z09` Port Royal, mas `Z09` não
+  lista a recíproca `NE -> Z04`; as demais 16 zonas são simétricas.
+- A linha duplicada `O - Petite Goave` em Santo Domingo foi reduzida a uma única
+  adjacência.
+- As grafias divergentes nas células de vizinhança (`Totuga`, `Mar do Carige`,
+  `Mar do caribe`, `Base-Terre`, `Trinidade`) foram ligadas aos ids canônicos
+  das zonas; a grafia definitiva segue dependente da conferência visual.
+- `Maracaibo` permanece registrado como pendência: consta nos portos espanhóis,
+  mas não entre as 17 zonas.
+- Efeito local confirmado/parcial apenas em Nassau, Havana, Old Providence,
+  Tortuga e Port Royal; as demais 12 zonas permanecem com efeito não confirmado.

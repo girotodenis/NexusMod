@@ -413,6 +413,7 @@ public final class Partida {
 	private Turno turnoAtual;
 	private AcaoPorto acaoPortoAtual;
 	private InterpretacaoPrecoCompra interpretacaoPreco = InterpretacaoPrecoCompra.OFERTA;
+	private PoliticaRevelacaoPorto politicaRevelacaoPorto = PoliticaRevelacaoPorto.PADRAO;
 	private int metaVitoria = DeclaracaoVitoria.META_PADRAO;
 	private ResultadoPartida resultado;
 	private String motivoEncerramento = "";
@@ -857,8 +858,8 @@ public final class Partida {
 			return 0;
 		}
 		List<JsonValue> mantidos = new ArrayList<>(capacidade);
-		for (int i = 0; i < capacidade; i++) {
-			mantidos.add(carga.get(i));
+		for (int indice : PoliticaDescarteCarga.PADRAO.indicesMantidos(carga.size(), capacidade, null)) {
+			mantidos.add(carga.get(indice));
 		}
 		int descartados = carga.size() - mantidos.size();
 		JsonObject.Builder copia = JsonObject.builder();
@@ -1421,8 +1422,11 @@ public final class Partida {
 			List<Carga> cargaAtual = cargaDe(jogadorId);
 			int capacidade = capacidadeDeCarga(jogadorId);
 			int espacoLivre = Math.max(0, capacidade - cargaAtual.size());
-			for (Carta carta : ataque.cartas) {
-				if (cargasMantidas.size() < espacoLivre) {
+			Set<Integer> manterIndices = new HashSet<>(PoliticaCargasAtaqueMercante.PADRAO
+					.indicesMantidos(ataque.cartas.size(), espacoLivre, null));
+			for (int indice = 0; indice < ataque.cartas.size(); indice++) {
+				Carta carta = ataque.cartas.get(indice);
+				if (manterIndices.contains(indice)) {
 					cargasMantidas.add(new Carga(carta.id(), mercadoriaDaCargaId(carta.id())));
 				} else {
 					cargasDescartadas++;
@@ -1621,9 +1625,11 @@ public final class Partida {
 
 	private void abrirAcaoPorto(String jogadorId, PosicaoNavio posicao) {
 		finalizarAcaoPortoAtual();
-		tabuleiro.revelarDemanda(posicao.portoId());
+		if (politicaRevelacaoPorto.revelarDemandaAoAbrir()) {
+			tabuleiro.revelarDemanda(posicao.portoId());
+		}
 		Porto porto = tabuleiro.porto(posicao.portoId());
-		if (porto != null && porto.possuiModificacao()) {
+		if (porto != null && porto.possuiModificacao() && politicaRevelacaoPorto.revelarModificacaoAoAbrir()) {
 			tabuleiro.revelarModificacao(posicao.portoId());
 		}
 		acaoPortoAtual = new AcaoPorto(jogadorId, posicao.zonaId(), posicao.portoId());
@@ -1743,6 +1749,9 @@ public final class Partida {
 			gloriaGanha = true;
 		}
 		boolean demandaTrocada = false;
+		if (politicaRevelacaoPorto.revelarDemandaNaVenda() && !tabuleiro.demandaRevelada(portoId)) {
+			tabuleiro.revelarDemanda(portoId);
+		}
 		if (emDemanda > 0) {
 			Optional<Ficha> nova = preparacao.trocarDemandaDoPorto(portoId);
 			tabuleiro.substituirDemanda(portoId, nova.orElse(null));
@@ -1989,8 +1998,8 @@ public final class Partida {
 		List<TipoModificacao> mods = modificacoesDe(jogadorId);
 		int valorVenda = 0;
 		if (atual.tipo().podeVender()) {
-			valorVenda = Math.max(0,
-					atual.tipo().precoVenda() + mods.size() - danoTotalNaoTripulacao(jogadorId));
+			valorVenda = PoliticaTrocaNavio.PADRAO.valorVendaNavio(atual.tipo().precoVenda(), mods.size(),
+					danoTotalNaoTripulacao(jogadorId));
 		}
 		int valorCompra = tipo.precoCompra();
 		int custoLiquido = valorCompra - valorVenda;
@@ -2005,7 +2014,7 @@ public final class Partida {
 		Navio novo = NaviosIniciais.criarDoTipo("NAVIO-" + jogadorId, tipo);
 		preparacao.substituirNavio(jogadorId, novo);
 		int ouroDepois = debitarOuroNoPorto(jogadorId, custoLiquido);
-		int tripulacaoDepois = Math.min(Math.max(0, tripulacaoAntes), novo.tripulacao());
+		int tripulacaoDepois = PoliticaTrocaNavio.PADRAO.tripulacaoTransferida(tripulacaoAntes, novo.tripulacao());
 		definirTripulacaoAtual(jogadorId, tripulacaoDepois);
 		limparDanos(jogadorId);
 		boolean gloriaGanha = concederGloriaCompraNavio(jogadorId, tipo);
@@ -2218,7 +2227,7 @@ public final class Partida {
 		Navio navio = preparacao.navio(jogadorId);
 		int capacidade = navio == null ? 0 : navio.tripulacao();
 		int atual = tripulacaoAtualDe(jogadorId);
-		int faltantes = Math.max(0, capacidade - atual);
+		int faltantes = PoliticaTripulantesPerdidos.PADRAO.vagasDisponiveis(capacidade, atual);
 		int solicitados = faltantes;
 		if (comando.contains("tripulantes")) {
 			Optional<BigDecimal> numero = comando.getNumber("tripulantes");
@@ -7178,6 +7187,15 @@ public final class Partida {
 
 	public synchronized InterpretacaoPrecoCompra interpretacaoPrecoCompra() {
 		return interpretacaoPreco;
+	}
+
+	/** Troca o ponto único de decisão do IM-05 (padrão preserva o comportamento atual). */
+	public synchronized void definirPoliticaRevelacaoPorto(PoliticaRevelacaoPorto politica) {
+		this.politicaRevelacaoPorto = Objects.requireNonNull(politica, "política de revelação é obrigatória");
+	}
+
+	public synchronized PoliticaRevelacaoPorto politicaRevelacaoPorto() {
+		return politicaRevelacaoPorto;
 	}
 
 	public synchronized int ouro(String jogadorId) {

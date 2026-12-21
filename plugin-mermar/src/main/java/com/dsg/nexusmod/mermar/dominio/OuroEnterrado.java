@@ -44,12 +44,15 @@ public final class OuroEnterrado {
 	}
 
 	public static boolean podeEnterrar(String portoAtual, String portoOrigem) {
-		return portoAtual != null && portoOrigem != null && !portoAtual.isBlank()
-				&& portoAtual.trim().equals(portoOrigem.trim());
+		return PoliticaOuroEnterrado.PADRAO.permiteEnterro(portoAtual, portoOrigem);
 	}
 
 	public static boolean podeUsarOuroEnterrado(String portoAtual, String portoOrigem) {
-		return podeEnterrar(portoAtual, portoOrigem);
+		return podeUsarOuroEnterrado(portoAtual, portoOrigem, TipoGastoOuro.OUTRO);
+	}
+
+	public static boolean podeUsarOuroEnterrado(String portoAtual, String portoOrigem, TipoGastoOuro tipo) {
+		return PoliticaOuroEnterrado.PADRAO.permiteGasto(portoAtual, portoOrigem, tipo);
 	}
 
 	/**
