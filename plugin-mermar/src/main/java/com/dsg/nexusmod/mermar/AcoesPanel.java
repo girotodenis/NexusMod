@@ -74,6 +74,7 @@ final class AcoesPanel extends JPanel {
 	private final transient SessaoRede sessao;
 	private final Catalogo catalogo;
 	private final Color corNormal;
+	private final CartasJogadorPanel cartasJogador;
 
 	private final JLabel feedbackLabel = new JLabel("Ações de jogo aparecem aqui quando a partida começar.");
 	private final JLabel turnoLabel = new JLabel("Aguardando início da partida.");
@@ -185,11 +186,20 @@ final class AcoesPanel extends JPanel {
 		this.enviador = enviador;
 		this.sessao = sessao;
 		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
+		this.cartasJogador = new CartasJogadorPanel(this.catalogo);
 		setLayout(new BorderLayout(4, 4));
 		setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
 		corNormal = feedbackLabel.getForeground();
 		feedbackLabel.setBorder(BorderFactory.createEmptyBorder(0, 2, 2, 2));
-		add(feedbackLabel, BorderLayout.NORTH);
+		JPanel topo = new JPanel();
+		topo.setLayout(new BoxLayout(topo, BoxLayout.Y_AXIS));
+		topo.setOpaque(false);
+		cartasJogador.setAlignmentX(Component.LEFT_ALIGNMENT);
+		topo.add(cartasJogador);
+		topo.add(Box.createVerticalStrut(4));
+		feedbackLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+		topo.add(feedbackLabel);
+		add(topo, BorderLayout.NORTH);
 		add(abas, BorderLayout.CENTER);
 		zonaCombo.setName("zonaCombo");
 		portoCombo.setName("portoCombo");
@@ -567,6 +577,7 @@ final class AcoesPanel extends JPanel {
 			atualizarPorto();
 			atualizarSaque();
 			atualizarBarco();
+			cartasJogador.atualizar(publica, privada, payload, meuId);
 		} finally {
 			atualizando = false;
 		}
@@ -1337,6 +1348,10 @@ final class AcoesPanel extends JPanel {
 
 	JTabbedPane abas() {
 		return abas;
+	}
+
+	CartasJogadorPanel cartasJogador() {
+		return cartasJogador;
 	}
 
 	String textoBarco() {

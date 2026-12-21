@@ -15,6 +15,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -62,6 +63,8 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private final JTextField hostField = new JTextField();
 	private final JTextField portaEntrarField = new JTextField();
 	private final JTextField nomeConvidadoField = new JTextField();
+	private final JCheckBox jogadorPassivoCheck = new JCheckBox(
+			"Modo teste: Jogador 2 automático (sempre passa a vez)");
 
 	private final JButton criarButton = new JButton("Criar sala e aguardar");
 	private final JButton entrarButton = new JButton("Entrar na sala");
@@ -160,6 +163,11 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		adicionarCampo(secao, "Nome da sala", nomeSalaField);
 		adicionarCampo(secao, "Seu nome de capitão", nomeAnfitriaoField);
 		adicionarCampo(secao, "Porta", portaField);
+		jogadorPassivoCheck.setAlignmentX(Component.LEFT_ALIGNMENT);
+		jogadorPassivoCheck.setToolTipText(
+				"Adiciona um segundo jogador já pronto que escolhe escuna, resolve decisões e passa a vez automaticamente.");
+		secao.add(jogadorPassivoCheck);
+		secao.add(Box.createVerticalStrut(4));
 		criarButton.setAlignmentX(Component.LEFT_ALIGNMENT);
 		secao.add(criarButton);
 		return secao;
@@ -565,6 +573,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		boolean bloqueado = operacaoEmAndamento || lobbyPanel.isVisible() || sessao.ativa();
 		criarButton.setEnabled(!bloqueado);
 		entrarButton.setEnabled(!bloqueado);
+		jogadorPassivoCheck.setEnabled(!bloqueado);
 	}
 
 	private void acaoCriarSala() {
@@ -579,13 +588,15 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			mostrarErro("Porta inválida: informe um número entre 1 e 65535.");
 			return;
 		}
+		boolean jogadorPassivo = jogadorPassivoCheck.isSelected();
 		aoLimparCache.run();
 		executarAssincrono("Criando sala e conectando cliente local...", () -> {
-			SalaHospedada hospedada = sessao.hospedar(nomeSala, nomeAnfitriao, porta);
+			SalaHospedada hospedada = sessao.hospedar(nomeSala, nomeAnfitriao, porta, jogadorPassivo);
 			return "Sala '" + hospedada.nomeSala() + "' criada em " + hospedada.textoEnderecos()
 					+ " — aguardando jogadores (intervalo "
 					+ (hospedada.intervaloConfirmado() ? "confirmado" : "provisório a confirmar") + ": "
-					+ hospedada.limiteMinimo() + "–" + hospedada.limiteMaximo() + ").";
+					+ hospedada.limiteMinimo() + "–" + hospedada.limiteMaximo() + ")."
+					+ (jogadorPassivo ? " Modo teste ativo: Jogador 2 automático (passa a vez)." : "");
 		});
 	}
 

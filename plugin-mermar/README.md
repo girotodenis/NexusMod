@@ -98,6 +98,12 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
 6. Use **Reconectar** (na tela **Sala de rede local**) para retomar a conexão
    com a mesma identidade/token enquanto a aplicação e o anfitrião estiverem
    ativos.
+7. **Modo teste local:** na seção **Criar sala (anfitrião)**, marque **Modo
+   teste: Jogador 2 automático (sempre passa a vez)** antes de criar a sala. O
+   servidor adiciona o participante `J2` já conectado e pronto, escolhe
+   **Escuna** na preparação, resolve decisões pendentes desse jogador com a
+   primeira opção legal e passa o turno automaticamente quando é a vez dele. O
+   anfitrião joga normalmente, sem precisar de um segundo cliente.
 
 Observações de operação:
 
@@ -127,7 +133,15 @@ O plugin Mermar possui duas telas no grupo `Mermar`:
     transparência da bola com o nome da zona (`transparencia` por zona e
     `transparencia-padrao` na raiz) são configuráveis no `mapa.xml`;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
-    redimensionável e abas:
+    redimensionável, dois cartões privados acima das abas e as abas:
+    - **Seu capitão:** nome, porto de origem, habilidade especial, perícias
+      (Navegação, Rastrear, Liderança e Influência), glória pública e ouro
+      enterrado privado;
+    - **Sua embarcação:** tipo do navio atual, locais de impacto (Casco,
+      Mastros, Carga, Tripulação e Canhões) com barras atuais/máximas,
+      indicação de danos, manobrabilidade e ouro a bordo; contém o cartão
+      **A bordo** com abas **Carga**, **Cartas de glória**, **Missão** e
+      **Rumor** (contagens e conteúdo da visão privada);
     - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores
       no mar da zona atual, NPCs da zona e ficha de mercador local), investigar
       rumor no mar, passar, declarar vitória, aposentar, usar carta de glória e

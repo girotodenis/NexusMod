@@ -10,6 +10,7 @@ import java.awt.Container;
 import java.util.List;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class MermarSalaControllerTest {
 		assertTrue(contem(panel, SalaPanel.class));
 		assertFalse(contemBotao(panel, "Escolher Escuna"));
 		assertFalse(contemBotao(panel, "Escolher Caravela"));
+		assertTrue(contemCheckBox(panel, "Modo teste: Jogador 2 automático (sempre passa a vez)"));
 		controller.salaPanel(); // acesso de pacote exposto para testes
 	}
 
@@ -101,6 +103,18 @@ class MermarSalaControllerTest {
 				return true;
 			}
 			if (componente instanceof Container container && contemBotao(container, texto)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean contemCheckBox(Container raiz, String texto) {
+		for (Component componente : raiz.getComponents()) {
+			if (componente instanceof JCheckBox caixa && texto.equals(caixa.getText())) {
+				return true;
+			}
+			if (componente instanceof Container container && contemCheckBox(container, texto)) {
 				return true;
 			}
 		}

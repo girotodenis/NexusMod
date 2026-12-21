@@ -46,6 +46,20 @@ public final class Sala {
 	}
 
 	public synchronized MembroSala entrarNovo(String nome, String novoId, String tokenReconexao) {
+		return adicionarParticipante(nome, novoId, tokenReconexao, false, true);
+	}
+
+	/**
+	 * Adiciona um participante controlado automaticamente pelo servidor (modo
+	 * teste), já conectado e pronto para permitir iniciar a partida sem um
+	 * segundo cliente.
+	 */
+	public synchronized MembroSala entrarAutomatico(String nome, String novoId, String tokenReconexao) {
+		return adicionarParticipante(nome, novoId, tokenReconexao, true, true);
+	}
+
+	private MembroSala adicionarParticipante(String nome, String novoId, String tokenReconexao, boolean pronto,
+			boolean conectado) {
 		if (estado != Estado.AGUARDANDO) {
 			throw new RegraJogoException(RegraJogoException.PARTIDA_JA_INICIADA,
 					"A partida já foi iniciada; entrada de novo jogador não é permitida");
@@ -62,7 +76,7 @@ public final class Sala {
 					"Sala cheia: máximo de " + limiteMaximo
 							+ " participantes (intervalo provisório a confirmar)");
 		}
-		MembroSala membro = new MembroSala(idLimpo, nomeLimpo, false, false, true, tokenLimpo);
+		MembroSala membro = new MembroSala(idLimpo, nomeLimpo, false, pronto, conectado, tokenLimpo);
 		membros.put(idLimpo, membro);
 		return membro;
 	}

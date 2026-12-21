@@ -21,6 +21,7 @@ import javax.swing.JTextField;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonNull;
 import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
@@ -557,5 +558,143 @@ class AcoesPanelTest {
 		assertFalse(escolherEscuna.isEnabled());
 		assertFalse(escolherCaravela.isEnabled());
 		assertTrue(painel.textoBarco().contains("revelada"));
+	}
+
+	private static JsonObject payloadCartasJogador(int danoCasco, int tripulacaoAtual, boolean comMissao,
+			boolean comRumor) {
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.put("limiteMaoGloria", BigDecimal.valueOf(4))
+						.put("gloriaPublica", JsonObject.builder().put("J1", BigDecimal.ZERO).build())
+						.put("trilhaGloria", JsonObject.builder()
+								.put("meta", BigDecimal.TEN)
+								.put("valores", JsonObject.builder().put("J1", BigDecimal.ZERO).build())
+								.build())
+						.put("portos", JsonArray.of(JsonObject.builder()
+								.put("id", "P01").put("nome", "Nassau").build()))
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder()
+								.put("capitao", JsonObject.builder()
+										.put("id", "CAP-03")
+										.put("nome", "Frances Wright")
+										.put("portoOrigem", "P01")
+										.put("pericias", JsonObject.builder()
+												.put("navegacao", BigDecimal.valueOf(2))
+												.put("rastrear", BigDecimal.valueOf(3))
+												.put("lideranca", BigDecimal.valueOf(3))
+												.put("influencia", BigDecimal.valueOf(2))
+												.build())
+										.put("habilidadeEspecial",
+												"Em portos ingleses, repara gratuitamente um ponto de dano.")
+										.build())
+								.put("navio", JsonObject.builder()
+										.put("tipo", "ESCUNA")
+										.put("tipoRotulo", "Escuna")
+										.put("rigidez", BigDecimal.valueOf(2))
+										.put("carga", BigDecimal.valueOf(2))
+										.put("tripulacao", BigDecimal.valueOf(2))
+										.put("canhoes", BigDecimal.valueOf(1))
+										.put("manobrabilidade", BigDecimal.valueOf(4))
+										.build())
+								.put("locaisImpacto", JsonObject.builder()
+										.put("casco", BigDecimal.valueOf(2))
+										.put("mastros", BigDecimal.valueOf(2))
+										.put("carga", BigDecimal.valueOf(2))
+										.put("tripulacao", BigDecimal.valueOf(2))
+										.put("canhoes", BigDecimal.valueOf(1))
+										.build())
+								.put("danos", JsonObject.builder()
+										.put("casco", BigDecimal.valueOf(danoCasco))
+										.put("mastros", BigDecimal.ZERO)
+										.put("carga", BigDecimal.ZERO)
+										.put("tripulacao", BigDecimal.ZERO)
+										.put("canhoes", BigDecimal.ZERO)
+										.build())
+								.put("tripulacaoAtual", BigDecimal.valueOf(tripulacaoAtual))
+								.put("ouro", BigDecimal.TEN)
+								.put("ouroEnterrado", BigDecimal.ZERO)
+								.put("carga", JsonArray.of(
+										new Carga("CARGA-01", "ACUCAR").paraJson(),
+										new Carga("CARGA-02", "RUM").paraJson()))
+								.put("cartas", JsonArray.of(JsonObject.builder()
+										.put("id", "CARTA-GLORIA-01")
+										.put("texto", "Receba 2 ouros extras ao vender mercadorias.")
+										.build()))
+								.put("missao", comMissao
+										? JsonObject.builder()
+												.put("id", "CARTA-MISSAO-01")
+												.put("nome", "Entrega em Nassau")
+												.put("texto", "Leve a carga ao porto.")
+												.build()
+										: JsonNull.INSTANCE)
+								.put("rumor", comRumor
+										? JsonObject.builder()
+												.put("id", "CARTA-RUMOR-01")
+												.put("texto", "Mapa do tesouro em Port Royal.")
+												.build()
+										: JsonNull.INSTANCE)
+								.build())
+						.build())
+				.build();
+	}
+
+	@Test
+	void cartoesAcimaDasAbasExibemCapitaoEmbarcacaoEABordo() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadCartasJogador(0, 2, false, false));
+
+		String capitao = painel.cartasJogador().textoCapitao();
+		assertTrue(capitao.contains("Frances Wright"));
+		assertTrue(capitao.contains("Nassau"));
+		assertTrue(capitao.contains("Habilidade especial"));
+		assertTrue(capitao.contains("Navegação 2"));
+		assertTrue(capitao.contains("Rastrear 3"));
+		assertTrue(capitao.contains("Liderança 3"));
+		assertTrue(capitao.contains("Influência 2"));
+		assertTrue(capitao.contains("Glória pública 0/10"));
+		assertTrue(capitao.contains("Ouro enterrado 0 · privado"));
+
+		String embarcacao = painel.cartasJogador().textoEmbarcacao();
+		assertTrue(embarcacao.contains("Escuna"));
+		assertTrue(embarcacao.contains("Casco 2/2"));
+		assertTrue(embarcacao.contains("Mastros 2/2"));
+		assertTrue(embarcacao.contains("Carga 2/2"));
+		assertTrue(embarcacao.contains("Tripulação 2/2"));
+		assertTrue(embarcacao.contains("Canhões 1/1"));
+		assertTrue(embarcacao.contains("Manobrabilidade 4"));
+		assertTrue(embarcacao.contains("Ouro a bordo 10"));
+		assertTrue(embarcacao.contains("Sem danos"));
+
+		var abasABordo = painel.cartasJogador().abasABordo();
+		assertEquals(4, abasABordo.getTabCount());
+		assertEquals("Carga 2", abasABordo.getTitleAt(0));
+		assertEquals("Cartas de glória 1", abasABordo.getTitleAt(1));
+		assertEquals("Missão 0", abasABordo.getTitleAt(2));
+		assertEquals("Rumor 0", abasABordo.getTitleAt(3));
+		String rumor = painel.cartasJogador().textoAbaABordo(3);
+		assertTrue(rumor.contains("Nenhum rumor em mãos"));
+		assertTrue(rumor.contains("Rumores descobertos aparecerão aqui, em sua área privada."));
+	}
+
+	@Test
+	void cartoesRefletemDanosEMissaoERumorPrivados() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadCartasJogador(1, 1, true, true));
+
+		String embarcacao = painel.cartasJogador().textoEmbarcacao();
+		assertTrue(embarcacao.contains("Com danos (2)"));
+		assertTrue(embarcacao.contains("Casco 1/2"));
+		assertTrue(embarcacao.contains("Tripulação 1/2"));
+
+		var abasABordo = painel.cartasJogador().abasABordo();
+		assertEquals("Missão 1", abasABordo.getTitleAt(2));
+		assertEquals("Rumor 1", abasABordo.getTitleAt(3));
+		assertTrue(painel.cartasJogador().textoAbaABordo(2).contains("Entrega em Nassau"));
+		assertTrue(painel.cartasJogador().textoAbaABordo(3).contains("Mapa do tesouro em Port Royal."));
 	}
 }
