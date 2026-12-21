@@ -394,4 +394,29 @@ class RastreioMercanteTest {
 		resolver(partida, Partida.OPCAO_DEIXAR_PARTIR_MERCANTE);
 		assertNull(partida.decisaoPendente());
 	}
+
+	@Test
+	void fichaMercadorPlaceholderDoCatalogoOficialVaiParaTrilhaSemAbrirAtaque() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new FixtureFase10.AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		Partida partida = new Partida("M-09-OFICIAL", List.of("J1", "J2"), preparacao,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		String zona = partida.posicaoNavio("J1").zonaId();
+		assertNotNull(partida.tabuleiro().mercadorDaZona(zona), "esperava ficha de mercador na zona do J1");
+
+		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-" + zona));
+
+		assertTrue(rastreio.aplicado());
+		assertTrue(rastreio.resultado().getBoolean("fluxoMercadorPendente").orElse(false),
+				"ficha placeholder não abre nacionalidade nem ataque");
+		assertTrue(rastreio.resultado().getObject("mercador").orElseThrow()
+				.getBoolean("placeholder").orElse(false));
+		assertNull(partida.decisaoPendente());
+		assertEquals(1, partida.tabuleiro().fichasNaTrilhaMercadores());
+		assertNull(partida.tabuleiro().mercadorDaZona(zona));
+		assertEquals(2, partida.acoesRestantes());
+		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
+	}
 }

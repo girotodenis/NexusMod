@@ -11,13 +11,404 @@
   gloria.md, missoes.md e rumores.md como placeholders com metadados não
   confirmados (título, local, ação, perícia, janelas, especialista, pendências);
   nenhum efeito foi declarado confirmado e as ambiguidades seguem bloqueadas.
+  Sessão 05: EVENTO (34) transcrito de eventos.md como placeholder (16 eventos
+  E01..E16 com ativações ordenadas e parâmetros; 18 NPCs N01..N18 com capitão,
+  embarcação, zona de entrada e atributos), com pendências individuais; nenhum
+  efeito ou atributo foi declarado confirmado.
 -->
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
 	<familia tipo="EVENTO" quantidade-oficial="34" data-placeholder="true">
-		<item id="CARTA-EVENTO-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da carta de evento não resolvido</texto>
+		<!-- Sessão 05: 34 cartas de eventos.md (16 eventos E01..E16 e 18 NPCs N01..N18), ainda placeholder. Efeitos, tempos, ativações e atributos de NPC são metadados não confirmados; ambiguidades individuais registram confirmacao-pendente. -->
+		<item id="CARTA-EVENTO-01" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Guerra e paz</nome>
+			<texto>[placeholder] Guerra e paz — sem guerra, sortear duas nações em guerra e converter fragatas navais em Man-o-Wars; com guerra, encerrar e reverter.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GUERRA_E_PAZ" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="LESTE" />
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="OESTE" />
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="NORTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 1, coluna 1" />
+				<meta nome="confirmacao-pendente" valor="navios-ausentes-capturados,mudanca-controle-porto,efeitos-concorrentes,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-02" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Guerra e paz</nome>
+			<texto>[placeholder] Guerra e paz — sem guerra, sortear duas nações em guerra e converter fragatas navais em Man-o-Wars; com guerra, encerrar e reverter.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GUERRA_E_PAZ" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="NORTE" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="SUL" />
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="LESTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 1, coluna 2" />
+				<meta nome="confirmacao-pendente" valor="navios-ausentes-capturados,mudanca-controle-porto,efeitos-concorrentes,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-03" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Clemência</nome>
+			<texto>[placeholder] Clemência — durante o próximo turno, cada capitão pode pagar 5 ouros por perdão de uma única nação com até uma recompensa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CLEMENCIA" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="NORTE" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="SUL" />
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="LESTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 1, coluna 3" />
+				<meta nome="confirmacao-pendente" valor="momento-pagamento,condicao-zero-recompensa,interacao-perdoes-cartas,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-04" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Guerra e paz</nome>
+			<texto>[placeholder] Guerra e paz — sem guerra, sortear duas nações em guerra e converter fragatas navais em Man-o-Wars; com guerra, encerrar e reverter.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GUERRA_E_PAZ" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="LESTE" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="OESTE" />
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="NORTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 1, coluna 4" />
+				<meta nome="confirmacao-pendente" valor="navios-ausentes-capturados,mudanca-controle-porto,efeitos-concorrentes,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-05" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Ataque em San Juan</nome>
+			<texto>[placeholder] Ataque em San Juan — sortear nação diferente da Espanha para controlar San Juan e deslocar capitães presentes ao mar no início do turno.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ATAQUE_SAN_JUAN" efeito-confirmado="false" momento="IMEDIATO" local="P08">
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="LESTE" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="OESTE" />
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="NORTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 2, coluna 1" />
+				<meta nome="confirmacao-pendente" valor="duracao-controle,recompensas,capitaes-no-mar-npcs,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-06" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Muito quieto</nome>
+			<texto>[placeholder] Muito quieto — comprar e resolver dois eventos; se ambos forem tempestades, aplicar somente a de maior intensidade.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="MUITO_QUIETO" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="LESTE" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="OESTE" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="NORTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 2, coluna 2" />
+				<meta nome="confirmacao-pendente" valor="comparacao-tempestades-iguais,eventos-aninhados,baralho-esgotado-entre-compras,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-07" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Forte no crime</nome>
+			<texto>[placeholder] Forte no crime — quem já tem recompensa inglesa ou holandesa recebe mais uma da mesma nação, respeitando o limite da trilha.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="FORTE_NO_CRIME" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="OESTE" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="NORTE" />
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="SUL" />
+				<meta nome="posicao-carta" valor="página 1 / linha 2, coluna 3" />
+				<meta nome="confirmacao-pendente" valor="significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-08" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Guerra e paz</nome>
+			<texto>[placeholder] Guerra e paz — sem guerra, sortear duas nações em guerra e converter fragatas navais em Man-o-Wars; com guerra, encerrar e reverter.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GUERRA_E_PAZ" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="SUL" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="LESTE" />
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="OESTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 2, coluna 4" />
+				<meta nome="confirmacao-pendente" valor="navios-ausentes-capturados,mudanca-controle-porto,efeitos-concorrentes,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-09" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Praga</nome>
+			<texto>[placeholder] Praga — sortear quatro fichas de demanda e tornar inacessíveis os portos correspondentes; capitães presentes recebem impacto em tripulação no início do turno.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PRAGA" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="SUL" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="LESTE" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="OESTE" />
+				<parametro nome="fichas" valor="4" />
+				<meta nome="posicao-carta" valor="página 1 / linha 3, coluna 1" />
+				<meta nome="confirmacao-pendente" valor="duracao,tratamento-fichas-sorteadas,porto-bloqueado-tripulacao-destruida,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-10" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Forte no crime</nome>
+			<texto>[placeholder] Forte no crime — quem já tem recompensa inglesa ou holandesa recebe mais uma da mesma nação, respeitando o limite da trilha.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="FORTE_NO_CRIME" efeito-confirmado="false" momento="IMEDIATO">
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="OESTE" />
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="NORTE" />
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="SUL" />
+				<meta nome="posicao-carta" valor="página 1 / linha 3, coluna 2" />
+				<meta nome="confirmacao-pendente" valor="significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-11" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Alto mar</nome>
+			<texto>[placeholder] Alto mar — tempestade de intensidade 1: capitão no mar perde uma ação e, ao terminar o turno fora de porto, sofre 1 impacto reduzido por sucessos de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TEMPESTADE" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="OESTE" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="NORTE" />
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="SUL" />
+				<parametro nome="intensidade" valor="1" />
+				<meta nome="posicao-carta" valor="página 1 / linha 3, coluna 3" />
+				<meta nome="confirmacao-pendente" valor="momento-condicao-no-mar,locais-aleatorios-oficiais,imunidades-vs-reducao-por-sucessos,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-12" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Depressão tropical</nome>
+			<texto>[placeholder] Depressão tropical — tempestade de intensidade 3: capitão no mar perde uma ação e, ao terminar o turno fora de porto, sofre 3 impactos reduzidos por sucessos de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TEMPESTADE" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="OESTE" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="NORTE" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="SUL" />
+				<parametro nome="intensidade" valor="3" />
+				<meta nome="posicao-carta" valor="página 1 / linha 3, coluna 4" />
+				<meta nome="confirmacao-pendente" valor="momento-condicao-no-mar,locais-aleatorios-oficiais,imunidades-vs-reducao-por-sucessos,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-13" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Furacão</nome>
+			<texto>[placeholder] Furacão — tempestade de intensidade 5: capitão no mar perde uma ação e, ao terminar o turno fora de porto, sofre 5 impactos reduzidos por sucessos de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TEMPESTADE" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="NORTE" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="SUL" />
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="LESTE" />
+				<parametro nome="intensidade" valor="5" />
+				<meta nome="posicao-carta" valor="página 1 / linha 4, coluna 1" />
+				<meta nome="confirmacao-pendente" valor="momento-condicao-no-mar,locais-aleatorios-oficiais,imunidades-vs-reducao-por-sucessos,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-14" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Tempestade violenta</nome>
+			<texto>[placeholder] Tempestade violenta — tempestade de intensidade 4: capitão no mar perde uma ação e, ao terminar o turno fora de porto, sofre 4 impactos reduzidos por sucessos de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TEMPESTADE" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="NORTE" />
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="SUL" />
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="LESTE" />
+				<parametro nome="intensidade" valor="4" />
+				<meta nome="posicao-carta" valor="página 1 / linha 4, coluna 2" />
+				<meta nome="confirmacao-pendente" valor="momento-condicao-no-mar,locais-aleatorios-oficiais,imunidades-vs-reducao-por-sucessos,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-15" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Vendaval forte</nome>
+			<texto>[placeholder] Vendaval forte — tempestade de intensidade 2: capitão no mar perde uma ação e, ao terminar o turno fora de porto, sofre 2 impactos reduzidos por sucessos de Navegação.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TEMPESTADE" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="NAVAL" nacao="INGLATERRA" direcao="SUL" />
+				<ativacao tipo="NAVAL" nacao="HOLANDA" direcao="LESTE" />
+				<ativacao tipo="PIRATA" embarcacao="FRAGATA" direcao="OESTE" />
+				<parametro nome="intensidade" valor="2" />
+				<meta nome="posicao-carta" valor="página 1 / linha 4, coluna 3" />
+				<meta nome="confirmacao-pendente" valor="momento-condicao-no-mar,locais-aleatorios-oficiais,imunidades-vs-reducao-por-sucessos,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-EVENTO-16" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Clemência</nome>
+			<texto>[placeholder] Clemência — durante o próximo turno, cada capitão pode pagar 5 ouros por perdão de uma única nação com até uma recompensa.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CLEMENCIA" efeito-confirmado="false" momento="DURANTE_TURNOS">
+				<ativacao tipo="NAVAL" nacao="FRANCA" direcao="SUL" />
+				<ativacao tipo="NAVAL" nacao="ESPANHA" direcao="LESTE" />
+				<ativacao tipo="PIRATA" embarcacao="ESCUNA" direcao="OESTE" />
+				<meta nome="posicao-carta" valor="página 1 / linha 4, coluna 4" />
+				<meta nome="confirmacao-pendente" valor="momento-pagamento,condicao-zero-recompensa,interacao-perdoes-cartas,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-01" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Philip van Almonde</nome>
+			<texto>[placeholder] Philip van Almonde — capitão naval holandês entra em Curaçao ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N01" capitao="Philip van Almonde" tipo="NAVAL" nacao="HOLANDA" embarcacao="FRAGATA" zona="Z12" navegacao="3" rastrear="3" lideranca="2" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.1 navais holandeses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-02" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Hendrick Gravê</nome>
+			<texto>[placeholder] Hendrick Gravê — capitão naval holandês entra em St. Maarten ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N02" capitao="Hendrick Gravê" tipo="NAVAL" nacao="HOLANDA" embarcacao="FRAGATA" zona="Z13" navegacao="3" rastrear="2" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.1 navais holandeses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-03" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Pieter Gilles Schey</nome>
+			<texto>[placeholder] Pieter Gilles Schey — capitão naval holandês entra em Curaçao ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N03" capitao="Pieter Gilles Schey" tipo="NAVAL" nacao="HOLANDA" embarcacao="FRAGATA" zona="Z12" navegacao="2" rastrear="2" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.1 navais holandeses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-04" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Barba Negra</nome>
+			<texto>[placeholder] Barba Negra — capitão pirata com fragata entra em Port Royal ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N04" capitao="Barba Negra" tipo="PIRATA" nacao="DESCONHECIDA" embarcacao="FRAGATA" zona="Z09" navegacao="3" rastrear="3" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.2 piratas" />
+				<meta nome="confirmacao-pendente" valor="pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-05" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Laurens de Graaf</nome>
+			<texto>[placeholder] Laurens de Graaf — capitão pirata com escuna entra em Curaçao ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N05" capitao="Laurens de Graaf" tipo="PIRATA" nacao="DESCONHECIDA" embarcacao="ESCUNA" zona="Z12" navegacao="3" rastrear="1" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.2 piratas" />
+				<meta nome="confirmacao-pendente" valor="identidade-laurens-de-graaf,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-06" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>“Grande Bem” Avery</nome>
+			<texto>[placeholder] “Grande Bem” Avery — capitão pirata com escuna entra em St. John ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N06" capitao="“Grande Bem” Avery" tipo="PIRATA" nacao="DESCONHECIDA" embarcacao="ESCUNA" zona="Z15" navegacao="2" rastrear="3" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.2 piratas" />
+				<meta nome="confirmacao-pendente" valor="pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-07" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Juan Guartem</nome>
+			<texto>[placeholder] Juan Guartem — capitão pirata com fragata entra em Santo Domingo ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N07" capitao="Juan Guartem" tipo="PIRATA" nacao="DESCONHECIDA" embarcacao="FRAGATA" zona="Z07" navegacao="3" rastrear="2" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.2 piratas" />
+				<meta nome="confirmacao-pendente" valor="pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-08" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Benjamim Hornigold</nome>
+			<texto>[placeholder] Benjamim Hornigold — capitão pirata com fragata entra em Basse-Terre ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N08" capitao="Benjamim Hornigold" tipo="PIRATA" nacao="DESCONHECIDA" embarcacao="FRAGATA" zona="Z06" navegacao="2" rastrear="3" lideranca="2" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.2 piratas" />
+				<meta nome="confirmacao-pendente" valor="pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-09" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Laurens de Graaf</nome>
+			<texto>[placeholder] Laurens de Graaf — capitão pirata com escuna entra em Nassau ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N09" capitao="Laurens de Graaf" tipo="PIRATA" nacao="DESCONHECIDA" embarcacao="ESCUNA" zona="Z01" navegacao="3" rastrear="2" lideranca="2" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.2 piratas" />
+				<meta nome="confirmacao-pendente" valor="identidade-laurens-de-graaf,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-10" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Manuel de Velasco</nome>
+			<texto>[placeholder] Manuel de Velasco — capitão naval espanhol entra em Cartagena ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N10" capitao="Manuel de Velasco" tipo="NAVAL" nacao="ESPANHA" embarcacao="FRAGATA" zona="Z10" navegacao="3" rastrear="3" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.3 navais espanhóis" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-11" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>José Chacon</nome>
+			<texto>[placeholder] José Chacon — capitão naval espanhol entra em Havana ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N11" capitao="José Chacon" tipo="NAVAL" nacao="ESPANHA" embarcacao="FRAGATA" zona="Z02" navegacao="3" rastrear="2" lideranca="1" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.3 navais espanhóis" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-12" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Blas de Lezo y Olavarrieta</nome>
+			<texto>[placeholder] Blas de Lezo y Olavarrieta — capitão naval espanhol entra em Caracas ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N12" capitao="Blas de Lezo y Olavarrieta" tipo="NAVAL" nacao="ESPANHA" embarcacao="FRAGATA" zona="Z11" navegacao="2" rastrear="3" lideranca="4" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.3 navais espanhóis" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-13" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Abraham Guitton</nome>
+			<texto>[placeholder] Abraham Guitton — capitão naval francês entra em Petite Goave ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N13" capitao="Abraham Guitton" tipo="NAVAL" nacao="FRANCA" embarcacao="FRAGATA" zona="Z05" navegacao="3" rastrear="2" lideranca="2" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.4 navais franceses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-14" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Pierre LeMoyne</nome>
+			<texto>[placeholder] Pierre LeMoyne — capitão naval francês entra em Basse-Terre ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N14" capitao="Pierre LeMoyne" tipo="NAVAL" nacao="FRANCA" embarcacao="FRAGATA" zona="Z06" navegacao="3" rastrear="3" lideranca="2" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.4 navais franceses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-15" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Jean Bart</nome>
+			<texto>[placeholder] Jean Bart — capitão naval francês entra em Tortuga ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N15" capitao="Jean Bart" tipo="NAVAL" nacao="FRANCA" embarcacao="FRAGATA" zona="Z04" navegacao="2" rastrear="2" lideranca="4" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.4 navais franceses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-16" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Chaloner Ogle</nome>
+			<texto>[placeholder] Chaloner Ogle — capitão naval inglês entra em Old Providence ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N16" capitao="Chaloner Ogle" tipo="NAVAL" nacao="INGLATERRA" embarcacao="FRAGATA" zona="Z03" navegacao="4" rastrear="1" lideranca="2" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.5 navais ingleses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-17" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Willian Rhett</nome>
+			<texto>[placeholder] Willian Rhett — capitão naval inglês entra em Bridgetown ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N17" capitao="Willian Rhett" tipo="NAVAL" nacao="INGLATERRA" embarcacao="FRAGATA" zona="Z14" navegacao="2" rastrear="2" lideranca="4" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.5 navais ingleses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-NPC-18" data-placeholder="true" fonte="eventos.md (transcrição provisória; conferência e direitos pendentes)">
+			<nome>Robert Maynard</nome>
+			<texto>[placeholder] Robert Maynard — capitão naval inglês entra em Nassau ao final da rodada indicada.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="NPC_ENTRADA" efeito-confirmado="false">
+				<npc id="N18" capitao="Robert Maynard" tipo="NAVAL" nacao="INGLATERRA" embarcacao="FRAGATA" zona="Z01" navegacao="3" rastrear="3" lideranca="3" rodada="0" placeholder="true" />
+				<meta nome="posicao-carta" valor="seção 4.5 navais ingleses" />
+				<meta nome="regra-especial" valor="rastrear-elevado-por-recompensa-da-nacao" />
+				<meta nome="confirmacao-pendente" valor="aplicacao-rastrear-por-recompensa,pilha-oficial,momento-retorno-apos-derrota,rodada-de-entrada-na-carta,significado-temporal-final-do-turno,grafia-nomes,direitos" />
+			</detalhes>
 		</item>
 	</familia>
 	<familia tipo="GLORIA" quantidade-oficial="70" data-placeholder="true">

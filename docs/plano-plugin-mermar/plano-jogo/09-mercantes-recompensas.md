@@ -29,3 +29,8 @@ Como jogador, quero que os marcadores de mercante voltem ao tabuleiro no momento
 - Testar rastreio repetido e alvos diferentes; desistência após descoberta.
 - Testar ataque com 11 e 12 ouros, fuga, dano e local destruído; assegurar aplicação de dano mesmo com fuga.
 - Testar prêmio elegível e não elegível, limite de recompensa e momento de reposição.
+
+**Nota da Sessão 05 (CM-12/IM-17):** as 17 fichas de mercador seguem sem
+inventário de nacionalidade, efeitos/valores, distribuição e ícones, mantidas
+como placeholders bloqueados. Ataque mercante confirmado por fixture segue
+liberado; ficha ou cartas de carga em placeholder não abrem nacionalidade/ataque.

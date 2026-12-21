@@ -7,6 +7,9 @@
   Observação: as 16 modificações e 12 armas especiais constam na família de
   cartas (cartas.xml); TipoFicha mantém esses valores para as fichas de porto
   das fases seguintes, sem duplicar a contagem oficial.
+  Sessão 05: as 17 fichas de mercador (CM-12) permanecem sem inventário de
+  nacionalidade, efeitos/valores, distribuição e ícones; cada ficha ausente é
+  gerada como placeholder identificado, sem nacionalidade confirmada.
 -->
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">

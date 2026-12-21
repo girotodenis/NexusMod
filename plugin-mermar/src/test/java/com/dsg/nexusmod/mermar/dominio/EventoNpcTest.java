@@ -181,6 +181,31 @@ class EventoNpcTest {
 	}
 
 	@Test
+	void tempestadeReduzImpactosPorSucessosDeNavegacao() {
+		String tempestade = FixtureFase10.evento("EV-TEMP5", EfeitoCarta.TEMPESTADE,
+				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("intensidade", "5"));
+		Partida partida = FixtureFase10.partida(
+				Dado.comResultadosFixos(FaceDado.SUCESSO_1, FaceDado.SUCESSO_1, FaceDado.SUCESSO_1),
+				FixtureFase10.EVENTO_NEUTRO, tempestade);
+
+		assertTrue(partida.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
+		assertTrue(partida.aplicarComando("J1", 2, passar()).aplicado());
+		assertTrue(partida.aplicarComando("J2", 1, passar()).aplicado());
+		assertEquals(2, partida.rodada());
+		assertTrue(partida.aplicarComando("J1", 3, passar()).aplicado());
+
+		int danoTotal = 0;
+		for (LocalImpacto local : LocalImpacto.values()) {
+			danoTotal += partida.dano("J1", local);
+		}
+		assertEquals(2, danoTotal, "intensidade 5 menos 3 sucessos de Navegação");
+		TestePericia teste = partida.testesPericia().stream()
+				.filter(t -> t.pericia() == Pericia.NAVEGACAO && "TEMPESTADE".equals(t.contexto()))
+				.findFirst().orElseThrow();
+		assertEquals(3, teste.sucessos());
+	}
+
+	@Test
 	void entradaSubstituicaoLimiteEPilhaDeNpcs() {
 		Partida partida = FixtureFase10.partida(FixtureFase10.EVENTO_NEUTRO);
 		partida.rodada();
@@ -446,6 +471,11 @@ class EventoNpcTest {
 
 		partida.rodada();
 
+		RegraJogoException semRecompensa = assertThrows(RegraJogoException.class,
+				() -> partida.pagarPerdao("J1", Nacao.HOLANDA));
+		assertEquals(RegraJogoException.RECOMPENSA_INVALIDA, semRecompensa.codigo(),
+				"zero recompensas segue bloqueado como condição pendente de Clemência");
+
 		partida.pagarPerdao("J1", Nacao.INGLATERRA);
 		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
 		assertEquals(5, partida.ouro("J1"), "perdão custa 5 ouros");
@@ -473,7 +503,10 @@ class EventoNpcTest {
 		assertEquals(PosicaoNavio.noMar("Z01"), partida.posicaoNavio("J1"),
 				"capitão no porto é deslocado para o mar da zona no início do turno");
 
-		assertTrue(partida.aplicarComando("J1", 1, passar()).aplicado());
+		assertTrue(partida.aplicarComando("J1", 1, mover("Z01", "P01")).aplicado(),
+				"a carta permite retornar ao porto no próprio turno");
+		assertEquals(PosicaoNavio.emPorto("Z01", "P01"), partida.posicaoNavio("J1"));
+		assertTrue(partida.aplicarComando("J1", 2, passar()).aplicado());
 		assertTrue(partida.aplicarComando("J2", 1, passar()).aplicado());
 		assertEquals(2, partida.rodada());
 		assertEquals(nacaoAnterior, partida.tabuleiro().porto("P01").nacao(),
@@ -506,6 +539,26 @@ class EventoNpcTest {
 			danoTotal += partida.dano("J1", local);
 		}
 		assertEquals(3, danoTotal, "apenas a tempestade de intensidade 3 é aplicada");
+	}
+
+	@Test
+	void muitoQuietoAninhadoFicaBloqueadoSemInventarRegra() {
+		String muitoQuieto = FixtureFase10.evento("EV-QUIETO", EfeitoCarta.MUITO_QUIETO, "", "");
+		String aninhado = FixtureFase10.evento("EV-ANINHADO", EfeitoCarta.MUITO_QUIETO, "", "");
+		String tempestade = FixtureFase10.evento("EV-T1", EfeitoCarta.TEMPESTADE,
+				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("intensidade", "1"));
+		Partida partida = FixtureFase10.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1),
+				muitoQuieto, aninhado, tempestade, FixtureFase10.EVENTO_NEUTRO);
+
+		partida.rodada();
+
+		List<Partida.ResolucaoEvento> resolucoes = partida.resolucoesEvento();
+		Partida.ResolucaoEvento resolucaoAninhada = resolucoes.stream()
+				.filter(resolucao -> "EV-ANINHADO".equals(resolucao.eventoId())).findFirst().orElseThrow();
+		assertFalse(resolucaoAninhada.aplicado());
+		assertTrue(resolucaoAninhada.detalhe().contains("aninhado"));
+		assertTrue(resolucoes.stream().anyMatch(resolucao -> "EV-T1".equals(resolucao.eventoId())
+				&& resolucao.aplicado()));
 	}
 
 	@Test

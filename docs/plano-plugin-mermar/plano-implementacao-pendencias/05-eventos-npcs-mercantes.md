@@ -135,16 +135,105 @@ concluir o fluxo de rastreio/ataque mercante e as regras de eventos/NPCs.
 | N05, N09 | Nome duplicado "Laurens de Graaf" com locais/atributos diferentes. |
 | Todas | Significado temporal de "final do turno" (catálogo usa final da rodada); grafia dos nomes; direitos. |
 
+## Registro de execução (21/12/2026)
+
+Executada conforme o protocolo: as Sessões 00–04 estão concluídas, mas a
+conferência e os direitos de CM-04 e CM-12 continuam pendentes (S00) e as
+decisões de IM-17/IM-18/IM-20/IM-21 (DR-04/DR-05) seguem formalmente
+bloqueadas. Por isso nenhum item foi marcado com `data-placeholder="false"`,
+nenhum efeito ou atributo foi declarado confirmado e todas as cartas novas
+permanecem com `efeito-confirmado="false"`, bloqueadas em jogo por
+`EFEITO_PLACEHOLDER`/`placeholderBloqueado`.
+
+### CM-04 — Eventos e NPCs (34)
+
+- `cartas.xml` transcreve as 34 cartas de [eventos.md](../plano-jogo/eventos.md)
+  como placeholders: 16 eventos `CARTA-EVENTO-01..16` (E01..E16) e 18 NPCs
+  `CARTA-NPC-01..18` (N01..N18). Cada item guarda `<nome>`, texto resumido com
+  prefixo `[placeholder]`, código de efeito pendente, posição da carta para
+  conferência e `confirmacao-pendente`.
+- Eventos E01–E16 trazem as três ativações ordenadas da esquerda para a direita
+  (`<ativacao>` naval por nação e pirata por escuna/fragata, com direção),
+  momento provisório quando documentado e parâmetros: intensidades 1–5 das
+  tempestades (E11=1, E15=2, E12=3, E14=4, E13=5), `fichas=4` em Praga e
+  `local="P08"` (San Juan) no Ataque em San Juan.
+- NPCs N01–N18 trazem `<npc>` com capitão como impresso, categoria
+  naval/pirata, nação (quando naval), embarcação (naval como fragata; pirata
+  escuna/fragata), zona de entrada mapeada no mapa (`Z01..Z15`), Navegação,
+  Rastrear e Liderança; `rodada=0` mantém o padrão provisório (fim da rodada
+  atual). NPCs navais registram `regra-especial` de rastrear elevado por
+  recompensa da nação.
+- **CM-15/N05–N09:** “Laurens de Graaf” permanece em duas cartas distintas
+  (N05/Curaçao 3/1/3 e N09/Nassau 3/2/2), com
+  `confirmacao-pendente=identidade-laurens-de-graaf`.
+- **Bloqueios mantidos:** conferência/autorização (CM-14), grafia dos nomes,
+  significado temporal de “final do turno”, pilha/retorno oficiais de NPC,
+  rodada indicada em cada carta de NPC, durações/condições de Clemência, San
+  Juan, Muito quieto, Praga e Tempestade.
+
+### CM-12 — Fichas de mercador (17)
+
+- Nenhuma fonte inventaria nacionalidade, efeitos/valores, distribuição ou
+  ícones das 17 fichas; `fichas.xml` mantém os 17 itens gerados como
+  placeholders identificados, sem nacionalidade confirmada.
+- `RastreioMercanteTest` cobre a ficha placeholder do catálogo oficial: ao ser
+  encontrada por rastreio, vai à trilha com `fluxoMercadorPendente=true`, sem
+  abrir escolha de nacionalidade nem decisão de ataque, consumindo a ação.
+- **Bloqueio mantido:** CM-12/IM-17 continuam aguardando conteúdo autorizado.
+
+### IM-17, IM-18, IM-20 e IM-21
+
+- **IM-17:** fluxo de ataque com cartas de carga confirmadas por fixture segue
+  preservado; ficha e cartas placeholder permanecem bloqueadas
+  (`fluxoMercadorPendente`/`EFEITO_PLACEHOLDER`).
+- **IM-18:** `PoliticaCargasAtaqueMercante.PADRAO` continua
+  `MANTER_PRIMEIRAS_NA_ORDEM`; a escolha manual segue bloqueada por decisão
+  pendente e o padrão determinístico está documentado e coberto.
+- **IM-20:** regras provisórias atuais preservadas e cobertas por
+  `EventoNpcTest`: Guerra e paz (declara/encerra, fragata↔Man-o-War, porto
+  proibido), Clemência (pagamento, 1 recompensa, recusa de 0 e 2 e repetição),
+  San Juan (deslocamento, retorno ao porto no próprio turno e fim do
+  controle), Muito quieto (dois eventos, maior tempestade e aninhado
+  bloqueado), Forte no crime, Praga (4 fichas e porto bloqueado) e Tempestade
+  (redução de ação, impactos por intensidade e redução por sucessos de
+  Navegação). Durações, empates, baralho esgotado entre compras, localização
+  aleatória oficial e imunidades (Tortuga/Christian Marquis) continuam
+  pendentes de confirmação.
+- **IM-21:** pilha de NPCs, limite naval/pirata, retorno após derrota pela zona
+  preservada, entrada no fim da rodada indicada e Man-o-War em guerra seguem
+  com o padrão provisório coberto por teste; regra oficial de pilha/retorno
+  permanece pendente de decisão.
+
+### Testes e arquivos
+
+- Novo `CatalogoSessao05Test` (6 casos: 34 cartas evento/NPC com bloqueios,
+  ordem dos ícones e parâmetros de todos os eventos, dados dos 18 NPCs,
+  divergência N05/N09, evento oficial bloqueado em partida e 17 fichas de
+  mercador sem nacionalidade/efeito).
+- `EventoNpcTest` ganhou casos de Clemência com zero recompensas, retorno ao
+  porto em San Juan, Muito quieto aninhado e Tempestade reduzida por sucessos
+  de Navegação (20 testes no arquivo).
+- `RastreioMercanteTest` ganhou o caso de ficha de mercador placeholder do
+  catálogo oficial (13 testes no arquivo).
+- `CatalogoTest` atualizado para o último item de evento (`CARTA-NPC-18`);
+  `cartas.xml`, `fichas.xml` e `eventos.md` documentam a transcrição provisória.
+- `mvn -pl plugin-mermar test`: **278 testes verdes** (269 anteriores + 9).
+
 ## Critérios de pronto da sessão
 
 - [ ] CM-04 e CM-12 incorporados com `fonte` e `data-placeholder="false"` só
-      para itens conferidos.
+      para itens conferidos — **bloqueado** por S00/CM-14; as 34 cartas de
+      `eventos.md` foram transcritas como placeholder com metadados provisórios
+      e as 17 fichas de mercador permanecem sem inventário.
 - [ ] IM-17/IM-18 liberam o ataque mercante confirmado e mantêm bloqueio para
-      placeholder.
+      placeholder — **parcial/bloqueado**: fluxo confirmado por fixture
+      preservado, bloqueio de placeholder testado; conteúdo oficial e escolha
+      manual (IM-18) seguem pendentes de decisão.
 - [ ] IM-20 (6 grupos) e IM-21 concluídos conforme decisões, com
-      `EventoNpcTest`/`RastreioMercanteTest` verdes.
-- [ ] N05/N09 e demais divergências registradas até decisão.
-- [ ] `mvn -pl plugin-mermar test` verde.
+      `EventoNpcTest`/`RastreioMercanteTest` verdes — **bloqueado** por
+      decisões pendentes; regras provisórias atuais preservadas e cobertas.
+- [x] N05/N09 e demais divergências registradas até decisão.
+- [x] `mvn -pl plugin-mermar test` verde (278 testes).
 
 ## Encerramento da sessão (obrigatório)
 

@@ -12,18 +12,19 @@
 > `P01..P16` nos capitães placeholder e o perfil provisório
 > `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães placeholder
 > sem perícias, não oficiais). As seções afetadas abaixo foram atualizadas para
-> refletir o último estado; a suíte atual tem **269 testes verdes** (após a
-> Sessão 04).
+> refletir o último estado; a suíte atual tem **278 testes verdes** (após a
+> Sessão 05).
 
 ## Situação dos catálogos
 
 Os recursos em `plugin-mermar/src/main/resources/mermar/catalogos/` contêm
 itens marcados com `data-placeholder="true"` e as quantidades oficiais do
-manual (p. 2). A partir das Sessões 01–04, `mapa.xml`, `capitaes.xml`,
-`navios.xml`, as 17 primeiras cartas de `CARGA` e as cartas de `GLORIA`,
-`MISSAO` e `RUMOR` transcrevem fontes provisórias (`zonas-e-vizinhos.md`,
-`capitaes.md`, `navios.md`, `carga.md`, `gloria.md`, `missoes.md` e
-`rumores.md`) mas permanecem placeholder e bloqueadas até conferência/direitos. O `Catalogo` gera uma
+manual (p. 2). A partir das Sessões 01–05, `mapa.xml`, `capitaes.xml`,
+`navios.xml`, as 17 primeiras cartas de `CARGA` e as cartas de `EVENTO`,
+`GLORIA`, `MISSAO` e `RUMOR` transcrevem fontes provisórias
+(`zonas-e-vizinhos.md`, `capitaes.md`, `navios.md`, `carga.md`, `eventos.md`,
+`gloria.md`, `missoes.md` e `rumores.md`) mas permanecem placeholder e
+bloqueadas até conferência/direitos. O `Catalogo` gera uma
 entrada placeholder identificada para cada item faltante e registra cada uma
 em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 `conteudoCompleto() == false` enquanto houver placeholders.
@@ -32,7 +33,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | --- | ---: | ---: | --- |
 | Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
 | Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
-| Eventos | 34 | 34 (`CARTA-EVENTO-PLACEHOLDER-01..34`) | Textos e efeitos individuais não resolvidos. |
+| Eventos | 34 | 34 (`CARTA-EVENTO-01..16` e `CARTA-NPC-01..18`, placeholder) | Transcrição provisória de `eventos.md` (16 eventos com ativações ordenadas, momento e parâmetros como intensidade 1–5, 4 fichas e San Juan `P08`; 18 NPCs com capitão, embarcação, zona e atributos); efeitos, tempos, pilha/retorno, N05/N09 e direitos pendentes. |
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
 | Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`. |
@@ -40,7 +41,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-PLACEHOLDER-01..24`) | Valores e distribuição não conferidos. |
-| Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-PLACEHOLDER-01..17`) | Nacionalidades e efeitos não conferidos. |
+| Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-PLACEHOLDER-01..17`) | Sem inventário de nacionalidade, efeitos/valores, distribuição ou ícones (CM-12/IM-17); seguem placeholder e bloqueadas. |
 | Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-PLACEHOLDER-01..20`) | Trilhas e valores não conferidos. |
 
 Total: 343 itens oficiais, todos em placeholder nesta fase. `TipoFicha`
@@ -1088,3 +1089,81 @@ todas as cartas transcritas seguem `data-placeholder="true"`,
   25 missões e 25 rumores) e novo caso em `RumorTest` (rumor especial
   coexistindo com rumor secreto); `FixtureFase08` ganhou `RUMOR-05` de teste.
 - `mvn -pl plugin-mermar test`: **269 testes verdes** (264 anteriores + 5).
+
+## Sessão 05 — Eventos, NPCs e mercantes (registro)
+
+Executada em 21/12/2026 conforme o protocolo: as Sessões 00–04 estão
+concluídas, mas a conferência/direitos de CM-04 e CM-12 e as decisões
+DR-04/DR-05/CM-14/CM-15 continuam pendentes. Nenhum item foi declarado
+conferido; todas as cartas transcritas seguem `data-placeholder="true"`,
+`placeholder="true"` e `efeito-confirmado="false"`, bloqueadas em jogo por
+`EFEITO_PLACEHOLDER`/`placeholderBloqueado`.
+
+### CM-04 — Eventos e NPCs (34)
+
+- `cartas.xml` incorpora `CARTA-EVENTO-01..16` (`E01..E16`) e
+  `CARTA-NPC-01..18` (`N01..N18`) de [eventos.md](plano-jogo/eventos.md), cada
+  uma com `<nome>`, resumo `[placeholder]`, código de efeito pendente,
+  `posicao-carta` e `confirmacao-pendente`.
+- Eventos E01–E16 transcrevem as três ativações ordenadas (`<ativacao>` naval
+  por nação e pirata por escuna/fragata, com direção), o momento provisório
+  quando documentado e parâmetros: intensidades 1–5 das tempestades (E11=1,
+  E15=2, E12=3, E14=4, E13=5), `fichas=4` em Praga e `local="P08"` (San Juan)
+  no Ataque em San Juan.
+- NPCs N01–N18 transcrevem `<npc>` com capitão como impresso, categoria
+  naval/pirata, nação naval, embarcação (naval como fragata; pirata
+  escuna/fragata), zona de entrada no mapa (`Z01..Z15`), Navegação, Rastrear e
+  Liderança; `rodada=0` mantém o padrão provisório. NPCs navais registram
+  `regra-especial` de rastrear elevado por recompensa da nação.
+- **CM-15/N05–N09:** “Laurens de Graaf” segue em duas cartas distintas
+  (N05/Curaçao 3/1/3 e N09/Nassau 3/2/2) com
+  `confirmacao-pendente=identidade-laurens-de-graaf`.
+- **Bloqueios mantidos:** conferência/autorização (CM-14), grafia dos nomes,
+  significado temporal de “final do turno”, pilha/retorno oficiais de NPC,
+  rodada indicada em cada carta de NPC e durações/condições de Clemência, San
+  Juan, Muito quieto, Praga e Tempestade.
+
+### CM-12 — Fichas de mercador (17)
+
+- Nenhuma fonte inventaria nacionalidades, efeitos/valores, distribuição ou
+  ícones das 17 fichas; `fichas.xml` mantém os 17 placeholders identificados,
+  sem nacionalidade confirmada.
+- `RastreioMercanteTest` cobre a ficha placeholder do catálogo oficial: ao ser
+  encontrada por rastreio, vai à trilha com `fluxoMercadorPendente=true`, sem
+  abrir escolha de nacionalidade nem decisão de ataque, consumindo a ação.
+- **IM-17:** fluxo de ataque com cartas de carga confirmadas por fixture segue
+  preservado; ficha e cartas placeholder permanecem bloqueadas.
+
+### IM-18, IM-20 e IM-21
+
+- **IM-18:** `PoliticaCargasAtaqueMercante.PADRAO` continua
+  `MANTER_PRIMEIRAS_NA_ORDEM`; a escolha manual segue bloqueada por decisão
+  pendente e o padrão determinístico está documentado e coberto.
+- **IM-20:** regras provisórias atuais preservadas e cobertas por
+  `EventoNpcTest`: Guerra e paz, Clemência (pagamento, 1 recompensa, recusa de
+  0 e 2 e repetição), San Juan (deslocamento, retorno ao porto no próprio turno
+  e fim do controle), Muito quieto (dois eventos, maior tempestade e aninhado
+  bloqueado), Forte no crime, Praga (4 fichas e porto bloqueado) e Tempestade
+  (redução de ação, impactos por intensidade e redução por sucessos de
+  Navegação). Durações, empates, baralho esgotado entre compras, localização
+  aleatória oficial e imunidades (Tortuga/Christian Marquis) continuam
+  pendentes de confirmação.
+- **IM-21:** pilha de NPCs, limite naval/pirata, retorno após derrota pela zona
+  preservada, entrada no fim da rodada indicada e Man-o-War em guerra seguem
+  com o padrão provisório coberto por teste; regra oficial de pilha/retorno
+  permanece pendente de decisão.
+
+### Testes e arquivos
+
+- Novo `CatalogoSessao05Test` (6 casos: 34 cartas evento/NPC com bloqueios,
+  ordem dos ícones e parâmetros de todos os eventos, dados dos 18 NPCs,
+  divergência N05/N09, evento oficial bloqueado em partida e 17 fichas de
+  mercador sem nacionalidade/efeito).
+- `EventoNpcTest` ampliado (Clemência com zero recompensas, retorno ao porto em
+  San Juan, Muito quieto aninhado e Tempestade reduzida por sucessos de
+  Navegação) e `RastreioMercanteTest` ampliado (ficha placeholder do catálogo
+  oficial).
+- `CatalogoTest` atualizado para o último item de evento (`CARTA-NPC-18`);
+  `cartas.xml`, `fichas.xml`, `eventos.md` e `09-mercantes-recompensas.md`
+  documentam a transcrição provisória.
+- `mvn -pl plugin-mermar test`: **278 testes verdes** (269 anteriores + 9).

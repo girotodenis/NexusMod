@@ -161,4 +161,16 @@ As 18 cartas a seguir colocam ou substituem um NPC. Os números são os três at
 4. Confirmar o nome duplicado dos NPCs piratas N05 e N09 e a grafia dos nomes próprios antes de disponibilizar o catálogo como definitivo.
 5. Confirmar direitos de uso e distribuição dos conteúdos.
 
+## 6. Transcrição provisória (Sessão 05)
+
+As 34 cartas estão em `cartas.xml` como `CARTA-EVENTO-01..16` (`E01..E16`) e
+`CARTA-NPC-01..18` (`N01..N18`), ainda `data-placeholder="true"`. Foram
+transcritos os títulos, resumos, códigos de efeito pendentes, momento
+provisório, ativações na ordem da esquerda para a direita, parâmetros
+(intensidades 1–5 das tempestades, 4 fichas de Praga, San Juan em `P08`) e,
+para os NPCs, capitão como impresso, categoria, nação, embarcação, zona de
+entrada e atributos Navegação/Rastrear/Liderança. Nenhum efeito foi confirmado
+ou automatizado; N05 e N09 permanecem como cartas distintas com a divergência
+de identidade registrada, e as pendências gerais acima seguem abertas.
+
 Os casos de uso relacionados estão na [etapa de eventos e NPCs](10-eventos-npcs.md).

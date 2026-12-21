@@ -61,7 +61,7 @@ class CatalogoTest {
 		assertEquals("CAP-16", catalogo.capitaes().get(15).id());
 		assertEquals("NAV-ESCUNA-01", catalogo.navios().get(0).id());
 		assertEquals("NAV-MAN_O_WAR-04", catalogo.navios().get(19).id());
-		assertEquals("CARTA-EVENTO-PLACEHOLDER-34", catalogo.cartas(TipoCarta.EVENTO).get(33).id());
+		assertEquals("CARTA-NPC-18", catalogo.cartas(TipoCarta.EVENTO).get(33).id());
 		assertEquals("CARTA-CARGA-PLACEHOLDER-18", catalogo.cartas(TipoCarta.CARGA).get(17).id());
 		assertEquals("CARTA-CARGA-PLACEHOLDER-64", catalogo.cartas(TipoCarta.CARGA).get(63).id());
 		assertEquals("FICHA-MERCADOR-PLACEHOLDER-17", catalogo.fichas(TipoFicha.MERCADOR).get(16).id());
