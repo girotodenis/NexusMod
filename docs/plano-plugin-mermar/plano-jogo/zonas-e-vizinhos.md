@@ -62,7 +62,7 @@ coordenadas das 17 zonas e dos 16 portos alinhadas à arte
 
 O layout é configurável no próprio `mapa.xml`:
 
-- `x` e `y` em cada `<zona>`: centro da zona em pixels da imagem (1088x915);
+- `x` e `y` em cada `<zona>`: centro da zona em pixels da imagem (1024x1024);
 - `porto-x` e `porto-y`: centro do marcador do porto na mesma imagem;
 - `transparencia="..."` em cada `<zona>`: opacidade da bola com o nome da
   zona (`0` oculta, `1` opaca). `transparencia-padrao` na raiz é o valor padrão

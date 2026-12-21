@@ -58,8 +58,8 @@ public class TabuleiroPanel extends JPanel {
 	private static final double VELOCIDADE_NORMALIZADA_POR_SEGUNDO = 0.35;
 	private static final double PASSO_POR_QUADRO = VELOCIDADE_NORMALIZADA_POR_SEGUNDO / QUADROS_POR_SEGUNDO;
 	private static final int TOTAL_ZONAS = 17;
-	private static final int IMAGEM_LARGURA = 1088;
-	private static final int IMAGEM_ALTURA = 915;
+	private static final int IMAGEM_LARGURA = 1024;
+	private static final int IMAGEM_ALTURA = 1024;
 	private static final String RECURSO_ARTE = "mermar/arte/arte_tabuleiro.jpeg";
 	private static final double TRANSPARENCIA_PADRAO = 0.75;
 	private static final Logger LOG = LoggerFactory.getLogger(TabuleiroPanel.class);
@@ -71,23 +71,23 @@ public class TabuleiroPanel extends JPanel {
 	}
 
 	private static final List<LayoutZona> LAYOUT_ZONAS = List.of(
-			layout("Z01", "Nassau", 408, 120, 312, 187),
-			layout("Z02", "Havana", 172, 344, 126, 216),
-			layout("Z03", "Old Providence", 192, 754, 187, 669),
-			layout("Z04", "Tortuga", 444, 311, 508, 362),
-			layout("Z05", "Petite Goave", 559, 538, 492, 463),
-			layout("Z06", "Basse-Terre", 913, 603, 903, 545),
-			layout("Z07", "Santo Domingo", 625, 500, 625, 461),
-			layout("Z08", "San Juan", 762, 325, 749, 462),
-			layout("Z09", "Port Royal", 207, 532, 306, 476),
-			layout("Z10", "Cartagena", 377, 661, 370, 760),
-			layout("Z11", "Caracas", 754, 682, 739, 769),
-			layout("Z12", "Curaçao", 507, 657, 641, 712),
-			layout("Z13", "St. Maarten", 889, 343, 895, 447),
-			layout("Z14", "Bridgetown", 1016, 589, 1022, 663),
-			layout("Z15", "St. John", 1005, 344, 958, 487),
-			layout("Z16", "Trinidad", 1011, 766, 924, 750),
-			layout("Z17", "Mar do Caribe", 520, 573, -1, -1));
+			layout("Z01", "Nassau", 370, 235, 300, 275),
+			layout("Z02", "Havana", 110, 360, 127, 303),
+			layout("Z03", "Old Providence", 135, 615, 166, 652),
+			layout("Z04", "Tortuga", 430, 375, 478, 420),
+			layout("Z05", "Petite Goave", 395, 545, 462, 506),
+			layout("Z06", "Basse-Terre", 805, 610, 839, 565),
+			layout("Z07", "Santo Domingo", 575, 450, 576, 497),
+			layout("Z08", "San Juan", 695, 400, 702, 473),
+			layout("Z09", "Port Royal", 215, 550, 292, 517),
+			layout("Z10", "Cartagena", 350, 685, 348, 739),
+			layout("Z11", "Caracas", 650, 665, 690, 728),
+			layout("Z12", "Curaçao", 585, 655, 601, 691),
+			layout("Z13", "St. Maarten", 825, 420, 840, 478),
+			layout("Z14", "Bridgetown", 950, 615, 964, 663),
+			layout("Z15", "St. John", 930, 380, 897, 511),
+			layout("Z16", "Trinidad", 895, 780, 868, 731),
+			layout("Z17", "Mar do Caribe", 530, 630, -1, -1));
 
 	// Percurso circular do barco decorativo seguindo adjacências reais do mapa.
 	private static final List<String> ROTA_TOKEN = List.of(
@@ -144,7 +144,9 @@ public class TabuleiroPanel extends JPanel {
 	}
 
 	private static AreaImagem areaImagem(int largura, int altura) {
-		double escala = Math.min(largura / (double) IMAGEM_LARGURA, altura / (double) IMAGEM_ALTURA);
+		// Escala "cover": a arte preenche todo o painel preservando a proporção,
+		// com o excedente cortado igualmente nas bordas.
+		double escala = Math.max(largura / (double) IMAGEM_LARGURA, altura / (double) IMAGEM_ALTURA);
 		int larguraArte = Math.max(1, (int) Math.round(IMAGEM_LARGURA * escala));
 		int alturaArte = Math.max(1, (int) Math.round(IMAGEM_ALTURA * escala));
 		return new AreaImagem((largura - larguraArte) / 2, (altura - alturaArte) / 2, larguraArte, alturaArte);
