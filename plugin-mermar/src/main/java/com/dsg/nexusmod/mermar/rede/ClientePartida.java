@@ -381,6 +381,40 @@ public final class ClientePartida implements AutoCloseable {
 				.build());
 	}
 
+	public Envelope mover(String zona, String porto) throws IOException {
+		if (zona == null || zona.isBlank()) {
+			throw new IllegalArgumentException("Zona de destino é obrigatória");
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_MOVER)
+				.put("zona", zona.trim());
+		if (porto != null && !porto.isBlank()) {
+			comando.put("porto", porto.trim());
+		}
+		return enviarComando(comando.build());
+	}
+
+	public Envelope rastrear(String alvo) throws IOException {
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_RASTREAR);
+		if (alvo != null && !alvo.isBlank()) {
+			comando.put("alvo", alvo.trim());
+		}
+		return enviarComando(comando.build());
+	}
+
+	public Envelope acaoPorto() throws IOException {
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_PORTO)
+				.build());
+	}
+
+	public Envelope passar() throws IOException {
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_PASSAR)
+				.build());
+	}
+
 	public void reenviar(Envelope envelope) throws IOException {
 		CanalAtivo ativo = canalAtual();
 		escrever(ativo, envelope);

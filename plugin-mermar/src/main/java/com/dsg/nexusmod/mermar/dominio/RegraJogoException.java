@@ -24,6 +24,13 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String DECISAO_INVALIDA = "DECISAO_INVALIDA";
 	public static final String PARTIDA_ENCERRADA = "PARTIDA_ENCERRADA";
 	public static final String CONTEUDO_INSUFICIENTE = "CONTEUDO_INSUFICIENTE";
+	public static final String FORA_DO_TURNO = "FORA_DO_TURNO";
+	public static final String SEM_ACOES = "SEM_ACOES";
+	public static final String MOVIMENTO_INVALIDO = "MOVIMENTO_INVALIDO";
+	public static final String PORTO_PROIBIDO = "PORTO_PROIBIDO";
+	public static final String ACAO_PORTO_INVALIDA = "ACAO_PORTO_INVALIDA";
+	public static final String ACAO_PORTO_LIMITE = "ACAO_PORTO_LIMITE";
+	public static final String ALVO_REPETIDO = "ALVO_REPETIDO";
 
 	private final String codigo;
 

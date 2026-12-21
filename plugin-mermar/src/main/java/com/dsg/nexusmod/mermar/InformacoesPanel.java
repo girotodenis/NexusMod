@@ -35,6 +35,7 @@ final class InformacoesPanel extends JPanel {
 	private final JTextArea indicadoresArea = criarArea(4);
 	private final JTextArea mesaArea = criarArea(6);
 	private final JTextArea recursosArea = criarArea(10);
+	private final JTextArea testesArea = criarArea(4);
 	private final JTextArea historicoArea = criarArea(5);
 	private final JTextArea mensagensArea = criarArea(3);
 
@@ -50,6 +51,7 @@ final class InformacoesPanel extends JPanel {
 		add(criarSecao("Indicadores", indicadoresArea));
 		add(criarSecao("Mesa (pública)", mesaArea));
 		add(criarSecao("Meus recursos (privado)", recursosArea));
+		add(criarSecao("Testes de perícia", testesArea));
 		add(criarSecao("Histórico público", historicoArea));
 		add(criarSecao("Mensagens privadas", mensagensArea));
 
@@ -93,6 +95,7 @@ final class InformacoesPanel extends JPanel {
 		atualizarIndicadores(publica, privada);
 		atualizarMesa(publica, payloadCompleto);
 		atualizarRecursos(privada, payloadCompleto);
+		atualizarTestes(publica);
 		atualizarHistorico(publica, payloadCompleto);
 		atualizarMensagensPrivadas(privada);
 	}
@@ -101,6 +104,7 @@ final class InformacoesPanel extends JPanel {
 		indicadoresArea.setText("Sem partida iniciada.");
 		mesaArea.setText("Aguardando estado público da mesa.");
 		recursosArea.setText("Aguardando visão privada do jogador.");
+		testesArea.setText("Sem testes de perícia registrados.");
 		historicoArea.setText("Sem ações públicas registradas.");
 		mensagensArea.setText("Sem mensagens privadas.");
 	}
@@ -125,6 +129,10 @@ final class InformacoesPanel extends JPanel {
 		return mensagensArea.getText();
 	}
 
+	String textoTestesPericia() {
+		return testesArea.getText();
+	}
+
 	private void atualizarIndicadores(JsonObject publica, JsonObject privada) {
 		int rodada = numeroInteiro(publica, "rodada");
 		String jogadorAtivo = publica.getString("jogadorAtivo").orElse("");
@@ -138,6 +146,17 @@ final class InformacoesPanel extends JPanel {
 		texto.append("Rodada: ").append(rodada)
 				.append(" | Jogador ativo: ").append(jogadorAtivo.isBlank() ? "—" : jogadorAtivo)
 				.append("\nAções restantes: ").append(acoes);
+		boolean acaoPortoUtilizada = publica.getBoolean("acaoPortoUtilizada").orElse(false);
+		texto.append(" | Ação de porto: ").append(acaoPortoUtilizada ? "utilizada neste turno" : "disponível");
+		JsonObject evento = publica.getObject("eventoAtual").orElse(null);
+		if (evento != null && !evento.isEmpty()) {
+			texto.append("\nEvento: ").append(evento.getString("id").orElse("?"))
+					.append(evento.getBoolean("placeholder").orElse(false) ? " (placeholder)" : "");
+		}
+		String motivoEncerramento = publica.getString("motivoEncerramento").orElse("");
+		if (!motivoEncerramento.isBlank()) {
+			texto.append("\nEncerrada: ").append(motivoEncerramento);
+		}
 		JsonObject decisao = privada.getObject("decisaoPendente").orElse(null);
 		if (decisao != null) {
 			texto.append("\nDecisão pendente: SUA — ")
@@ -271,6 +290,28 @@ final class InformacoesPanel extends JPanel {
 		texto.append("\nMissão: ").append(valorOuAusente(recursos, "missao"));
 		texto.append("\nRumor: ").append(valorOuAusente(recursos, "rumor"));
 		recursosArea.setText(texto.toString());
+	}
+
+	private void atualizarTestes(JsonObject publica) {
+		JsonArray testes = publica.getArray("testesPericia").orElse(JsonArray.empty());
+		List<String> linhas = new ArrayList<>();
+		for (JsonValue valor : testes.values()) {
+			if (valor instanceof JsonObject teste) {
+				StringBuilder linha = new StringBuilder();
+				linha.append(teste.getString("jogador").orElse("?")).append(" — ")
+						.append(teste.getString("pericia").orElse("?")).append(": ")
+						.append(numeroInteiro(teste, "quantidadeDados")).append(" dado(s)");
+				JsonArray modificadores = teste.getArray("modificadores").orElse(JsonArray.empty());
+				if (!modificadores.isEmpty()) {
+					linha.append(" (mod. ").append(numeroInteiro(teste, "totalModificadores")).append(")");
+				}
+				linha.append(", sucessos: ").append(numeroInteiro(teste, "sucessos"))
+						.append(", soma: ").append(numeroInteiro(teste, "somaNumerica"))
+						.append(" → ").append(teste.getBoolean("sucesso").orElse(false) ? "SUCESSO" : "FALHA");
+				linhas.add(linha.toString());
+			}
+		}
+		testesArea.setText(linhas.isEmpty() ? "Sem testes de perícia registrados." : String.join("\n", linhas));
 	}
 
 	private void atualizarHistorico(JsonObject publica, JsonObject payloadCompleto) {

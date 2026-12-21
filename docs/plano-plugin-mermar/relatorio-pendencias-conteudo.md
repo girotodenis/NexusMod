@@ -135,3 +135,41 @@ duplicar a família.
 - Continua pendente o catálogo oficial do mapa (adjacências, portos,
   nacionalidades, efeitos locais, locais de missão) e a definição textual das
   trilhas de recompensas/mercadores.
+
+## Rodadas, turnos, movimento e perícias (fase 06)
+
+- O ciclo de rodada executa e registra as etapas na ordem **trilha de
+  mercadores → compra do evento → ativação de NPCs → resolução do evento →
+  turnos**. Trilha de mercadores, ativação de NPCs e efeito do evento são
+  esqueletos via `GanchosPartida` (fases 09–10): a ordem e as janelas de
+  suspensão já são respeitadas e testadas. Sem carta de evento no baralho da
+  preparação, a partida encerra imediatamente (`motivoEncerramento =
+  SEM_CARTA_EVENTO`).
+- Cada turno tem até 3 ações principais (mover, rastrear, ação de porto) e a
+  ação de porto é limitada a 1 por turno. Passar encerra as ações restantes; ao
+  consumir a terceira ação o turno avança automaticamente. A ordem dos turnos
+  começa no primeiro jogador sorteado e segue a ordem dos participantes em cada
+  rodada.
+- O movimento aceita apenas zona adjacente ↔ zona e porto ↔ mar da própria
+  zona; porto → mar → zona adjacente → porto consome 3 ações. Com o mapa e os
+  capitães ainda em placeholder, as posições iniciais podem ficar pendentes e o
+  movimento é recusado com mensagem clara até a confirmação do mapa/origens.
+- Proibições de porto por recompensa usam a nacionalidade do porto (hoje
+  `DESCONHECIDA` nos portos placeholder) e têm o porto de origem como exceção;
+  `Port Royal` e demais exceções/efeitos locais permanecem no gancho
+  `excecaoPortoProibido` até confirmação. A trilha de recompensas aceita níveis
+  0–5 e será consumida na fase 09.
+- Ao sair de um porto, a carga excedente à capacidade atual do navio é
+  descartada automaticamente (mantendo as primeiras cartas); a escolha manual
+  de qual carga descartar/ordem específica ainda depende da regra aplicável.
+- `TestePericia` usa o dado de 6 faces da fase 02 (4 números + 2 caveiras),
+  somando valor da perícia e modificadores válidos (fornecidos por ganchos, não
+  pelo cliente), com critério explícito de sucesso, quantidade de sucessos e
+  desempate por soma numérica. Partidas reais usam `Dado.aleatorio()`; testes
+  injetam resultados fixos. O histórico de testes é público e auditável, sem
+  dados privados.
+- Janelas de suspensão (`JanelaSuspensao`) param a resolução no ponto correto
+  (início de rodada, entrada no mar, rastreio) e retomam pela opção escolhida
+  sem repetir efeitos/rolagens; decisões reativas podem ser resolvidas por
+  jogador fora do turno. A infraestrutura comporta uma decisão pendente por vez
+  e servirá às fases 09–11.

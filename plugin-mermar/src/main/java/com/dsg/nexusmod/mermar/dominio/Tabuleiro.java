@@ -43,7 +43,7 @@ public final class Tabuleiro {
 	private final Map<String, Ficha> mercadorPorZona;
 	private final List<Carta> missoesReveladas;
 	private final Map<String, Integer> gloriaPorJogador;
-	private final Map<String, List<String>> recompensasPorJogador;
+	private final Map<String, Map<Nacao, Integer>> recompensasPorJogador;
 	private final Map<String, Integer> reservas;
 	private final boolean placeholder;
 	private final Set<String> demandasReveladas = new LinkedHashSet<>();
@@ -102,13 +102,13 @@ public final class Tabuleiro {
 		this.placeholder = true;
 
 		Map<String, Integer> gloria = new LinkedHashMap<>();
-		Map<String, List<String>> recompensas = new LinkedHashMap<>();
+		Map<String, Map<Nacao, Integer>> recompensas = new LinkedHashMap<>();
 		for (String jogador : preparacao.jogadores()) {
 			gloria.put(jogador, preparacao.gloriaPublica(jogador));
-			recompensas.put(jogador, List.of());
+			recompensas.put(jogador, new LinkedHashMap<>());
 		}
 		this.gloriaPorJogador = Collections.unmodifiableMap(gloria);
-		this.recompensasPorJogador = Collections.unmodifiableMap(recompensas);
+		this.recompensasPorJogador = recompensas;
 
 		Map<String, Integer> reservasIniciais = new LinkedHashMap<>();
 		reservasIniciais.put("demandas", preparacao.fichasRestantes(TipoFicha.DEMANDA));
@@ -191,7 +191,14 @@ public final class Tabuleiro {
 		JsonObject.Builder recompensasPorJogadorJson = JsonObject.builder();
 		for (String jogador : gloriaPorJogador.keySet()) {
 			gloriaValores.put(jogador, BigDecimal.valueOf(gloriaPorJogador.get(jogador)));
-			recompensasPorJogadorJson.putStrings(jogador, recompensasPorJogador.getOrDefault(jogador, List.of()));
+			List<String> linhasRecompensa = new ArrayList<>();
+			for (Map.Entry<Nacao, Integer> entrada : recompensasPorJogador
+					.getOrDefault(jogador, Map.of()).entrySet()) {
+				if (entrada.getValue() != null && entrada.getValue() > 0) {
+					linhasRecompensa.add(entrada.getKey().name() + "=" + entrada.getValue());
+				}
+			}
+			recompensasPorJogadorJson.putStrings(jogador, linhasRecompensa);
 		}
 
 		JsonObject.Builder reservasJson = JsonObject.builder();
@@ -323,6 +330,28 @@ public final class Tabuleiro {
 
 	public Map<String, Integer> gloriaPorJogador() {
 		return gloriaPorJogador;
+	}
+
+	/** Nível de recompensa pública de um jogador contra uma nação (0 quando não procurado). */
+	public synchronized int recompensa(String jogadorId, Nacao nacao) {
+		if (nacao == null) {
+			return 0;
+		}
+		Map<Nacao, Integer> trilha = recompensasPorJogador.get(jogadorId);
+		return trilha == null ? 0 : trilha.getOrDefault(nacao, 0);
+	}
+
+	/** Atualiza a trilha de recompensas por nação; base para a fase 09. */
+	public synchronized void definirRecompensa(String jogadorId, Nacao nacao, int nivel) {
+		if (jogadorId == null || !recompensasPorJogador.containsKey(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
+					"Jogador não pertence ao tabuleiro: " + jogadorId);
+		}
+		Objects.requireNonNull(nacao, "nação da recompensa é obrigatória");
+		if (nivel < 0 || nivel > 5) {
+			throw new IllegalArgumentException("Nível de recompensa deve estar entre 0 e 5: " + nivel);
+		}
+		recompensasPorJogador.get(jogadorId).put(nacao, nivel);
 	}
 
 	public boolean placeholder() {

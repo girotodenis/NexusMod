@@ -136,6 +136,22 @@ public final class SessaoRede implements AutoCloseable {
 		return requireCliente().escolherNavio(navio);
 	}
 
+	public Envelope mover(String zona, String porto) throws IOException {
+		return requireCliente().mover(zona, porto);
+	}
+
+	public Envelope rastrear(String alvo) throws IOException {
+		return requireCliente().rastrear(alvo);
+	}
+
+	public Envelope acaoPorto() throws IOException {
+		return requireCliente().acaoPorto();
+	}
+
+	public Envelope passar() throws IOException {
+		return requireCliente().passar();
+	}
+
 	public void reenviar(Envelope envelope) throws IOException {
 		requireCliente().reenviar(envelope);
 	}

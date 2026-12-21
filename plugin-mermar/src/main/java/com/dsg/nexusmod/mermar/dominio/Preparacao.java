@@ -538,6 +538,19 @@ public final class Preparacao {
 		return baralhosCartas.getOrDefault(tipo, List.of()).size();
 	}
 
+	/**
+	 * Compra (remove do topo) a próxima carta do baralho do tipo informado.
+	 * Usado no início da rodada para o evento; vazio encerra a partida.
+	 */
+	public synchronized Optional<Carta> comprarCarta(TipoCarta tipo) {
+		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");
+		List<Carta> deck = baralhosCartas.get(tipo);
+		if (deck == null || deck.isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(deck.remove(0));
+	}
+
 	public synchronized int fichasRestantes(TipoFicha tipo) {
 		Objects.requireNonNull(tipo, "tipo de ficha é obrigatório");
 		return baralhosFichas.getOrDefault(tipo, List.of()).size();
