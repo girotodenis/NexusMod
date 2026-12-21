@@ -143,6 +143,12 @@ public class JPanelApp extends JPanel {
 	private ContentHost contentPanel;
 	/** Barra inferior com progresso e ações de rodapé. */
 	private FooterBar footerBar;
+	/** Ações de rodapé registradas por plugins, preservadas ao reconstruir a casca. */
+	private final List<FooterActionRegistration> footerActionRegistrations = new ArrayList<>();
+
+	/** Registro interno de ação de rodapé com o plugin de origem. */
+	private record FooterActionRegistration(String id, String pluginId, FooterActionDefinition action) {
+	}
 	/** Host de UI exposto ao controller raiz para manipular a casca da aplicação. */
 	private UiHost controllerRoot;
 	/** Barramento de eventos compartilhado com controllers e plugins. */
@@ -417,6 +423,11 @@ public class JPanelApp extends JPanel {
      * @param pluginId plugin de origem (pode ser {@code null})
      */
     public void addFooterAction(FooterActionDefinition action, String pluginId) {
+        if (action == null) {
+            return;
+        }
+        footerActionRegistrations.removeIf(entry -> Objects.equals(entry.id(), action.id()));
+        footerActionRegistrations.add(new FooterActionRegistration(action.id(), pluginId, action));
         if (footerBar != null) {
             footerBar.addFooterAction(action, pluginId);
         }
@@ -428,6 +439,7 @@ public class JPanelApp extends JPanel {
      * @param id identificador da ação
      */
     public void removeFooterAction(String id) {
+        footerActionRegistrations.removeIf(entry -> Objects.equals(entry.id(), id));
         if (footerBar != null) {
             footerBar.removeFooterAction(id);
         }
@@ -439,6 +451,7 @@ public class JPanelApp extends JPanel {
      * @param pluginId identificador do plugin
      */
     public void removeFooterActionsByPlugin(String pluginId) {
+        footerActionRegistrations.removeIf(entry -> Objects.equals(entry.pluginId(), pluginId));
         if (footerBar != null) {
             footerBar.removeFooterActionsByPlugin(pluginId);
         }
@@ -1968,6 +1981,9 @@ public class JPanelApp extends JPanel {
 
 		// Rodapé
 		footerBar = new FooterBar(eventBus, () -> controllerRoot);
+		for (FooterActionRegistration registration : footerActionRegistrations) {
+			footerBar.addFooterAction(registration.action(), registration.pluginId());
+		}
 		add(footerBar, BorderLayout.SOUTH);
 		
 		loadMenu();

@@ -405,4 +405,27 @@ class FooterActionsTest {
 		}
 		return found;
 	}
+
+	/**
+	 * Verifica que ações de rodapé contribuídas por plugins sobrevivem à
+	 * reconstrução da casca (troca de tema/Look &amp; Feel).
+	 *
+	 * @throws Exception se a execução na EDT for interrompida
+	 */
+	@Test
+	void acoesDeRodapeSobrevivemAoRebuildDaCasca() throws Exception {
+		onEdt(() -> {
+			JPanelApp app = new JPanelApp(FlatDarculaLaf.class);
+			app.addFooterAction(action("mermar.rodape.informacoes", 10, "Informações da partida"), "mermar");
+			assertNotNull(findLabelByTooltip(app, "Informações da partida"));
+
+			app.updateAll(FlatDarculaLaf.class);
+
+			assertNotNull(findLabelByTooltip(app, "Informações da partida"),
+					"ação de rodapé do plugin deve continuar visível após reconstruir a casca");
+			app.removeFooterActionsByPlugin("mermar");
+			app.updateAll(FlatDarculaLaf.class);
+			assertNull(findLabelByTooltip(app, "Informações da partida"));
+		});
+	}
 }
