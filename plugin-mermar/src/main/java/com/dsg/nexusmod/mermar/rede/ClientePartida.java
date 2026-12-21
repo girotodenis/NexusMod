@@ -441,6 +441,23 @@ public final class ClientePartida implements AutoCloseable {
 				.build());
 	}
 
+	public Envelope enterrarOuro(int quantidade) throws IOException {
+		if (quantidade <= 0) {
+			throw new IllegalArgumentException("Quantidade a enterrar deve ser positiva");
+		}
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_PORTO)
+				.put("atividade", com.dsg.nexusmod.mermar.dominio.AcaoPorto.ATIVIDADE_ENTERRAR_OURO)
+				.put("quantidade", java.math.BigDecimal.valueOf(quantidade))
+				.build());
+	}
+
+	public Envelope declararVitoria() throws IOException {
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_DECLARAR_VITORIA)
+				.build());
+	}
+
 	public Envelope resolverDecisao(String decisaoId, String opcao) throws IOException {
 		if (decisaoId == null || decisaoId.isBlank()) {
 			throw new IllegalArgumentException("Identificação da decisão é obrigatória");

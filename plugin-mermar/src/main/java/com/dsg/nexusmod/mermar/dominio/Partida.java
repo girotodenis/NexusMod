@@ -39,8 +39,12 @@ public final class Partida {
 	public static final String ACAO_PASSAR = "PASSAR";
 	public static final String ACAO_USAR_CARTA_GLORIA = "USAR_CARTA_GLORIA";
 	public static final String ACAO_APOSENTAR = "APOSENTAR";
-	public static final String MOTIVO_SEM_EVENTO = "SEM_CARTA_EVENTO";
-	public static final String MOTIVO_SEM_CAPITAO_SUBSTITUTO = "SEM_CAPITAO_SUBSTITUTO";
+	public static final String ACAO_DECLARAR_VITORIA = "DECLARAR_VITORIA";
+	public static final String ACAO_DECLARAR_META = ACAO_DECLARAR_VITORIA;
+	public static final String ACAO_ENTERRAR_OURO = "ENTERRAR_OURO";
+	public static final String MOTIVO_SEM_EVENTO = EncerramentoImediato.SEM_CARTA_EVENTO;
+	public static final String MOTIVO_SEM_CAPITAO_SUBSTITUTO = EncerramentoImediato.SEM_CAPITAO_SUBSTITUTO;
+	public static final String CONDICAO_DECLARACAO_VITORIA = "DECLARACAO_VITORIA";
 	public static final String OPCAO_PAGAR_DOIS = "PAGAR_2";
 	public static final String OPCAO_DESISTIR = "DESISTIR";
 	public static final int LIMITE_MAO_GLORIA = 4;
@@ -131,6 +135,74 @@ public final class Partida {
 					.put("jogador", jogadorId)
 					.put("descricao", descricao)
 					.put("opcoes", JsonArray.of(valores.toArray(JsonValue[]::new)))
+					.build();
+		}
+	}
+
+	public record DeclaracaoRegistrada(int rodada, String jogadorId, int gloriaPublica, int ouroEnterrado,
+			int pontosSecretos, int pontosTotais, int meta) {
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("rodada", BigDecimal.valueOf(rodada))
+					.put("jogador", jogadorId)
+					.put("gloriaPublica", BigDecimal.valueOf(gloriaPublica))
+					.put("ouroEnterrado", BigDecimal.valueOf(ouroEnterrado))
+					.put("pontosSecretos", BigDecimal.valueOf(pontosSecretos))
+					.put("pontosTotais", BigDecimal.valueOf(pontosTotais))
+					.put("meta", BigDecimal.valueOf(meta))
+					.put("verificada", true)
+					.build();
+		}
+	}
+
+	/** Pontuação de um jogador no resultado final, incluindo os pontos secretos. */
+	public record PontuacaoFinal(String jogadorId, int gloriaPublica, int ouroEnterrado, int pontosSecretos,
+			int pontosTotais, boolean atingiuMeta) {
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("jogador", jogadorId)
+					.put("gloriaPublica", BigDecimal.valueOf(gloriaPublica))
+					.put("ouroEnterrado", BigDecimal.valueOf(ouroEnterrado))
+					.put("pontosSecretos", BigDecimal.valueOf(pontosSecretos))
+					.put("pontosTotais", BigDecimal.valueOf(pontosTotais))
+					.put("atingiuMeta", atingiuMeta)
+					.build();
+		}
+	}
+
+	/** Resultado final com condição de encerramento, desempate e vencedores. */
+	public record ResultadoPartida(String condicaoEncerramento, String motivoEncerramento, String desempate,
+			List<String> vencedores, List<PontuacaoFinal> pontuacoes, int meta, int rodada,
+			List<String> declarantes, String detalhe) {
+
+		public ResultadoPartida {
+			condicaoEncerramento = condicaoEncerramento == null ? "" : condicaoEncerramento;
+			motivoEncerramento = motivoEncerramento == null ? "" : motivoEncerramento;
+			desempate = desempate == null ? DeclaracaoVitoria.Desempate.NENHUM.name() : desempate;
+			vencedores = List.copyOf(vencedores == null ? List.of() : vencedores);
+			pontuacoes = List.copyOf(pontuacoes == null ? List.of() : pontuacoes);
+			declarantes = List.copyOf(declarantes == null ? List.of() : declarantes);
+			detalhe = detalhe == null ? "" : detalhe;
+		}
+
+		public JsonObject paraJson() {
+			List<JsonValue> pontuacoesJson = new ArrayList<>(pontuacoes.size());
+			for (PontuacaoFinal pontuacao : pontuacoes) {
+				pontuacoesJson.add(pontuacao.paraJson());
+			}
+			return JsonObject.builder()
+					.put("condicaoEncerramento", condicaoEncerramento)
+					.put("motivoEncerramento", motivoEncerramento)
+					.put("desempate", desempate)
+					.putStrings("vencedores", vencedores)
+					.put("vencedor", vencedores.isEmpty() ? "" : vencedores.get(0))
+					.put("pontuacoes", JsonArray.of(pontuacoesJson.toArray(JsonValue[]::new)))
+					.put("meta", BigDecimal.valueOf(meta))
+					.put("rodada", BigDecimal.valueOf(rodada))
+					.putStrings("declarantes", declarantes)
+					.put("detalhe", detalhe)
 					.build();
 		}
 	}
@@ -304,6 +376,7 @@ public final class Partida {
 	private final Map<String, JsonObject> estadosPrivados = new LinkedHashMap<>();
 	private final Map<String, PosicaoNavio> posicoesNavios = new LinkedHashMap<>();
 	private final Map<String, Integer> ouroEnterrado = new LinkedHashMap<>();
+	private final List<DeclaracaoRegistrada> declaracoesVitoria = new ArrayList<>();
 	private final Map<String, Integer> turnosJogados = new LinkedHashMap<>();
 	private final Map<String, UltimaCompra> ultimaCompraPorJogador = new LinkedHashMap<>();
 	private final Set<String> comprasComGloria = new HashSet<>();
@@ -339,6 +412,8 @@ public final class Partida {
 	private Turno turnoAtual;
 	private AcaoPorto acaoPortoAtual;
 	private InterpretacaoPrecoCompra interpretacaoPreco = InterpretacaoPrecoCompra.OFERTA;
+	private int metaVitoria = DeclaracaoVitoria.META_PADRAO;
+	private ResultadoPartida resultado;
 	private String motivoEncerramento = "";
 	private long proximoTesteId = 1;
 	private long proximoIdDecisao = 1;
@@ -436,6 +511,11 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 					"Comando deve informar 'acao'");
 		}
+		if ("DECLARAR".equalsIgnoreCase(acao) || "DECLARAR_META".equalsIgnoreCase(acao)) {
+			acao = ACAO_DECLARAR_VITORIA;
+		} else if ("ENTERRAR".equalsIgnoreCase(acao)) {
+			acao = ACAO_ENTERRAR_OURO;
+		}
 		if (preparacao != null && Preparacao.ACAO_ESCOLHER_NAVIO.equals(acao)) {
 			if (!preparacao.revelada()) {
 				return aplicarComandoPreparacao(jogadorId, sequencia, acao, comando);
@@ -491,24 +571,29 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
 						"Não existe decisão pendente para resolver");
 			}
-			if (!(ACAO_USAR_CARTA_GLORIA.equals(acao) && contextoUso != ContextoUso.FORA_COMBATE)) {
+			boolean declaracaoVitoria = ACAO_DECLARAR_VITORIA.equals(acao);
+			if (!declaracaoVitoria
+					&& !(ACAO_USAR_CARTA_GLORIA.equals(acao) && contextoUso != ContextoUso.FORA_COMBATE)) {
 				exigirTurnoDe(jogadorId, sequencia);
 			}
 			ResultadoAcao resultadoAcao = switch (acao) {
 				case ACAO_MOVER -> executarMovimento(jogadorId, sequencia, comando);
 				case ACAO_RASTREAR -> executarRastreio(jogadorId, sequencia, comando);
 				case ACAO_PORTO -> executarAcaoPorto(jogadorId, sequencia, comando);
+				case ACAO_ENTERRAR_OURO -> executarAcaoPorto(jogadorId, sequencia,
+						comandoComAtividade(comando, AcaoPorto.ATIVIDADE_ENTERRAR_OURO));
 				case ACAO_PASSAR -> executarPassar(jogadorId);
 				case ACAO_USAR_CARTA_GLORIA -> executarUsoCartaGloria(jogadorId, sequencia, comando);
 				case ACAO_APOSENTAR -> executarAposentadoria(jogadorId, sequencia);
+				case ACAO_DECLARAR_VITORIA -> executarDeclaracaoVitoria(jogadorId, sequencia);
 				default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 						"Ação desconhecida no turno: " + acao);
 			};
 			detalhePublico = resultadoAcao.detalhePublico();
 			extra = resultadoAcao.extra();
 			encerrarTurno = resultadoAcao.encerrarTurno();
-			acaoDeTurnoExecutada = true;
-			if (turnoAtual != null) {
+			acaoDeTurnoExecutada = !declaracaoVitoria;
+			if (!declaracaoVitoria && turnoAtual != null) {
 				turnoAtual.marcarAcaoExecutada();
 			}
 		}
@@ -547,6 +632,17 @@ public final class Partida {
 	}
 
 	private record ResultadoAcao(String detalhePublico, JsonObject extra, boolean encerrarTurno) {
+	}
+
+	private static JsonObject comandoComAtividade(JsonObject comando, String atividade) {
+		JsonObject.Builder builder = JsonObject.builder();
+		if (comando != null) {
+			for (String chave : comando.keys()) {
+				builder.put(chave, comando.get(chave));
+			}
+		}
+		builder.put("atividade", atividade);
+		return builder.build();
 	}
 
 	private void exigirTurnoDe(String jogadorId, long sequencia) {
@@ -1408,6 +1504,17 @@ public final class Partida {
 			JsonObject extra = extraPorto(servicosPortoJson());
 			return new ResultadoAcao("Ação de porto em " + portoId, extra, false);
 		}
+		if ("ENTERRAR".equals(atividade) || "ENTERRAR_OURO_NO_PORTO".equals(atividade)) {
+			atividade = AcaoPorto.ATIVIDADE_ENTERRAR_OURO;
+		}
+		if (AcaoPorto.ATIVIDADE_ENTERRAR_OURO.equals(atividade)) {
+			Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+			String portoOrigem = capitao == null ? "" : capitao.portoOrigem();
+			if (capitao == null || !OuroEnterrado.podeEnterrar(portoId, portoOrigem)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_ENTERRO_INVALIDO,
+						"Ouro só pode ser enterrado no porto de origem do capitão (" + portoOrigem + ")");
+			}
+		}
 		if (!turnoAtual.acaoPortoUtilizada()) {
 			abrirAcaoPorto(jogadorId, posicao);
 			turnoAtual.registrarAcaoPorto();
@@ -1420,6 +1527,7 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ATIVIDADE_EM_ANDAMENTO,
 					"Conclua a consulta de compra antes de iniciar outra atividade");
 		}
+		atualizarPreferenciaOuro(comando);
 		return switch (atividade) {
 			case AcaoPorto.ATIVIDADE_VENDER -> executarVendaPorto(jogadorId, sequencia, comando, posicao);
 			case AcaoPorto.ATIVIDADE_COMPRAR -> executarCompraPorto(jogadorId, sequencia, comando, posicao);
@@ -1430,9 +1538,83 @@ public final class Partida {
 			case AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR -> executarInvestigarRumorPorto(jogadorId, sequencia, comando,
 					posicao);
 			case AcaoPorto.ATIVIDADE_ESPECIALISTA -> executarEspecialistaPorto(jogadorId, sequencia, comando, posicao);
+			case AcaoPorto.ATIVIDADE_ENTERRAR_OURO -> executarEnterroOuro(jogadorId, sequencia, comando, posicao);
 			default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 					"Atividade de porto desconhecida: " + atividade);
 		};
+	}
+
+	private void atualizarPreferenciaOuro(JsonObject comando) {
+		if (acaoPortoAtual == null || comando == null) {
+			return;
+		}
+		if (comando.getBoolean("usarOuroEnterrado").isPresent()) {
+			acaoPortoAtual.definirPreferirOuroEnterrado(comando.getBoolean("usarOuroEnterrado").get());
+		}
+		String fonte = comando.getString("fonteOuro").map(String::trim).orElse("");
+		if (!fonte.isEmpty()) {
+			acaoPortoAtual.definirPreferirOuroEnterrado("ENTERRADO".equalsIgnoreCase(fonte)
+					|| "OURO_ENTERRADO".equalsIgnoreCase(fonte));
+		}
+	}
+
+	private ResultadoAcao executarEnterroOuro(String jogadorId, long sequencia, JsonObject comando,
+			PosicaoNavio posicao) {
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		String portoOrigem = capitao == null ? "" : capitao.portoOrigem();
+		if (capitao == null || !OuroEnterrado.podeEnterrar(posicao.portoId(), portoOrigem)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_ENTERRO_INVALIDO,
+					"Ouro só pode ser enterrado no porto de origem do capitão (" + portoOrigem + ")");
+		}
+		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_ENTERRAR_OURO);
+		int quantidade = quantidadeOuro(comando);
+		if (quantidade <= 0) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_ENTERRO_INVALIDO,
+					"Informe uma quantidade positiva de ouro a enterrar");
+		}
+		int aBordo = ouroDe(jogadorId);
+		if (quantidade > aBordo) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro a bordo insuficiente para enterrar: pedido " + quantidade + ", disponível " + aBordo);
+		}
+		int total = ouroEnterrado.getOrDefault(jogadorId, 0) + quantidade;
+		ouroEnterrado.put(jogadorId, total);
+		definirOuro(jogadorId, aBordo - quantidade);
+		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_ENTERRAR_OURO);
+		int pontos = OuroEnterrado.pontosSecretos(total);
+		registrarEventoPublico(jogadorId, "ENTERRO_OURO",
+				"Anúncio público: enterro de ouro (quantia não revelada)");
+		registrarMensagemPrivada(jogadorId, "Ouro enterrado: " + quantidade + "; total enterrado: " + total
+				+ "; pontos secretos: " + pontos);
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_ENTERRAR_OURO)
+				.put("quantidadeEnterrada", BigDecimal.valueOf(quantidade))
+				.put("ouroEnterrado", BigDecimal.valueOf(total))
+				.put("pontosSecretos", BigDecimal.valueOf(pontos))
+				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)))
+				.build());
+		return new ResultadoAcao("Enterrou ouro no porto de origem (quantia não revelada)", extra, false);
+	}
+
+	private static int quantidadeOuro(JsonObject comando) {
+		if (comando == null) {
+			return 0;
+		}
+		for (String chave : List.of("quantidade", "quantidadeOuro", "quantia", "ouro", "valor")) {
+			Optional<BigDecimal> numero = comando.getNumber(chave);
+			if (numero.isPresent()) {
+				return numero.get().intValue();
+			}
+			Optional<String> texto = comando.getString(chave);
+			if (texto.isPresent()) {
+				try {
+					return new BigDecimal(texto.get().trim()).intValue();
+				} catch (RuntimeException ignored) {
+					// valor textual inválido é tratado como quantidade zero
+				}
+			}
+		}
+		return 0;
 	}
 
 	private void abrirAcaoPorto(String jogadorId, PosicaoNavio posicao) {
@@ -1460,7 +1642,8 @@ public final class Partida {
 				.putStrings("atividades", List.of(AcaoPorto.ATIVIDADE_VENDER, AcaoPorto.ATIVIDADE_COMPRAR,
 						AcaoPorto.ATIVIDADE_ESTALEIRO, AcaoPorto.ATIVIDADE_RECRUTAR,
 						AcaoPorto.ATIVIDADE_MISSAO, AcaoPorto.ATIVIDADE_RUMOR,
-						AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR, AcaoPorto.ATIVIDADE_ESPECIALISTA))
+						AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR, AcaoPorto.ATIVIDADE_ESPECIALISTA,
+						AcaoPorto.ATIVIDADE_ENTERRAR_OURO))
 				.putStrings("servicosEstaleiro", List.of(AcaoPorto.SERVICO_COMPRAR_NAVIO,
 						AcaoPorto.SERVICO_REPARAR, AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL))
 				.put("ordemVenda", "VENDER deve ser a primeira atividade, se houver venda")
@@ -1647,13 +1830,12 @@ public final class Partida {
 					.put("precoUnitario", BigDecimal.valueOf(preco))
 					.build());
 		}
-		int ouro = ouroDe(jogadorId);
-		if (total > ouro) {
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (total > disponivel) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
-					"Ouro insuficiente para a compra: custo " + total + ", disponível " + ouro);
+					"Ouro insuficiente para a compra: custo " + total + ", disponível " + disponivel);
 		}
-		int ouroDepois = ouro - total;
-		definirOuro(jogadorId, ouroDepois);
+		int ouroDepois = debitarOuroNoPorto(jogadorId, total);
 		List<Carga> carga = cargaDe(jogadorId);
 		for (AcaoPorto.ItemOferta item : escolhidos) {
 			carga.add(new Carga(item.id(), item.mercadoria()));
@@ -1810,18 +1992,17 @@ public final class Partida {
 		}
 		int valorCompra = tipo.precoCompra();
 		int custoLiquido = valorCompra - valorVenda;
-		int ouro = ouroDe(jogadorId);
-		if (custoLiquido > ouro) {
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (custoLiquido > disponivel) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
 					"Ouro insuficiente para comprar " + tipo.rotulo() + ": custo líquido " + custoLiquido
-							+ ", disponível " + ouro);
+							+ ", disponível " + disponivel);
 		}
 		int tripulacaoAntes = tripulacaoAtualDe(jogadorId);
 		redistribuirModificacoesJogador(jogadorId, mods);
 		Navio novo = NaviosIniciais.criarDoTipo("NAVIO-" + jogadorId, tipo);
 		preparacao.substituirNavio(jogadorId, novo);
-		int ouroDepois = ouro - custoLiquido;
-		definirOuro(jogadorId, ouroDepois);
+		int ouroDepois = debitarOuroNoPorto(jogadorId, custoLiquido);
 		int tripulacaoDepois = Math.min(Math.max(0, tripulacaoAntes), novo.tripulacao());
 		definirTripulacaoAtual(jogadorId, tripulacaoDepois);
 		limparDanos(jogadorId);
@@ -1881,15 +2062,14 @@ public final class Partida {
 					"Quantidade de pontos a reparar inválida: " + pontos + " (dano atual " + danoAtual + ")");
 		}
 		int custo = pontos * 2;
-		int ouro = ouroDe(jogadorId);
-		if (ouro < custo) {
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (disponivel < custo) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
 					"Ouro insuficiente para reparar " + pontos + " ponto(s): custo " + custo + ", disponível "
-							+ ouro);
+							+ disponivel);
 		}
 		definirDano(jogadorId, local, danoAtual - pontos);
-		int ouroDepois = ouro - custo;
-		definirOuro(jogadorId, ouroDepois);
+		int ouroDepois = debitarOuroNoPorto(jogadorId, custo);
 		acaoPortoAtual.registrar(chave);
 		JsonObject extra = extraPorto(JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
@@ -1927,10 +2107,11 @@ public final class Partida {
 					"Limite de " + TipoModificacao.LIMITE_POR_EMBARCACAO + " modificações por embarcação");
 		}
 		int custo = 3;
-		int ouro = ouroDe(jogadorId);
-		if (ouro < custo) {
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (disponivel < custo) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
-					"Ouro insuficiente para comprar a modificação: custo " + custo + ", disponível " + ouro);
+					"Ouro insuficiente para comprar a modificação: custo " + custo + ", disponível "
+							+ disponivel);
 		}
 		Navio atual = preparacao.navio(jogadorId);
 		int tripulacaoAntes = tripulacaoAtualDe(jogadorId);
@@ -1942,8 +2123,7 @@ public final class Partida {
 		List<TipoModificacao> novos = new ArrayList<>(mods);
 		novos.add(tipo);
 		definirModificacoes(jogadorId, novos);
-		int ouroDepois = ouro - custo;
-		definirOuro(jogadorId, ouroDepois);
+		int ouroDepois = debitarOuroNoPorto(jogadorId, custo);
 		tabuleiro.removerModificacao(portoId);
 		preparacao.removerModificacaoDoPorto(portoId);
 		redistribuirModificacoesPendentes();
@@ -1970,7 +2150,6 @@ public final class Partida {
 					"Informe a arma especial no campo 'arma'");
 		}
 		List<String> armas = new ArrayList<>(armasDe(jogadorId));
-		int ouro = ouroDe(jogadorId);
 		int valor;
 		if ("COMPRAR".equals(operacao)) {
 			if (armas.contains(armaId)) {
@@ -1978,9 +2157,11 @@ public final class Partida {
 						"É permitido possuir apenas uma arma especial de cada tipo: " + armaId);
 			}
 			valor = 3;
-			if (ouro < valor) {
+			int disponivel = saldoDisponivelNoPorto(jogadorId);
+			if (disponivel < valor) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
-						"Ouro insuficiente para comprar a arma especial: custo " + valor + ", disponível " + ouro);
+						"Ouro insuficiente para comprar a arma especial: custo " + valor + ", disponível "
+								+ disponivel);
 			}
 			Optional<Carta> retirada = preparacao.retirarCarta(TipoCarta.ARMA_ESPECIAL, armaId);
 			if (retirada.isEmpty()) {
@@ -1989,8 +2170,7 @@ public final class Partida {
 			}
 			armas.add(armaId);
 			definirArmas(jogadorId, armas);
-			int ouroDepois = ouro - valor;
-			definirOuro(jogadorId, ouroDepois);
+			int ouroDepois = debitarOuroNoPorto(jogadorId, valor);
 			acaoPortoAtual.registrar(chave);
 			JsonObject extra = extraPorto(JsonObject.builder()
 					.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
@@ -2013,7 +2193,7 @@ public final class Partida {
 			definirArmas(jogadorId, armas);
 			Carta carta = cartaPorId(TipoCarta.ARMA_ESPECIAL, armaId);
 			preparacao.devolverCarta(TipoCarta.ARMA_ESPECIAL, carta);
-			int ouroDepois = ouro + valor;
+			int ouroDepois = ouroDe(jogadorId) + valor;
 			definirOuro(jogadorId, ouroDepois);
 			acaoPortoAtual.registrar(chave);
 			JsonObject extra = extraPorto(JsonObject.builder()
@@ -2065,7 +2245,7 @@ public final class Partida {
 		testesPericia.add(teste);
 		int contratados = 0;
 		int custo = 0;
-		int ouro = ouroDe(jogadorId);
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (teste.sucesso()) {
 			contratados = faltantes;
 			if (contratados > 0) {
@@ -2073,12 +2253,12 @@ public final class Partida {
 				sincronizarDanoTripulacao(jogadorId);
 			}
 		} else if (solicitados > 0) {
-			contratados = Math.min(solicitados, ouro / 2);
+			contratados = Math.min(solicitados, disponivel / 2);
 			custo = contratados * 2;
 			if (contratados > 0) {
 				definirTripulacaoAtual(jogadorId, atual + contratados);
 				sincronizarDanoTripulacao(jogadorId);
-				definirOuro(jogadorId, ouro - custo);
+				debitarOuroNoPorto(jogadorId, custo);
 			}
 		}
 		int ouroDepois = ouroDe(jogadorId);
@@ -2698,16 +2878,16 @@ public final class Partida {
 					"Operação de rumor desconhecida: " + operacao);
 		}
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RUMOR);
-		int ouro = ouroDe(jogadorId);
-		if (ouro < CUSTO_RUMOR) {
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (disponivel < CUSTO_RUMOR) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
-					"Ouro insuficiente para obter rumor: custo " + CUSTO_RUMOR + ", disponível " + ouro);
+					"Ouro insuficiente para obter rumor: custo " + CUSTO_RUMOR + ", disponível " + disponivel);
 		}
 		if (preparacao == null || preparacao.cartasRestantes(TipoCarta.RUMOR) == 0) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.CONTEUDO_INSUFICIENTE,
 					"Baralho de rumores esgotado");
 		}
-		definirOuro(jogadorId, ouro - CUSTO_RUMOR);
+		debitarOuroNoPorto(jogadorId, CUSTO_RUMOR);
 		TestePericia teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, AcaoPorto.ATIVIDADE_RUMOR);
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RUMOR);
 		JsonObject.Builder extraBuilder = JsonObject.builder()
@@ -2912,7 +3092,7 @@ public final class Partida {
 					false);
 		}
 		int ouro = ouroDe(jogadorId);
-		if (ouro < CUSTO_ESPECIALISTA_FALHA) {
+		if (saldoDisponivelNoPorto(jogadorId) < CUSTO_ESPECIALISTA_FALHA) {
 			registrarMensagemPrivada(jogadorId,
 					"Falha no teste de Liderança e ouro insuficiente para contratar " + cartaIdFinal);
 			return new ResultadoAcao("Falha no teste de Liderança; sem ouro para pagar 2 ouros",
@@ -2930,8 +3110,9 @@ public final class Partida {
 		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
 				"Falha no teste de Liderança: pagar 2 ouros para contratar " + cartaIdFinal + " ou desistir",
 				List.of(OPCAO_PAGAR_DOIS, OPCAO_DESISTIR), opcao -> {
-					if (OPCAO_PAGAR_DOIS.equals(opcao) && ouroDe(jogadorId) >= CUSTO_ESPECIALISTA_FALHA) {
-						definirOuro(jogadorId, ouroDe(jogadorId) - CUSTO_ESPECIALISTA_FALHA);
+					if (OPCAO_PAGAR_DOIS.equals(opcao)
+							&& saldoDisponivelNoPorto(jogadorId) >= CUSTO_ESPECIALISTA_FALHA) {
+						debitarOuroNoPorto(jogadorId, CUSTO_ESPECIALISTA_FALHA);
 						contratarEspecialista(jogadorId, carta);
 						registrarEventoPublico(jogadorId, "ESPECIALISTA",
 								"Especialista " + cartaIdFinal + " contratado por 2 ouros");
@@ -3050,7 +3231,11 @@ public final class Partida {
 			iniciarTurno(rodadaAtual.jogadorAtual());
 		} else {
 			finalizarRodadaAtual();
-			iniciarNovaRodada();
+			if (!declaracoesVitoria.isEmpty()) {
+				finalizarPorDeclaracaoVitoria();
+			} else {
+				iniciarNovaRodada();
+			}
 		}
 	}
 
@@ -3253,6 +3438,8 @@ public final class Partida {
 				.put("aguardandoDecisaoDe", decisaoPendente == null ? "" : decisaoPendente.jogadorId())
 				.put("aguardandoJogador", decisaoPendente == null ? "" : decisaoPendente.jogadorId())
 				.put("motivoEncerramento", motivoEncerramento)
+				.put("condicaoEncerramento", resultado == null ? "" : resultado.condicaoEncerramento())
+				.put("desempateUtilizado", resultado == null ? "" : resultado.desempate())
 				.putStrings("ordemTurnos", rodadaAtual == null ? List.of() : rodadaAtual.ordem())
 				.put("etapasRodada", rodadaAtual == null ? JsonArray.empty() : rodadaAtual.etapasJson())
 				.put("eventoAtual", rodadaAtual == null ? null : rodadaAtual.eventoJson())
@@ -3286,6 +3473,19 @@ public final class Partida {
 		builder.put("limiteMaoGloria", BigDecimal.valueOf(LIMITE_MAO_GLORIA));
 		builder.put("capitaesMortos", JsonArray.ofStrings(List.copyOf(capitaesMortos)));
 		builder.put("capitaesEmSucessao", JsonArray.ofStrings(List.copyOf(sucessoesPendentes.keySet())));
+		if (!declaracoesVitoria.isEmpty()) {
+			List<JsonValue> declaracoesJson = new ArrayList<>(declaracoesVitoria.size());
+			for (DeclaracaoRegistrada declaracao : declaracoesVitoria) {
+				declaracoesJson.add(declaracao.paraJson());
+			}
+			builder.put("declaracoesVitoria", JsonArray.of(declaracoesJson.toArray(JsonValue[]::new)));
+			builder.put("declaracaoVitoria",
+					declaracoesVitoria.get(declaracoesVitoria.size() - 1).paraJson());
+		}
+		if (resultado != null) {
+			builder.put("resultado", resultado.paraJson());
+			builder.putStrings("vencedores", resultado.vencedores());
+		}
 		return new VisaoPublica(builder.build());
 	}
 
@@ -3417,7 +3617,12 @@ public final class Partida {
 		for (Map.Entry<String, JsonValue> entrada : valores.entrySet()) {
 			builder.put(entrada.getKey(), entrada.getValue());
 		}
-		builder.put("ouroEnterrado", BigDecimal.valueOf(ouroEnterrado.getOrDefault(jogadorId, 0)));
+		int enterrado = ouroEnterrado.getOrDefault(jogadorId, 0);
+		int secretos = OuroEnterrado.pontosSecretos(enterrado);
+		builder.put("ouroEnterrado", BigDecimal.valueOf(enterrado));
+		builder.put("pontosSecretos", BigDecimal.valueOf(secretos));
+		builder.put("pontuacaoTotal", BigDecimal.valueOf(
+				(tabuleiro == null ? 0 : tabuleiro.gloriaPorJogador().getOrDefault(jogadorId, 0)) + secretos));
 		return builder.build();
 	}
 
@@ -4298,6 +4503,9 @@ public final class Partida {
 	}
 
 	public synchronized Combate iniciarCombateNaval(String agressorId, String defensorId) {
+		if (encerrada) {
+			throw new RegraJogoException(RegraJogoException.PARTIDA_ENCERRADA, "A partida já foi encerrada");
+		}
 		if (decisaoPendente != null) {
 			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
 					"Existe decisão pendente: conclua a janela atual antes de iniciar combate");
@@ -4324,6 +4532,9 @@ public final class Partida {
 	public synchronized Tripulacao iniciarCombateTripulacao(String jogadorId, String adversarioId,
 			int tripulacaoAdversario, int liderancaAdversario) {
 		validarJogador(jogadorId);
+		if (encerrada) {
+			throw new RegraJogoException(RegraJogoException.PARTIDA_ENCERRADA, "A partida já foi encerrada");
+		}
 		String adversario = adversarioId == null || adversarioId.isBlank() ? "ADVERSARIO" : adversarioId.trim();
 		if (adversario.equals(jogadorId)) {
 			throw new RegraJogoException(RegraJogoException.COMBATE_INVALIDO,
@@ -4362,6 +4573,9 @@ public final class Partida {
 	public synchronized Tripulacao iniciarCombateTripulacaoEntreJogadores(String primeiroId, String segundoId) {
 		validarJogador(primeiroId);
 		validarJogador(segundoId);
+		if (encerrada) {
+			throw new RegraJogoException(RegraJogoException.PARTIDA_ENCERRADA, "A partida já foi encerrada");
+		}
 		if (primeiroId.equals(segundoId)) {
 			throw new RegraJogoException(RegraJogoException.COMBATE_INVALIDO,
 					"Jogadores do combate de tripulação devem ser distintos");
@@ -5671,10 +5885,77 @@ public final class Partida {
 
 	private void encerrarSemSubstituto() {
 		if (!encerrada) {
-			motivoEncerramento = MOTIVO_SEM_CAPITAO_SUBSTITUTO;
-			encerrada = true;
-			versao++;
+			finalizarPorEncerramentoImediato(MOTIVO_SEM_CAPITAO_SUBSTITUTO);
 		}
+	}
+
+	private List<PontuacaoFinal> pontuacoesAtuais() {
+		List<PontuacaoFinal> pontuacoes = new ArrayList<>(jogadores.size());
+		for (String jogador : jogadores) {
+			int gloria = gloriaPublica(jogador);
+			int enterrado = ouroEnterrado.getOrDefault(jogador, 0);
+			int secretos = OuroEnterrado.pontosSecretos(enterrado);
+			int total = gloria + secretos;
+			pontuacoes.add(new PontuacaoFinal(jogador, gloria, enterrado, secretos, total,
+					total >= metaVitoria));
+		}
+		return pontuacoes;
+	}
+
+	private List<DeclaracaoVitoria.Pontuacao> pontuacoesParaRegra() {
+		List<DeclaracaoVitoria.Pontuacao> pontuacoes = new ArrayList<>(jogadores.size());
+		for (String jogador : jogadores) {
+			pontuacoes.add(new DeclaracaoVitoria.Pontuacao(jogador, gloriaPublica(jogador),
+					ouroEnterrado.getOrDefault(jogador, 0)));
+		}
+		return pontuacoes;
+	}
+
+	private List<String> declarantesAtuais() {
+		return declaracoesVitoria.stream().map(DeclaracaoRegistrada::jogadorId).toList();
+	}
+
+	private static String detalheResultado(String condicao, DeclaracaoVitoria.Desempate desempate,
+			List<String> vencedores) {
+		String vencedor = vencedores.isEmpty() ? "sem vencedor" : String.join(", ", vencedores);
+		return "Encerramento (" + condicao + "): vencedor(es) " + vencedor + "; desempate " + desempate.name();
+	}
+
+	private String detalheDeclaracao(DeclaracaoRegistrada declaracao) {
+		return "Declarou vitória: glória pública " + declaracao.gloriaPublica() + " + "
+				+ declaracao.pontosSecretos() + " ponto(s) secreto(s) = " + declaracao.pontosTotais()
+				+ " (ouro enterrado " + declaracao.ouroEnterrado() + ", meta " + declaracao.meta() + ")";
+	}
+
+	private void finalizarPorDeclaracaoVitoria() {
+		DeclaracaoVitoria.Resultado resolucao = DeclaracaoVitoria.resolver(pontuacoesParaRegra(), metaVitoria);
+		int numeroRodada = rodadaAtual == null ? 0 : rodadaAtual.numero();
+		List<PontuacaoFinal> pontuacoes = pontuacoesAtuais();
+		String detalhe = detalheResultado(CONDICAO_DECLARACAO_VITORIA, resolucao.desempate(),
+				resolucao.vencedores());
+		resultado = new ResultadoPartida(CONDICAO_DECLARACAO_VITORIA, CONDICAO_DECLARACAO_VITORIA,
+				resolucao.desempate().name(), resolucao.vencedores(), pontuacoes, metaVitoria,
+				numeroRodada, declarantesAtuais(), detalhe);
+		motivoEncerramento = CONDICAO_DECLARACAO_VITORIA;
+		encerrada = true;
+		turnoAtual = null;
+		eventos.add(new Evento(0, jogadores.get(0), "FIM_DE_JOGO", detalhe));
+		versao++;
+	}
+
+	private void finalizarPorEncerramentoImediato(String motivo) {
+		EncerramentoImediato.Resultado resolucao = EncerramentoImediato.resolver(motivo, pontuacoesParaRegra());
+		int numeroRodada = rodadaAtual == null ? 0 : rodadaAtual.numero();
+		List<PontuacaoFinal> pontuacoes = pontuacoesAtuais();
+		String detalhe = detalheResultado(resolucao.condicao().name(), resolucao.desempate(),
+				resolucao.vencedores());
+		resultado = new ResultadoPartida(resolucao.condicao().name(), motivo, resolucao.desempate().name(),
+				resolucao.vencedores(), pontuacoes, metaVitoria, numeroRodada, declarantesAtuais(), detalhe);
+		motivoEncerramento = motivo;
+		encerrada = true;
+		turnoAtual = null;
+		eventos.add(new Evento(0, jogadores.get(0), "FIM_DE_JOGO", detalhe));
+		versao++;
 	}
 
 	private ResultadoAcao executarAposentadoria(String jogadorId, long sequencia) {
@@ -5716,6 +5997,73 @@ public final class Partida {
 		versao++;
 		return new ResultadoAcao("Capitão de " + jogadorId
 				+ " aposentou-se; sucessão preparada para o próximo turno", extra.build(), true);
+	}
+
+	private ResultadoAcao executarDeclaracaoVitoria(String jogadorId, long sequencia) {
+		DeclaracaoRegistrada declaracao = registrarDeclaracaoVitoria(jogadorId, sequencia);
+		JsonObject extra = JsonObject.builder()
+				.put("declaracaoVitoria", declaracao.paraJson())
+				.put("gloriaPublica", BigDecimal.valueOf(declaracao.gloriaPublica()))
+				.put("ouroEnterrado", BigDecimal.valueOf(declaracao.ouroEnterrado()))
+				.put("pontosSecretos", BigDecimal.valueOf(declaracao.pontosSecretos()))
+				.put("pontosTotais", BigDecimal.valueOf(declaracao.pontosTotais()))
+				.put("meta", BigDecimal.valueOf(declaracao.meta()))
+				.put("rodadaFinalDeclarada", BigDecimal.valueOf(declaracao.rodada()))
+				.build();
+		return new ResultadoAcao(detalheDeclaracao(declaracao), extra, false);
+	}
+
+	private DeclaracaoRegistrada registrarDeclaracaoVitoria(String jogadorId, Long sequencia) {
+		if (encerrada || resultado != null) {
+			rejeitarDeclaracao(jogadorId, sequencia, RegraJogoException.PARTIDA_ENCERRADA,
+					"A partida já foi encerrada");
+		}
+		if (preparacao != null && !preparacao.revelada()) {
+			rejeitarDeclaracao(jogadorId, sequencia, RegraJogoException.DECLARACAO_INVALIDA,
+					"Declaração de vitória exige preparação revelada");
+		}
+		if (declaracoesVitoria.stream().anyMatch(declaracao -> declaracao.jogadorId().equals(jogadorId))) {
+			rejeitarDeclaracao(jogadorId, sequencia, RegraJogoException.DECLARACAO_INVALIDA,
+					"Jogador já declarou vitória nesta partida: " + jogadorId);
+		}
+		int gloria = gloriaPublica(jogadorId);
+		int enterrado = ouroEnterrado.getOrDefault(jogadorId, 0);
+		int secretos = OuroEnterrado.pontosSecretos(enterrado);
+		int total = gloria + secretos;
+		if (!DeclaracaoVitoria.elegivel(gloria, enterrado, metaVitoria)) {
+			rejeitarDeclaracao(jogadorId, sequencia, RegraJogoException.DECLARACAO_INVALIDA,
+					"Jogador ainda não atingiu a meta " + metaVitoria + ": glória pública " + gloria
+							+ " + pontos secretos " + secretos + " = " + total);
+		}
+		DeclaracaoRegistrada declaracao = new DeclaracaoRegistrada(
+				rodadaAtual == null ? 0 : rodadaAtual.numero(), jogadorId, gloria, enterrado, secretos,
+				total, metaVitoria);
+		declaracoesVitoria.add(declaracao);
+		return declaracao;
+	}
+
+	private void rejeitarDeclaracao(String jogadorId, Long sequencia, String codigo, String mensagem) {
+		if (sequencia == null) {
+			throw new RegraJogoException(codigo, mensagem);
+		}
+		throw registrarRejeicao(jogadorId, sequencia, codigo, mensagem);
+	}
+
+	/**
+	 * Declara vitória fora do fluxo de comando (útil para integrações e testes):
+	 * registra a declaração, revela o necessário para verificá-la e mantém a
+	 * partida ativa até o fim da rodada.
+	 */
+	public synchronized DeclaracaoRegistrada declararVitoria(String jogadorId) {
+		validarJogador(jogadorId);
+		if (encerrada || resultado != null) {
+			throw new RegraJogoException(RegraJogoException.PARTIDA_ENCERRADA, "A partida já foi encerrada");
+		}
+		sincronizarAndamentoComPreparacao();
+		DeclaracaoRegistrada declaracao = registrarDeclaracaoVitoria(jogadorId, null);
+		eventos.add(new Evento(0, jogadorId, ACAO_DECLARAR_VITORIA, detalheDeclaracao(declaracao)));
+		versao++;
+		return declaracao;
 	}
 
 	public synchronized Optional<Saque.Oportunidade> saquePendente(String vencedorId) {
@@ -6136,11 +6484,11 @@ public final class Partida {
 			throw new RegraJogoException(RegraJogoException.RECOMPENSA_INVALIDA,
 					"Perdão exige exatamente uma recompensa da nação escolhida");
 		}
-		if (ouroDe(jogadorId) < 5) {
+		if (saldoDisponivelNoPorto(jogadorId) < 5) {
 			throw new RegraJogoException(RegraJogoException.OURO_INSUFICIENTE,
 					"Perdão exige 5 ouros");
 		}
-		definirOuro(jogadorId, ouroDe(jogadorId) - 5);
+		debitarOuroNoPorto(jogadorId, 5);
 		removerRecompensa(jogadorId, nacao, 1);
 		perdoesUsados.add(chaveUso);
 		registrarEventoPublico(jogadorId, "PERDAO",
@@ -6163,9 +6511,7 @@ public final class Partida {
 		if (evento.isEmpty()) {
 			nova.registrarEtapa(Rodada.Etapa.COMPRAR_EVENTO, "sem_carta");
 			eventosDaRodada.clear();
-			motivoEncerramento = MOTIVO_SEM_EVENTO;
-			encerrada = true;
-			versao++;
+			finalizarPorEncerramentoImediato(MOTIVO_SEM_EVENTO);
 			return;
 		}
 		Carta cartaEvento = evento.get();
@@ -6282,6 +6628,132 @@ public final class Partida {
 		versao++;
 	}
 
+	/**
+	 * Enterra ouro retirado do saldo a bordo, somente quando o capitão está no
+	 * próprio porto de origem. O ato é anunciado sem revelar a quantia.
+	 */
+	public synchronized int enterrarOuro(String jogadorId, int quantidade) {
+		validarJogador(jogadorId);
+		if (encerrada) {
+			throw new RegraJogoException(RegraJogoException.PARTIDA_ENCERRADA, "A partida já foi encerrada");
+		}
+		sincronizarAndamentoComPreparacao();
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		String portoOrigem = capitao == null ? "" : capitao.portoOrigem();
+		if (posicao == null || !posicao.emPorto()
+				|| !OuroEnterrado.podeEnterrar(posicao.portoId(), portoOrigem)) {
+			throw new RegraJogoException(RegraJogoException.OURO_ENTERRO_INVALIDO,
+					"Ouro só pode ser enterrado no porto de origem do capitão (" + portoOrigem + ")");
+		}
+		if (quantidade <= 0) {
+			throw new RegraJogoException(RegraJogoException.OURO_ENTERRO_INVALIDO,
+					"Quantidade a enterrar deve ser positiva");
+		}
+		int aBordo = ouroDe(jogadorId);
+		if (quantidade > aBordo) {
+			throw new RegraJogoException(RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro a bordo insuficiente para enterrar: pedido " + quantidade + ", disponível " + aBordo);
+		}
+		int total = ouroEnterrado.getOrDefault(jogadorId, 0) + quantidade;
+		ouroEnterrado.put(jogadorId, total);
+		definirOuro(jogadorId, aBordo - quantidade);
+		int pontos = OuroEnterrado.pontosSecretos(total);
+		eventos.add(new Evento(0, jogadorId, "ENTERRO_OURO",
+				"Anúncio público: enterro de ouro (quantia não revelada)"));
+		mensagensPrivadas.add(new MensagemPrivada(mensagensPrivadas.size() + 1L, jogadorId,
+				"Ouro enterrado: " + quantidade + "; total enterrado: " + total + "; pontos secretos: "
+						+ pontos));
+		versao++;
+		return pontos;
+	}
+
+	public synchronized int enterrarOuroNoPorto(String jogadorId, int quantidade) {
+		return enterrarOuro(jogadorId, quantidade);
+	}
+
+	public synchronized boolean podeUsarOuroEnterrado(String jogadorId) {
+		validarJogador(jogadorId);
+		return podeUsarOuroEnterradoNoPorto(jogadorId);
+	}
+
+	private boolean podeUsarOuroEnterradoNoPorto(String jogadorId) {
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null || !posicao.emPorto()) {
+			return false;
+		}
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		return capitao != null && OuroEnterrado.podeUsarOuroEnterrado(posicao.portoId(),
+				capitao.portoOrigem());
+	}
+
+	private int saldoDisponivelNoPorto(String jogadorId) {
+		int aBordo = ouroDe(jogadorId);
+		if (!podeUsarOuroEnterradoNoPorto(jogadorId)) {
+			return aBordo;
+		}
+		return aBordo + ouroEnterrado.getOrDefault(jogadorId, 0);
+	}
+
+	private int debitarOuroNoPorto(String jogadorId, int custo) {
+		boolean podeEnterrado = podeUsarOuroEnterradoNoPorto(jogadorId);
+		boolean preferir = acaoPortoAtual != null && acaoPortoAtual.preferirOuroEnterrado();
+		int aBordo = ouroDe(jogadorId);
+		int enterrado = ouroEnterrado.getOrDefault(jogadorId, 0);
+		OuroEnterrado.Gasto gasto = OuroEnterrado.gastar(aBordo, enterrado, custo, podeEnterrado, preferir);
+		definirOuro(jogadorId, gasto.ouroABordoRestante());
+		if (gasto.usouOuroEnterrado()) {
+			ouroEnterrado.put(jogadorId, gasto.ouroEnterradoRestante());
+		}
+		return gasto.ouroABordoRestante();
+	}
+
+	/**
+	 * Gasta ouro a bordo ou enterrado no porto de origem. O ouro enterrado só
+	 * pode ser consumido no próprio porto de origem do capitão atual.
+	 */
+	public synchronized OuroEnterrado.Gasto gastarOuroNoPortoOrigem(String jogadorId, int custo,
+			boolean preferirEnterrado) {
+		validarJogador(jogadorId);
+		if (encerrada) {
+			throw new RegraJogoException(RegraJogoException.PARTIDA_ENCERRADA, "A partida já foi encerrada");
+		}
+		sincronizarAndamentoComPreparacao();
+		if (custo < 0) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Custo do gasto não pode ser negativo");
+		}
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		String portoOrigem = capitao == null ? "" : capitao.portoOrigem();
+		if (posicao == null || !posicao.emPorto()
+				|| !OuroEnterrado.podeUsarOuroEnterrado(posicao.portoId(), portoOrigem)) {
+			throw new RegraJogoException(RegraJogoException.OURO_ENTERRO_INVALIDO,
+					"Gasto com ouro enterrado exige estar no porto de origem do capitão (" + portoOrigem + ")");
+		}
+		int aBordo = ouroDe(jogadorId);
+		int enterrado = ouroEnterrado.getOrDefault(jogadorId, 0);
+		if (custo > aBordo + enterrado) {
+			throw new RegraJogoException(RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente: custo " + custo + ", disponível " + (aBordo + enterrado));
+		}
+		OuroEnterrado.Gasto gasto = OuroEnterrado.gastar(aBordo, enterrado, custo, true, preferirEnterrado);
+		definirOuro(jogadorId, gasto.ouroABordoRestante());
+		if (gasto.usouOuroEnterrado()) {
+			ouroEnterrado.put(jogadorId, gasto.ouroEnterradoRestante());
+		}
+		versao++;
+		return gasto;
+	}
+
+	public synchronized OuroEnterrado.Gasto gastarOuroNoPortoOrigem(String jogadorId, int custo) {
+		return gastarOuroNoPortoOrigem(jogadorId, custo, false);
+	}
+
+	public synchronized OuroEnterrado.Gasto gastarOuro(String jogadorId, int custo, boolean preferirEnterrado) {
+		return gastarOuroNoPortoOrigem(jogadorId, custo, preferirEnterrado);
+	}
+
 	public synchronized void revelarDemanda(String portoId) {
 		if (tabuleiro == null) {
 			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
@@ -6356,6 +6828,76 @@ public final class Partida {
 	public synchronized int ouroEnterrado(String jogadorId) {
 		validarJogador(jogadorId);
 		return ouroEnterrado.getOrDefault(jogadorId, 0);
+	}
+
+	public synchronized int pontosSecretos(String jogadorId) {
+		validarJogador(jogadorId);
+		return OuroEnterrado.pontosSecretos(ouroEnterrado.getOrDefault(jogadorId, 0));
+	}
+
+	public synchronized int pontuacaoTotal(String jogadorId) {
+		validarJogador(jogadorId);
+		return gloriaPublica(jogadorId) + pontosSecretos(jogadorId);
+	}
+
+	public synchronized boolean podeDeclararVitoria(String jogadorId) {
+		validarJogador(jogadorId);
+		if (encerrada || resultado != null) {
+			return false;
+		}
+		boolean jaDeclarou = declaracoesVitoria.stream()
+				.anyMatch(declaracao -> declaracao.jogadorId().equals(jogadorId));
+		return !jaDeclarou && DeclaracaoVitoria.elegivel(gloriaPublica(jogadorId),
+				ouroEnterrado.getOrDefault(jogadorId, 0), metaVitoria);
+	}
+
+	public synchronized void definirMetaVitoria(int meta) {
+		if (meta <= 0) {
+			throw new IllegalArgumentException("Meta de vitória deve ser positiva: " + meta);
+		}
+		metaVitoria = meta;
+		versao++;
+	}
+
+	public synchronized int metaVitoria() {
+		return metaVitoria;
+	}
+
+	public synchronized List<DeclaracaoRegistrada> declaracoesVitoria() {
+		return List.copyOf(declaracoesVitoria);
+	}
+
+	public synchronized Optional<DeclaracaoRegistrada> ultimaDeclaracaoVitoria() {
+		return declaracoesVitoria.isEmpty() ? Optional.empty()
+				: Optional.of(declaracoesVitoria.get(declaracoesVitoria.size() - 1));
+	}
+
+	public synchronized boolean declaracaoVitoriaPendente() {
+		return !encerrada && !declaracoesVitoria.isEmpty();
+	}
+
+	public synchronized ResultadoPartida resultado() {
+		return resultado;
+	}
+
+	public synchronized Optional<ResultadoPartida> resultadoFinal() {
+		return Optional.ofNullable(resultado);
+	}
+
+	public synchronized Optional<ResultadoPartida> resultadoPartida() {
+		return Optional.ofNullable(resultado);
+	}
+
+	public synchronized List<String> vencedores() {
+		return resultado == null ? List.of() : resultado.vencedores();
+	}
+
+	public synchronized String condicaoEncerramento() {
+		return resultado == null ? "" : resultado.condicaoEncerramento();
+	}
+
+	public synchronized String desempateUtilizado() {
+		return resultado == null ? "" : resultado.desempate();
 	}
 
 	public synchronized int rodada() {

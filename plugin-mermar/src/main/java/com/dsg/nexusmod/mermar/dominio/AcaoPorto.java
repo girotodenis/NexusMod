@@ -24,6 +24,8 @@ public final class AcaoPorto {
 	public static final String ATIVIDADE_RUMOR = "RUMOR";
 	public static final String ATIVIDADE_INVESTIGAR_RUMOR = "INVESTIGAR_RUMOR";
 	public static final String ATIVIDADE_ESPECIALISTA = "ESPECIALISTA";
+	public static final String ATIVIDADE_ENTERRAR_OURO = "ENTERRAR_OURO";
+	public static final String ATIVIDADE_ENTERRAR = ATIVIDADE_ENTERRAR_OURO;
 
 	public static final String SERVICO_COMPRAR_NAVIO = "COMPRAR_NAVIO";
 	public static final String SERVICO_REPARAR = "REPARAR";
@@ -52,6 +54,7 @@ public final class AcaoPorto {
 	private final String portoId;
 	private final Set<String> atividadesUtilizadas = new LinkedHashSet<>();
 	private boolean vendasBloqueadas;
+	private boolean preferirOuroEnterrado;
 	private List<ItemOferta> ofertaAberta;
 
 	public AcaoPorto(String jogadorId, String zonaId, String portoId) {
@@ -101,6 +104,14 @@ public final class AcaoPorto {
 
 	public boolean vendasBloqueadas() {
 		return vendasBloqueadas;
+	}
+
+	public boolean preferirOuroEnterrado() {
+		return preferirOuroEnterrado;
+	}
+
+	public void definirPreferirOuroEnterrado(boolean preferir) {
+		this.preferirOuroEnterrado = preferir;
 	}
 
 	public void bloquearVendas() {

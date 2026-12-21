@@ -519,3 +519,43 @@ duplicar a família.
 - **Pendências:** confirmar no manual os limites exatos de escolha/quantidade
   de itens saqueáveis e o momento de definição do navio do novo capitão; o
   catálogo oficial de cartas de carga segue sem valores de saque confirmados.
+
+## Vitória, encerramento e desempates (fase 13)
+
+- **Ouro enterrado (`OuroEnterrado`):** o depósito ocorre pela atividade de
+  porto `ENTERRAR_OURO` (ou ação equivalente no comando), somente no porto de
+  origem do capitão atual e usando o ouro a bordo. O ato é anunciado
+  publicamente sem a quantia; total enterrado, quantidade e pontos secretos
+  ficam apenas na visão privada do dono. Cada grupo completo de 10 ouros
+  enterrados vale 1 ponto secreto, limitado a 5; a pontuação é recalculada
+  sempre que o valor enterrado varia e não migra para a trilha pública.
+- **Gasto no porto de origem:** atividades de porto com custo podem consumir
+  ouro a bordo e, quando o capitão está no próprio porto de origem, o saldo
+  restante no ouro enterrado. É possível preferir o ouro enterrado por
+  `fonteOuro=ENTERRADO`/`usarOuroEnterrado=true`; fora do porto de origem o
+  gasto usa somente o ouro a bordo.
+- **Declaração de vitória (`DeclaracaoVitoria`):** a meta padrão é 10 pontos
+  (glória pública + pontos secretos). A ação `DECLARAR_VITORIA` é aceita para
+  jogador elegível, revela na visão pública a glória pública, o ouro enterrado,
+  os pontos secretos e o total do declarante para verificação, e não encerra a
+  partida antes de os demais completarem seus turnos da rodada. Ao fim da
+  rodada, entre os jogadores que atingiram a meta, vence primeiro a maior
+  glória pública, depois a maior quantidade de ouro enterrado; persistindo
+  empate, são declarados vencedores conjuntos (`VENCEDORES_CONJUNTOS`).
+- **Encerramento imediato (`EncerramentoImediato`):** a partida termina
+  imediatamente quando não há carta de evento no início da rodada
+  (`SEM_CARTA_EVENTO`) ou quando um capitão morre sem substituto
+  (`SEM_CAPITAO_SUBSTITUTO`). Vence quem tiver mais pontos totais, incluindo os
+  pontos secretos; em empate, compara-se glória pública e depois ouro
+  enterrado, e o empate persistente produz vencedores conjuntos. Depois do
+  resultado, comandos e novas ações de combate são recusados com
+  `PARTIDA_ENCERRADA`.
+- **Resultado e exibição:** a visão pública passa a trazer `resultado`
+  (condição de encerramento, desempate, vencedores, pontuações detalhadas e
+  declarantes), além de `condicaoEncerramento`, `desempateUtilizado` e
+  `vencedores`; o painel de informações exibe a declaração em andamento e, ao
+  fim, a condição de encerramento e o desempate utilizado.
+- **Pendências:** confirmar no manual os limites exatos de gasto do ouro
+  enterrado por local/tipo de compra e as exceções locais de enterro (por
+  exemplo, portos especiais citados nas fichas de capitão) antes de ampliar as
+  regras além do porto de origem.

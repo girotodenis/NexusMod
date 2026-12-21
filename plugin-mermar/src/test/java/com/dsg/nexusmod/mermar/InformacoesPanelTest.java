@@ -109,4 +109,33 @@ class InformacoesPanelTest {
 		painelJ1.limpar();
 		assertTrue(painelJ1.textoIndicadores().contains("Sem partida iniciada"));
 	}
+
+	@Test
+	void exibeDeclaracaoECondicaoDeEncerramentoComDesempate() {
+		Partida partida = partidaRevelada();
+		partida.tabuleiro().adicionarGloria("J1", 8);
+		partida.anunciarEnterroOuro("J1", 20);
+		partida.tabuleiro().adicionarGloria("J2", 8);
+		partida.anunciarEnterroOuro("J2", 29);
+		partida.declararVitoria("J1");
+
+		InformacoesPanel painel = new InformacoesPanel();
+		painel.atualizar(partida.visaoPublicaPara("J2").paraJson(),
+				partida.visaoPrivadaPara("J2").paraJson(), partida.visaoPara("J2"));
+		assertTrue(painel.textoIndicadores().contains("Declaração de vitória: J1"));
+		assertTrue(painel.textoIndicadores().contains("ouro enterrado revelado 20"));
+
+		while (!partida.encerrada()) {
+			String ativo = partida.jogadorAtivo();
+			partida.aplicarComando(ativo, partida.ultimaSequencia(ativo) + 1,
+					JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build());
+		}
+
+		painel.atualizar(partida.visaoPublicaPara("J2").paraJson(),
+				partida.visaoPrivadaPara("J2").paraJson(), partida.visaoPara("J2"));
+		String indicadores = painel.textoIndicadores();
+		assertTrue(indicadores.contains("Condição de encerramento: DECLARACAO_VITORIA"));
+		assertTrue(indicadores.contains("Desempate utilizado: OURO_ENTERRADO"));
+		assertTrue(indicadores.contains("Vencedores: J2"));
+	}
 }

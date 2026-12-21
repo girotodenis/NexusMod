@@ -83,6 +83,10 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String CAPTURA_INVALIDA = "CAPTURA_INVALIDA";
 	public static final String APOSENTADORIA_INVALIDA = "APOSENTADORIA_INVALIDA";
 	public static final String SUCESSAO_INVALIDA = "SUCESSAO_INVALIDA";
+	public static final String OURO_ENTERRO_INVALIDO = "OURO_ENTERRO_INVALIDO";
+	public static final String ENTERRAR_OURO_INVALIDO = OURO_ENTERRO_INVALIDO;
+	public static final String DECLARACAO_INVALIDA = "DECLARACAO_INVALIDA";
+	public static final String DECLARACAO_VITORIA_INVALIDA = DECLARACAO_INVALIDA;
 
 	private final String codigo;
 

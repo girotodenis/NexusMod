@@ -164,6 +164,42 @@ final class InformacoesPanel extends JPanel {
 		if (!motivoEncerramento.isBlank()) {
 			texto.append("\nEncerrada: ").append(motivoEncerramento);
 		}
+		JsonObject resultado = publica.getObject("resultado").orElse(null);
+		if (resultado != null && !resultado.isEmpty()) {
+			String condicao = resultado.getString("condicaoEncerramento")
+					.filter(textoCondicao -> !textoCondicao.isBlank())
+					.orElse(motivoEncerramento);
+			String desempate = resultado.getString("desempate").orElse("");
+			List<String> vencedores = textos(resultado.getArray("vencedores").orElse(JsonArray.empty()));
+			texto.append("\nCondição de encerramento: ").append(condicao.isBlank() ? "—" : condicao);
+			if (!desempate.isBlank()) {
+				texto.append("\nDesempate utilizado: ").append(desempate);
+			}
+			if (!vencedores.isEmpty()) {
+				texto.append("\nVencedores: ").append(String.join(", ", vencedores));
+			}
+			JsonArray pontuacoes = resultado.getArray("pontuacoes").orElse(JsonArray.empty());
+			for (JsonValue valor : pontuacoes.values()) {
+				if (valor instanceof JsonObject pontuacao) {
+					texto.append("\n  ").append(pontuacao.getString("jogador").orElse("?"))
+							.append(": pública ").append(numeroInteiro(pontuacao, "gloriaPublica"))
+							.append(" + secretos ").append(numeroInteiro(pontuacao, "pontosSecretos"))
+							.append(" = ").append(numeroInteiro(pontuacao, "pontosTotais"))
+							.append(" (ouro enterrado ").append(numeroInteiro(pontuacao, "ouroEnterrado"))
+							.append(")");
+				}
+			}
+		}
+		JsonObject declaracao = publica.getObject("declaracaoVitoria").orElse(null);
+		if (declaracao != null && !declaracao.isEmpty() && resultado == null) {
+			texto.append("\nDeclaração de vitória: ")
+					.append(declaracao.getString("jogador").orElse("?"))
+					.append(" — glória pública ").append(numeroInteiro(declaracao, "gloriaPublica"))
+					.append(" + secretos ").append(numeroInteiro(declaracao, "pontosSecretos"))
+					.append(" = ").append(numeroInteiro(declaracao, "pontosTotais"))
+					.append(" (ouro enterrado revelado ").append(numeroInteiro(declaracao, "ouroEnterrado"))
+					.append(", meta ").append(numeroInteiro(declaracao, "meta")).append(")");
+		}
 		JsonObject combate = publica.getObject("combate").orElse(null);
 		if (combate != null && !combate.isEmpty()) {
 			boolean encerrado = combate.getBoolean("encerrado").orElse(false);
@@ -315,6 +351,9 @@ final class InformacoesPanel extends JPanel {
 		if (recursos.get("ouroEnterrado") != null
 				&& numeroInteiro(recursos, "ouroEnterrado") > 0) {
 			texto.append("\nOuro enterrado (privado): ").append(numeroInteiro(recursos, "ouroEnterrado"));
+		}
+		if (recursos.get("pontosSecretos") != null) {
+			texto.append("\nPontos secretos (privado): ").append(numeroInteiro(recursos, "pontosSecretos"));
 		}
 		texto.append("\nTripulantes atuais: ").append(numeroInteiro(recursos, "tripulacaoAtual"));
 		texto.append("\nModificações: ").append(listaOuValor(recursos, "modificacoes"));
