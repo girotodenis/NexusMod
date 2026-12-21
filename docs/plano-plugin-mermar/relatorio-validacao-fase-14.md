@@ -3,17 +3,18 @@
 > Registrado em 21/12/2026. Este relatório registra o que foi executado, as
 > evidências automatizadas, as limitações reais e o que permanece pendente.
 > **O produto não é declarado completo**: catálogos e mapa continuam em
-> placeholder, há decisões de regra em aberto e a interface não expõe todos os
-> comandos de jogo. Ver [Definição de pronto](README.md#definição-de-pronto-produto)
+> placeholder, há decisões de regra em aberto e faltam conteúdo oficial,
+> direitos e persistência. Os controles de jogo foram adicionados após a
+> validação inicial (ver seção 7). Ver [Definição de pronto](README.md#definição-de-pronto-produto)
 > e [pendências de conteúdo](relatorio-pendencias-conteudo.md).
 
 ## 1. Ambiente e comandos executados
 
 - Linux, OpenJDK 25.0.4 (Amazon Corretto), Apache Maven 3.9.16.
-- `mvn -pl plugin-mermar test` → **225 testes, 0 falhas, 0 erros**.
+- `mvn -pl plugin-mermar test` → **225 testes na entrega da fase 14** (233 após a atualização posterior da seção 7), 0 falhas, 0 erros.
 - Cache Maven local vazio (`rm -rf /tmp/m2-fase14-clean`):
   `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`
-  → **225 testes, 0 falhas** (instalação reproduzida sem depender do cache da
+  → **225 testes na entrega** / 233 após atualização, 0 falhas (instalação reproduzida sem depender do cache da
   máquina).
 - `mvn clean install -DskipTests` na raiz → **BUILD SUCCESS** nos 9 módulos,
   com `plugin-mermar-1.0.0.jar` em `dist/target/NexusMod-app/plugins/`.
@@ -57,10 +58,12 @@
   abrem `ServerSocket`/`Socket` reais em `127.0.0.1`. O roteiro para duas
   máquinas está no [README do plugin](../../plugin-mermar/README.md#iniciar-e-conectar-na-rede-local)
   e a observação manual em dispositivos distintos permanece pendente.
-- A janela atual permite criar/entrar sala, prontidão, início, escolha secreta
-  e visualização do tabuleiro/HUD; **não há controles para os comandos de
-  jogo**. A partida completa acima comprova o servidor/protocolo e o domínio,
-  não a operação humana integral pela janela.
+- Na entrega da fase 14 a janela permitia criar/entrar sala, prontidão,
+  início, escolha secreta e visualização do tabuleiro/HUD, sem controles para
+  os comandos de jogo; a atualização posterior (seção 7) adicionou o painel
+  `AcoesPanel` (Turno/Porto/Decisão/Saque). A partida completa acima comprova
+  servidor/protocolo e domínio; a operação humana completa na janela ainda
+  depende do conteúdo oficial dos efeitos/cartas.
 - Com o catálogo placeholder, a origem do capitão não é um porto do mapa e o
   movimento é recusado como pendente de mapa confirmado.
 
@@ -152,7 +155,7 @@ caminhos alternativos, consistência de reconexão, perda do anfitrião/abandono
 (documentados como limitação real) e documentação de entrega. **A declaração
 de produto completo permanece bloqueada** por: catálogo e mapa em placeholder,
 decisões de regra pendentes (seção 19), intervalo de jogadores provisório,
-interface sem controles de jogo, ausência de persistência/migração de
+refinamentos de interface, ausência de persistência/migração de
 anfitrião/abandono permanente e falta de validação manual em dois dispositivos
 físicos.
 

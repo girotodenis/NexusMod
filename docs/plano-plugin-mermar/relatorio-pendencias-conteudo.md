@@ -3,6 +3,14 @@
 > Registrado em 21/12/2026 durante a implementação da fase 02. Este relatório
 > não resolve pendências: apenas evidencia o que está em placeholder, a origem
 > das quantidades e o que bloqueia uma partida fiel ao jogo base.
+>
+> **Reconciliação com o estado atual (pós-fase 14):** além dos registros
+> históricos por fase, foram adicionados o painel de ações de jogo
+> (`AcoesPanel`), o comando de rede `APLICAR_SAQUE`, portos provisórios
+> `P01..P16` nos capitães placeholder e o perfil provisório
+> `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães placeholder,
+> não oficiais). As seções afetadas abaixo foram atualizadas para refletir o
+> último estado; a suíte atual tem **233 testes verdes**.
 
 ## Situação dos catálogos
 
@@ -15,7 +23,7 @@ enquanto houver placeholders.
 
 | Família | Quantidade oficial (manual p. 2) | Itens placeholder gerados | Situação / bloqueio |
 | --- | ---: | ---: | --- |
-| Capitães | 16 | 16 (`CAP-PLACEHOLDER-01..16`) | Atributos, habilidades, nacionalidades e direitos pendentes de conferência. |
+| Capitães | 16 | 16 (`CAP-PLACEHOLDER-01..16`) | Atributos, habilidades, nacionalidades e direitos pendentes de conferência; no perfil provisório do protótipo usam porto `P01..P16` e perícias 2/2/2/2 não oficiais. |
 | Embarcações | 20 | 20 (`NAV-PLACEHOLDER-01..20`) | Os cinco tipos e atributos de `navios.md` não foram incorporados como conferidos; distribuição por carta e miniaturas pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-PLACEHOLDER-01..34`) | Textos e efeitos individuais não resolvidos. |
 | Glória | 70 | 70 (`CARTA-GLORIA-PLACEHOLDER-01..70`) | Textos e efeitos individuais não resolvidos. |
@@ -32,6 +40,13 @@ Total: 343 itens oficiais, todos em placeholder nesta fase. `TipoFicha`
 mantém `MODIFICACAO` e `ARMA_ESPECIAL` para as fichas de porto das fases
 seguintes; a contagem oficial desses componentes está em `cartas.xml` para não
 duplicar a família.
+
+> **Atualização pós-fase 14:** os recursos continuam com os 343 itens em
+> placeholder e `conteudoCompleto() == false`. O plugin passou a carregar
+> `Catalogo.carregarProvisorio()`, que mantém todos os itens marcados como
+> placeholder e atribui somente portos provisórios `P01..P16` e perícias
+> provisórias 2/2/2/2 aos capitães placeholder para o protótipo jogável. Isso
+> não confirma atributos, efeitos ou direitos oficiais.
 
 ## Mapa
 
@@ -118,9 +133,10 @@ duplicar a família.
   trilhas de mercadores mostram as 17 fichas viradas para baixo e as reservas
   vêm das quantidades oficiais dos catálogos.
 - As posições públicas distinguem **porto** (`local=PORTO`, com porto e zona) e
-  **mar** (`local=MAR`). Enquanto os capitães estiverem em placeholder, o porto
-  de origem não corresponde a um porto do mapa; a posição é exibida como
-  pendente, sem inventar uma zona de origem.
+  **mar** (`local=MAR`). Após a atualização de protótipo, os capitães
+  placeholder usam portos provisórios `P01..P16` do mapa placeholder, então a
+  posição inicial é válida; um capitão confirmado sem porto correspondente no
+  tabuleiro ainda cairia em posição pendente, sem inventar uma zona de origem.
 - `VisaoPublica` é calculada de forma idêntica para todos os participantes;
   `VisaoPrivada` contém somente os recursos do destinatário (capitão, navio,
   danos/localizações, ouro exato, carga, cartas, missão, rumor, ouro enterrado),
@@ -151,9 +167,11 @@ duplicar a família.
   começa no primeiro jogador sorteado e segue a ordem dos participantes em cada
   rodada.
 - O movimento aceita apenas zona adjacente ↔ zona e porto ↔ mar da própria
-  zona; porto → mar → zona adjacente → porto consome 3 ações. Com o mapa e os
-  capitães ainda em placeholder, as posições iniciais podem ficar pendentes e o
-  movimento é recusado com mensagem clara até a confirmação do mapa/origens.
+  zona; porto → mar → zona adjacente → porto consome 3 ações. Com o mapa
+  placeholder e os capitães placeholder atuais usando portos provisórios
+  `P01..P16`, o movimento funciona no protótipo; se um capitão confirmado
+  apontar para porto ausente do tabuleiro, a posição fica pendente e o
+  movimento é recusado com mensagem clara.
 - Proibições de porto por recompensa usam a nacionalidade do porto (hoje
   `DESCONHECIDA` nos portos placeholder) e têm o porto de origem como exceção;
   `Port Royal` e demais exceções/efeitos locais permanecem no gancho
@@ -563,9 +581,11 @@ duplicar a família.
 ## Validação final e entrega (fase 14)
 
 - **Validação técnica concluída com bloqueios:** a regressão
-  `mvn -pl plugin-mermar test` passou com **225 testes** (inclusive com cache
-  Maven local vazio), o build completo do NexusMod passou e o host iniciou e
-  aplicou hot deploy do plugin sem exceções. Detalhes e evidências em
+  `mvn -pl plugin-mermar test` passou com **233 testes** (225 na entrega
+  inicial da fase 14 + 8 de controles de jogo, saque, perfil provisório e
+  controlador de NPC; inclusive com cache Maven local vazio), o build completo
+  do NexusMod passou e o host iniciou e aplicou hot deploy do plugin sem
+  exceções. Detalhes e evidências em
   [relatório de validação da fase 14](relatorio-validacao-fase-14.md).
 - **Partida completa em rede:** comprovada por testes com `ServerSocket`/`Socket`
   reais (`PartidaCompletaRedeTest`), incluindo sala → preparação secreta →
@@ -581,13 +601,14 @@ duplicar a família.
     (sem expulsão, substituição por bot ou reinício); decisões e turnos
     aguardam e a mesma identidade/token pode retomar. Abandono permanente não
     foi decidido nem implementado.
-- **Interface:** a tela atual cobre sala, prontidão, início, escolha secreta,
-  tabuleiro Java2D e painel de informações, mas **não expõe controles para os
-  comandos de jogo** além da preparação (mover, porto, combate, saque etc.).
-  Com o catálogo placeholder de capitães, a origem não corresponde a um porto
-  do mapa e o movimento é recusado como pendente de mapa confirmado. O saque
-  (`aplicarSaque`/`saquearTudo`/`capturarNavio`) tampouco está exposto como
-  comando do protocolo de rede, apenas no domínio/testes.
+- **Interface (atualizada):** a tela cobre sala, prontidão, início, escolha
+  secreta, tabuleiro Java2D, painel de informações e o painel `AcoesPanel` nas
+  abas **Turno/Porto/Decisão/Saque**, com mover, rastrear, ação de porto,
+  decisões pendentes, saque (`APLICAR_SAQUE` em `TUDO`/`CAPTURAR`/`NENHUM`),
+  aposentar, declarar vitória, usar carta de glória e enterrar ouro. A
+  seleção item a item de saque continua disponível apenas no domínio
+  (`Partida.aplicarSaque`); seleção guiada de alvos/armas/especialistas,
+  persistência e descoberta de sala seguem pendentes.
 - **Reconexão:** preserva identidade/token/sequências na mesma instância de
   cliente; não há persistência em disco (reiniciar a aplicação perde a sessão).
 - **Documentação de uso e operação:** criada em
@@ -596,8 +617,9 @@ duplicar a família.
   conteúdo autorizado (nenhum recurso protegido distribuído) e limitações.
 - **Conclusão:** produto **não** declarado completo; permanecem os bloqueios de
   conteúdo/mapa/catálogos placeholder (343 itens), decisões da seção 19,
-  intervalo de jogadores provisório, controles de jogo na interface e
-  comportamentos de perda do anfitrião/abandono permanente/persistência.
+  intervalo de jogadores provisório, ausência de persistência/migração de
+  anfitrião/abandono permanente, refinamentos de UI e falta de validação manual
+  em dois dispositivos físicos.
 
 ### Atualização posterior à entrega da fase 14 — controles de jogo
 
