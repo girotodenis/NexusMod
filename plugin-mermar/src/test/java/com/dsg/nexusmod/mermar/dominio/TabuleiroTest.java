@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.FixtureMapaOficial;
 
 class TabuleiroTest {
 
@@ -83,6 +84,91 @@ class TabuleiroTest {
 			assertTrue(porto.possuiDemanda());
 			assertTrue(porto.possuiModificacao());
 		}
+	}
+
+	@Test
+	void montaTopologiaOficialComPortosNacoesDirecoesEefeitosLocais() {
+		Catalogo catalogo = FixtureMapaOficial.catalogo();
+		Preparacao preparacao = new Preparacao(catalogo, List.of("J1", "J2"), new AleatoriedadeFixa());
+		Tabuleiro tabuleiro = new Tabuleiro(preparacao);
+
+		assertFalse(tabuleiro.placeholder());
+		assertEquals("", tabuleiro.avisoMapa());
+		assertFalse(tabuleiro.mapaCatalogo().placeholder());
+		assertTrue(tabuleiro.mapaCatalogo().conferido());
+		assertTrue(tabuleiro.mapaCatalogo().simetriaValida());
+		assertEquals(Tabuleiro.QUANTIDADE_ZONAS, tabuleiro.zonas().size());
+		assertEquals(Tabuleiro.QUANTIDADE_PORTOS, tabuleiro.portos().size());
+		assertTrue(tabuleiro.zona("Z01").possuiPorto());
+		assertFalse(tabuleiro.zona("Z17").possuiPorto());
+		assertEquals("Zona Teste 01", tabuleiro.zona("Z01").nome());
+		assertFalse(tabuleiro.zona("Z01").placeholder());
+		assertEquals("Porto Teste 01", tabuleiro.porto("P01").nome());
+		assertEquals(Nacao.ESPANHA, tabuleiro.porto("P01").nacao());
+		assertFalse(tabuleiro.porto("P01").placeholder());
+		assertEquals(Nacao.INGLATERRA, tabuleiro.nacaoDaZona("Z03"));
+		assertEquals(Nacao.DESCONHECIDA, tabuleiro.nacaoDaZona("Z17"));
+
+		assertEquals("Z02", tabuleiro.destinoNaDirecao("Z01", Direcao.LESTE));
+		assertEquals("Z17", tabuleiro.destinoNaDirecao("Z01", Direcao.OESTE));
+		assertEquals("Z02", tabuleiro.destinoNaDirecaoMapa("Z01", DirecaoMapa.LESTE));
+		assertEquals("Z17", tabuleiro.destinoNaDirecaoMapa("Z01", DirecaoMapa.OESTE));
+		Map<String, List<String>> topologia = Tabuleiro.criarTopologiaOficial(tabuleiro.mapaCatalogo());
+		assertEquals(17, topologia.size());
+		assertEquals(List.of("Z02", "Z17"), topologia.get("Z01"));
+
+		tabuleiro.definirNacaoZona("Z03", Nacao.HOLANDA);
+		assertEquals(Nacao.HOLANDA, tabuleiro.nacaoDaZona("Z03"));
+
+		JsonObject mesa = tabuleiro.visaoPublicaJson();
+		assertFalse(mesa.getBoolean("mapaPlaceholder").orElse(true));
+		assertEquals("", mesa.getString("avisoMapa").orElse("x"));
+		assertFalse(mesa.toString().contains("MAPA PLACEHOLDER"));
+		JsonObject z01 = zona(mesa, "Z01");
+		assertEquals("ESPANHA", z01.getString("nacionalidade").orElse(""));
+		assertEquals("Efeito local de teste da zona 01.", z01.getString("efeitoLocal").orElse(""));
+		assertTrue(z01.getBoolean("efeitoConfirmado").orElse(false));
+		JsonObject z03 = zona(mesa, "Z03");
+		assertFalse(z03.getBoolean("efeitoConfirmado").orElse(true));
+	}
+
+	private static JsonObject zona(JsonObject mesa, String id) {
+		for (var valor : mesa.getArray("zonas").orElseThrow().values()) {
+			if (valor instanceof JsonObject zona && id.equals(zona.getString("id").orElse(""))) {
+				return zona;
+			}
+		}
+		throw new AssertionError("zona ausente: " + id);
+	}
+
+	@Test
+	void trilhasRemovemPlaceholderQuandoCatalogoConfirmado() {
+		Preparacao preparacao = new Preparacao(FixtureMapaOficial.catalogoConfirmado(), List.of("J1", "J2"),
+				new AleatoriedadeFixa());
+		Tabuleiro tabuleiro = new Tabuleiro(preparacao);
+		JsonObject mesa = tabuleiro.visaoPublicaJson();
+
+		JsonObject trilha = mesa.getObject("trilhaRecompensas").orElseThrow();
+		assertFalse(trilha.getBoolean("placeholder").orElse(true));
+		assertFalse(trilha.contains("aviso"));
+		assertEquals(20, trilha.getArray("fichas").map(JsonArray::size).orElse(0));
+		JsonObject primeira = (JsonObject) trilha.getArray("fichas").orElseThrow().get(0);
+		assertEquals("FICHA-RECOMPENSA-S02-01", primeira.getString("id").orElse(""));
+		assertEquals("INGLATERRA", primeira.getString("nacionalidade").orElse(""));
+		assertEquals("TRILHA-1", primeira.getString("posicao").orElse(""));
+		assertEquals(5, primeira.getNumber("valor").orElseThrow().intValue());
+
+		for (var valor : mesa.getArray("trilhaMercadores").orElseThrow().values()) {
+			JsonObject mercador = (JsonObject) valor;
+			assertFalse(mercador.getBoolean("placeholder").orElse(true));
+		}
+
+		Tabuleiro placeholder = new Tabuleiro(preparacao());
+		JsonObject trilhaPlaceholder = placeholder.visaoPublicaJson().getObject("trilhaRecompensas")
+				.orElseThrow();
+		assertTrue(trilhaPlaceholder.getBoolean("placeholder").orElse(false));
+		assertTrue(trilhaPlaceholder.getString("aviso").orElse("").contains("seção 19"));
+		assertFalse(trilhaPlaceholder.getArray("fichas").isPresent());
 	}
 
 	@Test

@@ -43,6 +43,33 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
+	void mapaOficialNaoExibeMarcaPlaceholderNoPainel() {
+		Partida partida = new Partida("M-PANEL-OFICIAL", List.of("J1", "J2"),
+				FixtureMapaOficial.preparacaoRevelada());
+		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();
+
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(publica, "J1");
+
+		assertFalse(panel.isMapaPlaceholder());
+		assertEquals("", panel.avisoMapa());
+		assertEquals(17, panel.zonasRenderizadas().size());
+		assertEquals(16, panel.portosRenderizados().size());
+		assertEquals("Zona Teste 01", panel.zonasRenderizadas().get(0).nome());
+		assertEquals("Porto Teste 01", panel.portosRenderizados().get(0).nome());
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		assertNotEquals(0, imagem.getRGB(450, 300));
+		panel.liberarRecursos();
+	}
+
+	@Test
 	void renderizaZonasPortosENaviosPublicosMarcandoMapaPlaceholder() {
 		Partida partida = partidaRevelada();
 		partida.registrarMovimento("J2", "Z02", "");

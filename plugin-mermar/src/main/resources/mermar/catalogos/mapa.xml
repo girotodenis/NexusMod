@@ -7,6 +7,12 @@
   o catálogo permanece data-placeholder="true" e a topologia placeholder em
   anel continua em uso no Tabuleiro.
 
+  Sessão 02: o Tabuleiro já consome a topologia oficial (nomes, portos,
+  nacionalidades, bordas/direções e efeitos) quando este catálogo deixar de ser
+  placeholder; a preparação também deriva zonas/portos do mapa conferido e
+  expõe os locais estruturados das missões. Enquanto data-placeholder="true",
+  nada disso é afirmado como mapa oficial.
+
   Divergências registradas (sem correção inventada):
   - Tortuga lista SO -> Port Royal, mas Port Royal não lista a recíproca NE -> Tortuga.
   - Santo Domingo repetia "O - Petite Goave" na planilha; a duplicata foi

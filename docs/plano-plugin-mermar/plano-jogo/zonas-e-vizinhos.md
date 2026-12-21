@@ -88,3 +88,14 @@ atual da planilha:
   mas não entre as 17 zonas.
 - Efeito local confirmado/parcial apenas em Nassau, Havana, Old Providence,
   Tortuga e Port Royal; as demais 12 zonas permanecem com efeito não confirmado.
+
+### Sessão 02 — topologia oficial no tabuleiro
+
+- `Tabuleiro.criarTopologiaOficial()` já deriva a malha (adjacências por borda,
+  direções cardinais/diagonais, nomes, portos, nacionalidades e efeitos) de
+  `mapa.xml` quando `MapaCatalogo.conferido()` for verdadeiro; a preparação
+  também usa as zonas/portos do mapa e valida capitães confirmados.
+- A topologia placeholder em anel (`criarTopologiaPlaceholder()`) continua em
+  uso em produção e nos testes enquanto `mapa.xml` permanecer
+  `data-placeholder="true"`, o que ainda depende da conferência visual das
+  bordas/adjacências e das grafias (CM-01/CM-15).

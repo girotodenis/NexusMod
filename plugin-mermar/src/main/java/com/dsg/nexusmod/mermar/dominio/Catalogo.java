@@ -291,6 +291,10 @@ public final class Catalogo {
 		MapaCatalogo mapa = new MapaCatalogo(zonas, placeholderRaiz, fonteRaiz);
 		List<String> divergencias = mapa.divergenciasSimetria();
 		if (!divergencias.isEmpty()) {
+			if (!placeholderRaiz) {
+				throw new IllegalStateException("Mapa " + arquivo
+						+ " não placeholder possui adjacências assimétricas: " + divergencias);
+			}
 			LOG.warn("Catálogo de mapa carregado com {} divergência(s) de simetria: {}", divergencias.size(),
 					divergencias);
 		}

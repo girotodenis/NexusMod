@@ -38,6 +38,7 @@ public final class Tabuleiro {
 	private final List<ZonaMaritima> zonas;
 	private final Map<String, ZonaMaritima> zonaPorId;
 	private final Map<String, Map<Direcao, String>> direcoesPorZona = new LinkedHashMap<>();
+	private final Map<String, Map<DirecaoMapa, String>> direcoesMapaPorZona = new LinkedHashMap<>();
 	private final Map<String, Porto> portoPorId;
 	private final Map<String, Porto> portoPorZona;
 	private final Map<String, Ficha> mercadorPorZona;
@@ -50,6 +51,8 @@ public final class Tabuleiro {
 	private final Map<String, Integer> reservas;
 	private final boolean placeholder;
 	private final MapaCatalogo mapaCatalogo;
+	private final List<Ficha> fichasRecompensa;
+	private final boolean trilhaRecompensasPlaceholder;
 	private final Set<String> demandasReveladas = new LinkedHashSet<>();
 	private final Set<String> modificacoesReveladas = new LinkedHashSet<>();
 
@@ -60,7 +63,13 @@ public final class Tabuleiro {
 			throw new IllegalArgumentException("Tabuleiro exige " + QUANTIDADE_ZONAS + " zonas, recebido "
 					+ zonasInformadas.size());
 		}
-		Map<String, List<String>> topologia = topologiaPara(zonasInformadas);
+		MapaCatalogo catalogoMapa = Objects.requireNonNull(preparacao.catalogo().mapa(), "mapa é obrigatório");
+		boolean mapaOficial = catalogoMapa.conferido();
+		if (mapaOficial && !catalogoMapa.porId().keySet().equals(new LinkedHashSet<>(zonasInformadas))) {
+			throw new IllegalStateException("Zonas da preparação divergem do mapa oficial: " + zonasInformadas);
+		}
+		Map<String, List<String>> topologia = mapaOficial ? criarTopologiaOficial(catalogoMapa)
+				: topologiaPara(zonasInformadas);
 		Map<String, String> zonaPorPorto = new LinkedHashMap<>();
 		for (String porto : preparacao.portos()) {
 			zonaPorPorto.put(porto, preparacao.zonaDoPorto(porto));
@@ -71,10 +80,19 @@ public final class Tabuleiro {
 		for (String zonaId : zonasInformadas) {
 			List<String> adjacentes = topologia.get(zonaId);
 			if (adjacentes == null) {
-				throw new IllegalStateException("Topologia placeholder sem adjacências para " + zonaId);
+				throw new IllegalStateException((mapaOficial ? "Mapa oficial" : "Topologia placeholder")
+						+ " sem adjacências para " + zonaId);
 			}
-			ZonaMaritima zona = new ZonaMaritima(zonaId, "Zona " + zonaId + " (placeholder)", adjacentes,
-					zonaPorPorto.containsValue(zonaId), true);
+			ZonaMaritima zona;
+			if (mapaOficial) {
+				ZonaMapa zonaMapa = catalogoMapa.zona(zonaId)
+						.orElseThrow(() -> new IllegalStateException("Mapa oficial sem zona " + zonaId));
+				zona = new ZonaMaritima(zonaId, zonaMapa.nome(), adjacentes, zonaMapa.possuiPorto(),
+						zonaMapa.placeholder());
+			} else {
+				zona = new ZonaMaritima(zonaId, "Zona " + zonaId + " (placeholder)", adjacentes,
+						zonaPorPorto.containsValue(zonaId), true);
+			}
 			zonasConstruidas.add(zona);
 			mapaZonas.put(zonaId, zona);
 		}
@@ -91,24 +109,54 @@ public final class Tabuleiro {
 			Carta moduloCarta = modificacoes.get(portoId);
 			TipoModificacao tipoModificacao = moduloCarta == null ? null
 					: preparacao.catalogo().tipoModificacaoDaCarta(moduloCarta.id()).orElse(null);
-			Porto porto = new Porto(portoId, "Porto " + portoId + " (placeholder)", zonaId, Nacao.DESCONHECIDA,
-					demandas.get(portoId), moduloCarta, true, tipoModificacao);
+			Porto porto;
+			if (mapaOficial) {
+				ZonaMapa zonaMapa = catalogoMapa.zona(zonaId)
+						.orElseThrow(() -> new IllegalStateException("Mapa oficial sem zona " + zonaId));
+				if (!zonaMapa.possuiPorto()) {
+					throw new IllegalStateException(
+							"Porto " + portoId + " associado a zona sem porto no mapa oficial: " + zonaId);
+				}
+				String nomePorto = zonaMapa.porto().isBlank() ? portoId : zonaMapa.porto();
+				porto = new Porto(portoId, nomePorto, zonaId, zonaMapa.nacao(), demandas.get(portoId),
+						moduloCarta, zonaMapa.placeholder(), tipoModificacao);
+			} else {
+				porto = new Porto(portoId, "Porto " + portoId + " (placeholder)", zonaId, Nacao.DESCONHECIDA,
+						demandas.get(portoId), moduloCarta, true, tipoModificacao);
+			}
 			mapaPortos.put(portoId, porto);
 			mapaPortosPorZona.put(zonaId, porto);
+		}
+		if (mapaOficial) {
+			for (ZonaMaritima zona : zonasConstruidas) {
+				if (zona.possuiPorto() && !mapaPortosPorZona.containsKey(zona.id())) {
+					throw new IllegalStateException("Mapa oficial possui zona com porto sem porto no tabuleiro: "
+							+ zona.id());
+				}
+			}
 		}
 
 		this.zonas = List.copyOf(zonasConstruidas);
 		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
-		configurarDirecoesPlaceholder();
+		this.mapaCatalogo = catalogoMapa;
+		if (mapaOficial) {
+			configurarDirecoesOficiais();
+		} else {
+			configurarDirecoesPlaceholder();
+		}
 		this.portoPorId = mapaPortos;
 		this.portoPorZona = mapaPortosPorZona;
 		this.mercadorPorZona = new LinkedHashMap<>(preparacao.mercadorPorZona());
 		this.aleatoriedade = preparacao.aleatoriedade();
 		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
-		this.mapaCatalogo = preparacao.catalogo().mapa();
 		// Enquanto o catálogo de mapa estiver em placeholder (CM-01 pendente de
 		// conferência visual), a topologia placeholder em anel permanece em uso.
-		this.placeholder = true;
+		this.placeholder = !mapaOficial;
+		List<Ficha> recompensasFichas = preparacao.catalogo().fichas(TipoFicha.RECOMPENSA);
+		this.fichasRecompensa = List.copyOf(recompensasFichas);
+		this.trilhaRecompensasPlaceholder = recompensasFichas.isEmpty()
+				|| recompensasFichas.stream().anyMatch(ficha -> ficha.placeholder() || ficha.valor() == null
+						|| ficha.posicao().isEmpty());
 
 		Map<String, Integer> gloria = new LinkedHashMap<>();
 		Map<String, Map<Nacao, Integer>> recompensas = new LinkedHashMap<>();
@@ -149,6 +197,35 @@ public final class Tabuleiro {
 		}
 	}
 
+	private void configurarDirecoesOficiais() {
+		for (ZonaMapa zona : mapaCatalogo.zonas()) {
+			Map<DirecaoMapa, String> direcoesMapa = new java.util.EnumMap<>(DirecaoMapa.class);
+			Map<Direcao, String> direcoes = new java.util.EnumMap<>(Direcao.class);
+			for (AdjacenciaMapa adjacencia : zona.adjacencias()) {
+				direcoesMapa.put(adjacencia.direcao(), adjacencia.zonaVizinha());
+				Direcao cardinal = direcaoCardinal(adjacencia.direcao());
+				if (cardinal != null) {
+					direcoes.put(cardinal, adjacencia.zonaVizinha());
+				}
+			}
+			direcoesMapaPorZona.put(zona.id(), direcoesMapa);
+			direcoesPorZona.put(zona.id(), direcoes);
+		}
+	}
+
+	private static Direcao direcaoCardinal(DirecaoMapa direcao) {
+		if (direcao == null) {
+			return null;
+		}
+		return switch (direcao) {
+			case NORTE -> Direcao.NORTE;
+			case LESTE -> Direcao.LESTE;
+			case SUL -> Direcao.SUL;
+			case OESTE -> Direcao.OESTE;
+			default -> null;
+		};
+	}
+
 	/** Associa uma direção cardeal a uma zona adjacente (topologia em confirmação). */
 	public synchronized void definirDirecaoZona(String zonaId, Direcao direcao, String destinoId) {
 		ZonaMaritima zona = zona(zonaId);
@@ -171,6 +248,26 @@ public final class Tabuleiro {
 	public synchronized String destinoNaDirecao(String zonaId, Direcao direcao) {
 		Map<Direcao, String> direcoes = zonaId == null ? null : direcoesPorZona.get(zonaId);
 		return direcoes == null || direcao == null ? null : direcoes.get(direcao);
+	}
+
+	/** Zona adjacente na borda/direção do mapa (inclui diagonais), ou nulo quando indisponível. */
+	public synchronized String destinoNaDirecaoMapa(String zonaId, DirecaoMapa direcao) {
+		Map<DirecaoMapa, String> direcoes = zonaId == null ? null : direcoesMapaPorZona.get(zonaId);
+		return direcoes == null || direcao == null ? null : direcoes.get(direcao);
+	}
+
+	/** Topologia oficial derivada do catálogo do mapa, validando a simetria das bordas. */
+	public static Map<String, List<String>> criarTopologiaOficial(MapaCatalogo mapa) {
+		Objects.requireNonNull(mapa, "mapa é obrigatório");
+		List<String> divergencias = mapa.divergenciasSimetria();
+		if (!divergencias.isEmpty()) {
+			throw new IllegalStateException("Mapa oficial com adjacências assimétricas: " + divergencias);
+		}
+		Map<String, List<String>> topologia = new LinkedHashMap<>();
+		for (ZonaMapa zona : mapa.zonas()) {
+			topologia.put(zona.id(), List.copyOf(zona.zonasVizinhas()));
+		}
+		return Collections.unmodifiableMap(topologia);
 	}
 
 	/** Topologia placeholder simples em anel, isolada para edição/substituição. */
@@ -201,13 +298,19 @@ public final class Tabuleiro {
 	public synchronized JsonObject visaoPublicaJson() {
 		List<JsonValue> zonasJson = new ArrayList<>(zonas.size());
 		for (ZonaMaritima zona : zonas) {
-			zonasJson.add(JsonObject.builder()
+			ZonaMapa zonaCatalogo = mapaCatalogo.zona(zona.id()).orElse(null);
+			JsonObject.Builder zonaJson = JsonObject.builder()
 					.put("id", zona.id())
 					.put("nome", zona.nome())
 					.putStrings("adjacentes", zona.adjacentes())
 					.put("possuiPorto", zona.possuiPorto())
-					.put("placeholder", zona.placeholder())
-					.build());
+					.put("nacionalidade", nacaoDaZona(zona.id()).name())
+					.put("placeholder", zona.placeholder());
+			if (zonaCatalogo != null) {
+				zonaJson.put("efeitoLocal", zonaCatalogo.efeitoLocal())
+						.put("efeitoConfirmado", zonaCatalogo.efeitoConfirmado());
+			}
+			zonasJson.add(zonaJson.build());
 		}
 
 		List<JsonValue> portosJson = new ArrayList<>(portoPorId.size());
@@ -228,11 +331,13 @@ public final class Tabuleiro {
 
 		List<JsonValue> mercadoresJson = new ArrayList<>(zonas.size());
 		for (ZonaMaritima zona : zonas) {
+			Ficha ficha = mercadorPorZona.get(zona.id());
+			boolean mercadorPlaceholder = ficha == null || ficha.placeholder() || !ficha.nacionalidadeConhecida();
 			mercadoresJson.add(JsonObject.builder()
 					.put("zona", zona.id())
-					.put("presente", mercadorPorZona.containsKey(zona.id()))
+					.put("presente", ficha != null)
 					.put("viradaParaBaixo", true)
-					.put("placeholder", true)
+					.put("placeholder", mercadorPlaceholder)
 					.build());
 		}
 		List<JsonValue> mercadoresNaTrilhaJson = new ArrayList<>(mercadoresNaTrilha.size());
@@ -272,7 +377,7 @@ public final class Tabuleiro {
 		return JsonObject.builder()
 				.put("mapaPlaceholder", placeholder)
 				.put("placeholder", placeholder)
-				.put("avisoMapa", AVISO_MAPA_PLACEHOLDER)
+				.put("avisoMapa", avisoMapa())
 				.put("zonas", JsonArray.of(zonasJson.toArray(JsonValue[]::new)))
 				.put("portos", JsonArray.of(portosJson.toArray(JsonValue[]::new)))
 				.put("gloriaPublica", gloriaValores.build())
@@ -281,15 +386,7 @@ public final class Tabuleiro {
 						.put("valores", gloriaValores.build())
 						.put("placeholder", false)
 						.build())
-				.put("trilhaRecompensas", JsonObject.builder()
-						.put("placeholder", true)
-						.put("implementado", true)
-						.put("maximoPorNacao", BigDecimal.valueOf(5))
-						.put("fichasOficiais", BigDecimal.valueOf(reservas.getOrDefault("recompensas", 0)))
-						.put("porJogador", recompensasPorJogadorJson.build())
-						.put("aviso", "Mecânica de recompensa implementada; fichas oficiais de valores/posições "
-								+ "pendentes de confirmação (seção 19)")
-						.build())
+				.put("trilhaRecompensas", trilhaRecompensasJson(recompensasPorJogadorJson.build()))
 				.put("trilhaMercadores", mercadoresArray)
 				.put("mercadoresPorZona", mercadoresArray)
 				.put("fichasNaTrilhaMercadores", BigDecimal.valueOf(mercadoresNaTrilha.size()))
@@ -297,6 +394,44 @@ public final class Tabuleiro {
 				.put("missoesReveladas", JsonArray.of(missoesJson.toArray(JsonValue[]::new)))
 				.put("reservas", reservasJson.build())
 				.build();
+	}
+
+	private JsonObject trilhaRecompensasJson(JsonObject porJogador) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("placeholder", trilhaRecompensasPlaceholder)
+				.put("implementado", true)
+				.put("maximoPorNacao", BigDecimal.valueOf(5))
+				.put("fichasOficiais", BigDecimal.valueOf(reservas.getOrDefault("recompensas", 0)))
+				.put("porJogador", porJogador);
+		if (trilhaRecompensasPlaceholder) {
+			builder.put("aviso", "Mecânica de recompensa implementada; fichas oficiais de valores/posições "
+					+ "pendentes de confirmação (seção 19)");
+			return builder.build();
+		}
+		List<JsonValue> fichasJson = new ArrayList<>(fichasRecompensa.size());
+		for (Ficha ficha : fichasRecompensa) {
+			JsonObject.Builder fichaJson = JsonObject.builder()
+					.put("id", ficha.id())
+					.put("descricao", ficha.descricao())
+					.put("placeholder", ficha.placeholder());
+			Nacao nacao = ficha.nacionalidade();
+			String metaNacao = ficha.metadado("nacao");
+			if (metaNacao != null && !metaNacao.isBlank()) {
+				nacao = Nacao.valueOf(metaNacao.trim().toUpperCase(java.util.Locale.ROOT));
+			}
+			if (nacao != Nacao.DESCONHECIDA) {
+				fichaJson.put("nacionalidade", nacao.name());
+			}
+			if (!ficha.posicao().isEmpty()) {
+				fichaJson.put("posicao", ficha.posicao());
+			}
+			if (ficha.valor() != null) {
+				fichaJson.put("valor", BigDecimal.valueOf(ficha.valor()));
+			}
+			fichasJson.add(fichaJson.build());
+		}
+		builder.put("fichas", JsonArray.of(fichasJson.toArray(JsonValue[]::new)));
+		return builder.build();
 	}
 
 	private static JsonObject fichaOcultaOuRevelada(Ficha ficha, boolean revelada) {
@@ -508,10 +643,19 @@ public final class Tabuleiro {
 		return recolocadas > 0;
 	}
 
-	/** Nacionalidade conhecida da zona; usa o porto quando não há valor explícito. */
+	/**
+	 * Nacionalidade conhecida da zona: valor explícito, nacionalidade oficial do
+	 * mapa conferido ou, no placeholder, a nacionalidade do porto.
+	 */
 	public synchronized Nacao nacaoDaZona(String zonaId) {
 		if (zonaId != null && nacaoPorZona.containsKey(zonaId)) {
 			return nacaoPorZona.get(zonaId);
+		}
+		if (!placeholder) {
+			ZonaMapa zonaCatalogo = mapaCatalogo.zona(zonaId).orElse(null);
+			if (zonaCatalogo != null && zonaCatalogo.nacao() != Nacao.DESCONHECIDA) {
+				return zonaCatalogo.nacao();
+			}
 		}
 		Porto porto = zonaId == null ? null : portoPorZona.get(zonaId);
 		return porto == null ? Nacao.DESCONHECIDA : porto.nacao();
@@ -662,6 +806,6 @@ public final class Tabuleiro {
 	}
 
 	public String avisoMapa() {
-		return AVISO_MAPA_PLACEHOLDER;
+		return placeholder ? AVISO_MAPA_PLACEHOLDER : "";
 	}
 }

@@ -77,6 +77,33 @@ class CatalogoMetadadosTest {
 	}
 
 	@Test
+	void mapaNaoPlaceholderComAdjacenciaAssimetricaERecusado() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" quantidade-oficial="2" data-placeholder="false" fonte="fixture-teste">
+					<zona id="Z01" nome="Zona A" porto="Porto A" nacionalidade="ESPANHA">
+						<vizinho borda="L" direcao="LESTE" zona="Z02" />
+					</zona>
+					<zona id="Z02" nome="Zona B" porto="Porto B" nacionalidade="INGLATERRA">
+						<vizinho borda="L" direcao="LESTE" zona="Z01" />
+					</zona>
+				</catalogo>
+				""";
+		IllegalStateException erro = assertThrows(IllegalStateException.class,
+				() -> FixtureMetadados.catalogoComMapa(xml));
+		assertTrue(erro.getMessage().contains("assimétricas"));
+	}
+
+	@Test
+	void mapaConfirmadoSoQuandoRaizEZonasNaoSaoPlaceholder() {
+		MapaCatalogo confirmado = FixtureMetadados.catalogo().mapa();
+		assertTrue(confirmado.conferido());
+
+		MapaCatalogo producao = Catalogo.carregar().mapa();
+		assertFalse(producao.conferido());
+	}
+
+	@Test
 	void leMetadadosOpcionaisDeCapitaesNaviosCartasEFichas() {
 		Catalogo catalogo = FixtureMetadados.catalogo();
 

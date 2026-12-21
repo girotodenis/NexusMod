@@ -15,6 +15,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.FixtureMapaOficial;
 
 class PreparacaoTest {
 
@@ -247,6 +248,66 @@ class PreparacaoTest {
 		RegraJogoException insuficiente = assertThrows(RegraJogoException.class,
 				() -> preparacao(muitosJogadores, new AleatoriedadeFixa(0, false)));
 		assertEquals(RegraJogoException.CONTEUDO_INSUFICIENTE, insuficiente.codigo());
+	}
+
+	@Test
+	void preparacaoConsomeMapaOficialEExpoeLocaisEstruturadosDasMissoes() {
+		Catalogo catalogo = FixtureMapaOficial.catalogoConfirmado();
+		Preparacao preparacao = new Preparacao(catalogo, List.of("J1", "J2"),
+				new AleatoriedadeFixa(0, false));
+
+		assertEquals(17, preparacao.zonas().size());
+		assertEquals("Z01", preparacao.zonas().get(0));
+		assertEquals("Z17", preparacao.zonas().get(16));
+		assertEquals(16, preparacao.portos().size());
+		assertEquals("Z01", preparacao.zonaDoPorto("P01"));
+		assertEquals("Z16", preparacao.zonaDoPorto("P16"));
+		assertEquals("", preparacao.zonaDoPorto("P99"));
+		assertTrue(preparacao.mercadorPorZona().containsKey("Z17"),
+				"zona oficial sem porto continua recebendo mercador na preparação");
+
+		JsonObject publica = preparacao.visaoPara("J1").publica();
+		assertFalse(publica.getBoolean("mapaPlaceholder").orElse(true));
+		assertEquals("", publica.getString("avisoMapa").orElse("x"));
+		var missoes = publica.getArray("missoesReveladas").orElseThrow();
+		assertEquals(2, missoes.size());
+		JsonObject primeira = (JsonObject) missoes.get(0);
+		JsonObject locais = primeira.getObject("locais").orElseThrow();
+		assertFalse(locais.getBoolean("pendente").orElse(true));
+		JsonObject inicio = locais.getObject("inicio").orElseThrow();
+		assertEquals("P01", inicio.getString("porto").orElse(""));
+		assertEquals("Z01", inicio.getString("zona").orElse(""));
+		assertTrue(inicio.getBoolean("confirmado").orElse(false));
+		JsonObject conclusao = locais.getObject("conclusao").orElseThrow();
+		assertEquals("P02", conclusao.getString("porto").orElse(""));
+		assertEquals("Z02", conclusao.getString("zona").orElse(""));
+	}
+
+	@Test
+	void preparacaoPlaceholderMantemLocaisDeMissaoPendentes() {
+		Preparacao preparacao = preparacao(List.of("J1", "J2"), new AleatoriedadeFixa(0, false));
+		JsonObject publica = preparacao.visaoPara("J1").publica();
+		assertTrue(publica.getBoolean("mapaPlaceholder").orElse(false));
+		assertTrue(publica.getString("avisoMapa").orElse("").contains("MAPA PLACEHOLDER"));
+		for (var valor : publica.getArray("missoesReveladas").orElseThrow().values()) {
+			JsonObject missao = (JsonObject) valor;
+			assertTrue(missao.getObject("locais").flatMap(locais -> locais.getBoolean("pendente")).orElse(false),
+					"missão placeholder mantém locais pendentes");
+		}
+	}
+
+	@Test
+	void capitaoConfirmadoPrecisaApontarPortoDoMapaConfirmado() {
+		Catalogo valido = FixtureMapaOficial.catalogoComCapitaesConfirmados("P01");
+		Preparacao preparacao = new Preparacao(valido, List.of("J1", "J2"), new AleatoriedadeFixa(0, false));
+		assertEquals("CAP-S02-01", preparacao.capitao("J1").id());
+		assertEquals("Z01", preparacao.posicao("J1").zona());
+
+		Catalogo invalido = FixtureMapaOficial.catalogoComCapitaesConfirmados("P99");
+		RegraJogoException erro = assertThrows(RegraJogoException.class,
+				() -> new Preparacao(invalido, List.of("J1", "J2"), new AleatoriedadeFixa(0, false)));
+		assertEquals(RegraJogoException.CONTEUDO_INSUFICIENTE, erro.codigo());
+		assertTrue(erro.getMessage().contains("P99"));
 	}
 
 	@Test

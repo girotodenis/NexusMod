@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.FixtureMapaOficial;
 
 class RecompensaPremioTest {
 
@@ -94,6 +95,26 @@ class RecompensaPremioTest {
 		assertTrue(enviar(origem, "J1", mover("Z01", "")).aplicado());
 		assertTrue(enviar(origem, "J1", mover("Z01", "P01")).aplicado(),
 				"porto de origem é exceção confirmada");
+	}
+
+	@Test
+	void proibicaoDePortoPorRecompensaConsomeNacionalidadeOficialDoMapa() {
+		Partida partida = new Partida("M-02-MAPA", List.of("J1", "J2"),
+				FixtureMapaOficial.preparacaoRevelada());
+		assertEquals(Nacao.ESPANHA, partida.tabuleiro().porto("P02").nacao());
+		assertFalse(partida.tabuleiro().porto("P02").placeholder());
+		partida.adicionarRecompensa("J1", Nacao.ESPANHA, 1, "teste");
+		assertTrue(enviar(partida, "J1", mover("Z01", "")).aplicado());
+		assertTrue(enviar(partida, "J1", mover("Z02", "")).aplicado());
+		RegraJogoException proibido = recusar(partida, "J1", mover("Z02", "P02"));
+		assertEquals(RegraJogoException.PORTO_PROIBIDO, proibido.codigo());
+
+		Partida origem = new Partida("M-02-MAPA-ORIGEM", List.of("J1", "J2"),
+				FixtureMapaOficial.preparacaoRevelada());
+		origem.adicionarRecompensa("J1", Nacao.ESPANHA, 1, "teste");
+		assertTrue(enviar(origem, "J1", mover("Z01", "")).aplicado());
+		assertTrue(enviar(origem, "J1", mover("Z01", "P01")).aplicado(),
+				"porto de origem continua sendo exceção com o mapa oficial");
 	}
 
 	@Test

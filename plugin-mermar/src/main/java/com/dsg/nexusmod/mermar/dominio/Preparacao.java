@@ -110,7 +110,29 @@ public final class Preparacao {
 	private String primeiroJogador;
 
 	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade) {
-		this(catalogo, jogadores, aleatoriedade, ZONAS_PADRAO, PORTOS_PADRAO);
+		this(catalogo, jogadores, aleatoriedade, zonasDoMapa(catalogo), portosDoMapa(catalogo));
+	}
+
+	private static List<String> zonasDoMapa(Catalogo catalogo) {
+		Objects.requireNonNull(catalogo, "catálogo é obrigatório");
+		MapaCatalogo mapa = catalogo.mapa();
+		if (mapa != null && mapa.conferido() && mapa.zonas().size() == QUANTIDADE_ZONAS) {
+			return mapa.zonas().stream().map(ZonaMapa::id).toList();
+		}
+		return ZONAS_PADRAO;
+	}
+
+	private static List<String> portosDoMapa(Catalogo catalogo) {
+		MapaCatalogo mapa = catalogo.mapa();
+		if (mapa != null && mapa.conferido() && mapa.zonas().size() == QUANTIDADE_ZONAS) {
+			int total = mapa.zonasComPorto().size();
+			List<String> portos = new ArrayList<>(total);
+			for (int i = 1; i <= total; i++) {
+				portos.add(String.format("P%02d", i));
+			}
+			return List.copyOf(portos);
+		}
+		return PORTOS_PADRAO;
 	}
 
 	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade,
@@ -127,8 +149,22 @@ public final class Preparacao {
 		if (this.portos.isEmpty() || this.portos.size() > this.zonas.size()) {
 			throw new IllegalArgumentException("Quantidade de portos inválida: " + this.portos.size());
 		}
-		for (int i = 0; i < this.portos.size(); i++) {
-			zonaPorPorto.put(this.portos.get(i), this.zonas.get(i));
+		MapaCatalogo mapa = catalogo.mapa();
+		boolean zonasDoMapaOficial = mapa != null && mapa.conferido()
+				&& mapa.porId().keySet().equals(new LinkedHashSet<>(this.zonas));
+		if (zonasDoMapaOficial) {
+			List<ZonaMapa> zonasComPorto = mapa.zonasComPorto();
+			if (this.portos.size() > zonasComPorto.size()) {
+				throw new IllegalArgumentException("Quantidade de portos acima das zonas com porto do mapa: "
+						+ this.portos.size());
+			}
+			for (int i = 0; i < this.portos.size(); i++) {
+				zonaPorPorto.put(this.portos.get(i), zonasComPorto.get(i).id());
+			}
+		} else {
+			for (int i = 0; i < this.portos.size(); i++) {
+				zonaPorPorto.put(this.portos.get(i), this.zonas.get(i));
+			}
 		}
 		for (String jogador : this.jogadores) {
 			gloriaPublica.put(jogador, GLORIA_PUBLICA_INICIAL);
@@ -215,8 +251,12 @@ public final class Preparacao {
 		for (int i = 0; i < jogadores.size(); i++) {
 			String jogador = jogadores.get(i);
 			Capitao capitao = disponiveis.get(i);
+			validarCapitaoNoMapaConfirmado(capitao);
 			capitaes.put(jogador, capitao);
 			posicoes.put(jogador, new PosicaoInicial(capitao.portoOrigem(), zonaDoPorto(capitao.portoOrigem())));
+		}
+		for (Capitao reserva : disponiveis.subList(jogadores.size(), disponiveis.size())) {
+			validarCapitaoNoMapaConfirmado(reserva);
 		}
 		capitaesReserva.addAll(disponiveis.subList(jogadores.size(), disponiveis.size()));
 	}
@@ -244,9 +284,22 @@ public final class Preparacao {
 	public synchronized void definirCapitao(String jogadorId, Capitao capitao) {
 		validarJogador(jogadorId);
 		Objects.requireNonNull(capitao, "capitão é obrigatório");
+		validarCapitaoNoMapaConfirmado(capitao);
 		capitaes.put(jogadorId, capitao);
 		posicoes.put(jogadorId, new PosicaoInicial(capitao.portoOrigem(),
 				zonaDoPorto(capitao.portoOrigem())));
+	}
+
+	private void validarCapitaoNoMapaConfirmado(Capitao capitao) {
+		if (capitao == null || capitao.placeholder() || catalogo.mapa() == null
+				|| !catalogo.mapa().conferido()) {
+			return;
+		}
+		if (!zonaPorPorto.containsKey(capitao.portoOrigem())) {
+			throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+					"Capitão " + capitao.id() + " aponta porto ausente do mapa confirmado: "
+							+ capitao.portoOrigem());
+		}
 	}
 
 	private static void exigirConteudo(String componente, int disponivel, int necessario) {
@@ -261,7 +314,7 @@ public final class Preparacao {
 		return zonaPorPorto.getOrDefault(porto, "");
 	}
 
-	/** Zona associada ao porto placeholder; vazia quando o porto não existe. */
+	/** Zona associada ao porto (mapa oficial ou placeholder); vazia quando o porto não existe. */
 	public synchronized String zonaDoPorto(String porto) {
 		return porto == null ? "" : zonaDoPortoConhecido(porto);
 	}
@@ -392,8 +445,10 @@ public final class Preparacao {
 		}
 		List<JsonValue> missoesJson = new ArrayList<>(missoesReveladas.size());
 		for (Carta missao : missoesReveladas) {
-			missoesJson.add(cartaJson(missao));
+			missoesJson.add(missaoJson(missao));
 		}
+		MapaCatalogo mapa = catalogo.mapa();
+		boolean mapaPlaceholder = mapa == null || !mapa.conferido();
 		JsonObject reservas = JsonObject.builder()
 				.put("demandas", BigDecimal.valueOf(fichasRestantes(TipoFicha.DEMANDA)))
 				.put("modificacoes", BigDecimal.valueOf(cartasRestantes(TipoCarta.MODIFICACAO)))
@@ -404,6 +459,8 @@ public final class Preparacao {
 		JsonObject.Builder builder = JsonObject.builder()
 				.put("fase", fase.name())
 				.put("revelada", revelada())
+				.put("mapaPlaceholder", mapaPlaceholder)
+				.put("avisoMapa", mapaPlaceholder ? Tabuleiro.AVISO_MAPA_PLACEHOLDER : "")
 				.put("zonas", JsonArray.ofStrings(zonas))
 				.put("portos", JsonArray.ofStrings(portos))
 				.putStrings("aguardandoEscolha", jogadoresAguardando())
@@ -516,8 +573,44 @@ public final class Preparacao {
 	}
 
 	private static JsonObject cartaJson(Carta carta) {
+		return preencherCarta(JsonObject.builder(), carta).build();
+	}
+
+	private JsonObject missaoJson(Carta missao) {
+		return preencherCarta(JsonObject.builder(), missao)
+				.put("locais", locaisMissaoJson(missao))
+				.build();
+	}
+
+	private JsonObject locaisMissaoJson(Carta missao) {
+		String inicio = missao.detalhes().local();
+		String conclusao = missao.detalhes().localConclusao();
+		if (inicio.isBlank() && conclusao.isBlank()) {
+			return JsonObject.builder().put("pendente", true).build();
+		}
+		JsonObject.Builder builder = JsonObject.builder().put("pendente", false);
+		if (!inicio.isBlank()) {
+			builder.put("inicio", localMissaoJson(inicio));
+		}
+		if (!conclusao.isBlank()) {
+			builder.put("conclusao", localMissaoJson(conclusao));
+		}
+		return builder.build();
+	}
+
+	private JsonObject localMissaoJson(String portoId) {
+		String zona = zonaDoPorto(portoId);
 		JsonObject.Builder builder = JsonObject.builder()
-				.put("id", carta.id())
+				.put("porto", portoId)
+				.put("confirmado", !zona.isBlank());
+		if (!zona.isBlank()) {
+			builder.put("zona", zona);
+		}
+		return builder.build();
+	}
+
+	private static JsonObject.Builder preencherCarta(JsonObject.Builder builder, Carta carta) {
+		builder.put("id", carta.id())
 				.put("tipo", carta.tipo().name())
 				.put("texto", carta.texto())
 				.put("efeitoResolvido", carta.efeitoResolvido())
@@ -525,7 +618,7 @@ public final class Preparacao {
 		if (carta.detalhes().temDados()) {
 			builder.put("detalhes", carta.detalhes().paraJson());
 		}
-		return builder.build();
+		return builder;
 	}
 
 	private JsonObject gloriaPublicaJson() {

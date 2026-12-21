@@ -111,6 +111,17 @@ class InformacoesPanelTest {
 	}
 
 	@Test
+	void naoExibeAvisoDeMapaPlaceholderComMapaConfirmado() {
+		Partida partida = new Partida("M-INFO-OFICIAL", List.of("J1", "J2"),
+				FixtureMapaOficial.preparacaoRevelada());
+		InformacoesPanel painel = new InformacoesPanel();
+		painel.atualizar(partida.visaoPublicaPara("J1").paraJson(),
+				partida.visaoPrivadaPara("J1").paraJson(), partida.visaoPara("J1"));
+		assertFalse(painel.textoMesa().contains("MAPA PLACEHOLDER"));
+		assertTrue(painel.textoMesa().contains("Zonas: 17"));
+	}
+
+	@Test
 	void exibeDeclaracaoECondicaoDeEncerramentoComDesempate() {
 		Partida partida = partidaRevelada();
 		partida.tabuleiro().adicionarGloria("J1", 8);

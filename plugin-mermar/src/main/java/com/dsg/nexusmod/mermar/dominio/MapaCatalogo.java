@@ -87,4 +87,13 @@ public record MapaCatalogo(List<ZonaMapa> zonas, boolean placeholder, String fon
 	public boolean simetriaValida() {
 		return divergenciasSimetria().isEmpty();
 	}
+
+	/**
+	 * Mapa atendido como oficial: nem a raiz nem qualquer zona permanece marcada
+	 * como placeholder. Enquanto {@code false}, o tabuleiro e a preparação mantêm
+	 * a topologia placeholder em anel.
+	 */
+	public boolean conferido() {
+		return !placeholder && !zonas.isEmpty() && zonas.stream().noneMatch(ZonaMapa::placeholder);
+	}
 }

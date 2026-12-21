@@ -155,16 +155,103 @@ com base no mapa confirmado.
   alcançada ao sair pela borda, porto associado e nacionalidade. A ausência ou
   ilegibilidade bloqueia o fechamento, sem preencher lacuna por suposição.
 
+## Registro de execução (21/12/2026)
+
+Executado conforme o protocolo: S00 e S01 estão concluídas, mas a conferência
+visual do mapa (CM-01), as 20 fichas de recompensa (CM-13) e a decisão DR-08
+continuam bloqueadas (S00). Nenhum dado oficial foi inventado; `mapa.xml`
+segue `data-placeholder="true"` e a topologia placeholder em anel continua em
+uso em produção.
+
+### CM-01 (passos 3–6) e IM-01 — topologia oficial no tabuleiro
+
+- Passo 3: divergências de §2.1 registradas no comentário de `mapa.xml` e em
+  [zonas-e-vizinhos.md](../plano-jogo/zonas-e-vizinhos.md); as grafias da
+  planilha foram ligadas aos ids canônicos (`Trinidad`, `Mar do Caribe`,
+  `Tortuga`, `Basse-Terre`), `O - Petite Goave` foi deduplicada e `Maracaibo`
+  permanece registrado como porto espanhol sem zona correspondente. A grafia
+  oficial segue condicionada à conferência visual.
+- Passo 4/IM-01: criados `Tabuleiro.criarTopologiaOficial(MapaCatalogo)` (com
+  validação de simetria) e `MapaCatalogo.conferido()`; quando o catálogo está
+  conferido, o `Tabuleiro` monta nomes, portos, nacionalidades, adjacências,
+  direções (`destinoNaDirecao` e `destinoNaDirecaoMapa`, incluindo diagonais) e
+  efeitos a partir dele. `criarTopologiaPlaceholder()` permanece em uso e em
+  testes enquanto `conferido()` for falso. `mapaPlaceholder` e `avisoMapa` do
+  tabuleiro e da preparação derivam da origem do catálogo; os painéis leem a
+  visão e não exibem `MAPA PLACEHOLDER` com mapa oficial (testado).
+- Passo 5: os efeitos locais parciais (Nassau, Havana, Old Providence, Tortuga
+  e Port Royal) e o estado `efeitoConfirmado` são expostos na visão pública
+  das zonas; as 12 zonas sem confirmação continuam pendentes.
+- Passo 6/IM-19: com mapa conferido, portos e zonas usam a nacionalidade
+  oficial em `nacaoDaZona` e na proibição de porto por recompensa, mantendo
+  `definirNacaoZona`/`definirNacaoPorto` como ajustes explícitos.
+- `Catalogo` passou a recusar mapa não placeholder com adjacência assimétrica;
+  o placeholder continua apenas com `WARN` (divergência conhecida `Z04->Z09`).
+
+### CM-13, IM-04 e IM-19 — trilhas de recompensa e mercadores
+
+- CM-13 continua **bloqueado** (S00: ausente; trilhas, valores e posições das
+  20 fichas não conferidos). Nenhuma ficha foi inventada.
+- `trilhaRecompensas.placeholder` deixou de ser constante: é derivado das 20
+  fichas do catálogo (placeholder ou sem posição/valor). Com o catálogo atual
+  permanece `true` com o aviso; quando as 20 fichas estiverem confirmadas,
+  `placeholder=false` e a visão expõe `fichas` com nacionalidade, posição e
+  valor.
+- `trilhaMercadores` deriva `placeholder` de cada ficha (`placeholder` ou
+  nacionalidade desconhecida); com o catálogo atual permanece `true`.
+- DR-05 (prêmios/guerra) continua bloqueado; nenhuma regra de prêmio mudou.
+
+### IM-02 — preparação no mapa oficial e locais das missões
+
+- A preparação usa zonas/portos do mapa quando conferido (mantendo `P01..P16`
+  mapeados às zonas com porto em ordem) e mantém o fallback
+  `Z01..Z17`/`P01..P16` enquanto `mapa.xml` for placeholder.
+- As missões reveladas expõem `locais` estruturados: `inicio`/`conclusao` com
+  porto, zona mapeada e `confirmado`; sem metadados de local (missões
+  placeholder atuais) fica `locais.pendente=true`. O bloqueio por CM-06
+  permanece registrado.
+- Capitães confirmados passaram a ser validados contra o mapa conferido:
+  porto de origem fora dos portos do mapa gera `CONTEUDO_INSUFICIENTE`.
+  Capitães placeholder atuais continuam aceitos (S03 ainda não os confirmou).
+- CM-02/CM-03 (capitães, embarcações e nacionalidades derivadas) continuam
+  bloqueados para a sessão 03.
+
+### DR-08 — Port Royal e exceções de porto proibido
+
+- Permanece **bloqueado** conforme a S00. A proibição continua usando a
+  nacionalidade do porto (agora oficial quando o mapa é conferido), com as
+  exceções já existentes: porto de origem, `ehPortRoyal` (heurística por
+  id/nome) e `ganchos.excecaoPortoProibido`. Substituir a heurística pelo
+  efeito local confirmado fica pendente da decisão.
+
+### Testes e arquivos
+
+- `FixtureMapaOficial` (teste) gera um mapa confirmado sintético de 17
+  zonas/16 portos, missões com locais confirmados e fichas de mercador e
+  recompensa confirmadas, sem incorporar conteúdo oficial.
+- Novos testes: `TabuleiroTest` (topologia oficial, direções, nacionalidades,
+  efeitos e trilhas), `CatalogoMetadadosTest` (mapa assimétrico recusado),
+  `PreparacaoTest` (mapa oficial, locais de missão, validação de capitão),
+  `RecompensaPremioTest` (proibição com nacionalidade oficial),
+  `TabuleiroPanelVisaoTest`/`InformacoesPanelTest` (UI sem marca placeholder).
+- `mvn -pl plugin-mermar test`: **257 testes verdes** (247 anteriores + 10).
+
 ## Critérios de pronto da sessão
 
-- [ ] `mapa.xml` com os dados conferidos e `fonte`; `Tabuleiro` usa
-      `criarTopologiaOficial()` e a UI não mostra `MAPA PLACEHOLDER`.
-- [ ] Zona sem porto identificada e nacionalidades oficiais aplicadas.
-- [ ] CM-13 incorporado e `trilhaRecompensas.placeholder` atualizado conforme o
-      estado real.
-- [ ] IM-02 usa mapa/capitães/missões confirmados (ou bloqueio registrado).
-- [ ] DR-08 aplicado com teste.
-- [ ] `mvn -pl plugin-mermar test` verde.
+- [ ] `mapa.xml` com os dados conferidos e `fonte` — **bloqueado** pela
+      conferência visual (CM-01/S00); o catálogo segue placeholder.
+- [x] `Tabuleiro.criarTopologiaOficial()` implementado, consumido quando o mapa
+      está conferido, e a UI não mostra `MAPA PLACEHOLDER` com mapa oficial.
+- [x] Zona sem porto identificada (`Z17` Mar do Caribe) e nacionalidades
+      oficiais aplicadas no código quando o mapa é conferido.
+- [ ] CM-13 incorporado — **bloqueado** (fichas ausentes); a marcação
+      `trilhaRecompensas.placeholder` passou a refletir o estado real do
+      catálogo e os valores/posições são expostos quando confirmados.
+- [x] IM-02 usa o mapa oficial e expõe locais estruturados das missões; o
+      bloqueio de capitães/missões confirmados está registrado.
+- [ ] DR-08 aplicado com teste — **bloqueado** pela decisão da S00; a
+      proibição já usa a nacionalidade oficial quando o mapa é conferido.
+- [x] `mvn -pl plugin-mermar test` verde (257 testes).
 
 ## Encerramento da sessão (obrigatório)
 
