@@ -1,7 +1,9 @@
 package com.dsg.nexusmod.mermar;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -58,12 +60,12 @@ public class TabuleiroPanel extends JPanel {
 	private static final int IMAGEM_LARGURA = 1088;
 	private static final int IMAGEM_ALTURA = 915;
 	private static final String RECURSO_ARTE = "mermar/arte/arte_tabuleiro.jpeg";
-	private static final double TRANSPARENCIA_PADRAO = 0.25;
+	private static final double TRANSPARENCIA_PADRAO = 0.75;
 	private static final Logger LOG = LoggerFactory.getLogger(TabuleiroPanel.class);
 
 	// Ponto no mapa (normalizado 0..1) e marcador do porto alinhados à imagem
 	// arte_tabuleiro.jpeg. O mapa.xml pode sobrescrever posição e
-	// transparência de cada zona pela visão pública.
+	// transparência da bola com o nome de cada zona pela visão pública.
 	private record LayoutZona(String id, String nome, double x, double y, double[] porto, double transparencia) {
 	}
 
@@ -578,17 +580,6 @@ public class TabuleiroPanel extends JPanel {
 			double cx = imagem.px(layout.x());
 			double cy = imagem.py(layout.y());
 			Ellipse2D.Double forma = new Ellipse2D.Double(cx - raioX, cy - raioY, raioX * 2, raioY * 2);
-			int alphaPreenchimento = (int) Math.round(transparencia * 0.9 * 255);
-			int alphaTraco = (int) Math.min(255, Math.round(transparencia * 3.0 * 255));
-			int alphaTexto = (int) Math.min(255, Math.round(transparencia * 4.0 * 255));
-			Color preenchimento = (i % 2 == 0 ? COR_ZONA_A : COR_ZONA_B);
-			g2.setColor(new Color(preenchimento.getRed(), preenchimento.getGreen(), preenchimento.getBlue(),
-					alphaPreenchimento));
-			g2.fill(forma);
-			g2.setColor(new Color(127, 211, 239, alphaTraco));
-			g2.setStroke(new BasicStroke(1.3f));
-			g2.draw(forma);
-
 			String rotulo = rotuloZona(zona, i);
 			int larguraTexto = metrics.stringWidth(rotulo);
 			int alturaTexto = metrics.getHeight();
@@ -596,15 +587,32 @@ public class TabuleiroPanel extends JPanel {
 			double placaY = cy - alturaTexto / 2.0 - 2;
 			RoundRectangle2D.Double placa = new RoundRectangle2D.Double(placaX, placaY, larguraTexto + 14,
 					alturaTexto + 4, 12, 12);
-			g2.setColor(new Color(7, 20, 32, Math.min(190, alphaTraco)));
-			g2.fill(placa);
-			g2.setColor(new Color(127, 211, 239, Math.min(210, alphaTraco)));
-			g2.setStroke(new BasicStroke(1f));
-			g2.draw(placa);
-			int textoX = (int) Math.round(cx - larguraTexto / 2.0);
-			int textoY = (int) Math.round(cy - alturaTexto / 2.0 + metrics.getAscent());
-			g2.setColor(new Color(COR_TEXTO.getRed(), COR_TEXTO.getGreen(), COR_TEXTO.getBlue(), alphaTexto));
-			g2.drawString(rotulo, textoX, textoY);
+
+			// A transparência configurada no mapa.xml aplica-se à bola com o
+			// nome da zona como um todo (0 = oculta, 1 = opaca).
+			Composite compositeOriginal = g2.getComposite();
+			g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) transparencia));
+			try {
+				Color preenchimento = (i % 2 == 0 ? COR_ZONA_A : COR_ZONA_B);
+				g2.setColor(new Color(preenchimento.getRed(), preenchimento.getGreen(), preenchimento.getBlue(),
+						80));
+				g2.fill(forma);
+				g2.setColor(COR_ZONA_BORDA);
+				g2.setStroke(new BasicStroke(1.3f));
+				g2.draw(forma);
+
+				g2.setColor(new Color(7, 20, 32));
+				g2.fill(placa);
+				g2.setColor(COR_ZONA_BORDA);
+				g2.setStroke(new BasicStroke(1f));
+				g2.draw(placa);
+				int textoX = (int) Math.round(cx - larguraTexto / 2.0);
+				int textoY = (int) Math.round(cy - alturaTexto / 2.0 + metrics.getAscent());
+				g2.setColor(COR_TEXTO);
+				g2.drawString(rotulo, textoX, textoY);
+			} finally {
+				g2.setComposite(compositeOriginal);
+			}
 		}
 	}
 

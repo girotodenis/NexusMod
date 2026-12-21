@@ -20,38 +20,38 @@
   Layout sobre a arte (ajustável sem alterar código):
   - x e y: centro da zona em pixels da imagem arte_tabuleiro.jpeg (1088x915).
   - porto-x e porto-y: centro do marcador do porto na mesma imagem.
-  - transparencia-padrao: opacidade da camada visual das zonas (0 = oculta,
-    1 = opaca); um atributo transparencia="..." em uma <zona> sobrescreve o
-    padrão apenas para aquela zona.
+  - transparencia: opacidade da bola com o nome da zona (0 = oculta,
+    1 = opaca); pode ser definida em cada <zona>. Sem o atributo na zona,
+    vale transparencia-padrao da raiz.
 -->
 <catalogo tipo="MAPA" quantidade-oficial="17" data-placeholder="false"
-	transparencia-padrao="0.25"
+	transparencia-padrao="0.75"
 	fonte="zonas-e-vizinhos.md (nomes e vizinhos) e arte_tabuleiro.jpeg (alinhamento visual)">
-	<zona id="Z01" nome="Nassau" porto="Nassau" nacionalidade="INGLATERRA" x="408" y="120" porto-x="312" porto-y="187">
+	<zona id="Z01" nome="Nassau" porto="Nassau" nacionalidade="INGLATERRA" x="408" y="120" porto-x="312" porto-y="187" transparencia="0.1">
 		<vizinho borda="SO" direcao="SUDOESTE" zona="Z02" />
 		<vizinho borda="SE" direcao="SUDESTE" zona="Z04" />
 		<efeito confirmado="true">O preço inicial para comprar e vender mercadorias é 2 ouros. Embarcações navais precisam obter dois sucessos em Rastrear para encontrar um jogador.</efeito>
 	</zona>
-	<zona id="Z02" nome="Havana" porto="Havana" nacionalidade="ESPANHA" x="172" y="344" porto-x="166" porto-y="216">
+	<zona id="Z02" nome="Havana" porto="Havana" nacionalidade="ESPANHA" x="172" y="344" porto-x="166" porto-y="216" transparencia="0.1">
 		<vizinho borda="NE" direcao="NORDESTE" zona="Z01" />
 		<vizinho borda="L" direcao="LESTE" zona="Z04" />
 		<vizinho borda="S" direcao="SUL" zona="Z09" />
 		<efeito confirmado="true">Não-piratas podem vender mercadorias em demanda por 7 ouros. Em ataque mercante, ao atacar um mercador espanhol, o atacante saca uma quarta carta de carga e fica com ela se houver um ícone de impacto.</efeito>
 	</zona>
-	<zona id="Z03" nome="Old Providence" porto="Old Providence" nacionalidade="INGLATERRA" x="192" y="754" porto-x="187" porto-y="669">
+	<zona id="Z03" nome="Old Providence" porto="Old Providence" nacionalidade="INGLATERRA" x="192" y="754" porto-x="187" porto-y="669" transparencia="0.1">
 		<vizinho borda="N" direcao="NORTE" zona="Z09" />
 		<vizinho borda="L" direcao="LESTE" zona="Z10" />
 		<efeito confirmado="true">Capitães com recompensa Espanhola podem: comprar armas especiais por 1 em ouro; obter reparo grátis.</efeito>
 	</zona>
-	<zona id="Z04" nome="Tortuga" porto="Tortuga" nacionalidade="FRANCA" x="444" y="311" porto-x="508" porto-y="362">
+	<zona id="Z04" nome="Tortuga" porto="Tortuga" nacionalidade="FRANCA" x="444" y="311" porto-x="508" porto-y="362" transparencia="0.1">
 		<vizinho borda="NO" direcao="NOROESTE" zona="Z01" />
 		<vizinho borda="O" direcao="OESTE" zona="Z02" />
 		<vizinho borda="SO" direcao="SUDOESTE" zona="Z09" />
 		<vizinho borda="S" direcao="SUL" zona="Z05" />
 		<vizinho borda="SE" direcao="SUDESTE" zona="Z07" />
-		<efeito confirmado="true">O capitão pode ignorar os efeitos de tempestades.x="207" y="532" Piratas são invisíveis para embarcações navais francesas, a menos que tenham recompensa francesa; piratas NPC nunca rastreiam capitães franceses.</efeito>
+		<efeito confirmado="true">O capitão pode ignorar os efeitos de tempestades. Piratas são invisíveis para embarcações navais francesas, a menos que tenham recompensa francesa; piratas NPC nunca rastreiam capitães franceses.</efeito>
 	</zona>
-	<zona id="Z05" nome="Petite Goave" porto="Petite Goave" nacionalidade="FRANCA" x="420" y="518" porto-x="492" porto-y="463">
+	<zona id="Z05" nome="Petite Goave" porto="Petite Goave" nacionalidade="FRANCA" x="420" y="518" porto-x="492" porto-y="463" transparencia="0.1">
 		<vizinho borda="N" direcao="NORTE" zona="Z04" />
 		<vizinho borda="L" direcao="LESTE" zona="Z07" />
 		<vizinho borda="O" direcao="OESTE" zona="Z09" />
@@ -59,7 +59,7 @@
 		<vizinho borda="SE" direcao="SUDESTE" zona="Z17" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z06" nome="Basse-Terre" porto="Basse-Terre" nacionalidade="FRANCA" x="883" y="573" porto-x="903" porto-y="545">
+	<zona id="Z06" nome="Basse-Terre" porto="Basse-Terre" nacionalidade="FRANCA" x="883" y="573" porto-x="903" porto-y="545" transparencia="0.1">
 		<vizinho borda="NO" direcao="NOROESTE" zona="Z08" />
 		<vizinho borda="N" direcao="NORTE" zona="Z13" />
 		<vizinho borda="L" direcao="LESTE" zona="Z14" />
@@ -69,21 +69,21 @@
 		<vizinho borda="O" direcao="OESTE" zona="Z17" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z07" nome="Santo Domingo" porto="Santo Domingo" nacionalidade="ESPANHA" x="625" y="450" porto-x="625" porto-y="461">
+	<zona id="Z07" nome="Santo Domingo" porto="Santo Domingo" nacionalidade="ESPANHA" x="625" y="450" porto-x="625" porto-y="461" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z05" />
 		<vizinho borda="L" direcao="LESTE" zona="Z08" />
 		<vizinho borda="NO" direcao="NOROESTE" zona="Z04" />
 		<vizinho borda="S" direcao="SUL" zona="Z17" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z08" nome="San Juan" porto="San Juan" nacionalidade="ESPANHA" x="732" y="325" porto-x="749" porto-y="462">
+	<zona id="Z08" nome="San Juan" porto="San Juan" nacionalidade="ESPANHA" x="732" y="325" porto-x="749" porto-y="462" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z07" />
 		<vizinho borda="L" direcao="LESTE" zona="Z13" />
 		<vizinho borda="SE" direcao="SUDESTE" zona="Z06" />
 		<vizinho borda="SO" direcao="SUDOESTE" zona="Z17" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z09" nome="Port Royal" porto="Port Royal" nacionalidade="INGLATERRA" x="207" y="532" porto-x="306" porto-y="476">
+	<zona id="Z09" nome="Port Royal" porto="Port Royal" nacionalidade="INGLATERRA" x="207" y="532" porto-x="306" porto-y="476" transparencia="0.1">
 		<vizinho borda="NE" direcao="NORDESTE" zona="Z04" />
 		<vizinho borda="L" direcao="LESTE" zona="Z05" />
 		<vizinho borda="SE" direcao="SUDESTE" zona="Z10" />
@@ -91,7 +91,7 @@
 		<vizinho borda="N" direcao="NORTE" zona="Z02" />
 		<efeito confirmado="true">Piratas podem recrutar a tripulação sem custo. Outros efeitos específicos pendem de confirmação visual.</efeito>
 	</zona>
-	<zona id="Z10" nome="Cartagena" porto="Cartagena" nacionalidade="ESPANHA" x="377" y="661" porto-x="370" porto-y="760">
+	<zona id="Z10" nome="Cartagena" porto="Cartagena" nacionalidade="ESPANHA" x="377" y="661" porto-x="370" porto-y="760" transparencia="0.1">
 		<vizinho borda="NO" direcao="NOROESTE" zona="Z09" />
 		<vizinho borda="O" direcao="OESTE" zona="Z03" />
 		<vizinho borda="N" direcao="NORTE" zona="Z05" />
@@ -99,44 +99,44 @@
 		<vizinho borda="NE" direcao="NORDESTE" zona="Z17" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z11" nome="Caracas" porto="Caracas" nacionalidade="ESPANHA" x="754" y="682" porto-x="739" porto-y="769">
+	<zona id="Z11" nome="Caracas" porto="Caracas" nacionalidade="ESPANHA" x="754" y="682" porto-x="739" porto-y="769" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z12" />
 		<vizinho borda="L" direcao="LESTE" zona="Z16" />
 		<vizinho borda="NO" direcao="NOROESTE" zona="Z17" />
 		<vizinho borda="NE" direcao="NORDESTE" zona="Z06" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z12" nome="Curaçao" porto="Curaçao" nacionalidade="HOLANDA" x="587" y="757" porto-x="641" porto-y="712">
+	<zona id="Z12" nome="Curaçao" porto="Curaçao" nacionalidade="HOLANDA" x="587" y="757" porto-x="641" porto-y="712" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z10" />
 		<vizinho borda="L" direcao="LESTE" zona="Z11" />
 		<vizinho borda="N" direcao="NORTE" zona="Z17" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z13" nome="St. Maarten" porto="St. Maarten" nacionalidade="HOLANDA" x="869" y="343" porto-x="895" porto-y="447">
+	<zona id="Z13" nome="St. Maarten" porto="St. Maarten" nacionalidade="HOLANDA" x="869" y="343" porto-x="895" porto-y="447" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z08" />
 		<vizinho borda="S" direcao="SUL" zona="Z06" />
 		<vizinho borda="L" direcao="LESTE" zona="Z15" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z14" nome="Bridgetown" porto="Bridgetown" nacionalidade="INGLATERRA" x="1016" y="589" porto-x="1022" porto-y="663">
+	<zona id="Z14" nome="Bridgetown" porto="Bridgetown" nacionalidade="INGLATERRA" x="1016" y="589" porto-x="1022" porto-y="663" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z06" />
 		<vizinho borda="N" direcao="NORTE" zona="Z15" />
 		<vizinho borda="SO" direcao="SUDOESTE" zona="Z16" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z15" nome="St. John" porto="St. John" nacionalidade="INGLATERRA" x="1005" y="344" porto-x="958" porto-y="487">
+	<zona id="Z15" nome="St. John" porto="St. John" nacionalidade="INGLATERRA" x="1005" y="344" porto-x="958" porto-y="487" transparencia="0.1">
 		<vizinho borda="SO" direcao="SUDOESTE" zona="Z06" />
 		<vizinho borda="O" direcao="OESTE" zona="Z13" />
 		<vizinho borda="S" direcao="SUL" zona="Z14" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z16" nome="Trinidad" porto="Trinidad" nacionalidade="ESPANHA" x="1011" y="766" porto-x="924" porto-y="750">
+	<zona id="Z16" nome="Trinidad" porto="Trinidad" nacionalidade="ESPANHA" x="1011" y="766" porto-x="924" porto-y="750" transparencia="0.1">
 		<vizinho borda="O" direcao="OESTE" zona="Z11" />
 		<vizinho borda="N" direcao="NORTE" zona="Z06" />
 		<vizinho borda="NE" direcao="NORDESTE" zona="Z14" />
 		<efeito confirmado="false">Efeito específico não confirmado na transcrição atual.</efeito>
 	</zona>
-	<zona id="Z17" nome="Mar do Caribe" nacionalidade="DESCONHECIDA" x="620" y="573">
+	<zona id="Z17" nome="Mar do Caribe" nacionalidade="DESCONHECIDA" x="620" y="573" transparencia="0.1">
 		<vizinho borda="NO" direcao="NOROESTE" zona="Z05" />
 		<vizinho borda="N" direcao="NORTE" zona="Z07" />
 		<vizinho borda="NE" direcao="NORDESTE" zona="Z08" />

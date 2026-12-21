@@ -9,7 +9,7 @@ import java.util.Optional;
  * conferido visualmente, a zona permanece marcada como placeholder. As
  * coordenadas opcionais ({@code x}/{@code y} e {@code portoX}/{@code portoY})
  * são pixels da arte do tabuleiro (1088x915) e {@code transparencia} é a
- * opacidade da camada da zona (0 oculta; 1 opaca).
+ * opacidade da bola com o nome da zona (0 oculta; 1 opaca).
  */
 public record ZonaMapa(String id, String nome, String porto, Nacao nacao, List<AdjacenciaMapa> adjacencias,
 		String efeitoLocal, boolean efeitoConfirmado, boolean placeholder,

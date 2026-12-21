@@ -116,7 +116,7 @@ class TabuleiroTest {
 		assertEquals(120, z01.getNumber("y").orElseThrow().intValue());
 		assertEquals(312, z01.getNumber("portoX").orElseThrow().intValue());
 		assertEquals(187, z01.getNumber("portoY").orElseThrow().intValue());
-		assertEquals(0.25, z01.getNumber("transparencia").orElseThrow().doubleValue(), 1e-9);
+		assertEquals(0.75, z01.getNumber("transparencia").orElseThrow().doubleValue(), 1e-9);
 	}
 
 	@Test

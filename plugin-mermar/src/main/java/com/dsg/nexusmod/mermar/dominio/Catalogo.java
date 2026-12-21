@@ -254,7 +254,7 @@ public final class Catalogo {
 			throw new IllegalStateException("Tipo inválido no catálogo de mapa: " + tipo);
 		}
 		int quantidadeOficial = inteiroAtributoOpcional(raiz, "quantidade-oficial", -1, arquivo);
-		double transparenciaPadrao = decimalAtributoOpcional(raiz, "transparencia-padrao", 0.25, arquivo);
+		double transparenciaPadrao = decimalAtributoOpcional(raiz, "transparencia-padrao", 0.75, arquivo);
 		List<ZonaMapa> zonas = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
 		for (Element elemento : filhos(raiz, "zona")) {

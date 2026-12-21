@@ -38,7 +38,7 @@ class CatalogoMetadadosTest {
 		assertEquals(120.0, nassau.posicaoY().doubleValue(), 1e-9);
 		assertEquals(312.0, nassau.portoX().doubleValue(), 1e-9);
 		assertEquals(187.0, nassau.portoY().doubleValue(), 1e-9);
-		assertEquals(0.25, nassau.transparencia(), 1e-9);
+		assertEquals(0.75, nassau.transparencia(), 1e-9);
 		ZonaMapa marCaribe = mapa.zona("Z17").orElseThrow();
 		assertTrue(marCaribe.possuiLayout());
 		assertFalse(marCaribe.possuiLayoutPorto());

@@ -64,9 +64,9 @@ O layout é configurável no próprio `mapa.xml`:
 
 - `x` e `y` em cada `<zona>`: centro da zona em pixels da imagem (1088x915);
 - `porto-x` e `porto-y`: centro do marcador do porto na mesma imagem;
-- `transparencia-padrao` na raiz: opacidade da camada visual das zonas
-  (`0` oculta, `1` opaca); `transparencia="..."` em uma `<zona>` sobrescreve o
-  padrão apenas naquela zona.
+- `transparencia="..."` em cada `<zona>`: opacidade da bola com o nome da
+  zona (`0` oculta, `1` opaca). `transparencia-padrao` na raiz é o valor padrão
+  para zonas que não definirem o atributo.
 
 Por zona, o catálogo registra: vizinhos em cada lado, letra N/S/L/O (ou
 diagonal NO/NE/SO/SE), destino da borda, porto e nacionalidade. `Mar do Caribe`
