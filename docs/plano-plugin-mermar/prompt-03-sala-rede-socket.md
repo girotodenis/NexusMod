@@ -4,8 +4,8 @@
 **servidor autoritativo** usando apenas `java.net.Socket`/`ServerSocket`.
 
 **Pré-requisitos:** fases 01–02. Referências:
-[03-sala-rede-local](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/03-sala-rede-local.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 3 e 18)
+[03-sala-rede-local](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/03-sala-rede-local.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 3 e 18)
 e a skill [rede-socket](../skills/rede-socket/SKILL.md).
 
 ## Decisões de arquitetura

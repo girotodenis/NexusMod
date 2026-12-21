@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>plugin-mermar — Criar jogo (protótipo)</title>
+<style>
+  :root{
+    --bg:#0d141d; --panel:#16202c; --panel2:#1c2936; --line:#2a3948;
+    --text:#dbe4ee; --muted:#8fa1b3; --gold:#d4a849; --gold2:#e7c36a;
+    --teal:#3fa7a0; --red:#c6544d; --ok:#4da36a; --dutch:#e08a3c; --french:#4f7fc7; --pirate:#7d8590;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(1200px 800px at 70% -10%, #1a2c3d, #0d141d 62%);
+    color:var(--text); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:26px;
+  }
+  .window{width:1060px; max-width:100%; border:1px solid var(--line); border-radius:14px; overflow:hidden;
+    box-shadow:0 30px 90px rgba(0,0,0,.6); background:var(--bg);}
+  .chrome{display:flex; align-items:center; gap:8px; padding:9px 14px; background:#101a25; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted);}
+  .chrome .dot{width:11px; height:11px; border-radius:50%; background:#2b3a49;}
+  .chrome .app{flex:1; text-align:center;}
+  .chrome .app b{color:var(--text);}
+
+  header.hero{display:flex; align-items:center; gap:16px; padding:18px 22px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#182432,#121c28);}
+  .hero .emblem{width:46px; height:46px; border-radius:10px; display:grid; place-items:center; font-size:24px;
+    background:radial-gradient(circle at 30% 25%, #2b4052, #16202c); border:1px solid var(--line);}
+  .hero h1{font-family:Georgia,"Times New Roman",serif; font-size:22px; margin:0; letter-spacing:.5px; color:#f2e7c8;}
+  .hero .sub{color:var(--muted); font-size:12.5px; margin-top:3px;}
+  .hero .tag{margin-left:auto; font-size:11px; color:var(--gold2); border:1px solid rgba(212,168,73,.4);
+    padding:5px 10px; border-radius:20px; background:rgba(212,168,73,.08);}
+
+  .layout{display:grid; grid-template-columns:280px 1fr; min-height:560px;}
+  aside.rules{border-right:1px solid var(--line); padding:18px; background:var(--panel);}
+  aside.rules h3{font-family:Georgia,serif; color:var(--gold2); margin:0 0 12px; font-size:15px;}
+  .rule{display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px dashed var(--line); font-size:12.5px; color:var(--muted);}
+  .rule:last-child{border-bottom:none;}
+  .rule .ic{flex:0 0 auto; width:30px; height:30px; border-radius:8px; display:grid; place-items:center; background:var(--panel2); border:1px solid var(--line); font-size:15px;}
+  .rule b{color:var(--text); font-weight:600;}
+  .note{margin-top:14px; font-size:11.5px; line-height:1.5; color:var(--muted); background:rgba(212,168,73,.06);
+    border:1px solid rgba(212,168,73,.25); border-radius:10px; padding:10px 12px;}
+  .note b{color:var(--gold2);}
+
+  main{padding:20px 22px;}
+  .tabs{display:flex; gap:6px; border-bottom:1px solid var(--line); margin-bottom:18px;}
+  .tab{appearance:none; background:none; border:none; color:var(--muted); font-size:14px; padding:10px 16px; cursor:pointer;
+    border-bottom:2px solid transparent; font-family:inherit;}
+  .tab.active{color:var(--gold2); border-bottom-color:var(--gold);}
+  section.pane{display:none;}
+  section.pane.active{display:block;}
+
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+  field{display:block;}
+  field label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px;}
+  field input{width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel2); color:var(--text);
+    font-size:14px; font-family:inherit; outline:none;}
+  field input:focus{border-color:var(--gold);}
+  .row{display:flex; gap:14px;}
+  .row field{flex:1;}
+
+  .btn{appearance:none; border:none; border-radius:8px; padding:11px 18px; font-size:14px; cursor:pointer; font-family:inherit; font-weight:600;}
+  .btn.primary{background:linear-gradient(180deg,var(--gold2),var(--gold)); color:#1c1506;}
+  .btn.ghost{background:var(--panel2); color:var(--text); border:1px solid var(--line);}
+  .btn.small{padding:7px 12px; font-size:12.5px;}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  .actions-row{margin-top:16px; display:flex; gap:10px;}
+
+  .lobby{margin-top:20px; border:1px solid var(--line); border-radius:10px; background:var(--panel); overflow:hidden;}
+  .lobby h4{margin:0; padding:12px 14px; font-size:13px; color:var(--gold2); border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:8px;}
+  .lobby .count{margin-left:auto; color:var(--muted); font-weight:400;}
+  .player{display:flex; align-items:center; gap:12px; padding:11px 14px; border-bottom:1px solid var(--line); font-size:13.5px;}
+  .player:last-child{border-bottom:none;}
+  .player .ava{width:32px; height:32px; border-radius:50%; display:grid; place-items:center; font-weight:700; color:#102026; background:var(--teal);}
+  .player .host{font-size:10.5px; color:var(--gold2); border:1px solid rgba(212,168,73,.4); padding:2px 7px; border-radius:10px;}
+  .player .status{margin-left:auto; font-size:12px; color:var(--muted);}
+  .player .status.ready{color:var(--ok);}
+  .empty{padding:22px; text-align:center; color:var(--muted); font-size:13px;}
+
+  .statusbar{display:flex; gap:14px; align-items:center; padding:9px 16px; background:#101a25; border-top:1px solid var(--line); font-size:12px; color:var(--muted);}
+  .statusbar .led{width:9px; height:9px; border-radius:50%; background:var(--muted);}
+  .statusbar .led.on{background:var(--ok); box-shadow:0 0 8px var(--ok);}
+  .foot{margin-top:10px; text-align:center; font-size:11px; color:#5c6d7e;}
+</style>
+</head>
+<body>
+  <div class="window">
+    <div class="chrome">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="app"><b>NexusMod</b> · plugin-mermar</span>
+      <span>Swing + Java2D · java.net.Socket</span>
+    </div>
+
+    <header class="hero">
+      <div class="emblem">🏴‍☠️</div>
+      <div>
+        <h1>Merchants &amp; Marauders</h1>
+        <div class="sub">Criar nova partida em rede local · servidor autoritativo em java.net.Socket</div>
+      </div>
+      <span class="tag">Protótipo de tela · Fase 04 do plano</span>
+    </header>
+
+    <div class="layout">
+      <aside class="rules">
+        <h3>Regras rápidas</h3>
+        <div class="rule"><span class="ic">🏆</span><span><b>Meta:</b> 10 pontos de glória (pública + ouro enterrado secreto).</span></div>
+        <div class="rule"><span class="ic">🎲</span><span><b>Dado:</b> 6 faces — números 1 a 4 e duas caveiras (sucesso).</span></div>
+        <div class="rule"><span class="ic">⏱️</span><span><b>Turno:</b> até 3 ações principais (Mover, Rastrear, Ação de porto).</span></div>
+        <div class="rule"><span class="ic">⚓</span><span><b>Início:</b> capitão sorteado; escolha secreta de Escuna ou Caravela; revelação simultânea.</span></div>
+        <div class="rule"><span class="ic">🪙</span><span><b>Recursos:</b> 10 ouros e 1 carta de glória por jogador.</span></div>
+        <div class="note"><b>Pendências (seção 19):</b> o mapa exato, os catálogos de cartas/fichas e o intervalo de jogadores ainda não foram confirmados.
+          Este protótipo usa valores ilustrativos — nunca inventar dados oficiais.</div>
+      </aside>
+
+      <main>
+        <div class="tabs">
+          <button class="tab active" data-tab="criar">Criar partida (anfitrião)</button>
+          <button class="tab" data-tab="entrar">Entrar em partida (cliente)</button>
+        </div>
+
+        <section class="pane active" id="pane-criar">
+          <div class="grid">
+            <field><label>Nome da sala</label><input id="room" value="Mar do Caribe — partida de teste" placeholder="Nome da sala"></field>
+            <div class="row">
+              <field><label>Porta</label><input id="port-host" type="number" value="45213"></field>
+              <field><label>Jogadores (a confirmar)</label><input value="2 — 5 (pendente)" disabled></field>
+            </div>
+          </div>
+          <div class="grid" style="margin-top:14px">
+            <field><label>Seu nome de capitão</label><input id="name-host" value="D. Giroto"></field>
+            <field><label>Descoberta de sala</label><input value="LAN / IP direta (decisão em aberto)" disabled></field>
+          </div>
+          <div class="actions-row">
+            <button class="btn primary" id="btn-create">Criar sala e aguardar</button>
+            <button class="btn ghost">Importar configuração…</button>
+          </div>
+        </section>
+
+        <section class="pane" id="pane-entrar">
+          <div class="grid">
+            <field><label>Endereço IP do anfitrião</label><input value="192.168.0.10" placeholder="ex.: 192.168.0.10"></field>
+            <field><label>Porta</label><input type="number" value="45213"></field>
+          </div>
+          <div class="grid" style="margin-top:14px">
+            <field><label>Seu nome de capitão</label><input value="Convidado"></field>
+            <field><label>Token de reconexão</label><input value="—" disabled></field>
+          </div>
+          <div class="actions-row">
+            <button class="btn primary" id="btn-join">Entrar na sala</button>
+          </div>
+        </section>
+
+        <div class="lobby" id="lobby" hidden>
+          <h4>🛋️ Sala <span id="lobby-name"></span> <span class="count" id="lobby-count"></span></h4>
+          <div id="lobby-list"></div>
+          <div style="padding:14px; display:flex; gap:10px; justify-content:flex-end; border-top:1px solid var(--line);">
+            <button class="btn ghost small" id="btn-leave">Sair da sala</button>
+            <button class="btn primary small" id="btn-start" disabled title="Intervalo de jogadores ainda a confirmar">Iniciar partida</button>
+          </div>
+        </div>
+
+        <div class="actions-row" style="margin-top:18px;">
+          <span style="font-size:12px; color:var(--muted);">Após iniciar: sorteio de capitão → escolha secreta de navio → revelação simultânea → posicionamento nos portos de origem.</span>
+        </div>
+      </main>
+    </div>
+
+    <div class="statusbar">
+      <span class="led" id="led"></span>
+      <span id="status">Sem conexão — aguardando criar ou entrar em uma sala.</span>
+    </div>
+  </div>
+
+  <div class="foot">Protótipo estático de referência visual · plugin-mermar · NexusMod</div>
+
+<script>
+  const tabs = document.querySelectorAll('.tab');
+  const panes = {criar:document.getElementById('pane-criar'), entrar:document.getElementById('pane-entrar')};
+  const lobby = document.getElementById('lobby');
+  const lobbyName = document.getElementById('lobby-name');
+  const lobbyCount = document.getElementById('lobby-count');
+  const lobbyList = document.getElementById('lobby-list');
+  const led = document.getElementById('led');
+  const status = document.getElementById('status');
+
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    Object.values(panes).forEach(p => p.classList.remove('active'));
+    panes[t.dataset.tab].classList.add('active');
+  }));
+
+  function renderLobby(host, members){
+    lobby.hidden = false;
+    lobbyName.textContent = host;
+    lobbyCount.textContent = members.length + ' conectado(s)';
+    lobbyList.innerHTML = members.map(m => `
+      <div class="player">
+        <span class="ava">${m.ini}</span>
+        <span>${m.nome} ${m.host ? '<span class="host">anfitrião</span>' : ''}</span>
+        <span class="status ${m.ready ? 'ready' : ''}">${m.ready ? '● pronto' : '○ aguardando'}</span>
+      </div>`).join('');
+  }
+
+  document.getElementById('btn-create').addEventListener('click', () => {
+    const nome = document.getElementById('name-host').value || 'Anfitrião';
+    renderLobby(document.getElementById('room').value || 'Sala sem nome', [
+      {ini: nome[0].toUpperCase(), nome, host:true, ready:true},
+      {ini:'J', nome:'Jogador 2', host:false, ready:false}
+    ]);
+    led.classList.add('on');
+    status.textContent = 'Servidor ouvindo em :45213 — aguardando jogadores.';
+  });
+
+  document.getElementById('btn-join').addEventListener('click', () => {
+    renderLobby('Sala remota', [
+      {ini:'A', nome:'Anfitrião', host:true, ready:true},
+      {ini:'V', nome:'Você (convidado)', host:false, ready:false}
+    ]);
+    led.classList.add('on');
+    status.textContent = 'Conectado ao anfitrião em 192.168.0.10:45213.';
+  });
+
+  document.getElementById('btn-leave').addEventListener('click', () => {
+    lobby.hidden = true;
+    led.classList.remove('on');
+    status.textContent = 'Desconectado.';
+  });
+</script>
+</body>
+</html>

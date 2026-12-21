@@ -4,7 +4,7 @@ description: >
   Usar quando um plugin NexusMod precisar de comunicação em REDE LOCAL com
   java.net.Socket/ServerSocket (sala de partida, anfitrião autoritativo,
   framing, heartbeat, reconexão), respeitando o ciclo de vida e a EDT do host.
-  Para renderizar o jogo use a skill nexusmod-fxgl-jogo.
+  Para renderizar o jogo use a skill nexusmod-swing-jogo.
 ---
 
 # Comunicação em rede local com java.net.Socket

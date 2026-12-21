@@ -4,8 +4,8 @@
 sucessão de capitão.
 
 **Pré-requisitos:** fases 01–11. Referências:
-[12-saque-sucessao](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/12-saque-sucessao.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 14 e 15).
+[12-saque-sucessao](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/12-saque-sucessao.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 14 e 15).
 
 ## Escopo
 

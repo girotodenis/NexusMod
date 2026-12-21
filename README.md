@@ -19,7 +19,7 @@ JARs instalados, atualizados e removidos em tempo de execução.
 | [Tutorial do desenvolvedor](docs/tutorial-desenvolvedor.md) | Como preparar o ambiente, compilar, executar, criar plugins, testar, gerar o Javadoc e publicar atualizações. |
 | [Skills de plugins](docs/skills/README.md) | Receitas passo a passo para agentes de IA criarem plugins (tela, painel, rodapé, configurações, telemetria, dados, publicação). |
 | [Exemplos de publicação](exemplos/github-plugins/README.md) | Templates de repositório de plugin e de catálogo XML para GitHub Pages. |
-| [Plano do plugin mermar](docs/plano-plugin-mermar/README.md) | Plano em fases para o jogo Merchants & Marauders (FXGL 25 + java.net.Socket) como plugin. |
+| [Plano do plugin mermar](docs/plano-plugin-mermar/README.md) | Plano em fases para o jogo Merchants & Marauders (Swing + Java2D + java.net.Socket) como plugin. |
 
 ## Índice
 

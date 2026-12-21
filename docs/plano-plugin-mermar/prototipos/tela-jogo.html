@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>plugin-mermar — Tela do jogo (protótipo)</title>
+<style>
+  :root{
+    --bg:#0c131c; --panel:#151f2a; --panel2:#1b2835; --line:#293949;
+    --text:#dbe4ee; --muted:#8fa1b3; --gold:#d4a849; --gold2:#e7c36a;
+    --teal:#3fa7a0; --red:#c6544d; --ok:#4da36a; --dutch:#e08a3c; --french:#4f7fc7; --pirate:#7d8590;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--text);
+    background:radial-gradient(1300px 900px at 50% -20%, #162638, #0c131c 60%); min-height:100vh; padding:22px;}
+  .window{max-width:1280px; margin:0 auto; border:1px solid var(--line); border-radius:14px; overflow:hidden;
+    box-shadow:0 30px 90px rgba(0,0,0,.6); background:var(--bg);}
+  .chrome{display:flex; align-items:center; gap:8px; padding:8px 14px; background:#0f1923; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted);}
+  .chrome .dot{width:11px; height:11px; border-radius:50%; background:#2b3a49;}
+  .chrome .app{flex:1; text-align:center;}
+  .chrome .app b{color:var(--text);}
+
+  header.hud{display:flex; align-items:center; gap:18px; padding:12px 18px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#182432,#111b26); flex-wrap:wrap;}
+  .hud .turno{font-size:15px;}
+  .hud .turno b{color:var(--gold2);}
+  .hud .evento{font-size:12.5px; color:var(--muted);}
+  .hud .evento b{color:var(--text);}
+  .hud .glory{margin-left:auto; display:flex; align-items:center; gap:8px;}
+  .track{display:flex; gap:3px;}
+  .track span{width:16px; height:16px; border-radius:50%; border:1px solid var(--line); background:var(--panel2); font-size:10px;
+    display:grid; place-items:center; color:var(--muted);}
+  .track span.on{background:var(--gold); border-color:var(--gold2); color:#1c1506; font-weight:700;}
+  .iconbtn{appearance:none; border:1px solid var(--line); background:var(--panel2); color:var(--muted); border-radius:8px;
+    padding:7px 10px; cursor:pointer; font-size:14px;}
+
+  .main{display:grid; grid-template-columns:1fr 360px; min-height:600px;}
+  .board{position:relative; border-right:1px solid var(--line); background:radial-gradient(900px 600px at 50% 40%, #10202e, #0a121b 75%);}
+  .board .cap{position:absolute; top:10px; left:12px; font-size:11px; color:var(--muted); letter-spacing:.4px;}
+  .board svg{display:block; width:100%; height:auto;}
+  .board .watermark{position:absolute; bottom:10px; left:50%; transform:translateX(-50%); font-size:10.5px; color:#5b6c7d;
+    background:rgba(12,19,28,.75); padding:4px 12px; border-radius:20px; border:1px dashed var(--line); white-space:nowrap;}
+  .board .legend{position:absolute; top:30px; left:12px; display:flex; gap:10px; align-items:center; font-size:10.5px; color:var(--muted);
+    background:rgba(12,19,28,.8); padding:5px 10px; border-radius:8px; border:1px solid var(--line);}
+  .board .legend i{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; vertical-align:middle;}
+
+  aside.side{display:flex; flex-direction:column; gap:12px; padding:14px; background:var(--panel); overflow:auto;}
+  .card{border:1px solid var(--line); border-radius:10px; background:var(--panel2); overflow:hidden;}
+  .card > .head{display:flex; align-items:center; gap:8px; padding:9px 12px; border-bottom:1px solid var(--line); font-size:12px;
+    color:var(--gold2); letter-spacing:.4px; text-transform:uppercase;}
+  .card > .head .lock{margin-left:auto; font-size:11px; color:var(--muted); text-transform:none; letter-spacing:0;}
+  .card .body{padding:10px 12px; font-size:13px;}
+
+  .captain-name{font-family:Georgia,serif; font-size:15px; color:#f2e7c8;}
+  .muted{color:var(--muted);}
+  .skills{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;}
+  .skill{flex:1; min-width:60px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 4px;}
+  .skill .v{font-size:15px; font-weight:700; color:var(--gold2);}
+  .skill .k{font-size:10px; color:var(--muted);}
+  .ability{margin-top:8px; font-size:11.5px; color:var(--muted); line-height:1.45;}
+
+  .ship-locs{display:grid; grid-template-columns:auto 1fr auto; gap:6px 8px; align-items:center; font-size:12.5px;}
+  .pips{display:flex; gap:3px;}
+  .pips i{width:11px; height:11px; border-radius:3px; background:var(--line);}
+  .pips i.on{background:var(--teal);}
+  .pips i.dmg{background:var(--red);}
+
+  .res{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .res .cell{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px;}
+  .res .cell .k{font-size:10.5px; color:var(--muted);}
+  .res .cell .v{font-size:16px; font-weight:700;}
+  .res .cell .v.gold{color:var(--gold2);}
+  .res .cell .v.glory{color:var(--ok);}
+
+  .actions{display:grid; grid-template-columns:repeat(3,1fr); gap:8px;}
+  .act{appearance:none; border:1px solid var(--line); background:var(--panel2); color:var(--text); border-radius:9px; padding:12px 6px;
+    cursor:pointer; font-family:inherit; font-size:12.5px; display:flex; flex-direction:column; align-items:center; gap:5px;}
+  .act .ic{font-size:20px;}
+  .act:disabled{opacity:.4; cursor:not-allowed;}
+  .act:hover:not(:disabled){border-color:var(--gold);}
+  .act.port{grid-column:1 / -1;}
+  .remaining{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted);}
+  .remaining .dots{display:flex; gap:5px;}
+  .remaining .dots i{width:14px; height:14px; border-radius:50%; background:var(--line);}
+  .remaining .dots i.on{background:var(--gold); box-shadow:0 0 8px rgba(212,168,73,.5);}
+
+  .hand{display:flex; gap:8px; flex-wrap:wrap;}
+  .mini{width:52px; height:70px; border-radius:7px; border:1px solid var(--line); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-size:11px; color:var(--muted); background:linear-gradient(180deg,#223144,#182432);}
+  .mini.glory{border-color:rgba(212,168,73,.5); color:var(--gold2);}
+  .mini.rumor{border-color:rgba(126,87,194,.6); color:#b39ddb; background:linear-gradient(180deg,#2a2340,#1a1728);}
+  .mini.missao{border-color:rgba(63,167,160,.5); color:var(--teal);}
+  .mini .big{font-size:16px;}
+
+  .impacts{display:grid; grid-template-columns:82px repeat(5,1fr); gap:4px; align-items:center; font-size:11.5px;}
+  .impacts .lab{color:var(--muted);}
+  .impacts .cell{height:20px; border-radius:4px; background:var(--panel); border:1px solid var(--line);}
+  .impacts .cell.on{background:var(--teal); border-color:#5fbdb7;}
+  .impacts .cell.dmg{background:var(--red); border-color:#d6766f;}
+  .mods{display:grid; grid-template-columns:repeat(4,1fr); gap:7px;}
+  .mod{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:7px 5px; text-align:center; font-size:9.5px; color:var(--muted); line-height:1.25;}
+  .mod .ic{font-size:16px; display:block; margin-bottom:3px;}
+  .weapons{display:flex; gap:8px;}
+  .weapon{flex:1; text-align:center; font-size:10px; color:var(--muted);}
+  .weapon .ring{width:34px; height:34px; margin:0 auto 4px; border-radius:50%; border:1px solid var(--line); background:var(--panel); display:grid; place-items:center; font-size:16px;}
+  .bounty{display:flex; align-items:center; gap:10px; font-size:11px; color:var(--muted);}
+  .bounty .v{display:flex; flex-direction:column-reverse; gap:3px;}
+  .bounty .v i{width:16px; height:16px; border-radius:4px; background:var(--panel); border:1px solid var(--line);}
+  .bounty .v i.on{background:var(--red); border-color:#d6766f;}
+  .slots{display:flex; gap:8px;}
+  .slots .slot{flex:1; min-height:64px; border-radius:8px; border:1px solid var(--line); background:var(--panel);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:10px; color:var(--muted); gap:3px;}
+  .slots .slot .big{font-size:16px;}
+
+  .dice{display:flex; gap:8px; align-items:center;}
+  .die{width:34px; height:34px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); display:grid; place-items:center;
+    font-size:17px; font-weight:700;}
+  .die.skull{background:#2a1d24; border-color:#5b3340; color:#d68b98;}
+
+  footer.log{border-top:1px solid var(--line); background:#0f1923; padding:10px 16px; font-size:12.5px; color:var(--muted); max-height:150px; overflow:auto;}
+  .log .line{display:flex; gap:8px; padding:3px 0;}
+  .log .who{color:var(--text); min-width:74px;}
+  .log .tag{color:var(--gold2);}
+  .log .priv{color:#b39ddb;}
+  .foot{margin-top:10px; text-align:center; font-size:11px; color:#5c6d7e;}
+</style>
+</head>
+<body>
+  <div class="window">
+    <div class="chrome">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="app"><b>NexusMod</b> · plugin-mermar — partida em andamento</span>
+      <span>Swing + Java2D · servidor em :45213</span>
+    </div>
+
+    <header class="hud">
+      <div class="turno">Rodada <b>2</b> · <b>Seu turno</b></div>
+      <div class="evento">Evento: <b>Ventos favoráveis</b> — +1 dado de Navegação nesta rodada</div>
+      <div class="glory">
+        <span style="font-size:12px; color:var(--muted);">Glória pública</span>
+        <div class="track" id="track">
+          <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+          <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+        </div>
+        <button class="iconbtn" title="Menu">☰</button>
+        <button class="iconbtn" title="Sair">✕</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <section class="board">
+        <span class="cap">TABULEIRO — VISÃO PÚBLICA (Java2D)</span>
+        <svg viewBox="0 0 920 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tabuleiro ilustrativo do Caribe com portos e trilhas">
+          <defs>
+            <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#123347"/><stop offset="1" stop-color="#0a1a26"/>
+            </linearGradient>
+            <linearGradient id="land" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#2f5d46"/><stop offset="1" stop-color="#1f4433"/>
+            </linearGradient>
+          </defs>
+          <rect width="920" height="560" fill="url(#sea)"/>
+
+          <g stroke="#164055" stroke-width="1" fill="none" opacity=".5">
+            <path d="M140 110 q40 -10 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0"/>
+            <path d="M140 240 q40 -10 80 0 t80 0 t80 0 t80 0 t80 0"/>
+            <path d="M140 370 q40 -10 80 0 t80 0 t80 0 t80 0"/>
+            <path d="M400 460 q40 -10 80 0 t80 0 t80 0"/>
+          </g>
+
+          <g stroke="#2f5a70" stroke-width="1.2" fill="none" opacity=".75">
+            <path d="M100 70 Q180 120 170 170"/>
+            <path d="M100 200 Q170 250 250 260"/>
+            <path d="M100 330 Q180 380 300 400"/>
+            <path d="M360 40 Q340 130 380 200"/>
+            <path d="M420 40 Q440 120 470 160"/>
+            <path d="M560 40 Q540 140 560 210"/>
+            <path d="M700 40 Q680 160 720 260"/>
+            <path d="M390 250 Q430 300 500 320"/>
+            <path d="M400 360 Q470 400 580 410"/>
+            <path d="M240 460 Q320 430 420 430"/>
+            <path d="M600 250 Q640 320 600 380"/>
+            <path d="M480 460 Q560 440 660 440"/>
+          </g>
+
+          <g fill="url(#land)" stroke="#1b3a2b" stroke-width="1.4">
+            <path d="M0 0 H100 V70 Q88 130 98 200 Q108 280 96 360 Q88 430 76 470 L46 474 L0 474 Z"/>
+            <path d="M0 0 H360 V34 Q310 54 272 66 L252 84 L238 104 L216 116 L182 108 L130 84 Q80 62 30 58 L0 58 Z"/>
+            <path d="M0 474 L60 474 Q130 450 210 458 Q300 470 390 484 L470 492 L560 496 L700 486 L860 468 L920 462 L920 560 L0 560 Z"/>
+            <path d="M160 142 Q218 128 276 136 Q338 144 344 162 Q302 182 222 178 Q168 172 158 154 Z"/>
+            <path d="M306 64 l26 -6 l5 13 l-28 6 Z"/>
+            <path d="M342 82 l22 -5 l5 12 l-24 5 Z"/>
+            <path d="M336 242 Q366 236 390 250 Q384 274 356 278 Q332 268 336 242 Z"/>
+            <path d="M428 184 Q480 172 526 190 Q540 210 524 246 Q490 268 450 258 Q424 242 426 208 Z"/>
+            <path d="M586 208 Q612 202 624 216 Q618 236 598 240 Q580 236 586 208 Z"/>
+            <path d="M444 156 l22 -6 l5 14 l-24 6 Z"/>
+            <path d="M606 276 l18 -5 l5 14 l-20 6 Z"/>
+            <path d="M630 310 l16 -5 l5 13 l-18 6 Z"/>
+            <path d="M640 348 l20 -6 l5 15 l-22 6 Z"/>
+            <path d="M700 416 l20 -6 l5 15 l-22 6 Z"/>
+            <path d="M172 268 l22 -6 l5 15 l-24 6 Z"/>
+            <path d="M338 412 l20 -6 l5 15 l-22 6 Z"/>
+            <path d="M556 470 l26 -7 l6 17 l-28 7 Z"/>
+            <path d="M812 52 l22 -6 l5 15 l-24 6 Z"/>
+            <path d="M838 176 l22 -6 l5 15 l-24 6 Z"/>
+            <path d="M828 12 l34 -8 l7 16 l-38 8 Z"/>
+          </g>
+
+          <g font-family="Georgia,serif" font-style="italic" fill="#6d94a8">
+            <text x="150" y="100" font-size="13">Golfo do México</text>
+            <text x="370" y="330" font-size="20" fill="#7fa6bb">Mar do Caribe</text>
+            <text x="760" y="245" font-size="12">Oceano Atlântico</text>
+          </g>
+
+          <g font-size="10" font-family="Segoe UI,Roboto,sans-serif">
+            <circle cx="228" cy="148" r="7" fill="#e8c24a" stroke="#0a121b"/><text x="240" y="151" fill="#f0e2b6">Havana</text>
+            <circle cx="322" cy="66" r="7" fill="#8a94a0" stroke="#0a121b"/><text x="334" y="69" fill="#c9d2dc">Nassau</text>
+            <circle cx="452" cy="152" r="7" fill="#8a94a0" stroke="#0a121b"/><text x="464" y="155" fill="#c9d2dc">Tortuga</text>
+            <circle cx="368" cy="252" r="7" fill="#d65b52" stroke="#0a121b"/><text x="380" y="255" fill="#efb3ae">Port Royal</text>
+            <circle cx="438" cy="222" r="7" fill="#4f7fc7" stroke="#0a121b"/><text x="450" y="225" fill="#b8cdec">Petite Goave</text>
+            <circle cx="502" cy="238" r="7" fill="#e8c24a" stroke="#0a121b"/><text x="514" y="241" fill="#f0e2b6">Santo Domingo</text>
+            <circle cx="600" cy="214" r="7" fill="#e8c24a" stroke="#0a121b"/><text x="612" y="217" fill="#f0e2b6">San Juan</text>
+            <circle cx="614" cy="270" r="7" fill="#e08a3c" stroke="#0a121b"/><text x="626" y="273" fill="#f0c9a3">St. Maarten</text>
+            <circle cx="638" cy="306" r="7" fill="#d65b52" stroke="#0a121b"/><text x="650" y="309" fill="#efb3ae">St. John</text>
+            <circle cx="650" cy="342" r="7" fill="#4f7fc7" stroke="#0a121b"/><text x="662" y="345" fill="#b8cdec">Basse-Terre</text>
+            <circle cx="710" cy="410" r="7" fill="#d65b52" stroke="#0a121b"/><text x="722" y="413" fill="#efb3ae">Bridgetown</text>
+            <circle cx="182" cy="262" r="7" fill="#d65b52" stroke="#0a121b"/><text x="194" y="265" fill="#efb3ae">Old Providence</text>
+            <circle cx="250" cy="462" r="7" fill="#e8c24a" stroke="#0a121b"/><text x="262" y="465" fill="#f0e2b6">Cartagena</text>
+            <circle cx="348" cy="406" r="7" fill="#e08a3c" stroke="#0a121b"/><text x="360" y="409" fill="#f0c9a3">Curaçao</text>
+            <circle cx="400" cy="494" r="7" fill="#e8c24a" stroke="#0a121b"/><text x="412" y="497" fill="#f0e2b6">Caracas</text>
+            <circle cx="568" cy="462" r="7" fill="#e8c24a" stroke="#0a121b"/><text x="580" y="465" fill="#f0e2b6">Trinidad</text>
+            <circle cx="822" cy="48" r="6" fill="#6b7c8c" stroke="#0a121b"/><text x="834" y="51" fill="#c9d2dc">Açores</text>
+            <circle cx="848" cy="172" r="6" fill="#6b7c8c" stroke="#0a121b"/><text x="860" y="175" fill="#c9d2dc">Tenerife</text>
+            <circle cx="842" cy="18" r="6" fill="#6b7c8c" stroke="#0a121b"/><text x="854" y="21" fill="#c9d2dc">Inglaterra</text>
+          </g>
+
+          <g font-size="9" fill="#e9d9a8">
+            <circle cx="180" cy="200" r="10" fill="#24384a" stroke="#4a6275"/><text x="175" y="203">M</text>
+            <circle cx="300" cy="300" r="10" fill="#24384a" stroke="#4a6275"/><text x="295" y="303">M</text>
+            <circle cx="460" cy="280" r="10" fill="#24384a" stroke="#4a6275"/><text x="455" y="283">M</text>
+            <circle cx="580" cy="180" r="10" fill="#24384a" stroke="#4a6275"/><text x="575" y="183">M</text>
+            <circle cx="520" cy="410" r="10" fill="#24384a" stroke="#4a6275"/><text x="515" y="413">M</text>
+          </g>
+
+          <g font-size="10" font-weight="700">
+            <path d="M352 300 l-12 22 h24 z" fill="#3fa7a0" stroke="#0a121b"/><text x="344" y="340" fill="#7fe0da">Você</text>
+            <path d="M672 372 l-12 22 h24 z" fill="#e7c36a" stroke="#0a121b"/><text x="664" y="412" fill="#f3dd9a">P2</text>
+            <path d="M252 180 l-12 22 h24 z" fill="#c6544d" stroke="#0a121b"/><text x="246" y="220" fill="#e88d86">Naval</text>
+            <path d="M480 300 l-12 22 h24 z" fill="#8fa1b3" stroke="#0a121b"/><text x="472" y="340" fill="#c3d2e0">NPC</text>
+          </g>
+
+          <g font-size="8.5" fill="#8fa1b3">
+            <rect x="300" y="8" width="56" height="76" rx="6" fill="#1b2835" stroke="#3a4d5e"/><text x="314" y="28">Glória</text>
+            <rect x="366" y="8" width="56" height="76" rx="6" fill="#1b2835" stroke="#3a4d5e"/><text x="380" y="28">Eventos</text>
+            <rect x="432" y="8" width="56" height="76" rx="6" fill="#1b2835" stroke="#3a4d5e"/><text x="442" y="28">Missões</text>
+            <rect x="498" y="8" width="56" height="76" rx="6" fill="#1b2835" stroke="#3a4d5e"/><text x="508" y="28">Rumores</text>
+            <rect x="564" y="8" width="56" height="76" rx="6" fill="#1b2835" stroke="#3a4d5e"/><text x="578" y="28">Carga</text>
+          </g>
+
+          <g>
+            <rect x="16" y="498" width="600" height="52" rx="10" fill="rgba(21,31,42,.94)" stroke="#2a3948"/>
+            <text x="30" y="518" font-size="11" font-weight="700" fill="#e7c36a">GLÓRIA</text>
+            <text x="30" y="534" font-size="8" fill="#8fa1b3">pontos de vitória</text>
+            <g font-size="8" text-anchor="middle">
+              <circle cx="150" cy="514" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="150" y="517" fill="#8fa1b3">0</text>
+              <circle cx="192" cy="514" r="10" fill="#e7c36a" stroke="#0a121b"/><text x="192" y="517" fill="#1c1506" font-weight="700">1</text>
+              <circle cx="234" cy="514" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="234" y="517" fill="#8fa1b3">2</text>
+              <circle cx="276" cy="514" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="276" y="517" fill="#8fa1b3">3</text>
+              <circle cx="318" cy="514" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="318" y="517" fill="#8fa1b3">4</text>
+              <circle cx="360" cy="514" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="360" y="517" fill="#8fa1b3">5</text>
+              <circle cx="171" cy="538" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="171" y="541" fill="#8fa1b3">6</text>
+              <circle cx="213" cy="538" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="213" y="541" fill="#8fa1b3">7</text>
+              <circle cx="255" cy="538" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="255" y="541" fill="#8fa1b3">8</text>
+              <circle cx="297" cy="538" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="297" y="541" fill="#8fa1b3">9</text>
+              <circle cx="339" cy="538" r="10" fill="#1b2835" stroke="#3a4d5e"/><text x="339" y="541" fill="#8fa1b3">10</text>
+            </g>
+          </g>
+
+          <g>
+            <rect x="800" y="96" width="106" height="168" rx="10" fill="rgba(21,31,42,.94)" stroke="#2a3948"/>
+            <text x="812" y="118" font-size="11" font-weight="700" fill="#e7c36a">MERCADORES</text>
+            <circle cx="853" cy="140" r="12" fill="#3f6d55" stroke="#4a7a5e"/>
+            <circle cx="853" cy="164" r="12" fill="#3f6d55" stroke="#4a7a5e"/>
+            <circle cx="853" cy="188" r="12" fill="#1b2835" stroke="#3a4d5e"/>
+            <circle cx="853" cy="212" r="12" fill="#1b2835" stroke="#3a4d5e"/>
+            <circle cx="853" cy="236" r="12" fill="#1b2835" stroke="#3a4d5e"/>
+            <circle cx="853" cy="260" r="12" fill="#1b2835" stroke="#3a4d5e"/>
+          </g>
+
+          <g>
+            <rect x="800" y="276" width="106" height="168" rx="10" fill="rgba(21,31,42,.94)" stroke="#2a3948"/>
+            <text x="812" y="298" font-size="11" font-weight="700" fill="#e7c36a">O INIMIGO</text>
+            <text x="812" y="313" font-size="7.5" fill="#8fa1b3">tabela pendente</text>
+            <text x="812" y="322" font-size="7.5" fill="#8fa1b3">(seção 19)</text>
+            <g fill="#1b2835" stroke="#3a4d5e">
+              <rect x="812" y="330" width="38" height="22" rx="4"/>
+              <rect x="856" y="330" width="38" height="22" rx="4"/>
+              <rect x="812" y="358" width="38" height="22" rx="4"/>
+              <rect x="856" y="358" width="38" height="22" rx="4"/>
+              <rect x="812" y="386" width="38" height="22" rx="4"/>
+              <rect x="856" y="386" width="38" height="22" rx="4"/>
+              <rect x="812" y="414" width="38" height="22" rx="4"/>
+              <rect x="856" y="414" width="38" height="22" rx="4"/>
+            </g>
+          </g>
+        </svg>
+        <div class="legend" aria-hidden="true">
+          <span><i style="background:#d65b52"></i>Inglês</span>
+          <span><i style="background:#e8c24a"></i>Espanhol</span>
+          <span><i style="background:#4f7fc7"></i>Francês</span>
+          <span><i style="background:#e08a3c"></i>Holandês</span>
+          <span><i style="background:#8a94a0"></i>Pirata</span>
+        </div>
+        <span class="watermark">MAPA ILUSTRATIVO — topologia, efeitos dos portos e tabelas pendentes (seção 19)</span>
+      </section>
+
+      <aside class="side">
+        <div class="card">
+          <div class="head">Capitão <span class="lock">🔒 privado</span></div>
+          <div class="body">
+            <div class="captain-name">Yu Quan</div>
+            <div class="muted" style="font-size:11.5px;">Porto de origem: Bridgetown</div>
+            <div class="skills">
+              <div class="skill"><div class="v">2</div><div class="k">Navegação</div></div>
+              <div class="skill"><div class="v">4</div><div class="k">Rastrear</div></div>
+              <div class="skill"><div class="v">3</div><div class="k">Liderança</div></div>
+              <div class="skill"><div class="v">1</div><div class="k">Influência</div></div>
+            </div>
+            <div class="ability">⚙️ Habilidade: compra modificações de embarcação por 1 ouro.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Embarcação <span class="lock">🔒 privado</span></div>
+          <div class="body">
+            <div class="captain-name" style="font-size:14px;">Caravela <span class="muted" style="font-family:Segoe UI,sans-serif; font-size:11px;">(Flute) · Manobrabilidade 2</span></div>
+            <div class="muted" style="font-size:10.5px; margin:6px 0 10px;">Locais de impacto — casco destruído afunda o navio.</div>
+            <div class="impacts">
+              <span class="lab">Casco (rigidez)</span><i class="cell on"></i><i class="cell on"></i><i class="cell on"></i><i class="cell"></i><i class="cell"></i>
+              <span class="lab">Carga</span><i class="cell on"></i><i class="cell on"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i>
+              <span class="lab">Mastros (rigidez)</span><i class="cell on"></i><i class="cell on"></i><i class="cell on"></i><i class="cell"></i><i class="cell"></i>
+              <span class="lab">Tripulação</span><i class="cell on"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i>
+              <span class="lab">Canhões</span><i class="cell on"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Modificações <span class="lock">🔒 privado</span></div>
+          <div class="body">
+            <div class="mods">
+              <div class="mod"><span class="ic">🛏️</span>Dormitórios<br>Tripulação +1</div>
+              <div class="mod"><span class="ic">⛵</span>Velas e amarrações<br>Manobrabilidade +1</div>
+              <div class="mod"><span class="ic">🛡️</span>Casco reforçado<br>Cancelar 1 impacto</div>
+              <div class="mod"><span class="ic">🔱</span>Puas<br>Impacto numa fuga</div>
+              <div class="mod"><span class="ic">🧭</span>Canhões giratórios<br>Atacar tripulação</div>
+              <div class="mod"><span class="ic">💥</span>Porta de canhão<br>Canhões +1</div>
+              <div class="mod"><span class="ic">🎯</span>Longo alcance<br>Ataque antecipado</div>
+              <div class="mod"><span class="ic">📦</span>Porão estendido<br>Carga +1</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Armas especiais <span class="lock">🔒 privado</span></div>
+          <div class="body">
+            <div class="weapons">
+              <div class="weapon"><span class="ring">⛓️</span>Tiro de corrente<br>Mastros</div>
+              <div class="weapon"><span class="ring">🧨</span>Tiro de estilhaços<br>Tripulação</div>
+              <div class="weapon"><span class="ring">🪝</span>Ganchos<br>Re-rolar abordagem</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Carga e tesouro <span class="lock">🔒 privado</span></div>
+          <div class="body">
+            <div class="res">
+              <div class="cell"><div class="k">Ouro a bordo</div><div class="v gold">10</div></div>
+              <div class="cell"><div class="k">Ouro enterrado</div><div class="v gold">0</div></div>
+              <div class="cell"><div class="k">Glória pública</div><div class="v glory">1 / 10</div></div>
+              <div class="cell"><div class="k">Carga</div><div class="v">2 / 4</div></div>
+            </div>
+            <div class="bounty" style="margin-top:10px;">
+              <span>Recompensas<br><span style="font-size:9.5px;">(nível 5 a 1 por nação)</span></span>
+              <span class="v"><i></i><i></i><i></i><i></i><i></i></span>
+              <span style="font-size:10px;">nenhuma no momento</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Missão · Rumor · Especialistas <span class="lock">🔒 privado</span></div>
+          <div class="body">
+            <div class="slots">
+              <div class="slot"><span class="big">◆</span>Missão · 0/1</div>
+              <div class="slot"><span class="big">?</span>Rumor · 0/1</div>
+              <div class="slot"><span class="big">👤</span>Especialistas · 0</div>
+            </div>
+            <div class="muted" style="font-size:11px; margin-top:8px;">Cartas de glória na mão: <b style="color:var(--gold2);">2</b> · limite normal 4</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Ações do turno</div>
+          <div class="body">
+            <div class="remaining" style="margin-bottom:10px;">
+              Ações restantes
+              <span class="dots" id="dots"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+              <span id="nAcoes" style="color:var(--gold2); font-weight:700;">3</span>
+            </div>
+            <div class="actions">
+              <button class="act" data-a="Mover"><span class="ic">⛵</span>Mover</button>
+              <button class="act" data-a="Rastrear"><span class="ic">🔭</span>Rastrear</button>
+              <button class="act port" data-a="Ação de porto"><span class="ic">🏴‍☠️</span>Ação de porto (1×/turno)</button>
+            </div>
+            <button class="act port" id="end" style="margin-top:8px; grid-column:1/-1; flex-direction:row; justify-content:center; gap:8px; border-color:rgba(198,84,77,.5); color:#e8a09a;">
+              ⏭ Encerrar turno sem gastar todas as ações
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head">Dados · teste de Navegação (3d)</div>
+          <div class="body">
+            <div class="dice">
+              <span class="die">3</span><span class="die">1</span><span class="die skull">☠</span>
+              <span class="muted" style="font-size:11.5px; margin-left:4px;">1 sucesso</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="log" id="log">
+      <div class="line"><span class="who tag">[Rodada 2]</span><span>Evento revelado: Ventos favoráveis — +1 dado de Navegação.</span></div>
+      <div class="line"><span class="who">Você</span><span>Moveu para Port Royal (zona 10).</span></div>
+      <div class="line"><span class="who">P2</span><span>Ação de porto em Basse-Terre.</span></div>
+      <div class="line"><span class="who priv">Privado</span><span>Você recebeu 1 carta de glória (mão: 2/4).</span></div>
+      <div class="line"><span class="who tag">[Servidor]</span><span>É o seu turno — 3 ações disponíveis.</span></div>
+    </footer>
+  </div>
+
+  <div class="foot">Protótipo estático de referência visual · plugin-mermar · NexusMod — dados ilustrativos, não oficiais</div>
+
+<script>
+  const dots = document.getElementById('dots');
+  const nAcoes = document.getElementById('nAcoes');
+  const log = document.getElementById('log');
+  let acoes = 3;
+
+  function addLine(who, msg, cls){
+    const d = document.createElement('div');
+    d.className = 'line';
+    d.innerHTML = `<span class="who ${cls||''}">${who}</span><span>${msg}</span>`;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+  }
+  function renderAcoes(){
+    dots.innerHTML = '';
+    for(let i=0;i<3;i++){ const el=document.createElement('i'); if(i<acoes) el.className='on'; dots.appendChild(el); }
+    nAcoes.textContent = acoes;
+    document.querySelectorAll('.act[data-a]').forEach(b => b.disabled = acoes === 0);
+  }
+  document.querySelectorAll('.act[data-a]').forEach(b => b.addEventListener('click', () => {
+    if(acoes <= 0) return;
+    acoes--;
+    addLine('Você', `Ação escolhida: ${b.dataset.a}.`, '');
+    renderAcoes();
+  }));
+  document.getElementById('end').addEventListener('click', () => {
+    addLine('Você', 'Turno encerrado.', '');
+    acoes = 3;
+    renderAcoes();
+  });
+</script>
+</body>
+</html>

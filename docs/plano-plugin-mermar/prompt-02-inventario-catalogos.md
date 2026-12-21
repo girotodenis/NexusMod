@@ -5,14 +5,14 @@
 sem inventar conteúdo, prontas para as fases seguintes.
 
 **Pré-requisitos:** fase 01 concluída (plugin carregando). Referências:
-[02-inventario-conteudo](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/02-inventario-conteudo.md),
-[capitaes.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/capitaes.md),
-[navios.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/navios.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 2 e 19).
+[02-inventario-conteudo](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/02-inventario-conteudo.md),
+[capitaes.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/capitaes.md),
+[navios.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/navios.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 2 e 19).
 
 ## Escopo
 
-1. Pacote `com.dsg.nexusmod.mermar.dominio` (modelo puro, sem Swing/FXGL/socket):
+1. Pacote `com.dsg.nexusmod.mermar.dominio` (modelo puro, sem Swing/Java2D/socket):
    - `Capitao` (id, nome, nacionalidade, porto de origem, perícias
      navegação/rastrear/liderança/influência, habilidade especial);
    - `Navio` (tipo, rigidez, carga, tripulação, canhões, manobrabilidade) e

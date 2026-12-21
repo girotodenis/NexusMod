@@ -6,7 +6,7 @@ honesta de uso e limitações.
 
 **Pré-requisitos:** fases 01–13 concluídas e pendências de conteúdo/direitos
 registradas. Referências:
-[14-validacao-final](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/14-validacao-final.md),
+[14-validacao-final](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/14-validacao-final.md),
 [Definição de pronto](README.md#definição-de-pronto-produto).
 
 ## Escopo
@@ -23,7 +23,7 @@ registradas. Referências:
    registrar o comportamento aprovado para perda do anfitrião e abandono (ou
    documentar a limitação real).
 4. **Entrega:** `plugin-mermar/README.md` com instalação, início, conexão,
-   testes, requisitos (JDK 25, JavaFX natives por plataforma), conteúdo
+   testes, requisitos (JDK 25, sem engine externa), conteúdo
    autorizado, limitações e pendências; instruções de hot deploy no NexusMod.
 
 ## Casos de uso

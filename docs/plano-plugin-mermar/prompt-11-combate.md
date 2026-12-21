@@ -4,8 +4,8 @@
 de reação e reconexão segura.
 
 **Pré-requisitos:** fases 01–10. Referências:
-[11-combate](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/11-combate.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seção 13).
+[11-combate](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/11-combate.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seção 13).
 
 ## Escopo
 

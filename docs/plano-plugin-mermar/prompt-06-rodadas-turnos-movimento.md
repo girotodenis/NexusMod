@@ -4,8 +4,8 @@
 (mover/rastrear/ação de porto), com rolagens de perícia.
 
 **Pré-requisitos:** fases 01–05. Referências:
-[06-turnos-movimento](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/06-turnos-movimento.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 4, 6 e 7).
+[06-turnos-movimento](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/06-turnos-movimento.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 4, 6 e 7).
 
 ## Escopo
 

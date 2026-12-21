@@ -4,8 +4,8 @@
 recompensas por nação e prêmios.
 
 **Pré-requisitos:** fases 01–08. Referências:
-[09-mercantes-recompensas](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/09-mercantes-recompensas.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 10 e 11).
+[09-mercantes-recompensas](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/09-mercantes-recompensas.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 10 e 11).
 
 ## Escopo
 

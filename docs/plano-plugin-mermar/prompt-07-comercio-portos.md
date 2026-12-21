@@ -4,8 +4,8 @@
 estaleiro, modificações e recrutamento, com validação central no servidor.
 
 **Pré-requisitos:** fases 01–06. Referências:
-[07-comercio-portos](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/07-comercio-portos.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seção 8).
+[07-comercio-portos](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/07-comercio-portos.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seção 8).
 
 ## Escopo
 

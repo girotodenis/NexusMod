@@ -40,7 +40,7 @@ canônicos do repositório.
 | [telemetria-auditoria](telemetria-auditoria/SKILL.md) | Consumir sinais do host (métricas/auditoria) e produzir métricas e auditoria próprias. |
 | [dados-eventos-ciclo-de-vida](dados-eventos-ciclo-de-vida/SKILL.md) | Persistir dados (SQLite/settings), assinar eventos, usar `PluginScope` e respeitar ciclo de vida/threading. |
 | [publicacao-atualizacao](publicacao-atualizacao/SKILL.md) | Publicar o plugin no GitHub Pages e configurar atualização online/catálogo. |
-| [fxgl-jogo](fxgl-jogo/SKILL.md) | Embutir um jogo FXGL 25 (JavaFX) numa tela central Swing (`JFXPanel` + `FXGLPane`). |
+| [swing-jogo](swing-jogo/SKILL.md) | Desenhar um jogo/tabuleiro em Java2D numa tela central Swing (pintura, animação, hit-testing). |
 | [rede-socket](rede-socket/SKILL.md) | Comunicação em rede local com `java.net.Socket`/`ServerSocket` (sala, framing, heartbeat, reconexão). |
 
 ## Referências canônicas

@@ -2,20 +2,21 @@
 
 > Plano em fases para construir o **plugin-mermar**, um jogo digital do
 > **Merchants & Marauders (jogo base)** executado como plugin PF4J do NexusMod,
-> com **FXGL 25** (tela embutida na janela principal) e **java.net.Socket**
-> (partidas em rede local com jogadores humanos).
+> com **Swing + Java2D** (tabuleiro pintado na tela embutida da janela
+> principal, sem engine externa) e **java.net.Socket** (partidas em rede local
+> com jogadores humanos).
 
 ## Como usar este plano
 
 1. Leia este `README.md` e a fase atual. As regras do jogo estão em
-   [`plano-jogo`](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/00-indice.md);
+   [`plano-jogo`](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/00-indice.md);
    cada fase referencia os arquivos de regras e catálogos correspondentes.
 2. Execute as fases **na ordem** (01 → 14). Cada fase é autocontida: tem
    objetivo, pré-requisitos, casos de uso, critérios de aceite, verificação e
    o **commit local** que a encerra. A próxima fase depende da conclusão da
    anterior.
 3. Antes de programar regras com dados ausentes, leia
-   [Divergências e dados pendentes](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md)
+   [Divergências e dados pendentes](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md)
    (seção 19). **Não invente** conteúdo de cartas, mapa, atributos ou
    permissões: use marcadores claros (ex.: `TODO`, catálogos placeholder
    identificados) e registre o bloqueio.
@@ -29,18 +30,18 @@
 | Caminho do plugin | `/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/plugin-mermar/` (raiz do NexusMod) |
 | `plugin.id` | `mermar` |
 | Pacote Java | `com.dsg.nexusmod.mermar` |
-| Engine | **FXGL 25.0.1** (`com.github.almasb:fxgl:25.0.1`) |
-| UI | JavaFX 25.0.1 (`org.openjfx:*`) embutido em Swing via `JFXPanel` + `FXGLPane` |
+| Engine | **Swing + Java2D** — sem engine externa; `JPanel` pintado com `Graphics2D` |
+| UI | **Swing/FlatLaf nativo do host** (FlatLaf `provided`); tabuleiro e HUD em Java2D |
 | Rede | **java.net.Socket / ServerSocket** — servidor autoritativo no anfitrião |
 | Modelo de estado | Servidor (anfitrião) detém o estado canônico; cada cliente recebe somente a visão autorizada (pública ou privada) |
 | Git | **Apenas commits locais; nunca executar `git push`** |
-| Conteúdo do jogo | Regras do [plano-jogo](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/00-indice.md); dados ausentes ficam como placeholder marcado |
+| Conteúdo do jogo | Regras do [plano-jogo](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/00-indice.md); dados ausentes ficam como placeholder marcado |
 
 ## Sequência de fases
 
 | Fase | Arquivo | Entrega |
 | --- | --- | --- |
-| 01 | [Escopo, scaffolding e FXGL embutido](prompt-01-escopo-scaffolding-fxgl.md) | Projeto Maven `plugin-mermar/` carregando com uma tela central FXGL mínima |
+| 01 | [Escopo, scaffolding e tela Swing](prompt-01-escopo-scaffolding-swing.md) | Projeto Maven `plugin-mermar/` carregando com uma tela central Java2D mínima |
 | 02 | [Inventário e catálogos](prompt-02-inventario-catalogos.md) | Estruturas de dados de capitães, navios, cartas e fichas, com placeholders marcados |
 | 03 | [Sala e rede local (Socket)](prompt-03-sala-rede-socket.md) | Criar/entrar sala, conexão, framing, heartbeat e reconexão |
 | 04 | [Preparação da partida](prompt-04-preparacao-partida.md) | Sorteio e distribuição secreta de capitães e navios, primeiro jogador |
@@ -60,8 +61,8 @@
 As fases usam duas skills criadas junto com este plano, registradas no
 [catálogo de skills](../skills/README.md):
 
-- [fxgl-jogo](../skills/fxgl-jogo/SKILL.md) — embutir um jogo FXGL numa tela
-  central de plugin NexusMod.
+- [swing-jogo](../skills/swing-jogo/SKILL.md) — desenhar um tabuleiro Java2D
+  numa tela central de plugin NexusMod.
 - [rede-socket](../skills/rede-socket/SKILL.md) — comunicação em rede local com
   `java.net.Socket` dentro de um plugin NexusMod.
 

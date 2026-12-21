@@ -4,9 +4,9 @@
 (perseguição, movimento, rastreio), com controle de combate por outro jogador.
 
 **Pré-requisitos:** fases 01–09. Referências:
-[10-eventos-npcs](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/10-eventos-npcs.md),
-[eventos.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/eventos.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seção 12).
+[10-eventos-npcs](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/10-eventos-npcs.md),
+[eventos.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/eventos.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seção 12).
 
 ## Escopo
 

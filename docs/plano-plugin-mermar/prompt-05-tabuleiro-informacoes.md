@@ -1,11 +1,11 @@
 # Fase 05 — Tabuleiro e informações
 
-**Objetivo:** tornar a partida compreensível no FXGL sem revelar segredos:
+**Objetivo:** tornar a partida compreensível no tabuleiro Swing/Java2D sem revelar segredos:
 zonas, portos, navios e trilhas públicas, com visão privada separada.
 
 **Pré-requisitos:** fases 01–04. Referências:
-[05-tabuleiro-informacoes](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/05-tabuleiro-informacoes.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 2.1, 3 e 18).
+[05-tabuleiro-informacoes](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/05-tabuleiro-informacoes.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 2.1, 3 e 18).
 
 ## Escopo
 
@@ -17,7 +17,7 @@ zonas, portos, navios e trilhas públicas, com visão privada separada.
 2. `VisaoPublica`/`VisaoPrivada` por jogador: o servidor calcula, para cada
    participante, somente o que ele pode ver; envia visões separadas (nunca o
    estado completo do oponente).
-3. Camada FXGL de apresentação:
+3. Camada Swing/Java2D de apresentação:
    - renderizar zonas/portos/navios públicos e a posição do jogador;
    - painel de recursos privados (capitão, navio, danos, ouro, carga, cartas,
      missão, rumor);
@@ -50,7 +50,7 @@ só permitem opções legais.
 ## Commit local
 
 ```text
-feat(plugin-mermar): fase 05 — tabuleiro FXGL e visões pública/privada
+feat(plugin-mermar): fase 05 — tabuleiro Java2D e visões pública/privada
 ```
 
 ## Armadilhas e notas

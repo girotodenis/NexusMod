@@ -4,8 +4,8 @@
 desempates e a pontuação secreta do ouro enterrado.
 
 **Pré-requisitos:** fases 01–12. Referências:
-[13-vitoria-encerramento](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/13-vitoria-encerramento.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seções 16 e 17).
+[13-vitoria-encerramento](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/13-vitoria-encerramento.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seções 16 e 17).
 
 ## Escopo
 

@@ -5,11 +5,11 @@ especialistas) com os efeitos **confirmados** disponíveis; demais efeitos
 ficam como placeholders marcados.
 
 **Pré-requisitos:** fases 01–07. Referências:
-[08-missoes-rumores-gloria](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/08-missoes-rumores-gloria.md),
-[gloria.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/gloria.md),
-[rumores.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/rumores.md),
-[missoes.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/missoes.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seção 9).
+[08-missoes-rumores-gloria](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/08-missoes-rumores-gloria.md),
+[gloria.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/gloria.md),
+[rumores.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/rumores.md),
+[missoes.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/missoes.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seção 9).
 
 ## Escopo
 

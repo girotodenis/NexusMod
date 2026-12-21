@@ -4,8 +4,8 @@
 secreta de capitães e navios, conforme o manual, sobre a rede da fase 03.
 
 **Pré-requisitos:** fases 01–03. Referências:
-[04-preparacao](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/04-preparacao.md),
-[regras-e-mecanicas.md](/home/dsgiroto/Downloads/merchants_marauder/plano-jogo/regras-e-mecanicas.md) (seção 5).
+[04-preparacao](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/04-preparacao.md),
+[regras-e-mecanicas.md](/home/dsgiroto/Projetos/aiterminal/projetos/NexusMod/docs/plano-plugin-mermar/plano-jogo/regras-e-mecanicas.md) (seção 5).
 
 ## Escopo
 
