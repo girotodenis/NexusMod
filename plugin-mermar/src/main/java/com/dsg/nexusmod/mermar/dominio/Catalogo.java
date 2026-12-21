@@ -80,9 +80,11 @@ public final class Catalogo {
 	public static Catalogo carregar(ClassLoader classLoader) {
 		Objects.requireNonNull(classLoader, "classLoader é obrigatório");
 
+		MapaCatalogo mapa = carregarMapa(raiz(classLoader, ARQUIVO_MAPA), ARQUIVO_MAPA);
+
 		Element raizCapitaes = raiz(classLoader, ARQUIVO_CAPITAES);
 		int quantidadeOficialCapitaes = inteiroAtributo(raizCapitaes, "quantidade-oficial");
-		List<Capitao> capitaes = carregarCapitaes(raizCapitaes, quantidadeOficialCapitaes);
+		List<Capitao> capitaes = carregarCapitaes(raizCapitaes, quantidadeOficialCapitaes, mapa);
 
 		Element raizNavios = raiz(classLoader, ARQUIVO_NAVIOS);
 		int quantidadeOficialNavios = inteiroAtributo(raizNavios, "quantidade-oficial");
@@ -98,8 +100,6 @@ public final class Catalogo {
 		Map<String, String> mercadoriaPorFicha = new HashMap<>();
 		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas, mercadoriaPorFicha);
 
-		MapaCatalogo mapa = carregarMapa(raiz(classLoader, ARQUIVO_MAPA), ARQUIVO_MAPA);
-
 		Catalogo catalogo = new Catalogo(quantidadeOficialCapitaes, quantidadeOficialNavios, capitaes, navios, cartas,
 				fichas, quantidadesCartas, quantidadesFichas, mercadoriaPorCarta, modificacaoPorCarta,
 				mercadoriaPorFicha, mapa);
@@ -114,10 +114,10 @@ public final class Catalogo {
 
 	/**
 	 * Perfil provisório para o protótipo jogável: mantém todos os itens
-	 * marcados como placeholder (inclusive capitães) e atribui apenas perícias
-	 * provisórias 2/2/2/2 aos capitães placeholder para que testes de perícia e
-	 * combate não fiquem parados em zero dados. Valores oficiais continuam
-	 * pendentes de conferência e não são afirmados por este perfil.
+	 * marcados como placeholder e preenche perícias 2/2/2/2 apenas nos
+	 * capitães placeholder ainda sem qualquer valor no catálogo. Valores
+	 * oficiais continuam pendentes de conferência e não são afirmados por este
+	 * perfil.
 	 */
 	public static Catalogo carregarProvisorio() {
 		return carregarProvisorio(Catalogo.class.getClassLoader());
@@ -127,7 +127,7 @@ public final class Catalogo {
 		Catalogo base = carregar(classLoader);
 		List<Capitao> capitaes = new ArrayList<>(base.capitaes.size());
 		for (Capitao capitao : base.capitaes) {
-			if (capitao.placeholder()) {
+			if (capitao.placeholder() && capitao.pericias().equals(Pericias.desconhecidas())) {
 				capitaes.add(new Capitao(capitao.id(), capitao.nome(), capitao.nacionalidade(),
 						capitao.portoOrigem(), new Pericias(2, 2, 2, 2), capitao.habilidadeEspecial(), true,
 						capitao.habilidade()));
@@ -135,7 +135,7 @@ public final class Catalogo {
 				capitaes.add(capitao);
 			}
 		}
-		LOG.info("Catálogo Mermar em perfil provisório de jogo: perícias 2/2/2/2 em capitães placeholder (valores não oficiais)");
+		LOG.info("Catálogo Mermar em perfil provisório de jogo: perícias 2/2/2/2 apenas em capitães placeholder sem perícias (valores não oficiais)");
 		return new Catalogo(base.quantidadeOficialCapitaes, base.quantidadeOficialNavios, capitaes, base.navios,
 				base.cartas, base.fichas, base.quantidadesOficiaisCartas, base.quantidadesOficiaisFichas,
 				base.mercadoriaPorCarta, base.modificacaoPorCarta, base.mercadoriaPorFicha, base.mapa);
@@ -155,6 +155,12 @@ public final class Catalogo {
 
 	public List<Navio> navios() {
 		return navios;
+	}
+
+	/** Primeiro item catalogado de um tipo de embarcação (atributos provisórios mapeados de navios.md). */
+	public Optional<Navio> navioPorTipo(TipoNavio tipo) {
+		Objects.requireNonNull(tipo, "tipo de embarcação é obrigatório");
+		return navios.stream().filter(navio -> navio.tipo() == tipo).findFirst();
 	}
 
 	public List<Carta> cartas() {
@@ -342,19 +348,21 @@ public final class Catalogo {
 		}
 		Element habilidade = encontradas.get(0);
 		return new HabilidadeCapitao(atributo(habilidade, "codigo"),
-				carregarParametros(habilidade, "parametro", "capitão " + id));
+				carregarParametros(habilidade, "parametro", "capitão " + id),
+				booleanoAtributoOpcional(habilidade, "confirmado", false));
 	}
 
-	private static List<Capitao> carregarCapitaes(Element raiz, int quantidadeOficial) {
+	private static List<Capitao> carregarCapitaes(Element raiz, int quantidadeOficial, MapaCatalogo mapa) {
 		List<Capitao> itens = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
+		Map<String, ZonaMapa> portos = mapa == null ? Map.of() : mapa.portosPorId();
 		for (Element item : filhos(raiz, "item")) {
 			String id = registrarId(ids, item, ARQUIVO_CAPITAES);
 			boolean placeholder = itemPlaceholder(item);
+			String porto = resolverPortoOrigem(textoFilho(item, "porto-origem"), mapa);
+			Nacao nacionalidade = nacionalidadeCapitao(item, portos.get(porto), id);
 			Element pericias = filhoUnico(item, "pericias");
-			itens.add(new Capitao(id, textoFilho(item, "nome"),
-					Nacao.valueOf(textoFilho(item, "nacionalidade")),
-					textoFilho(item, "porto-origem"),
+			itens.add(new Capitao(id, textoFilho(item, "nome"), nacionalidade, porto,
 					new Pericias(inteiroAtributo(pericias, "navegacao"), inteiroAtributo(pericias, "rastrear"),
 							inteiroAtributo(pericias, "lideranca"), inteiroAtributo(pericias, "influencia")),
 					textoFilho(item, "habilidade-especial"), placeholder, carregarHabilidade(item, id)));
@@ -373,6 +381,42 @@ public final class Catalogo {
 			logarPlaceholderGerado("CAPITAO", id);
 		}
 		return itens;
+	}
+
+	/**
+	 * Resolve o porto de origem para o id do mapa ({@code Pxx}) quando o valor
+	 * informado coincide com um id ou nome de porto do catálogo. Valores fora
+	 * do mapa são preservados para que a preparação recuse o capitão confirmado
+	 * com {@code CONTEUDO_INSUFICIENTE}.
+	 */
+	private static String resolverPortoOrigem(String texto, MapaCatalogo mapa) {
+		String valor = texto.trim();
+		if (mapa != null) {
+			if (mapa.portosPorId().containsKey(valor)) {
+				return valor;
+			}
+			Optional<String> porNome = mapa.portoIdPorNome(valor);
+			if (porNome.isPresent()) {
+				return porNome.get();
+			}
+		}
+		return valor;
+	}
+
+	private static Nacao nacionalidadeCapitao(Element item, ZonaMapa zona, String id) {
+		String texto = textoFilhoOpcional(item, "nacionalidade");
+		if (!texto.isBlank()) {
+			Nacao explicita;
+			try {
+				explicita = Nacao.valueOf(texto.toUpperCase(Locale.ROOT));
+			} catch (IllegalArgumentException e) {
+				throw new IllegalStateException("Nacionalidade inválida no capitão " + id + ": " + texto, e);
+			}
+			if (explicita != Nacao.DESCONHECIDA) {
+				return explicita;
+			}
+		}
+		return zona == null ? Nacao.DESCONHECIDA : zona.nacao();
 	}
 
 	private static List<Navio> carregarNavios(Element raiz, int quantidadeOficial) {

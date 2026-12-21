@@ -2,8 +2,11 @@
 <!--
   Catálogo provisório da Fase 02.
   As quantidades oficiais vêm do manual (p. 2). Nenhum texto ou efeito real foi
-  incorporado; cada família contém um exemplo placeholder e o Catalogo gera os
-  itens faltantes como placeholders identificados.
+  incorporado como conferido; cada família contém um exemplo placeholder e o
+  Catalogo gera os itens faltantes como placeholders identificados.
+  Sessão 03: a família CARGA recebeu o inventário parcial de carga.md (17 de
+  64 cartas) ainda marcado como placeholder; MODIFICACAO (CM-09) e
+  ARMA_ESPECIAL (CM-10) permanecem sem classificação confirmada.
 -->
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
@@ -32,9 +35,116 @@
 		</item>
 	</familia>
 	<familia tipo="CARGA" quantidade-oficial="64" data-placeholder="true">
-		<item id="CARTA-CARGA-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da carta de carga não resolvido</texto>
+		<!--
+		  CM-08: inventário PARCIAL recebido em docs/plano-plugin-mermar/plano-jogo/carga.md
+		  (17 de 64 cartas; restante gerado como placeholder identificado). Cada linha
+		  da fonte traz mercadoria - valor de saque (1..5) - ícone (fuga ou local de
+		  impacto). O valor de saque é o "Plunder Value" da carta; o ícone de fuga
+		  soma 1 e o ícone de impacto causa 1 ponto no local indicado. Como o
+		  inventário está incompleto e a conferência/direitos seguem pendentes,
+		  todos os itens permanecem data-placeholder="true" e detalhes placeholder.
+		-->
+		<item id="CARTA-CARGA-01" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 1; fuga</texto>
+			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-02" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 2; fuga</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-03" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 3; impacto em mastros</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-04" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 3; fuga</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-05" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 3; impacto em mastros</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-06" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 3; impacto em tripulação</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
+		</item>
+		<item id="CARTA-CARGA-07" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 4; fuga</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-08" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de comida — saque 5; fuga</texto>
+			<mercadoria>COMIDA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-09" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 1; impacto em tripulação</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" impacto-tripulacao="1" />
+		</item>
+		<item id="CARTA-CARGA-10" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 2; impacto em mastros</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-11" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 3; impacto em tripulação</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
+		</item>
+		<item id="CARTA-CARGA-12" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 3; impacto em tripulação</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
+		</item>
+		<item id="CARTA-CARGA-13" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 3; fuga</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-14" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 3; fuga</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-15" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 4; impacto em casco</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-16" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de especiarias — saque 5; fuga</texto>
+			<mercadoria>ESPECIARIAS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-17" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+			<texto>[placeholder] Carga de tecidos — saque 1; impacto em mastros</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" impacto-mastros="1" />
 		</item>
 	</familia>
 	<familia tipo="MODIFICACAO" quantidade-oficial="16" data-placeholder="true">

@@ -6,9 +6,9 @@ import java.util.Map;
 /**
  * Habilidade especial de capitão classificada por código e parâmetros, sem
  * texto livre executável. Apenas metadado de catálogo; efeitos continuam
- * dependentes de confirmação na sessão responsável.
+ * bloqueados até a confirmação ({@code confirmada=false}).
  */
-public record HabilidadeCapitao(String codigo, Map<String, String> parametros) {
+public record HabilidadeCapitao(String codigo, Map<String, String> parametros, boolean confirmada) {
 
 	public HabilidadeCapitao {
 		if (codigo == null || codigo.isBlank()) {
@@ -26,7 +26,15 @@ public record HabilidadeCapitao(String codigo, Map<String, String> parametros) {
 		parametros = Map.copyOf(copia);
 	}
 
+	public HabilidadeCapitao(String codigo, Map<String, String> parametros) {
+		this(codigo, parametros, false);
+	}
+
 	public String parametro(String nome) {
 		return nome == null ? null : parametros.get(nome.trim());
+	}
+
+	public boolean bloqueada() {
+		return !confirmada;
 	}
 }

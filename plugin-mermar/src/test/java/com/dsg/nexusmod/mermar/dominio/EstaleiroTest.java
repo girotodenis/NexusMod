@@ -365,6 +365,26 @@ class EstaleiroTest {
 	}
 
 	@Test
+	void redistribuicaoEscolheOPrimeiroPortoElegivelEntreVariosPortos() {
+		Partida partida = FixtureFase07.partida();
+		definir(partida, "J1", JsonObject.builder()
+				.put("modificacoes", JsonArray.ofStrings(List.of("PORAO_ESTENDIDO")))
+				.build());
+		partida.tabuleiro().removerModificacao("P02");
+		partida.tabuleiro().removerModificacao("P03");
+		partida.tabuleiro().definirModificacao("P01", TipoModificacao.PUAS);
+
+		partida.redistribuirModificacoesDoNavio("J1");
+
+		assertTrue(partida.modificacoes("J1").isEmpty());
+		assertEquals(TipoModificacao.PUAS, partida.tabuleiro().tipoModificacaoDisponivel("P01"));
+		assertEquals(TipoModificacao.PORAO_ESTENDIDO,
+				partida.tabuleiro().tipoModificacaoDisponivel("P02"),
+				"primeiro porto sem ficha recebe a modificação redistribuída");
+		assertNull(partida.tabuleiro().tipoModificacaoDisponivel("P03"));
+	}
+
+	@Test
 	void armasEspeciaisCustamTresEVoltamPorUmComLimiteDeUmTipo() {
 		Partida partida = FixtureFase07.partida();
 		definir(partida, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(20)).build());
@@ -401,5 +421,26 @@ class EstaleiroTest {
 		RegraJogoException ouro = recusar(semOuro, "J1", arma("COMPRAR", "ARMA-01"));
 		assertEquals(RegraJogoException.OURO_INSUFICIENTE, ouro.codigo());
 		assertNotNull(semOuro.acaoPortoAtual());
+	}
+
+	@Test
+	void armaEspecialUsaTipoOficialDoCatalogoParaLimitarUmaPorTipo() {
+		Partida partida = FixtureFase07.partida();
+		definir(partida, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(20))
+				.put("armasEspeciais", JsonArray.ofStrings(List.of("ARMA-04")))
+				.build());
+		RegraJogoException mesmoTipo = recusar(partida, "J1", arma("COMPRAR", "ARMA-01"));
+		assertEquals(RegraJogoException.ARMA_DUPLICADA, mesmoTipo.codigo(),
+				"ARMA-01 e ARMA-04 são ambas GANCHOS no catálogo");
+
+		Partida outroTipo = FixtureFase07.partida();
+		definir(outroTipo, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(20))
+				.put("armasEspeciais", JsonArray.ofStrings(List.of("ARMA-04")))
+				.build());
+		assertTrue(enviar(outroTipo, "J1", arma("COMPRAR", "ARMA-02")).aplicado(),
+				"tipo diferente é permitido: ARMA-02 é TIROS_DE_CORRENTE");
+		assertEquals(List.of("ARMA-04", "ARMA-02"), outroTipo.armasEspeciais("J1"));
 	}
 }

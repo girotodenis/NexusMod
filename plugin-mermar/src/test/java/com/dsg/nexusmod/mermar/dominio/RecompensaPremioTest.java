@@ -100,7 +100,8 @@ class RecompensaPremioTest {
 	@Test
 	void proibicaoDePortoPorRecompensaConsomeNacionalidadeOficialDoMapa() {
 		Partida partida = new Partida("M-02-MAPA", List.of("J1", "J2"),
-				FixtureMapaOficial.preparacaoRevelada());
+				FixtureMapaOficial.preparacaoRevelada(
+						FixtureMapaOficial.catalogoComCapitaesConfirmados("P01")));
 		assertEquals(Nacao.ESPANHA, partida.tabuleiro().porto("P02").nacao());
 		assertFalse(partida.tabuleiro().porto("P02").placeholder());
 		partida.adicionarRecompensa("J1", Nacao.ESPANHA, 1, "teste");
@@ -110,7 +111,8 @@ class RecompensaPremioTest {
 		assertEquals(RegraJogoException.PORTO_PROIBIDO, proibido.codigo());
 
 		Partida origem = new Partida("M-02-MAPA-ORIGEM", List.of("J1", "J2"),
-				FixtureMapaOficial.preparacaoRevelada());
+				FixtureMapaOficial.preparacaoRevelada(
+						FixtureMapaOficial.catalogoComCapitaesConfirmados("P01")));
 		origem.adicionarRecompensa("J1", Nacao.ESPANHA, 1, "teste");
 		assertTrue(enviar(origem, "J1", mover("Z01", "")).aplicado());
 		assertTrue(enviar(origem, "J1", mover("Z01", "P01")).aplicado(),

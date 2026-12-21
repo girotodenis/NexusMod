@@ -75,8 +75,9 @@ class JogabilidadePlaceholderRedeTest {
 			host.mover(zonaInicial, "");
 			hostBus.aguardarPartida(payload -> "MAR".equals(RedeFase14Fixture.posicao(
 					RedeFase14Fixture.publica(payload), hostId).getString("local").orElse("")), 3000);
-			host.mover("Z02", "");
-			JsonObject aposMovimento = hostBus.aguardarPartida(payload -> "Z02".equals(RedeFase14Fixture
+			String zonaVizinha = servidor.partida().tabuleiro().zona(zonaInicial).adjacentes().get(0);
+			host.mover(zonaVizinha, "");
+			JsonObject aposMovimento = hostBus.aguardarPartida(payload -> zonaVizinha.equals(RedeFase14Fixture
 					.posicao(RedeFase14Fixture.publica(payload), hostId).getString("zona").orElse("")), 3000);
 			assertEquals(3, RedeFase14Fixture.publica(aposMovimento).getNumber("acoesRestantes")
 					.map(BigDecimal::intValue).orElse(-1));

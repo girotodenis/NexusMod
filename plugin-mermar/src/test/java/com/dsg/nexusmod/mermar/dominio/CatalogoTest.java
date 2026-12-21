@@ -57,9 +57,13 @@ class CatalogoTest {
 
 	@Test
 	void itensFaltantesSaoGeradosComoPlaceholdersIdentificados() {
-		assertEquals("CAP-PLACEHOLDER-16", catalogo.capitaes().get(15).id());
-		assertEquals("NAV-PLACEHOLDER-20", catalogo.navios().get(19).id());
+		assertEquals("CAP-01", catalogo.capitaes().get(0).id());
+		assertEquals("CAP-16", catalogo.capitaes().get(15).id());
+		assertEquals("NAV-ESCUNA-01", catalogo.navios().get(0).id());
+		assertEquals("NAV-MAN_O_WAR-04", catalogo.navios().get(19).id());
 		assertEquals("CARTA-EVENTO-PLACEHOLDER-34", catalogo.cartas(TipoCarta.EVENTO).get(33).id());
+		assertEquals("CARTA-CARGA-PLACEHOLDER-18", catalogo.cartas(TipoCarta.CARGA).get(17).id());
+		assertEquals("CARTA-CARGA-PLACEHOLDER-64", catalogo.cartas(TipoCarta.CARGA).get(63).id());
 		assertEquals("FICHA-MERCADOR-PLACEHOLDER-17", catalogo.fichas(TipoFicha.MERCADOR).get(16).id());
 
 		Set<String> ids = new HashSet<>();
@@ -68,24 +72,35 @@ class CatalogoTest {
 		catalogo.cartas().forEach(item -> assertTrue(ids.add(item.id())));
 		catalogo.fichas().forEach(item -> assertTrue(ids.add(item.id())));
 		assertEquals(catalogo.totalItens(), ids.size());
-		assertTrue(ids.stream().allMatch(id -> id.contains("PLACEHOLDER")));
+		assertTrue(catalogo.cartas().stream().filter(carta -> carta.id().contains("PLACEHOLDER"))
+				.allMatch(Carta::placeholder));
 	}
 
 	@Test
 	void placeholdersNaoInventamConteudoNemValoresConferidos() {
-		assertTrue(catalogo.capitaes().stream().allMatch(Capitao::placeholder));
-		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.nacionalidade() == Nacao.DESCONHECIDA));
-		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.pericias().equals(Pericias.desconhecidas())));
+		assertTrue(catalogo.capitaes().stream().allMatch(Capitao::placeholder),
+				"capitães de capitaes.md seguem placeholder até a conferência");
+		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.nacionalidade() != Nacao.DESCONHECIDA),
+				"nacionalidade provisória é derivada do porto do mapa");
+		assertTrue(catalogo.capitaes().stream().allMatch(c -> !c.pericias().equals(Pericias.desconhecidas())),
+				"atributos de capitaes.md ficam no catálogo provisório");
 		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.portoOrigem().matches("P\\d{2}")),
-				"capitães placeholder usam portos provisórios P01..P16 do mapa placeholder");
+				"capitães usam portos P01..P16 do mapa");
+		assertTrue(catalogo.capitaes().stream()
+				.allMatch(c -> c.habilidade() != null && c.habilidade().bloqueada()),
+				"habilidades permanecem metadado bloqueado sem efeito automático");
 
 		assertTrue(catalogo.navios().stream().allMatch(Navio::placeholder));
-		assertTrue(catalogo.navios().stream().allMatch(n -> n.tipo() == TipoNavio.DESCONHECIDO));
-		assertTrue(catalogo.navios().stream().allMatch(n -> n.rigidez() == 0 && n.carga() == 0 && n.tripulacao() == 0
-				&& n.canhoes() == 0 && n.manobrabilidade() == 0));
+		assertTrue(catalogo.navios().stream().allMatch(n -> n.tipo() != TipoNavio.DESCONHECIDO));
+		assertTrue(catalogo.navios().stream().allMatch(n -> n.rigidez() > 0 && n.carga() > 0 && n.tripulacao() > 0
+				&& n.canhoes() > 0 && n.manobrabilidade() > 0));
+		assertTrue(catalogo.navios().stream().allMatch(n -> n.miniaturas() == null),
+				"miniaturas não são inferidas da quantidade de cartas");
 
 		assertTrue(catalogo.cartas().stream().allMatch(Carta::placeholder));
 		assertTrue(catalogo.cartas().stream().allMatch(c -> !c.efeitoResolvido()));
+		assertTrue(catalogo.cartas(TipoCarta.CARGA).stream().allMatch(c -> !c.detalhes().possuiEfeitoConfirmado()),
+				"carga parcial de carga.md permanece bloqueada para ataque mercante");
 
 		assertTrue(catalogo.fichas().stream().allMatch(Ficha::placeholder));
 		assertFalse(catalogo.fichas().isEmpty());
@@ -96,9 +111,10 @@ class CatalogoTest {
 		Catalogo provisorio = Catalogo.carregarProvisorio();
 		assertEquals(343, provisorio.totalPlaceholders());
 		assertTrue(provisorio.capitaes().stream().allMatch(Capitao::placeholder));
-		assertTrue(provisorio.capitaes().stream()
-				.allMatch(capitao -> capitao.pericias().equals(new Pericias(2, 2, 2, 2))),
-				"perfil provisório destrava testes de perícia sem afirmar valores oficiais");
+		assertTrue(provisorio.capitaes().stream().allMatch(capitao -> !capitao.pericias()
+				.equals(Pericias.desconhecidas())),
+				"perfil provisório mantém os valores provisórios de capitaes.md sem afirmá-los oficiais");
+		assertEquals(catalogo.capitaes().get(0).pericias(), provisorio.capitaes().get(0).pericias());
 		assertEquals(catalogo.cartas().size(), provisorio.cartas().size());
 	}
 

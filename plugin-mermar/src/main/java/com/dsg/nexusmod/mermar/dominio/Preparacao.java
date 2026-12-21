@@ -125,12 +125,7 @@ public final class Preparacao {
 	private static List<String> portosDoMapa(Catalogo catalogo) {
 		MapaCatalogo mapa = catalogo.mapa();
 		if (mapa != null && mapa.conferido() && mapa.zonas().size() == QUANTIDADE_ZONAS) {
-			int total = mapa.zonasComPorto().size();
-			List<String> portos = new ArrayList<>(total);
-			for (int i = 1; i <= total; i++) {
-				portos.add(String.format("P%02d", i));
-			}
-			return List.copyOf(portos);
+			return List.copyOf(mapa.portosPorId().keySet());
 		}
 		return PORTOS_PADRAO;
 	}
@@ -348,7 +343,7 @@ public final class Preparacao {
 	private void revelar() {
 		for (String jogador : jogadores) {
 			TipoNavio tipo = escolhas.get(jogador);
-			navios.put(jogador, NaviosIniciais.criar("NAVIO-" + jogador, tipo));
+			navios.put(jogador, NaviosIniciais.criar("NAVIO-" + jogador, tipo, catalogo));
 			List<Carta> deckGloria = baralhosCartas.get(TipoCarta.GLORIA);
 			if (deckGloria.isEmpty()) {
 				throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
@@ -505,7 +500,7 @@ public final class Preparacao {
 					.put("escolhaNavio", escolha == null ? null : escolha.name())
 					.putStrings("opcoesNavio", List.of(TipoNavio.ESCUNA.name(), TipoNavio.CARAVELA.name()));
 			if (escolha != null) {
-				Navio navioEscolhido = NaviosIniciais.criar("NAVIO-" + jogadorId, escolha);
+				Navio navioEscolhido = NaviosIniciais.criar("NAVIO-" + jogadorId, escolha, catalogo);
 				builder.put("navio", navioJson(navioEscolhido, posicao));
 			}
 			decisaoPendenteJson(jogadorId).ifPresent(decisao -> builder.put("decisaoPendente", decisao));

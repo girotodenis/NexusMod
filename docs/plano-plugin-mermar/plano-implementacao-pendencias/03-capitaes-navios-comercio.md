@@ -265,17 +265,83 @@ Demais pendências: nacionalidade derivada do porto confirmado e direitos.
 - **Navios (CM-03):** conferir 20 cartas/5 tipos; confirmar miniaturas e
   direitos. Não há pendência individual de efeito nas cartas.
 
+## Registro de execução (21/12/2026)
+
+Executado conforme o protocolo: S00, S01 e S02 estão concluídas, mas as
+decisões DR-01/DR-04/IM-05/IM-06/IM-10/IM-11 seguem formalmente bloqueadas e
+CM-02/CM-03/CM-08..CM-11 não foram conferidos/autorizados. Portanto nenhum
+item foi marcado `data-placeholder="false"` e os efeitos sem confirmação
+seguiram bloqueados. O detalhamento está no
+[relatório de pendências](../relatorio-pendencias-conteudo.md#sessão-03--capitães-navios-e-comércio-registro).
+
+### CM-02 — Capitães
+
+- `capitaes.xml` transcreve os 16 capitães de [capitaes.md](../plano-jogo/capitaes.md)
+  como placeholder (`CAP-01..16`), com nome, quatro atributos e porto em ids
+  `P01..P16` do mapa.
+- `Catalogo` resolve `porto-origem` (id/nome) no `MapaCatalogo` e deriva a
+  nacionalidade da zona/porto; habilidades viraram `HabilidadeCapitao` com
+  `codigo`, parâmetros e `confirmado="false"` (sem gancho/efeito). As 7
+  habilidades ambíguas registram `confirmacao-pendente`.
+- `carregarProvisorio()` preserva as perícias de `capitaes.md` e só aplica
+  2/2/2/2 quando o capitão placeholder está sem perícias.
+
+### CM-03 — Embarcações
+
+- `navios.xml` transcreve os 5 tipos × 4 cartas (20 itens placeholder) com os
+  atributos de [navios.md](../plano-jogo/navios.md); `<miniaturas>` não é
+  preenchido (quantidade de cartas não prova miniaturas).
+- `Catalogo.navioPorTipo` e `NaviosIniciais.criar/criarDoTipo(..., Catalogo)`
+  fazem preparação e estaleiro consumirem o catálogo; o fallback fixo ficou
+  restrito a NPC/testes e coberto pelos testes.
+
+### CM-08 — Carga (inventário parcial)
+
+- [carga.md](../plano-jogo/carga.md) trouxe 17 de 64 cartas
+  (`mercadoria - valor de saque - ícone`); foram incorporadas como
+  `CARTA-CARGA-01..17` placeholder com mercadoria, `saque-ouro` e fuga/impacto.
+  As 47 restantes são placeholders gerados (`CARTA-CARGA-PLACEHOLDER-18..64`).
+- Ataque mercante continua bloqueado (`EFEITO_PLACEHOLDER`) para carga não
+  confirmada; classificação alinhada às fichas de demanda segue pendente (CM-11).
+
+### CM-09, CM-10, CM-11 e IM-05..IM-11
+
+- **CM-09/CM-11:** modificações (16) e demandas (24) continuam placeholder sem
+  classificação confirmada; `MODIFICACAO_PENDENTE` e preço normal de 3 ouros
+  preservados.
+- **CM-10/IM-09:** `ArmasEspeciais.classificar` prioriza `arma-tipo` do catálogo
+  e o estaleiro compara o tipo classificado (com id provisório como fallback)
+  para o limite de uma arma por tipo; nomes/efeitos individuais seguem pendentes.
+- **IM-05/IM-06/IM-10/IM-11:** decisões bloqueadas na S00; políticas isoladas e
+  testes das hipóteses preservados.
+- **IM-07/IM-08:** classificação de carga parcial, regra de esgotamento
+  preservada (sem decisão DR-04) e novo teste de redistribuição multi-porto.
+
+### Testes
+
+- `CatalogoSessao03Test` (capitães/porto→zona→nação, embarcações e consumo do
+  catálogo, carga parcial, tipo oficial de arma), novos casos em `EstaleiroTest`
+  e ajustes em `CatalogoTest`, `CatalogoMetadadosTest`,
+  `JogabilidadePlaceholderRedeTest` e `RecompensaPremioTest`.
+- `mvn -pl plugin-mermar test`: **264 testes verdes** (257 anteriores + 7).
+
 ## Critérios de pronto da sessão
 
 - [ ] `capitaes.xml`, `navios.xml`, `cartas.xml` (CARGA/MODIFICACAO/
       ARMA_ESPECIAL), `fichas.xml` (DEMANDA) incorporam o conteúdo conferido
-      com `fonte` e `data-placeholder="false"`.
-- [ ] Nacionalidade/porto de capitães derivados do mapa oficial.
-- [ ] IM-05..IM-11 aplicados conforme decisões, com testes de comércio/estaleiro
-      verdes.
-- [ ] Habitabilidades/cartas sem confirmação permanecem explicitamente
-      bloqueadas.
-- [ ] `mvn -pl plugin-mermar test` verde.
+      com `fonte` e `data-placeholder="false"` — **bloqueado** por S00/CM-14;
+      capitães, navios e 17 cargas foram transcritos como placeholder e
+      modificações/armas/demandas seguem sem classificação confirmada.
+- [x] Nacionalidade/porto de capitães derivados do mapa (provisoriamente a
+      partir do `mapa.xml` ainda placeholder; nacionalidade oficial depende de
+      CM-01).
+- [ ] IM-05..IM-11 aplicados conforme decisões — **bloqueado** por DR-01/DR-04
+      e decisões da S00; IM-07/IM-08/IM-09 avançaram no que é executável com
+      testes verdes.
+- [x] Habilidades/cartas sem confirmação permanecem explicitamente bloqueadas
+      (`confirmado="false"`, `data-placeholder="true"` e
+      `EFEITO_PLACEHOLDER`/`MODIFICACAO_PENDENTE`).
+- [x] `mvn -pl plugin-mermar test` verde (264 testes).
 
 ## Encerramento da sessão (obrigatório)
 

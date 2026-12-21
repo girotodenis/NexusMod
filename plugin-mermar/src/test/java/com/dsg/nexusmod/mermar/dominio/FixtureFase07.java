@@ -129,6 +129,14 @@ final class FixtureFase07 {
 			sb.append("\t<item id=\"").append(id).append("\" data-placeholder=\"true\">\n");
 			sb.append("\t\t<texto>[fixture] ").append(tipo).append(" ").append(i).append("</texto>\n");
 			sb.append("\t\t<efeito-resolvido>false</efeito-resolvido>\n");
+			if ("ARMA_ESPECIAL".equals(tipo)) {
+				String tipoArma = switch ((i - 1) % 3) {
+					case 0 -> "GANCHOS";
+					case 1 -> "TIROS_DE_CORRENTE";
+					default -> "TIROS_DE_ESTILHACOS";
+				};
+				sb.append("\t\t<detalhes placeholder=\"true\" arma-tipo=\"").append(tipoArma).append("\" />\n");
+			}
 			sb.append("\t</item>\n");
 		}
 		sb.append("</familia>\n");

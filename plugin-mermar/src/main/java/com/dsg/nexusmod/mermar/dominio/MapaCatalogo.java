@@ -1,9 +1,12 @@
 package com.dsg.nexusmod.mermar.dominio;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -46,6 +49,39 @@ public record MapaCatalogo(List<ZonaMapa> zonas, boolean placeholder, String fon
 
 	public List<ZonaMapa> zonasComPorto() {
 		return zonas.stream().filter(ZonaMapa::possuiPorto).toList();
+	}
+
+	/**
+	 * Portos do mapa identificados por {@code P01..P16} na ordem das zonas com
+	 * porto. É a mesma convenção usada pela preparação e pelo tabuleiro para
+	 * mapear capitães e efeitos locais ao mapa.
+	 */
+	public Map<String, ZonaMapa> portosPorId() {
+		Map<String, ZonaMapa> portos = new LinkedHashMap<>();
+		int sequencia = 1;
+		for (ZonaMapa zona : zonasComPorto()) {
+			portos.put(String.format("P%02d", sequencia++), zona);
+		}
+		return Collections.unmodifiableMap(portos);
+	}
+
+	/** Resolve o id do porto ({@code Pxx}) pelo nome informado na zona. */
+	public Optional<String> portoIdPorNome(String nome) {
+		if (nome == null || nome.isBlank()) {
+			return Optional.empty();
+		}
+		String alvo = normalizarNome(nome);
+		for (Map.Entry<String, ZonaMapa> entrada : portosPorId().entrySet()) {
+			if (normalizarNome(entrada.getValue().porto()).equals(alvo)) {
+				return Optional.of(entrada.getKey());
+			}
+		}
+		return Optional.empty();
+	}
+
+	private static String normalizarNome(String valor) {
+		String semAcento = Normalizer.normalize(valor, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+		return semAcento.trim().toLowerCase(Locale.ROOT);
 	}
 
 	public List<ZonaMapa> zonasSemPorto() {

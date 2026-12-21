@@ -2011,7 +2011,7 @@ public final class Partida {
 		}
 		int tripulacaoAntes = tripulacaoAtualDe(jogadorId);
 		redistribuirModificacoesJogador(jogadorId, mods);
-		Navio novo = NaviosIniciais.criarDoTipo("NAVIO-" + jogadorId, tipo);
+		Navio novo = NaviosIniciais.criarDoTipo("NAVIO-" + jogadorId, tipo, preparacao.catalogo());
 		preparacao.substituirNavio(jogadorId, novo);
 		int ouroDepois = debitarOuroNoPorto(jogadorId, custoLiquido);
 		int tripulacaoDepois = PoliticaTrocaNavio.PADRAO.tripulacaoTransferida(tripulacaoAntes, novo.tripulacao());
@@ -2163,7 +2163,9 @@ public final class Partida {
 		List<String> armas = new ArrayList<>(armasDe(jogadorId));
 		int valor;
 		if ("COMPRAR".equals(operacao)) {
-			if (armas.contains(armaId)) {
+			String tipoNova = chaveTipoArmaEspecial(armaId);
+			if (armas.contains(armaId) || armas.stream()
+					.anyMatch(existente -> chaveTipoArmaEspecial(existente).equals(tipoNova))) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_DUPLICADA,
 						"É permitido possuir apenas uma arma especial de cada tipo: " + armaId);
 			}
@@ -5001,6 +5003,15 @@ public final class Partida {
 		return Optional.empty();
 	}
 
+	/**
+	 * Identidade oficial da arma especial: o tipo classificado (ganchos,
+	 * correntes, estilhaços) quando confirmado no catálogo; sem classificação, o
+	 * id da carta continua servindo como tipo provisório (IM-09).
+	 */
+	private String chaveTipoArmaEspecial(String armaId) {
+		return tipoArmaEspecial(armaId).map(tipo -> "TIPO:" + tipo.name()).orElse("ID:" + armaId);
+	}
+
 	private boolean processarProximoGancho() {
 		while (!ganchosOportunidades.isEmpty()) {
 			String participante = ganchosOportunidades.remove(0);
@@ -5866,7 +5877,7 @@ public final class Partida {
 				tipo = TipoNavio.ESCUNA;
 			}
 		}
-		Navio navio = NaviosIniciais.criar("NAVIO-" + jogadorId, tipo);
+		Navio navio = NaviosIniciais.criar("NAVIO-" + jogadorId, tipo, preparacao.catalogo());
 		preparacao.substituirNavio(jogadorId, navio);
 		int enterrado = ouroEnterrado.getOrDefault(jogadorId, 0);
 		Sucessao.OuroInicial regra = Sucessao.ouroInicial(enterrado);

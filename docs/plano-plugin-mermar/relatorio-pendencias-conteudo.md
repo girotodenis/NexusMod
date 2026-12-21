@@ -10,28 +10,32 @@
 > históricos por fase, foram adicionados o painel de ações de jogo
 > (`AcoesPanel`), o comando de rede `APLICAR_SAQUE`, portos provisórios
 > `P01..P16` nos capitães placeholder e o perfil provisório
-> `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães placeholder,
-> não oficiais). As seções afetadas abaixo foram atualizadas para refletir o
-> último estado; a suíte atual tem **233 testes verdes**.
+> `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães placeholder
+> sem perícias, não oficiais). As seções afetadas abaixo foram atualizadas para
+> refletir o último estado; a suíte atual tem **264 testes verdes** (após a
+> Sessão 03).
 
 ## Situação dos catálogos
 
 Os recursos em `plugin-mermar/src/main/resources/mermar/catalogos/` contêm
-somente exemplos marcados com `data-placeholder="true"` e as quantidades
-oficiais do manual (p. 2). O `Catalogo` gera uma entrada placeholder
-identificada para cada item faltante e registra cada uma em log (`WARN`). O
-plugin carrega o catálogo ao iniciar e expõe `conteudoCompleto() == false`
-enquanto houver placeholders.
+itens marcados com `data-placeholder="true"` e as quantidades oficiais do
+manual (p. 2). A partir das Sessões 01–03, `mapa.xml`, `capitaes.xml`,
+`navios.xml` e as 17 primeiras cartas de `CARGA` transcrevem fontes provisórias
+(`zonas-e-vizinhos.md`, `capitaes.md`, `navios.md`, `carga.md`) mas permanecem
+placeholder e bloqueadas até conferência/direitos. O `Catalogo` gera uma
+entrada placeholder identificada para cada item faltante e registra cada uma
+em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
+`conteudoCompleto() == false` enquanto houver placeholders.
 
 | Família | Quantidade oficial (manual p. 2) | Itens placeholder gerados | Situação / bloqueio |
 | --- | ---: | ---: | --- |
-| Capitães | 16 | 16 (`CAP-PLACEHOLDER-01..16`) | Atributos, habilidades, nacionalidades e direitos pendentes de conferência; no perfil provisório do protótipo usam porto `P01..P16` e perícias 2/2/2/2 não oficiais. |
-| Embarcações | 20 | 20 (`NAV-PLACEHOLDER-01..20`) | Os cinco tipos e atributos de `navios.md` não foram incorporados como conferidos; distribuição por carta e miniaturas pendentes. |
+| Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
+| Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-PLACEHOLDER-01..34`) | Textos e efeitos individuais não resolvidos. |
 | Glória | 70 | 70 (`CARTA-GLORIA-PLACEHOLDER-01..70`) | Textos e efeitos individuais não resolvidos. |
 | Missões | 25 | 25 (`CARTA-MISSAO-PLACEHOLDER-01..25`) | Textos, requisitos e pendências individuais não automatizados. |
 | Rumores | 25 | 25 (`CARTA-RUMOR-PLACEHOLDER-01..25`) | Textos e efeitos individuais não resolvidos. |
-| Carga | 64 | 64 (`CARTA-CARGA-PLACEHOLDER-01..64`) | Inventário integral das cartas de carga ainda ausente. |
+| Carga | 64 | 17 (`CARTA-CARGA-01..17`, placeholder) + 47 (`CARTA-CARGA-PLACEHOLDER-18..64`) | Inventário parcial de `carga.md` (17 cartas: mercadoria, saque 1..5, ícone fuga/impacto); 47 cartas ainda ausentes, direitos e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-PLACEHOLDER-01..24`) | Valores e distribuição não conferidos. |
@@ -911,3 +915,94 @@ itens oficiais em placeholder.
 - Novos casos em `TabuleiroTest`, `CatalogoMetadadosTest`, `PreparacaoTest`,
   `RecompensaPremioTest`, `TabuleiroPanelVisaoTest` e `InformacoesPanelTest`.
 - `mvn -pl plugin-mermar test`: **257 testes verdes** (247 anteriores + 10).
+
+## Sessão 03 — Capitães, navios e comércio (registro)
+
+Executada em 21/12/2026 conforme o protocolo: S00, S01 e S02 estão concluídas,
+mas as decisões DR-01/DR-04/IM-05/IM-06/IM-10/IM-11 permanecem em aberto (S00)
+e a conferência/direitos de CM-02, CM-03, CM-08..CM-11 continua pendente.
+Nenhum item foi declarado conferido: os catálogos transcritos seguem
+`data-placeholder="true"`, `conteudoCompleto() == false` e os efeitos não
+confirmados continuam bloqueados.
+
+### CM-02 — Capitães
+
+- `capitaes.xml` transcreve os 16 capitães de [capitaes.md](plano-jogo/capitaes.md)
+  como itens placeholder (`CAP-01..16`): nome, quatro atributos, porto de
+  origem em ids `P01..P16` do mapa e resumo da habilidade.
+- A nacionalidade deixou de ser fixa no XML: `Catalogo` resolve
+  `porto-origem` (id ou nome) no `MapaCatalogo` e deriva a nacionalidade da
+  zona/porto; ausente/`DESCONHECIDA` permanece `DESCONHECIDA` quando o porto não
+  tem nacionalidade.
+- As 16 habilidades foram modeladas em `HabilidadeCapitao` (`codigo` +
+  `<parametro>` + `confirmado="false"`), sem texto livre executável e sem
+  gancho de efeito; as 7 habilidades ambíguas (Sikuma, Gaspar de Rivera,
+  Frederico de Silva, Alexandre Villon, Nicolas Jaurés, Percival Whitewood e
+  Thomas Nelson) trazem o parâmetro `confirmacao-pendente`.
+- `Catalogo.carregarProvisorio()` preserva as perícias provisórias de
+  `capitaes.md` e só aplica 2/2/2/2 a capitães placeholder ainda sem perícias.
+- **Bloqueios mantidos:** conferência visual/autorizada, direitos (CM-14) e
+  decisão das 7 habilidades (backlog §7.1).
+
+### CM-03 — Embarcações
+
+- `navios.xml` transcreve os 5 tipos × 4 cartas (20 itens,
+  `NAV-ESCUNA-01..NAV-MAN_O_WAR-04`) com os atributos de
+  [navios.md](plano-jogo/navios.md), ainda placeholder. O metadado opcional
+  `<miniaturas>` não é preenchido (4 cartas por tipo não provam 4 miniaturas).
+- `Catalogo.navioPorTipo` e `NaviosIniciais.criar/criarDoTipo(..., Catalogo)`
+  fazem a preparação e o estaleiro consumirem os atributos do catálogo sem
+  duplicar valores; os valores fixos permanecem só como referência do
+  fallback de NPC e da tabela 8.3.
+- **Bloqueios mantidos:** correspondência das 20 cartas com o jogo base,
+  miniaturas e direitos (CM-14).
+
+### CM-08 — Cartas de carga (inventário parcial)
+
+- [carga.md](plano-jogo/carga.md) trouxe 17 das 64 cartas (`mercadoria - valor
+  de saque 1..5 - ícone`). As 17 foram transcritas como `CARTA-CARGA-01..17`
+  placeholder, com mercadoria (`COMIDA`, `ESPECIARIAS`, `TECIDOS`), `saque-ouro`
+  e o ícone correspondente (fuga soma 1; impacto em casco/mastros/tripulação
+  vale 1). As 47 cartas restantes continuam geradas como
+  `CARTA-CARGA-PLACEHOLDER-18..64`.
+- Todas seguem `data-placeholder="true"` e `detalhes placeholder="true"`; o
+  ataque mercante continua bloqueado com `EFEITO_PLACEHOLDER` para qualquer
+  carta não confirmada.
+- **Bloqueios mantidos:** inventário integral das 64 cartas, alinhamento das
+  mercadorias às fichas de demanda (CM-11) e direitos (CM-14).
+
+### CM-09, CM-10 e CM-11 — Modificações, armas e demandas
+
+- **CM-09:** as 16 modificações seguem placeholder sem classificação
+  (`MODIFICACAO_PENDENTE`); redistribuição continua em portos sem ficha.
+- **CM-10/IM-09:** `ArmasEspeciais.classificar` passou a priorizar o metadado
+  oficial `arma-tipo` do catálogo antes de efeito/id/texto; o estaleiro compara
+  o tipo classificado (e não só o id) para o limite de uma arma por tipo,
+  mantendo o id como tipo provisório quando não há classificação. Os nomes,
+  tipos e efeitos individuais das 12 cartas seguem pendentes.
+- **CM-11:** as 24 fichas de demanda continuam placeholder sem `<mercadoria>`;
+  preços normais de 3 ouros prevalecem e nenhuma carga casa com demanda.
+
+### IM-05..IM-11 — Comércio, portos e navios
+
+- **IM-05/IM-06/IM-10/IM-11:** decisões continuam bloqueadas na S00; os padrões
+  atuais (`PoliticaRevelacaoPorto`, `PoliticaDescarteCarga`, `PoliticaTrocaNavio`,
+  `PoliticaTripulantesPerdidos`) e os testes das hipóteses foram preservados.
+- **IM-07:** classificação de carga ficou parcial (17 cartas); regra de
+  esgotamento da reserva de demanda segue a implementação existente (porto sem
+  demanda), ainda sujeita a DR-04; testes de comércio com fixture continuam
+  verdes.
+- **IM-08:** acrescentado teste de redistribuição entre vários portos (primeiro
+  porto sem ficha recebe a modificação); exceções locais e elegibilidade oficial
+  seguem pendentes de CM-09/CM-01.
+- **IM-09:** coberto por teste de tipo oficial em `EstaleiroTest` e
+  `CatalogoSessao03Test`.
+
+### Testes e arquivos
+
+- Novos testes em `CatalogoSessao03Test` (capitães/porto→zona→nação,
+  embarcações e consumo do catálogo, carga parcial, tipo oficial de arma),
+  `EstaleiroTest` (arma duplicada por tipo e redistribuição multi-porto) e
+  ajustes em `CatalogoTest`/`CatalogoMetadadosTest`/`JogabilidadePlaceholderRedeTest`/
+  `RecompensaPremioTest`.
+- `mvn -pl plugin-mermar test`: **264 testes verdes** (257 anteriores + 7).

@@ -55,6 +55,10 @@ public final class ArmasEspeciais {
 		if (carta == null) {
 			return Optional.empty();
 		}
+		Optional<Tipo> porTipoOficial = classificarTexto(carta.detalhes().tipoArma());
+		if (porTipoOficial.isPresent()) {
+			return porTipoOficial;
+		}
 		Optional<Tipo> porEfeito = classificarTexto(carta.detalhes().efeito().codigo());
 		if (porEfeito.isPresent()) {
 			return porEfeito;
