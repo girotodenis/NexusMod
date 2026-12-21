@@ -639,6 +639,15 @@ public final class Tabuleiro {
 		return trilha == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(trilha));
 	}
 
+	/** Remove todas as recompensas do jogador (descarte do capitão morto/aposentado). */
+	public synchronized void limparRecompensas(String jogadorId) {
+		if (jogadorId == null || !recompensasPorJogador.containsKey(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
+					"Jogador não pertence ao tabuleiro: " + jogadorId);
+		}
+		recompensasPorJogador.get(jogadorId).clear();
+	}
+
 	public boolean placeholder() {
 		return placeholder;
 	}

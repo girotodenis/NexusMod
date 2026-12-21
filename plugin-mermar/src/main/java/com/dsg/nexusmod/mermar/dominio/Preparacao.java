@@ -97,6 +97,7 @@ public final class Preparacao {
 	private final List<Carta> missoesReveladas = new ArrayList<>();
 
 	private final Map<String, Capitao> capitaes = new LinkedHashMap<>();
+	private final List<Capitao> capitaesReserva = new ArrayList<>();
 	private final Map<String, TipoNavio> escolhas = new LinkedHashMap<>();
 	private final Map<String, Navio> navios = new LinkedHashMap<>();
 	private final Map<String, List<Carta>> cartasGloria = new LinkedHashMap<>();
@@ -217,6 +218,35 @@ public final class Preparacao {
 			capitaes.put(jogador, capitao);
 			posicoes.put(jogador, new PosicaoInicial(capitao.portoOrigem(), zonaDoPorto(capitao.portoOrigem())));
 		}
+		capitaesReserva.addAll(disponiveis.subList(jogadores.size(), disponiveis.size()));
+	}
+
+	/** Capitães ainda disponíveis para sucessão por morte ou aposentadoria. */
+	public synchronized int capitaesReservaRestantes() {
+		return capitaesReserva.size();
+	}
+
+	public synchronized boolean temCapitaoReserva() {
+		return !capitaesReserva.isEmpty();
+	}
+
+	public synchronized Optional<Capitao> retirarCapitaoReserva() {
+		return capitaesReserva.isEmpty() ? Optional.empty() : Optional.of(capitaesReserva.remove(0));
+	}
+
+	public synchronized void devolverCapitaoReserva(Capitao capitao) {
+		if (capitao != null) {
+			capitaesReserva.add(capitao);
+		}
+	}
+
+	/** Substitui o capitão do jogador e sua posição de origem na sucessão. */
+	public synchronized void definirCapitao(String jogadorId, Capitao capitao) {
+		validarJogador(jogadorId);
+		Objects.requireNonNull(capitao, "capitão é obrigatório");
+		capitaes.put(jogadorId, capitao);
+		posicoes.put(jogadorId, new PosicaoInicial(capitao.portoOrigem(),
+				zonaDoPorto(capitao.portoOrigem())));
 	}
 
 	private static void exigirConteudo(String componente, int disponivel, int necessario) {
@@ -755,6 +785,24 @@ public final class Preparacao {
 		Objects.requireNonNull(carta, "carta de glória é obrigatória");
 		List<Carta> mao = cartasGloria.computeIfAbsent(jogadorId, chave -> new ArrayList<>());
 		mao.add(carta);
+	}
+
+	/** Remove todas as cartas de glória da mão, devolvendo-as para descarte ou saque. */
+	public synchronized List<Carta> removerTodasCartasGloria(String jogadorId) {
+		validarJogador(jogadorId);
+		List<Carta> mao = cartasGloria.get(jogadorId);
+		if (mao == null || mao.isEmpty()) {
+			return List.of();
+		}
+		List<Carta> removidas = new ArrayList<>(mao);
+		mao.clear();
+		return List.copyOf(removidas);
+	}
+
+	/** Define o ouro inicial do novo capitão na sucessão. */
+	public synchronized void definirOuroInicial(String jogadorId, int valor) {
+		validarJogador(jogadorId);
+		ouro.put(jogadorId, Math.max(0, valor));
 	}
 
 	public synchronized int fichasRestantes(TipoFicha tipo) {

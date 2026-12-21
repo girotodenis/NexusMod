@@ -78,6 +78,11 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String COMBATE_INVALIDO = "COMBATE_INVALIDO";
 	public static final String COMBATE_EM_ANDAMENTO = "COMBATE_EM_ANDAMENTO";
 	public static final String SEM_COMBATE = "SEM_COMBATE";
+	public static final String SAQUE_INVALIDO = "SAQUE_INVALIDO";
+	public static final String SEM_SAQUE = "SEM_SAQUE";
+	public static final String CAPTURA_INVALIDA = "CAPTURA_INVALIDA";
+	public static final String APOSENTADORIA_INVALIDA = "APOSENTADORIA_INVALIDA";
+	public static final String SUCESSAO_INVALIDA = "SUCESSAO_INVALIDA";
 
 	private final String codigo;
 

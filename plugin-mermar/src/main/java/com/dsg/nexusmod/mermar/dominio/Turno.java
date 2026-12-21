@@ -14,6 +14,7 @@ public final class Turno {
 	private final String jogadorId;
 	private int acoesRestantes = ACOES_PRINCIPAIS;
 	private boolean acaoPortoUtilizada;
+	private boolean acaoExecutada;
 	private boolean encerrado;
 	private final Set<String> alvosRastreados = new LinkedHashSet<>();
 
@@ -44,11 +45,20 @@ public final class Turno {
 		return !encerrado && acoesRestantes > 0;
 	}
 
+	public boolean acaoExecutada() {
+		return acaoExecutada;
+	}
+
+	public void marcarAcaoExecutada() {
+		acaoExecutada = true;
+	}
+
 	public void consumirAcao() {
 		if (!possuiAcoes()) {
 			throw new IllegalStateException("Sem ações restantes no turno de " + jogadorId);
 		}
 		acoesRestantes--;
+		acaoExecutada = true;
 	}
 
 	public void adicionarAcoes(int quantidade) {
@@ -77,6 +87,7 @@ public final class Turno {
 					"Ação de porto já utilizada neste turno");
 		}
 		acaoPortoUtilizada = true;
+		acaoExecutada = true;
 	}
 
 	public boolean alvoRastreado(String alvo) {
@@ -99,6 +110,7 @@ public final class Turno {
 				.put("jogador", jogadorId)
 				.put("acoesRestantes", java.math.BigDecimal.valueOf(acoesRestantes))
 				.put("acaoPortoUtilizada", acaoPortoUtilizada)
+				.put("acaoExecutada", acaoExecutada)
 				.put("encerrado", encerrado)
 				.putStrings("alvosRastreados", alvosRastreados)
 				.build();

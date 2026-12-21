@@ -473,3 +473,49 @@ duplicar a família.
   modificações de combate, sucessão/morte completa por casco destruído, saque,
   captura de navio, prêmios e glória de combate (fase 12) e cartas de reação de
   glória específicas de combate ainda dependem de conteúdo confirmado.
+
+## Saque, sucessão e aposentadoria (fase 12)
+
+- **Saque (`Saque`):** a vitória por abordagem contra jogador preserva o espólio
+  em `Saque.Oportunidade` (ouro a bordo, cargas, cartas de glória, rumor, armas
+  especiais, especialistas e navio) antes de descartar o capitão derrotado. O
+  vencedor aplica a escolha explícita via `Partida.aplicarSaque`, `saquearTudo`
+  ou `capturarNavio`. Os limites aplicados são a capacidade de carga do navio,
+  o limite normal de quatro cartas de glória na mão, um rumor, uma arma por
+  tipo e um especialista por tipo; itens não reivindicados são descartados.
+  Especialistas aceitos são transferidos sem custo e os demais descartados. A
+  missão do derrotado é descartada.
+- **Afundar e prêmios:** afundar um navio (`VITORIA_NAVAL`) não gera saque por
+  abordagem; apenas a vitória em combate de tripulação qualifica o saque. O
+  prêmio aplicável continua sendo concedido ao derrotar um jogador ou NPC
+  pirata, inclusive por afundamento; derrotar NPC naval gera recompensa da
+  nação e vitória em combate concede `COMBATE_VENCIDO` ao sobrevivente.
+- **Embarcação naval (`Saque.TipoAlvo.EMBARCACAO_NAVAL`):** ao vencer a
+  tripulação, três cartas de carga são compradas e seus valores de saque somam
+  o ouro; uma carga é descartada aleatoriamente por impacto recebido no local
+  de carga do NPC. As restantes ficam disponíveis dentro da capacidade. O
+  valor de saque depende de `saque-ouro` confirmado no catálogo oficial, que
+  segue em placeholder fora das fixtures.
+- **Captura (`Captura`):** o vencedor substitui sua embarcação pela do
+  adversário, transferindo tripulação limitada à capacidade e carga/ouro/armas/
+  cartas dentro dos limites. Nenhuma modificação é transferida: as modificações
+  do navio abandonado e do capturado são redistribuídas aos portos elegíveis
+  conforme a seção 8.4. O jogador nunca controla dois navios.
+- **Morte e sucessão (`Sucessao`):** após preservar o saque, são descartados
+  capitão, cartas, carga, armas, rumor, especialistas, missão, recompensas e a
+  embarcação (modificações redistribuídas). Glória pública e ouro enterrado são
+  mantidos; o ouro enterrado passa ao porto de origem do novo capitão. O novo
+  capitão é sorteado na reserva do catálogo (redirecionando o sorteio se houver
+  NPC pirata na zona de origem) e a preparação acontece no próximo turno
+  aplicável: nova escuna/caravela (padrão: escolha inicial anterior, ajustável
+  por `Partida.definirNavioSucessao`), nova carta inicial e ouro conforme a
+  seção 15.1 (10 antes de 10 enterrados; com 10 ou mais, zero a bordo e ouro
+  enterrado preservado). Sem capitão substituto a partida termina imediatamente
+  com `SEM_CAPITAO_SUBSTITUTO`.
+- **Aposentadoria (`Aposentadoria`):** ação `APOSENTAR`, permitida apenas no
+  início do próprio turno, em porto confirmado e antes de qualquer ação; encerra
+  o turno e prepara sucessão idêntica à morte para o próximo turno. É recusada
+  no mar ou após agir com `APOSENTADORIA_INVALIDA`.
+- **Pendências:** confirmar no manual os limites exatos de escolha/quantidade
+  de itens saqueáveis e o momento de definição do navio do novo capitão; o
+  catálogo oficial de cartas de carga segue sem valores de saque confirmados.
