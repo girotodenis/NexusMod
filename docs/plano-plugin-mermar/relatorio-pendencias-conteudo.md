@@ -56,3 +56,23 @@ duplicar a família.
    conteúdo protegido foi embutido no JAR.
 6. Demais decisões registradas na seção 19 de
    [regras e mecânicas](plano-jogo/regras-e-mecanicas.md).
+
+## Sala e rede local (fase 03)
+
+- A **quantidade de jogadores** continua pendente (seção 19). A sala usa um
+  intervalo **provisório configurável** em
+  `plugin-mermar/src/main/resources/mermar/rede.properties`
+  (`mermar.sala.minJogadores`, `mermar.sala.maxJogadores`,
+  `mermar.sala.intervaloConfirmado=false`). O início é recusado fora desse
+  intervalo; a interface e as mensagens de recusa deixam claro que o intervalo
+  ainda não foi confirmado. O valor padrão 2–5 apenas parametriza o teste.
+- A comunicação usa somente `java.net.Socket`/`ServerSocket`, com framing de
+  4 bytes big-endian + envelope JSON próprio, servidor autoritativo, heartbeat
+  ping/pong, reconexão com identidade/token e sequências idempotentes por
+  jogador. Visões privadas são geradas por destinatário; tokens e segredos de
+  outros jogadores não entram no snapshot nem na visão enviada.
+- Decisão pendente aguarda sem avançar automaticamente; a reconexão restaura a
+  visão autorizada e o comando repetido não é aplicado duas vezes.
+- Continuam **não decididos e não implementados** nesta fase: descoberta
+  automática de sala, perda definitiva do anfitrião, abandono permanente de
+  jogador e persistência da sessão em disco.

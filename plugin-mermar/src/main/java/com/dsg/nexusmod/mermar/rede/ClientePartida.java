@@ -1,0 +1,446 @@
+package com.dsg.nexusmod.mermar.rede;
+
+import java.io.EOFException;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.rede.BarramentoRede.EstadoConexao;
+
+/**
+ * Cliente da partida em rede local. Conecta-se ao anfitrião, troca jogador e
+ * token de reconexão, lê/escreve envelopes com framing e permite reconectar
+ * com a mesma identidade. I/O e heartbeat rodam fora da EDT.
+ */
+public final class ClientePartida implements AutoCloseable {
+
+	private static final Logger LOG = LoggerFactory.getLogger(ClientePartida.class);
+
+	private record Handshake(CanalAtivo ativo, Envelope bemVindo, String idJogador, String tokenReconexao) {
+	}
+
+	private final String host;
+	private final int porta;
+	private final ConfiguracaoRede configuracao;
+	private final BarramentoRede barramento;
+	private final Object lock = new Object();
+	private final AtomicLong sequenciaComandos = new AtomicLong();
+
+	private volatile String nome;
+	private volatile String idJogador;
+	private volatile String tokenReconexao;
+	private volatile String partidaId = "";
+	private volatile CanalAtivo canal;
+	private volatile boolean fechado;
+
+	public ClientePartida(String host, int porta, ConfiguracaoRede configuracao, BarramentoRede barramento) {
+		if (host == null || host.isBlank()) {
+			throw new IllegalArgumentException("endereço do anfitrião é obrigatório");
+		}
+		if (porta < 1 || porta > 65535) {
+			throw new IllegalArgumentException("Porta inválida: " + porta);
+		}
+		this.host = host.trim();
+		this.porta = porta;
+		this.configuracao = Objects.requireNonNull(configuracao, "configuração é obrigatória");
+		this.barramento = Objects.requireNonNull(barramento, "barramento é obrigatório");
+	}
+
+	public void conectar(String nomeInformado) throws IOException {
+		conectarInterno(nomeInformado, null, null);
+	}
+
+	/**
+	 * Conecta com uma identidade/token já existentes (usado pelo anfitrião para
+	 * entrar na própria sala via loopback). Para retornar a uma sessão já
+	 * conectada use {@link #reconectar()}.
+	 */
+	public void conectar(String nomeInformado, String idInformado, String tokenInformado) throws IOException {
+		if (idInformado == null || idInformado.isBlank() || tokenInformado == null || tokenInformado.isBlank()) {
+			throw new FalhaConexaoException("Identificação e token de reconexão são obrigatórios");
+		}
+		conectarInterno(nomeInformado, idInformado.trim(), tokenInformado);
+	}
+
+	private void conectarInterno(String nomeInformado, String idInformado, String tokenInformado) throws IOException {
+		if (nomeInformado == null || nomeInformado.isBlank()) {
+			throw new FalhaConexaoException("Nome do jogador é obrigatório");
+		}
+		String nomeLimpo = nomeInformado.trim();
+		synchronized (lock) {
+			if (canal != null) {
+				throw new IllegalStateException("Cliente já está conectado");
+			}
+			if (idJogador != null || tokenReconexao != null) {
+				throw new IllegalStateException("Cliente já possui identidade; use reconectar()");
+			}
+			fechado = false;
+			nome = nomeLimpo;
+		}
+		barramento.publicarEstado(EstadoConexao.CONECTANDO, "Conectando a " + host + ":" + porta + "...");
+		try {
+			Handshake handshake = executarHandshake(nomeLimpo, idInformado, tokenInformado);
+			synchronized (lock) {
+				instalar(handshake);
+			}
+			barramento.publicarEstado(EstadoConexao.CONECTADO,
+					"Conectado a " + host + ":" + porta + " como " + nome + " (" + idJogador + ")");
+		} catch (IOException e) {
+			barramento.publicarEstado(EstadoConexao.ERRO, e.getMessage());
+			throw e;
+		}
+	}
+
+	public void reconectar() throws IOException {
+		String nomeAtual;
+		String idAtual;
+		String tokenAtual;
+		synchronized (lock) {
+			if (idJogador == null || tokenReconexao == null) {
+				throw new FalhaConexaoException("Não há identidade salva para reconectar");
+			}
+			fecharCanalAtual();
+			fechado = false;
+			nomeAtual = nome;
+			idAtual = idJogador;
+			tokenAtual = tokenReconexao;
+		}
+		barramento.publicarEstado(EstadoConexao.RECONECTANDO,
+				"Reconectando como " + nomeAtual + " (" + idAtual + ") em " + host + ":" + porta + "...");
+		try {
+			Handshake handshake = executarHandshake(nomeAtual, idAtual, tokenAtual);
+			synchronized (lock) {
+				instalar(handshake);
+			}
+			barramento.publicarEstado(EstadoConexao.CONECTADO,
+					"Reconectado a " + host + ":" + porta + " como " + nomeAtual + " (" + idAtual + ")");
+		} catch (IOException e) {
+			barramento.publicarEstado(EstadoConexao.ERRO, "Falha ao reconectar: " + e.getMessage());
+			throw e;
+		}
+	}
+
+	/**
+	 * Encerra a conexão atual preservando a identidade e o token para uma
+	 * reconexão posterior. Não envia SAIR ao servidor.
+	 */
+	public void desconectar() {
+		boolean tinhaCanal;
+		synchronized (lock) {
+			tinhaCanal = canal != null;
+			fecharCanalAtual();
+		}
+		if (tinhaCanal) {
+			barramento.publicarEstado(EstadoConexao.DESCONECTADO,
+					"Desconectado; identidade " + idJogador + " preservada para reconexão");
+		} else {
+			barramento.publicarEstado(EstadoConexao.DESCONECTADO, "Sem conexão ativa");
+		}
+	}
+
+	public void sair() throws IOException {
+		CanalAtivo ativo;
+		String id;
+		synchronized (lock) {
+			ativo = canal;
+			id = idJogador == null ? "" : idJogador;
+		}
+		if (ativo != null) {
+			try {
+				ativo.canal.enviar(new Envelope(TipoMensagem.SAIR, partidaId, id, 0, JsonObject.empty()));
+			} catch (IOException e) {
+				LOG.debug("Falha ao enviar SAIR: {}", e.getMessage());
+			}
+		}
+		fechar();
+	}
+
+	/**
+	 * Encerra definitivamente o cliente, liberando socket, leitor e heartbeat.
+	 */
+	public void fechar() {
+		boolean tinhaCanal;
+		synchronized (lock) {
+			fechado = true;
+			tinhaCanal = canal != null;
+			fecharCanalAtual();
+		}
+		if (tinhaCanal) {
+			barramento.publicarEstado(EstadoConexao.DESCONECTADO, "Conexão encerrada");
+		}
+	}
+
+	private void fecharCanalAtual() {
+		CanalAtivo anterior = canal;
+		canal = null;
+		if (anterior != null) {
+			anterior.fechar();
+		}
+	}
+
+	private Handshake executarHandshake(String nomeInformado, String idInformado, String tokenInformado)
+			throws IOException {
+		Socket socket = new Socket();
+		try {
+			socket.connect(new InetSocketAddress(host, porta), configuracao.timeoutConexaoMs());
+			socket.setTcpNoDelay(true);
+			socket.setSoTimeout(configuracao.timeoutConexaoMs());
+			CanalMensagens canalNovo = new CanalMensagens(socket);
+			JsonObject.Builder payload = JsonObject.builder().put("nome", nomeInformado == null ? "" : nomeInformado);
+			if (tokenInformado != null && !tokenInformado.isEmpty()) {
+				payload.put("tokenReconexao", tokenInformado);
+			}
+			Envelope entrar = new Envelope(TipoMensagem.ENTRAR, partidaId,
+					idInformado == null ? "" : idInformado, 0, payload.build());
+			canalNovo.enviar(entrar);
+			Envelope resposta = canalNovo.receber();
+			if (resposta.tipo() == TipoMensagem.ERRO) {
+				String codigo = resposta.payload().getString("codigo").orElse(CodigosErro.CONEXAO_RECUSADA);
+				String mensagem = resposta.payload().getString("mensagem")
+						.orElse("Entrada recusada pelo servidor");
+				canalNovo.close();
+				throw new FalhaConexaoException(mensagem, codigo);
+			}
+			if (resposta.tipo() != TipoMensagem.BEM_VINDO) {
+				canalNovo.close();
+				throw new FalhaConexaoException("Resposta inesperada do servidor: " + resposta.tipo());
+			}
+			String idRecebido = resposta.payload().getString("jogadorId").map(String::trim)
+					.filter(texto -> !texto.isEmpty())
+					.orElseThrow(() -> {
+						canalNovo.close();
+						return new FalhaConexaoException("Servidor não informou a identificação do jogador");
+					});
+			String tokenRecebido = resposta.payload().getString("tokenReconexao").filter(texto -> !texto.isEmpty())
+					.orElseThrow(() -> {
+						canalNovo.close();
+						return new FalhaConexaoException("Servidor não informou o token de reconexão");
+					});
+			if (idInformado != null && !idInformado.equals(idRecebido)) {
+				canalNovo.close();
+				throw new FalhaConexaoException("Servidor devolveu identidade diferente na reconexão");
+			}
+			socket.setSoTimeout(0);
+			Heartbeat heartbeat = new Heartbeat(configuracao.intervaloHeartbeatMs(),
+					configuracao.timeoutInatividadeMs(), System::currentTimeMillis);
+			CanalAtivo ativo = new CanalAtivo(canalNovo, heartbeat, socket);
+			return new Handshake(ativo, resposta, idRecebido, tokenRecebido);
+		} catch (FalhaConexaoException e) {
+			fecharSilencioso(socket);
+			throw e;
+		} catch (IOException e) {
+			fecharSilencioso(socket);
+			throw new FalhaConexaoException(
+					"Falha ao conectar a " + host + ":" + porta + ": " + mensagemErro(e), e);
+		} catch (RuntimeException e) {
+			fecharSilencioso(socket);
+			throw new FalhaConexaoException(
+					"Falha ao conectar a " + host + ":" + porta + ": " + mensagemErro(e), e);
+		}
+	}
+
+	private void instalar(Handshake handshake) {
+		CanalAtivo ativo = handshake.ativo();
+		Envelope bemVindo = handshake.bemVindo();
+		idJogador = handshake.idJogador();
+		tokenReconexao = handshake.tokenReconexao();
+		if (!bemVindo.partida().isEmpty()) {
+			partidaId = bemVindo.partida();
+		}
+		canal = ativo;
+		ativo.heartbeat.iniciar(new Heartbeat.Monitor() {
+			@Override
+			public void enviarPing() {
+				ClientePartida.this.enviarPing(ativo);
+			}
+
+			@Override
+			public void aoExpirar() {
+				ClientePartida.this.tratarQueda(ativo, "Tempo limite sem resposta (heartbeat)");
+			}
+		});
+		barramento.publicar(bemVindo);
+		Thread.ofVirtual().name("mermar-leitor-cliente-" + idJogador).start(() -> lerLoop(ativo));
+	}
+
+	private void lerLoop(CanalAtivo ativo) {
+		try {
+			while (!fechado && canal == ativo) {
+				Envelope envelope = ativo.canal.receber();
+				ativo.heartbeat.registrarAtividade();
+				if (envelope.tipo() == TipoMensagem.PING) {
+					responderPong(ativo, envelope);
+					continue;
+				}
+				if (envelope.tipo() == TipoMensagem.PONG) {
+					continue;
+				}
+				barramento.publicar(envelope);
+			}
+		} catch (EOFException e) {
+			tratarQueda(ativo, "Servidor encerrou a conexão");
+		} catch (ProtocoloException e) {
+			tratarQueda(ativo, "Mensagem inválida do servidor: " + e.getMessage());
+		} catch (IOException e) {
+			tratarQueda(ativo, "Conexão perdida: " + e.getMessage());
+		}
+	}
+
+	private void tratarQueda(CanalAtivo ativo, String motivo) {
+		synchronized (lock) {
+			if (canal != ativo) {
+				return;
+			}
+			canal = null;
+			ativo.fechar();
+		}
+		barramento.publicarEstado(EstadoConexao.DESCONECTADO, motivo);
+	}
+
+	private void enviarPing(CanalAtivo ativo) {
+		if (!ativo.ativa() || canal != ativo) {
+			return;
+		}
+		try {
+			ativo.canal.enviar(new Envelope(TipoMensagem.PING, partidaId,
+					idJogador == null ? "" : idJogador, 0,
+					JsonObject.builder().put("enviadoEm",
+							java.math.BigDecimal.valueOf(System.currentTimeMillis())).build()));
+		} catch (IOException e) {
+			tratarQueda(ativo, "Falha ao enviar ping: " + e.getMessage());
+		}
+	}
+
+	private void responderPong(CanalAtivo ativo, Envelope envelope) {
+		JsonObject.Builder payload = JsonObject.builder();
+		JsonValue enviadoEm = envelope.payload().get("enviadoEm");
+		if (enviadoEm != null) {
+			payload.put("enviadoEm", enviadoEm);
+		}
+		try {
+			ativo.canal.enviar(new Envelope(TipoMensagem.PONG, partidaId,
+					idJogador == null ? "" : idJogador, 0, payload.build()));
+		} catch (IOException e) {
+			tratarQueda(ativo, "Falha ao responder ping: " + e.getMessage());
+		}
+	}
+
+	private CanalAtivo canalAtual() throws FalhaConexaoException {
+		CanalAtivo atual = canal;
+		if (atual == null) {
+			throw new FalhaConexaoException("Cliente não está conectado");
+		}
+		return atual;
+	}
+
+	private void escrever(CanalAtivo ativo, Envelope envelope) throws IOException {
+		try {
+			ativo.canal.enviar(envelope);
+		} catch (IOException e) {
+			tratarQueda(ativo, "Falha ao enviar mensagem: " + e.getMessage());
+			throw new FalhaConexaoException("Falha ao enviar mensagem: " + e.getMessage(), e);
+		}
+	}
+
+	public void marcarPronto(boolean pronto) throws IOException {
+		CanalAtivo ativo = canalAtual();
+		escrever(ativo, new Envelope(TipoMensagem.PRONTO, partidaId, idJogador, 0,
+				JsonObject.builder().put("pronto", pronto).build()));
+	}
+
+	public void iniciarPartida() throws IOException {
+		CanalAtivo ativo = canalAtual();
+		escrever(ativo, new Envelope(TipoMensagem.INICIAR, partidaId, idJogador, 0, JsonObject.empty()));
+	}
+
+	public Envelope enviarComando(JsonObject comando) throws IOException {
+		CanalAtivo ativo = canalAtual();
+		long sequencia = sequenciaComandos.incrementAndGet();
+		Envelope envelope = new Envelope(TipoMensagem.COMANDO, partidaId, idJogador, sequencia, comando);
+		escrever(ativo, envelope);
+		return envelope;
+	}
+
+	public void reenviar(Envelope envelope) throws IOException {
+		CanalAtivo ativo = canalAtual();
+		escrever(ativo, envelope);
+	}
+
+	public String host() {
+		return host;
+	}
+
+	public int porta() {
+		return porta;
+	}
+
+	public String nome() {
+		return nome;
+	}
+
+	public String idJogador() {
+		return idJogador;
+	}
+
+	public String tokenReconexao() {
+		return tokenReconexao;
+	}
+
+	public String partidaId() {
+		return partidaId;
+	}
+
+	public boolean conectado() {
+		return canal != null;
+	}
+
+	public boolean estaFechado() {
+		return fechado;
+	}
+
+	private static void fecharSilencioso(Socket socket) {
+		try {
+			socket.close();
+		} catch (IOException ignored) {
+		}
+	}
+
+	private static String mensagemErro(Exception e) {
+		String mensagem = e.getMessage();
+		return mensagem == null || mensagem.isBlank() ? e.getClass().getSimpleName() : mensagem;
+	}
+
+	private final class CanalAtivo {
+
+		private final CanalMensagens canal;
+		private final Heartbeat heartbeat;
+		private final Socket socket;
+
+		private CanalAtivo(CanalMensagens canal, Heartbeat heartbeat, Socket socket) {
+			this.canal = canal;
+			this.heartbeat = heartbeat;
+			this.socket = socket;
+		}
+
+		private boolean ativa() {
+			return !socket.isClosed() && heartbeat != null && !heartbeat.expirou();
+		}
+
+		private void fechar() {
+			heartbeat.close();
+			canal.close();
+		}
+	}
+
+	@Override
+	public void close() {
+		fechar();
+	}
+}
