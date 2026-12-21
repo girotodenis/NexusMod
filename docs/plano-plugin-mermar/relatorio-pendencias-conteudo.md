@@ -7,13 +7,14 @@
 > das quantidades e o que bloqueia uma partida fiel ao jogo base.
 >
 > **Reconciliação com o estado atual (pós-fase 14):** além dos registros
-> históricos por fase, foram adicionados o painel de ações de jogo
-> (`AcoesPanel`), o comando de rede `APLICAR_SAQUE`, portos provisórios
-> `P01..P16` nos capitães placeholder e o perfil provisório
-> `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães placeholder
-> sem perícias, não oficiais). As seções afetadas abaixo foram atualizadas para
-> refletir o último estado; a suíte atual tem **278 testes verdes** (após a
-> Sessão 05).
+> históricos por fase, foram adicionados o painel de ações de jogo guiado
+> (`AcoesPanel`), o comando de rede `APLICAR_SAQUE` (incluindo seleção item a
+> item), portos provisórios `P01..P16` nos capitães placeholder e o perfil
+> provisório `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 em capitães
+> placeholder sem perícias, não oficiais), agora restrito a testes explícitos:
+> o fluxo padrão usa `Catalogo.carregar()`. As seções afetadas abaixo foram
+> atualizadas para refletir o último estado; a suíte atual tem **293 testes
+> verdes** (após a Sessão 07).
 
 ## Situação dos catálogos
 
@@ -31,7 +32,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 
 | Família | Quantidade oficial (manual p. 2) | Itens placeholder gerados | Situação / bloqueio |
 | --- | ---: | ---: | --- |
-| Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
+| Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório explícito de teste, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
 | Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-01..16` e `CARTA-NPC-01..18`, placeholder) | Transcrição provisória de `eventos.md` (16 eventos com ativações ordenadas, momento e parâmetros como intensidade 1–5, 4 fichas e San Juan `P08`; 18 NPCs com capitão, embarcação, zona e atributos); efeitos, tempos, pilha/retorno, N05/N09 e direitos pendentes. |
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
@@ -49,12 +50,12 @@ mantém `MODIFICACAO` e `ARMA_ESPECIAL` para as fichas de porto das fases
 seguintes; a contagem oficial desses componentes está em `cartas.xml` para não
 duplicar a família.
 
-> **Atualização pós-fase 14:** os recursos continuam com os 343 itens em
-> placeholder e `conteudoCompleto() == false`. O plugin passou a carregar
-> `Catalogo.carregarProvisorio()`, que mantém todos os itens marcados como
-> placeholder e atribui somente portos provisórios `P01..P16` e perícias
-> provisórias 2/2/2/2 aos capitães placeholder para o protótipo jogável. Isso
-> não confirma atributos, efeitos ou direitos oficiais.
+> **Atualização pós-fase 14 (Sessão 07):** os recursos continuam com os 343
+> itens em placeholder e `conteudoCompleto() == false`. O fluxo padrão passou
+> a carregar `Catalogo.carregar()`; `Catalogo.carregarProvisorio()` mantém todos
+> os itens marcados como placeholder e atribui perícias provisórias 2/2/2/2
+> apenas em testes explícitos (por exemplo `JogabilidadePlaceholderRedeTest`),
+> sem confirmar atributos, efeitos ou direitos oficiais.
 
 ## Mapa
 
@@ -647,15 +648,17 @@ duplicar a família.
 ### Atualização posterior à entrega da fase 14 — controles de jogo
 
 - Adicionado `AcoesPanel` com abas Turno/Porto/Decisão/Saque e o comando de
-  rede `APLICAR_SAQUE` (`TUDO`/`CAPTURAR`/`NENHUM`).
-- Capitães placeholder receberam portos provisórios `P01..P16`; o plugin usa
-  `Catalogo.carregarProvisorio()` com perícias provisórias 2/2/2/2 para
-  destravar testes de perícia/combate do protótipo. **Continuam marcados como
-  placeholder e não são valores oficiais.**
-- Novo teste `JogabilidadePlaceholderRedeTest` comprova porto válido,
-  abertura/consulta de compra e movimento com o catálogo placeholder.
-- A suíte passou a 233 testes verdes; conteúdo oficial, direitos, efeitos de
-  cartas/fichas e decisões da seção 19 permanecem pendentes.
+  rede `APLICAR_SAQUE` (`TUDO`/`CAPTURAR`/`NENHUM`; depois ampliado com
+  `SELECAO` item a item e UI guiada na Sessão 07).
+- Capitães placeholder receberam portos provisórios `P01..P16`; o perfil
+  provisório `Catalogo.carregarProvisorio()` (perícias 2/2/2/2) foi depois
+  restrito a testes explícitos — o fluxo padrão usa `Catalogo.carregar()`.
+  **Continuam marcados como placeholder e não são valores oficiais.**
+- `JogabilidadePlaceholderRedeTest` comprova porto válido, abertura/consulta de
+  compra e movimento com o catálogo placeholder (perfil provisório explícito).
+- A suíte passou a 293 testes verdes após a Sessão 07; conteúdo oficial,
+  direitos, efeitos de cartas/fichas e decisões da seção 19 permanecem
+  pendentes.
 
 ## Sessão 00 — Decisões e conferência de conteúdo (registro)
 
@@ -1239,3 +1242,81 @@ preservados.
   controlador de NPC (IM-22) e ampliação do ouro enterrado (IM-27).
 - Conteúdo: CM-05 (glória reativa de combate), CM-09 (modificações de combate),
   CM-10 (armas especiais), CM-08 (valores de saque) e direitos CM-14.
+
+## Sessão 07 — Rede, UI e validação (registro)
+
+Executada em 21/12/2026 conforme o protocolo. As decisões de produto de
+IM-28..IM-31 e a autorização de direitos CM-14 continuam pendentes; nenhum
+conteúdo, regra ou tecnologia não decidida foi inventado.
+
+### IM-03 — perfil provisório
+
+- `MermarPlugin`, `MermarEstadoJogo.obter` e `MermarTelaController` passaram a
+  usar `Catalogo.carregar()`; `Catalogo.carregarProvisorio()` não é mais
+  aplicado silenciosamente e ficou como perfil explícito de teste
+  (`JogabilidadePlaceholderRedeTest` e teste do catálogo).
+- **Bloqueio mantido:** CM-01/CM-02 sem conferência autorizada; os 343 itens e o
+  mapa continuam placeholder (`conteudoCompleto() == false`).
+
+### IM-28..IM-31 — limitações de sala/rede
+
+- **IM-28:** conexão manual por endereço/porta permanece; descoberta automática
+  não foi decidida nem implementada.
+- **IM-29:** queda do anfitrião encerra os clientes sem migração nem
+  reconexão; limitação registrada e coberta por
+  `ConsistenciaRedeFase14Test.perdaDoAnfitriaoEncerraConexaoSemMigracaoNemReconexao`.
+- **IM-30:** abandono mantém o assento desconectado, a decisão aguarda e a mesma
+  identidade/token pode retomar; coberto por
+  `ConsistenciaRedeFase14Test.abandonoMantemAssentoEDecisaoAguardandoEAceitaRetornoComIdentidade`.
+- **IM-31:** identidade/token/sequências ficam em memória; reiniciar perde a
+  sessão. Persistência em disco não foi decidida nem implementada.
+- Nenhuma das quatro limitações foi declarada resolvida; todas seguem
+  documentadas no [README do plugin](../../plugin-mermar/README.md) e no
+  [relatório de validação](relatorio-validacao-fase-14.md).
+
+### IM-32 e IM-26 (UI) — seleção guiada e saque item a item
+
+- `AcoesPanel` recebe o catálogo de `MermarEstadoJogo` e lista:
+  - alvos da zona atual pela visão pública (jogadores no mar, NPCs e ficha de
+    mercador local), mantendo a opção sem alvo;
+  - armas especiais do catálogo na compra e armas possuídas na venda;
+  - especialistas filtrados pelo porto atual da ação de porto;
+  - decisões pendentes também quando presentes só na visão privada.
+- A aba **Saque** oferece seleção item a item (ouro, cargas, cartas, rumor,
+  armas, especialistas e captura do navio) e envia `APLICAR_SAQUE` com
+  `modo=SELECAO`, mantendo `TUDO`/`CAPTURAR`/`NENHUM`; o espólio continua
+  apenas na visão privada do vencedor.
+- **Testes:** `AcoesPanelTest` cobre alvos, armas/especialistas, decisão
+  privada e seleção item a item; `ConsistenciaRedeFase14Test` cobre a seleção
+  pela rede e os dados autorizados usados pela UI guiada.
+
+### IM-33 e CM-14
+
+- **IM-33:** checklist de dois dispositivos preparado na seção 8 do
+  [relatório de validação](relatorio-validacao-fase-14.md); execução física
+  bloqueada por ausência de segundo dispositivo na LAN.
+- **CM-14 (revisão final):** JAR inspecionado após `mvn clean install`
+  (218 entradas; somente classes, XMLs de catálogo placeholder,
+  `rede.properties`, `plugin.properties` e `META-INF/`), sem PDF/imagem/texto
+  oficial protegido. A autorização por família continua pendente de decisão
+  externa de direitos.
+
+### Testes e arquivos
+
+- `AcoesPanelTest` (+4 casos) e `ConsistenciaRedeFase14Test` (+1 caso).
+- `JogabilidadePlaceholderRedeTest` usa explicitamente o perfil provisório.
+- `MermarPlugin`, `MermarEstadoJogo`, `MermarTelaController`, `AcoesPanel` e
+  `Catalogo` (Javadoc) ajustados.
+- `mvn -pl plugin-mermar test`: **293 testes verdes** (288 anteriores + 5).
+- `mvn clean install`: **BUILD SUCCESS** nos 9 módulos.
+- Documentação atualizada: README do plugin, este relatório, plano da sessão
+  07 e relatório de validação.
+
+### Bloqueios mantidos na Sessão 07
+
+- Produto/rede: decisões de IM-28 (descoberta), IM-29 (migração do anfitrião),
+  IM-30 (abandono permanente), IM-31 (persistência em disco), DR-03 (intervalo
+  de jogadores) e demais decisões da seção 19.
+- Conteúdo/direitos: CM-01..CM-13 (conferência) e CM-14 (autorização por
+  família).
+- Validação externa: IM-33 sem segundo dispositivo físico na mesma rede local.

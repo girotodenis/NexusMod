@@ -9,9 +9,11 @@ NexusMod, sem engine externa) e a comunicação usa exclusivamente
 > registradas. O produto NÃO pode ser declarado 100% fiel ao jogo base.**
 > Os 343 itens dos catálogos e o mapa (17 zonas/16 portos) continuam em
 > placeholder, há decisões de regra em aberto (seção 19 das regras) e o
-> conteúdo oficial/direitos segue pendente. A janela já expõe os controles de
-> jogo (turno, porto, decisão e saque) e o plugin carrega um **perfil provisório**
-> para permitir partidas de protótipo; ver
+> conteúdo oficial/direitos segue pendente. A janela expõe os controles de
+> jogo (turno, porto, decisão e saque) com seleção guiada de alvos, armas,
+> especialistas e itens de saque; o fluxo padrão carrega `Catalogo.carregar()`
+> e o perfil provisório `Catalogo.carregarProvisorio()` fica restrito a testes
+> explícitos. Ver
 > [Limitações e pendências](#limitações-e-pendências) e o
 > [relatório de validação da fase 14](../docs/plano-plugin-mermar/relatorio-validacao-fase-14.md).
 
@@ -42,13 +44,14 @@ mvn -pl plugin-mermar -am clean package -DskipTests
 mvn clean install
 ```
 
-`mvn -pl plugin-mermar test` executa hoje **233 testes** com 0 falhas
+`mvn -pl plugin-mermar test` executa hoje **293 testes** com 0 falhas
 (inclusive em um cache Maven local vazio:
 `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
-O perfil provisório do plugin (`Catalogo.carregarProvisorio()`) mantém todos os
-itens marcados como placeholder e atribui **perícias provisórias 2/2/2/2** aos
-capitães placeholder para que testes de perícia/combate não fiquem em zero
-dados; não são valores oficiais.
+O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega
+`Catalogo.carregar()`; o perfil provisório `Catalogo.carregarProvisorio()` não
+é aplicado silenciosamente e existe apenas para testes explícitos (ele mantém
+todos os itens como placeholder e só preenche perícias 2/2/2/2 em capitães
+placeholder sem valores; não são valores oficiais).
 
 ## Instalar no NexusMod (hot deploy)
 
@@ -115,22 +118,28 @@ A tela Mermar implementa:
   decisões pendentes, eventos/histórico, mensagens privadas, declaração de
   vitória e resultado/encerramento;
 - **painel de ações de jogo** (parte inferior da janela) com abas:
-  - **Turno:** mover (zona/porto), rastrear alvo, investigar rumor no mar,
-    passar, declarar vitória, aposentar, usar carta de glória, enterrar ouro;
+  - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores no
+    mar da zona atual, NPCs da zona e ficha de mercador local), investigar
+    rumor no mar, passar, declarar vitória, aposentar, usar carta de glória e
+    enterrar ouro;
   - **Porto:** abrir ação de porto, vender cargas, consultar/comprar oferta,
-    estaleiro (comprar navio, reparar, modificação, arma especial), recrutar,
-    missão (reivindicar/concluir), obter/investigar rumor, especialista e
+    estaleiro (comprar navio, reparar, modificação e arma especial escolhida
+    do catálogo/armas possuídas), recrutar, missão (reivindicar/concluir),
+    obter/investigar rumor, especialista em lista guiada pelo porto atual e
     enterrar ouro;
   - **Decisão:** opções legais de qualquer janela pendente (combate, reação,
-    escolha de evento, rumor, especialista etc.), incluindo a seleção de um
-    subconjunto de dados quando a decisão expõe `dadosSelecionaveis`;
-  - **Saque:** saquear tudo, capturar navio ou ignorar espólio pendente.
+    escolha de evento, rumor, especialista etc.), inclusive quando a decisão
+    vem só da visão privada, com seleção de subconjunto de dados quando expõe
+    `dadosSelecionaveis`;
+  - **Saque:** saquear tudo, capturar navio ou ignorar espólio pendente, além
+    da seleção item a item (ouro, cargas, cartas, rumor, armas, especialistas
+    e captura do navio) enviada em `APLICAR_SAQUE` com `modo=SELECAO`.
 
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
 podem ser informados `ouro`, `cargas`, `cartas`, `rumor`, `armas`,
-`especialistas` e `capturarNavio` para escolha item a item (a UI guiada fica
-para a Sessão 07). Com o perfil provisório,
+`especialistas` e `capturarNavio` para escolha item a item. O espólio continua
+somente na visão privada do vencedor. Com o catálogo oficial placeholder,
 capitães placeholder usam portos provisórios `P01..P16` do mapa placeholder,
 permitindo movimento e porto; os efeitos de cartas/fichas não confirmados
 continuam bloqueados e as respostas do servidor aparecem no painel de ações.
@@ -192,11 +201,13 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   por declaração de vitória ou por ausência de carta de evento;
 - `rede/ConsistenciaRedeFase14Test` — reconexão durante turno, reação e
   combate sem duplicação nem rerrolagem, controlador de NPC desconectado,
-  perda do anfitrião e comportamento de abandono;
+  perda do anfitrião, comportamento de abandono, saque item a item e dados
+  autorizados para seleção guiada (alvos e armas);
 - `rede/JogabilidadePlaceholderRedeTest` — porto válido, abertura de ação de
-  porto, consulta de compra e movimento no catálogo placeholder;
-- `AcoesPanelTest` — habilitação por turno e envio de comandos das abas
-  Turno, Porto, Decisão e Saque;
+  porto, consulta de compra e movimento com perfil placeholder explícito;
+- `AcoesPanelTest` — habilitação por turno, comandos das abas Turno, Porto,
+  Decisão e Saque, seleção guiada de alvos/armas/especialistas, decisão vinda
+  da visão privada e seleção item a item do saque;
 - `rede/RedeFase14Fixture` — apoio de teste com catálogo de capitães marcado
   como fixture.
 
@@ -208,9 +219,9 @@ as limitações do ambiente estão em
 
 1. **Conteúdo:** todos os 343 itens dos catálogos e todo o mapa estão em
    placeholder; atributos, efeitos, fichas, textos e direitos individuais
-   dependem de conferência autorizada. O perfil provisório (`Catalogo.carregarProvisorio()`)
-   atribui apenas perícias 2/2/2/2 e portos `P01..P16` provisórios aos capitães
-   placeholder, sem afirmar conteúdo oficial; efeitos não confirmados ficam
+   dependem de conferência autorizada. O fluxo padrão usa `Catalogo.carregar()`
+   (sem aplicar `carregarProvisorio()` silenciosamente); os capitães placeholder
+   usam portos `P01..P16` provisórios e efeitos não confirmados ficam
    bloqueados.
 2. **Regras:** permanecem divergências da seção 19 (interpretação do preço de
    compra, manobrabilidade +2 provisória, quantidade de jogadores, exaustão e
@@ -218,17 +229,18 @@ as limitações do ambiente estão em
    fase no relatório de pendências.
 3. **Intervalo de jogadores:** 2–5 é provisório e configurável; a confirmação
    oficial está pendente.
-4. **Interface:** há painel de ações para turno, porto, decisões e saque, mas
-   sem persistência de partida, descoberta de sala, seleção guiada de alvos ou
-   catálogo oficial de cartas/efeitos; alguns campos de porto (especialista e
-   arma especial) ainda são informados por identificador.
+4. **Interface:** há painel de ações guiado para turno, porto, decisões e
+   saque, incluindo alvos da zona, armas do catálogo, especialistas do porto
+   atual e seleção item a item do saque; ainda não há persistência de partida,
+   descoberta de sala nem catálogo oficial de cartas/efeitos.
 5. **Rede:** perda definitiva do anfitrião não tem migração; abandono
    permanente não foi implementado; reconexão exige o processo do cliente
-   ainda com a identidade/token em memória; não há jogo pela internet.
+   ainda com a identidade/token em memória; não há jogo pela internet nem
+   descoberta automática de sala.
 6. **Protocolo:** o saque/captura está exposto por `APLICAR_SAQUE` com os
    modos `TUDO`/`CAPTURAR`/`NENHUM` e `SELECAO` (seleção item a item no
-   domínio/rede); a UI guiada dessa seleção fica para a Sessão 07, além dos
-   comportamentos de perda do anfitrião/abandono permanente já registrados.
+   domínio, na rede e na UI); os comportamentos de perda do anfitrião e
+   abandono permanente seguem documentados como limitação real.
 7. **Validação física:** a fase 14 não teve segundo dispositivo físico
    disponível; os testes de rede abrem `ServerSocket`/`Socket` reais em
    loopback e o host foi iniciado com o plugin instalado/hot deployado. O

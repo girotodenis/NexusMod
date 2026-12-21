@@ -451,6 +451,55 @@ class ConsistenciaRedeFase14Test {
 	}
 
 	@Test
+	void visaoAutorizadaDaRedeForneceAlvosEArmasParaSelecaoGuiada() throws IOException {
+		ConfiguracaoRede configuracao = RedeFase14Fixture.configuracao();
+		Coletor hostBus = new Coletor();
+		Coletor guestBus = new Coletor();
+		try (ServidorPartida servidor = servidor("P-14-12", configuracao)) {
+			ClientePartida host = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, hostBus);
+			host.conectar("Anfitriao", servidor.anfitriaoId(), servidor.anfitriaoToken());
+			ClientePartida guest = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, guestBus);
+			guest.conectar("Convidado");
+			String hostId = host.idJogador();
+			iniciarComPreparacaoRevelada(servidor, host, guest, hostBus, guestBus);
+			Partida partida = servidor.partida();
+			String zonaHost = RedeFase14Fixture.posicao(partida.visaoPublicaPara(hostId).paraJson(), hostId)
+					.getString("zona").orElse("");
+			assertTrue(zonaHost.matches("Z\\d{2}"), "zona inicial do anfitrião deve ser válida: " + zonaHost);
+			partida.inserirNpc(new Npc("NPC-GUIADO", "Capitão Guiado", CategoriaNpc.PIRATA,
+					Nacao.DESCONHECIDA, TipoNavio.ESCUNA, new Pericias(2, 2, 2, 0), zonaHost, false));
+			definirEstado(partida, hostId, JsonObject.builder()
+					.put("armasEspeciais", JsonArray.ofStrings(List.of("ARMA-GUIADA")))
+					.build());
+			servidor.publicarEstadoPartida();
+
+			JsonObject payload = hostBus.aguardarPartida(visao -> RedeFase14Fixture.visaoPrivada(visao)
+					.getObject("recursos").flatMap(recursos -> recursos.getArray("armasEspeciais"))
+					.map(armas -> armas.size() > 0).orElse(false), 3000);
+			JsonObject publica = RedeFase14Fixture.publica(payload);
+			assertNotNull(publica.getObject("posicoes").flatMap(posicoes -> posicoes.getObject(hostId))
+					.orElse(null), "posição pública para alvo de jogador");
+			assertTrue(publica.getArray("npcs").orElse(JsonArray.empty()).values().stream()
+					.anyMatch(valor -> valor instanceof JsonObject npc
+							&& "NPC-GUIADO".equals(npc.getString("id").orElse(""))
+							&& zonaHost.equals(npc.getString("zona").orElse(""))),
+					"NPC da zona atual deve estar na visão pública para seleção guiada");
+			assertTrue(publica.getArray("mercadoresPorZona").orElse(JsonArray.empty()).values().stream()
+					.anyMatch(valor -> valor instanceof JsonObject mercador
+							&& zonaHost.equals(mercador.getString("zona").orElse(""))),
+					"ficha de mercador da zona deve estar na visão pública");
+			JsonObject privada = RedeFase14Fixture.visaoPrivada(payload);
+			assertTrue(privada.getObject("recursos").orElse(JsonObject.empty())
+					.getArray("armasEspeciais").orElse(JsonArray.empty()).toString().contains("ARMA-GUIADA"),
+					"armas especiais possuídas ficam na visão privada do destinatário");
+			assertFalse(publica.toString().contains("ARMA-GUIADA"), "armas privadas não vazam na visão pública");
+
+			host.fechar();
+			guest.fechar();
+		}
+	}
+
+	@Test
 	void desconexaoDoControladorNpcSuspendeDecisaoEReconexaoRestaura() throws IOException {
 		ConfiguracaoRede configuracao = RedeFase14Fixture.configuracao();
 		Coletor hostBus = new Coletor();

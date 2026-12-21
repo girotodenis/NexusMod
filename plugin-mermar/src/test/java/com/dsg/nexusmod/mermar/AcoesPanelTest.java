@@ -13,8 +13,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JList;
+import javax.swing.JTextField;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +25,7 @@ import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Carga;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Dado;
 import com.dsg.nexusmod.mermar.dominio.FaceDado;
@@ -65,6 +68,12 @@ class AcoesPanelTest {
 				}
 				if (componente instanceof JList<?> lista && nomeOuTexto.equals(lista.getName())) {
 					return (T) lista;
+				}
+				if (componente instanceof JTextField campo && nomeOuTexto.equals(campo.getName())) {
+					return (T) campo;
+				}
+				if (componente instanceof JCheckBox caixa && nomeOuTexto.equals(caixa.getName())) {
+					return (T) caixa;
 				}
 			}
 			if (componente instanceof Container container) {
@@ -255,5 +264,230 @@ class AcoesPanelTest {
 		JsonObject comando = aguardarComando(enviados,
 				comandoSaque -> Partida.ACAO_APLICAR_SAQUE.equals(comandoSaque.getString("acao").orElse("")));
 		assertEquals("TUDO", comando.getString("modo").orElse(""));
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T extends JComboBox<?>> T selecionarPorTexto(T combo, String trecho) {
+		for (int i = 0; i < combo.getItemCount(); i++) {
+			if (String.valueOf(combo.getItemAt(i)).contains(trecho)) {
+				combo.setSelectedIndex(i);
+				return combo;
+			}
+		}
+		throw new AssertionError("Opção não encontrada: " + trecho + " em " + combo);
+	}
+
+	private static JsonObject payloadComPosicoesEAlvos() {
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(3))
+						.putStrings("jogadores", List.of("J1", "J2"))
+						.put("zonas", JsonArray.of(JsonObject.builder().put("id", "Z01").build()))
+						.put("posicoes", JsonObject.builder()
+								.put("J1", JsonObject.builder().put("zona", "Z01").put("porto", "P01")
+										.put("local", "PORTO").build())
+								.put("J2", JsonObject.builder().put("zona", "Z01").put("porto", "")
+										.put("local", "MAR").build())
+								.build())
+						.put("npcs", JsonArray.of(JsonObject.builder().put("id", "NPC-1")
+								.put("capitao", "Capitão NPC").put("zona", "Z01")
+								.put("embarcacaoRotulo", "Escuna").build()))
+						.put("mercadoresPorZona", JsonArray.of(JsonObject.builder().put("zona", "Z01")
+								.put("presente", true).build()))
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder()
+								.put("armasEspeciais", JsonArray.ofStrings(List.of("ARMA-OWNED")))
+								.build())
+						.build())
+				.build();
+	}
+
+	@Test
+	void decisaoPendenteNaVisaoPrivadaTambemEPreenchidaEResolvida() {
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(1))
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("decisaoPendente", JsonObject.builder()
+								.put("id", "DEC-PRIVADA")
+								.put("jogador", "J1")
+								.put("descricao", "Escolha uma opção")
+								.put("opcoes", JsonArray.ofStrings(List.of("A", "B")))
+								.build())
+						.build())
+				.build();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(payload);
+
+		JComboBox<?> opcoes = achar(painel, JComboBox.class, "decisaoOpcoesCombo");
+		assertNotNull(opcoes);
+		assertEquals(2, opcoes.getItemCount());
+		opcoes.setSelectedIndex(1);
+		JButton responder = achar(painel, JButton.class, "Responder decisão");
+		assertNotNull(responder);
+		assertTrue(responder.isEnabled());
+		responder.doClick();
+		JsonObject comando = aguardarComando(enviados,
+				enviado -> Partida.ACAO_RESOLVER_DECISAO.equals(enviado.getString("acao").orElse("")));
+		assertEquals("DEC-PRIVADA", comando.getString("decisaoId").orElse(""));
+		assertEquals("B", comando.getString("opcao").orElse(""));
+	}
+
+	@Test
+	void selecaoGuiadaDeAlvosListaJogadorNpcEMercadorDaZonaAtual() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(payloadComPosicoesEAlvos());
+
+		JComboBox<?> alvoCombo = achar(painel, JComboBox.class, "alvoCombo");
+		assertNotNull(alvoCombo);
+		assertEquals(4, alvoCombo.getItemCount(), "Sem alvo + jogador + NPC + mercador");
+		JButton rastrear = achar(painel, JButton.class, "Rastrear");
+		assertNotNull(rastrear);
+		assertTrue(rastrear.isEnabled());
+
+		for (String[] caso : List.of(new String[] { "Jogador J2", "J2" }, new String[] { "NPC-1", "NPC-1" },
+				new String[] { "Ficha de mercador", "MERCADOR-Z01" })) {
+			selecionarPorTexto(alvoCombo, caso[0]);
+			enviados.clear();
+			rastrear.doClick();
+			JsonObject comando = aguardarComando(enviados,
+					enviado -> Partida.ACAO_RASTREAR.equals(enviado.getString("acao").orElse("")));
+			assertEquals(caso[1], comando.getString("alvo").orElse(""));
+		}
+	}
+
+	@Test
+	void selecaoGuiadaDeArmaEEspecialistaUsaCatalogoEPortoAtual() {
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", payloadComPosicoesEAlvos().getObject("visaoPublica").orElseThrow())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder()
+								.put("armasEspeciais", JsonArray.ofStrings(List.of("ARMA-OWNED")))
+								.build())
+						.put("porto", JsonObject.builder().put("porto", "P01").build())
+						.build())
+				.build();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(payload);
+
+		JComboBox<?> servico = achar(painel, JComboBox.class, "servicoCombo");
+		JComboBox<?> arma = achar(painel, JComboBox.class, "armaCombo");
+		JComboBox<?> operacaoArma = achar(painel, JComboBox.class, "operacaoArmaCombo");
+		assertNotNull(servico);
+		assertNotNull(arma);
+		assertNotNull(operacaoArma);
+		selecionarPorTexto(servico, AcaoPorto.SERVICO_ARMA_ESPECIAL);
+		assertEquals(12, arma.getItemCount(), "catálogo oficial possui 12 armas especiais placeholder");
+		selecionarPorTexto(arma, "PLACEHOLDER-01");
+		JButton estaleiro = achar(painel, JButton.class, "Executar estaleiro");
+		assertNotNull(estaleiro);
+		assertTrue(estaleiro.isEnabled());
+		estaleiro.doClick();
+		JsonObject compra = aguardarComando(enviados,
+				enviado -> AcaoPorto.SERVICO_ARMA_ESPECIAL.equals(enviado.getString("servico").orElse("")));
+		assertEquals("CARTA-ARMA_ESPECIAL-PLACEHOLDER-01", compra.getString("arma").orElse(""));
+		assertEquals("COMPRAR", compra.getString("operacao").orElse(""));
+
+		enviados.clear();
+		operacaoArma.setSelectedItem("VENDER");
+		assertEquals(1, arma.getItemCount(), "venda guiada lista apenas armas possuídas");
+		selecionarPorTexto(arma, "ARMA-OWNED");
+		estaleiro.doClick();
+		JsonObject venda = aguardarComando(enviados,
+				enviado -> "VENDER".equals(enviado.getString("operacao").orElse("")));
+		assertEquals("ARMA-OWNED", venda.getString("arma").orElse(""));
+
+		JComboBox<?> especialista = achar(painel, JComboBox.class, "especialistaCombo");
+		assertNotNull(especialista);
+		assertEquals(1, especialista.getItemCount(), "P01 possui um especialista no catálogo provisório");
+		assertTrue(String.valueOf(especialista.getItemAt(0)).contains("Andrew Cobb"));
+		JButton contratar = achar(painel, JButton.class, "Contratar especialista");
+		assertNotNull(contratar);
+		assertTrue(contratar.isEnabled());
+		enviados.clear();
+		contratar.doClick();
+		JsonObject contrato = aguardarComando(enviados,
+				enviado -> AcaoPorto.ATIVIDADE_ESPECIALISTA.equals(enviado.getString("atividade").orElse("")));
+		assertEquals("CARTA-GLORIA-63", contrato.getString("carta").orElse(""));
+	}
+
+	@Test
+	void selecaoItemAItemDeSaqueEnviaCamposSelecionados() {
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(1))
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("saquePendente", JsonObject.builder()
+								.put("alvo", "J2")
+								.put("tipoAlvo", "JOGADOR")
+								.put("ouroDisponivel", BigDecimal.valueOf(7))
+								.put("cargas", JsonArray.of(
+										new Carga("CARGA-01", "ACUCAR").paraJson(),
+										new Carga("CARGA-02", "RUM").paraJson()))
+								.put("cartasGloria", JsonArray.ofStrings(List.of("CARTA-GLORIA-01")))
+								.put("rumor", "CARTA-RUMOR-01")
+								.put("armas", JsonArray.ofStrings(List.of("ARMA-01")))
+								.put("especialistas", JsonArray.ofStrings(List.of("CARTA-GLORIA-63")))
+								.put("podeCapturarNavio", true)
+								.build())
+						.build())
+				.build();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(payload);
+
+		JTextField ouro = achar(painel, JTextField.class, "saqueOuroField");
+		JList<?> cargas = achar(painel, JList.class, "saqueCargasList");
+		JList<?> cartas = achar(painel, JList.class, "saqueCartasList");
+		JList<?> armas = achar(painel, JList.class, "saqueArmasList");
+		JList<?> especialistas = achar(painel, JList.class, "saqueEspecialistasList");
+		JCheckBox rumor = achar(painel, JCheckBox.class, "saqueRumorCheck");
+		JCheckBox capturar = achar(painel, JCheckBox.class, "saqueCapturarCheck");
+		assertNotNull(ouro);
+		assertNotNull(cargas);
+		assertNotNull(cartas);
+		assertNotNull(armas);
+		assertNotNull(especialistas);
+		assertNotNull(rumor);
+		assertNotNull(capturar);
+		assertEquals(2, cargas.getModel().getSize());
+		ouro.setText("3");
+		cargas.setSelectedIndex(1);
+		cartas.setSelectedIndex(0);
+		armas.setSelectedIndex(0);
+		especialistas.setSelectedIndex(0);
+		rumor.setSelected(true);
+		capturar.setSelected(true);
+		JButton aplicar = achar(painel, JButton.class, "Aplicar seleção");
+		assertNotNull(aplicar);
+		assertTrue(aplicar.isEnabled());
+		aplicar.doClick();
+
+		JsonObject comando = aguardarComando(enviados,
+				enviado -> "SELECAO".equals(enviado.getString("modo").orElse("")));
+		assertEquals(3, comando.getNumber("ouro").orElseThrow().intValue());
+		assertEquals("CARGA-02", comando.getArray("cargas").orElseThrow().values().get(0).toJavaObject());
+		assertEquals("CARTA-GLORIA-01", comando.getArray("cartas").orElseThrow().values().get(0).toJavaObject());
+		assertEquals("ARMA-01", comando.getArray("armas").orElseThrow().values().get(0).toJavaObject());
+		assertEquals("CARTA-GLORIA-63",
+				comando.getArray("especialistas").orElseThrow().values().get(0).toJavaObject());
+		assertTrue(comando.getBoolean("rumor").orElse(false));
+		assertTrue(comando.getBoolean("capturarNavio").orElse(false));
 	}
 }

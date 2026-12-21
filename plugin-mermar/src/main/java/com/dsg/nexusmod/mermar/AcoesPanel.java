@@ -14,6 +14,7 @@ import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -31,8 +32,12 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
+import com.dsg.nexusmod.mermar.dominio.Carta;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.DetalhesCarta;
 import com.dsg.nexusmod.mermar.dominio.LocalImpacto;
 import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.rede.Envelope;
 import com.dsg.nexusmod.mermar.rede.SessaoRede;
@@ -61,6 +66,7 @@ final class AcoesPanel extends JPanel {
 	}
 
 	private final transient Enviador enviador;
+	private final Catalogo catalogo;
 	private final Color corNormal;
 
 	private final JLabel feedbackLabel = new JLabel("Ações de jogo aparecem aqui quando a partida começar.");
@@ -70,7 +76,7 @@ final class AcoesPanel extends JPanel {
 	private final JComboBox<Opcao> zonaCombo = new JComboBox<>();
 	private final JComboBox<Opcao> portoCombo = new JComboBox<>();
 	private final JButton moverButton = new JButton("Mover");
-	private final JTextField alvoField = new JTextField(10);
+	private final JComboBox<Opcao> alvoCombo = new JComboBox<>();
 	private final JButton rastrearButton = new JButton("Rastrear");
 	private final JButton investigarRumorMarButton = new JButton("Investigar rumor (mar)");
 	private final JButton passarButton = new JButton("Passar");
@@ -104,7 +110,7 @@ final class AcoesPanel extends JPanel {
 	private final JComboBox<Opcao> navioCombo = new JComboBox<>();
 	private final JComboBox<Opcao> localCombo = new JComboBox<>();
 	private final JTextField pontosField = new JTextField(4);
-	private final JTextField armaField = new JTextField("CARTA-ARMA_ESPECIAL-PLACEHOLDER-01", 18);
+	private final JComboBox<Opcao> armaCombo = new JComboBox<>();
 	private final JComboBox<String> operacaoArmaCombo = new JComboBox<>(new String[] { "COMPRAR", "VENDER" });
 	private final JButton estaleiroButton = new JButton("Executar estaleiro");
 	private final JTextField tripulantesField = new JTextField(4);
@@ -114,7 +120,7 @@ final class AcoesPanel extends JPanel {
 	private final JButton missaoButton = new JButton("Executar missão");
 	private final JButton rumorButton = new JButton("Obter rumor");
 	private final JButton investigarRumorPortoButton = new JButton("Investigar rumor (porto)");
-	private final JTextField especialistaField = new JTextField("", 18);
+	private final JComboBox<Opcao> especialistaCombo = new JComboBox<>();
 	private final JButton especialistaButton = new JButton("Contratar especialista");
 	private final JTextField enterrarQtdField = new JTextField("10", 4);
 
@@ -122,6 +128,18 @@ final class AcoesPanel extends JPanel {
 	private final JButton saquearTudoButton = new JButton("Saquear tudo");
 	private final JButton capturarNavioButton = new JButton("Capturar navio");
 	private final JButton ignorarSaqueButton = new JButton("Ignorar saque");
+	private final JTextField saqueOuroField = new JTextField("0", 5);
+	private final DefaultListModel<Opcao> saqueCargasModel = new DefaultListModel<>();
+	private final JList<Opcao> saqueCargasList = new JList<>(saqueCargasModel);
+	private final DefaultListModel<Opcao> saqueCartasModel = new DefaultListModel<>();
+	private final JList<Opcao> saqueCartasList = new JList<>(saqueCartasModel);
+	private final DefaultListModel<Opcao> saqueArmasModel = new DefaultListModel<>();
+	private final JList<Opcao> saqueArmasList = new JList<>(saqueArmasModel);
+	private final DefaultListModel<Opcao> saqueEspecialistasModel = new DefaultListModel<>();
+	private final JList<Opcao> saqueEspecialistasList = new JList<>(saqueEspecialistasModel);
+	private final JCheckBox saqueRumorCheck = new JCheckBox("Rumor");
+	private final JCheckBox saqueCapturarCheck = new JCheckBox("Capturar navio");
+	private final JButton aplicarSelecaoSaqueButton = new JButton("Aplicar seleção");
 
 	private JsonObject payload = JsonObject.empty();
 	private JsonObject publica = JsonObject.empty();
@@ -136,32 +154,54 @@ final class AcoesPanel extends JPanel {
 	private boolean atualizando;
 
 	AcoesPanel(SessaoRede sessao) {
-		this(comando -> sessao.enviarComando(comando));
+		this(sessao, Catalogo.carregar());
+	}
+
+	AcoesPanel(SessaoRede sessao, Catalogo catalogo) {
+		this(comando -> sessao.enviarComando(comando), catalogo);
 	}
 
 	AcoesPanel(Enviador enviador) {
+		this(enviador, Catalogo.carregar());
+	}
+
+	AcoesPanel(Enviador enviador, Catalogo catalogo) {
 		this.enviador = enviador;
+		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
 		setLayout(new BorderLayout(4, 4));
 		setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
-		setPreferredSize(new Dimension(900, 178));
+		setPreferredSize(new Dimension(900, 218));
 		corNormal = feedbackLabel.getForeground();
 		feedbackLabel.setBorder(BorderFactory.createEmptyBorder(0, 2, 2, 2));
 		add(feedbackLabel, BorderLayout.NORTH);
 		add(abas, BorderLayout.CENTER);
 		zonaCombo.setName("zonaCombo");
 		portoCombo.setName("portoCombo");
+		alvoCombo.setName("alvoCombo");
 		gloriaCombo.setName("gloriaCombo");
 		decisaoOpcoesCombo.setName("decisaoOpcoesCombo");
 		decisaoDadosList.setName("decisaoDadosList");
+		armaCombo.setName("armaCombo");
+		operacaoArmaCombo.setName("operacaoArmaCombo");
+		servicoCombo.setName("servicoCombo");
+		especialistaCombo.setName("especialistaCombo");
 		cargoList.setName("cargoList");
 		ofertaList.setName("ofertaList");
 		missaoCombo.setName("missaoCombo");
+		saqueOuroField.setName("saqueOuroField");
+		saqueCargasList.setName("saqueCargasList");
+		saqueCartasList.setName("saqueCartasList");
+		saqueArmasList.setName("saqueArmasList");
+		saqueEspecialistasList.setName("saqueEspecialistasList");
+		saqueRumorCheck.setName("saqueRumorCheck");
+		saqueCapturarCheck.setName("saqueCapturarCheck");
 
 		abas.addTab("Turno", criarAbaTurno());
 		abas.addTab("Porto", criarAbaPorto());
 		abas.addTab("Decisão", criarAbaDecisao());
 		abas.addTab("Saque", criarAbaSaque());
 		conectarEventos();
+		atualizarArmas();
 		habilitarControles();
 	}
 
@@ -184,8 +224,9 @@ final class AcoesPanel extends JPanel {
 		linha1.add(portoCombo);
 		linha1.add(moverButton);
 		linha1.add(new JLabel("   Rastrear alvo:"));
-		alvoField.setToolTipText("Jogador, NPC, ficha de mercador ou vazio para mercador da zona");
-		linha1.add(alvoField);
+		alvoCombo.setPreferredSize(new Dimension(220, 26));
+		alvoCombo.setToolTipText("Alvos elegíveis na zona atual: jogador no mar, NPC ou ficha de mercador");
+		linha1.add(alvoCombo);
 		linha1.add(rastrearButton);
 		linha1.add(investigarRumorMarButton);
 		painel.add(linha1);
@@ -283,7 +324,8 @@ final class AcoesPanel extends JPanel {
 		linhaEst.add(new JLabel("Pontos:"));
 		linhaEst.add(pontosField);
 		linhaEst.add(new JLabel("Arma:"));
-		linhaEst.add(armaField);
+		armaCombo.setPreferredSize(new Dimension(230, 26));
+		linhaEst.add(armaCombo);
 		linhaEst.add(operacaoArmaCombo);
 		linhaEst.add(estaleiroButton);
 		estaleiro.add(linhaEst);
@@ -316,8 +358,9 @@ final class AcoesPanel extends JPanel {
 		JPanel painel = new JPanel();
 		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
 		JPanel linha = novaLinha();
-		linha.add(new JLabel("Carta de especialista:"));
-		linha.add(especialistaField);
+		linha.add(new JLabel("Especialista:"));
+		especialistaCombo.setPreferredSize(new Dimension(300, 26));
+		linha.add(especialistaCombo);
 		linha.add(especialistaButton);
 		painel.add(linha);
 		JPanel ouro = novaLinha();
@@ -346,7 +389,39 @@ final class AcoesPanel extends JPanel {
 		linha.add(capturarNavioButton);
 		linha.add(ignorarSaqueButton);
 		painel.add(linha);
+		painel.add(criarSelecaoSaque());
 		return painel;
+	}
+
+	private JPanel criarSelecaoSaque() {
+		JPanel painel = new JPanel();
+		painel.setLayout(new BoxLayout(painel, BoxLayout.Y_AXIS));
+		JPanel linhaOuro = novaLinha();
+		linhaOuro.add(new JLabel("Ouro a saquear:"));
+		linhaOuro.add(saqueOuroField);
+		linhaOuro.add(saqueRumorCheck);
+		linhaOuro.add(saqueCapturarCheck);
+		linhaOuro.add(aplicarSelecaoSaqueButton);
+		painel.add(linhaOuro);
+		JPanel linhaListas = novaLinha();
+		linhaListas.add(new JLabel("Cargas:"));
+		linhaListas.add(criarListaSaque(saqueCargasList, new Dimension(150, 46)));
+		linhaListas.add(new JLabel("Cartas:"));
+		linhaListas.add(criarListaSaque(saqueCartasList, new Dimension(150, 46)));
+		linhaListas.add(new JLabel("Armas:"));
+		linhaListas.add(criarListaSaque(saqueArmasList, new Dimension(130, 46)));
+		linhaListas.add(new JLabel("Especialistas:"));
+		linhaListas.add(criarListaSaque(saqueEspecialistasList, new Dimension(150, 46)));
+		painel.add(linhaListas);
+		return painel;
+	}
+
+	private static JScrollPane criarListaSaque(JList<Opcao> lista, Dimension dimensao) {
+		lista.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+		lista.setVisibleRowCount(2);
+		JScrollPane rolagem = new JScrollPane(lista);
+		rolagem.setPreferredSize(dimensao);
+		return rolagem;
 	}
 
 	private void conectarEventos() {
@@ -374,6 +449,11 @@ final class AcoesPanel extends JPanel {
 				.put("acao", Partida.ACAO_PORTO)
 				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR).build(), "Consultar oferta"));
 		comprarButton.addActionListener(evento -> enviarCompra());
+		operacaoArmaCombo.addActionListener(evento -> {
+			if (!atualizando) {
+				atualizarArmas();
+			}
+		});
 		estaleiroButton.addActionListener(evento -> enviarEstaleiro());
 		recrutarButton.addActionListener(evento -> enviarRecrutamento());
 		missaoButton.addActionListener(evento -> enviarMissao());
@@ -383,6 +463,7 @@ final class AcoesPanel extends JPanel {
 		saquearTudoButton.addActionListener(evento -> enviarSaque("TUDO"));
 		capturarNavioButton.addActionListener(evento -> enviarSaque("CAPTURAR"));
 		ignorarSaqueButton.addActionListener(evento -> enviarSaque("NENHUM"));
+		aplicarSelecaoSaqueButton.addActionListener(evento -> enviarSelecaoSaque());
 		for (TipoNavio tipo : TipoNavio.values()) {
 			if (tipo.podeComprar()) {
 				navioCombo.addItem(new Opcao(tipo.name(), tipo.rotulo()));
@@ -477,6 +558,98 @@ final class AcoesPanel extends JPanel {
 		if (zonaCombo.getSelectedItem() != null) {
 			atualizarPortosDaZona(portoAtual);
 		}
+		atualizarAlvos();
+	}
+
+	private void atualizarAlvos() {
+		String selecionado = alvoCombo.getSelectedItem() instanceof Opcao opcao ? opcao.id() : "";
+		alvoCombo.removeAllItems();
+		alvoCombo.addItem(new Opcao("", "Sem alvo (só testar Rastrear)"));
+		JsonObject posicoes = publica.getObject("posicoes").orElse(JsonObject.empty());
+		JsonObject minhaPosicao = posicoes.getObject(meuId).orElse(null);
+		String zonaAtual = minhaPosicao == null ? "" : minhaPosicao.getString("zona").orElse("");
+		if (!zonaAtual.isBlank()) {
+			for (String jogador : posicoes.keys()) {
+				if (jogador.equals(meuId)) {
+					continue;
+				}
+				JsonObject posicao = posicoes.getObject(jogador).orElse(null);
+				if (posicao != null && "MAR".equals(posicao.getString("local").orElse(""))
+						&& zonaAtual.equals(posicao.getString("zona").orElse(""))) {
+					alvoCombo.addItem(new Opcao(jogador, "Jogador " + jogador + " (mar " + zonaAtual + ")"));
+				}
+			}
+			JsonArray npcs = publica.getArray("npcs").orElse(JsonArray.empty());
+			for (JsonValue valor : npcs.values()) {
+				if (valor instanceof JsonObject npc
+						&& zonaAtual.equals(npc.getString("zona").orElse(""))) {
+					String id = npc.getString("id").orElse("");
+					if (!id.isBlank()) {
+						String rotulo = "NPC " + id + " — " + npc.getString("capitao").orElse("?")
+								+ (npc.getString("embarcacaoRotulo").isPresent()
+										? " (" + npc.getString("embarcacaoRotulo").orElse("") + ")" : "");
+						alvoCombo.addItem(new Opcao(id, rotulo));
+					}
+				}
+			}
+			JsonArray mercadores = publica.getArray("mercadoresPorZona").orElse(JsonArray.empty());
+			for (JsonValue valor : mercadores.values()) {
+				if (valor instanceof JsonObject mercador
+						&& zonaAtual.equals(mercador.getString("zona").orElse(""))
+						&& mercador.getBoolean("presente").orElse(false)) {
+					String id = "MERCADOR-" + zonaAtual;
+					alvoCombo.addItem(new Opcao(id, "Ficha de mercador (" + zonaAtual + ")"));
+				}
+			}
+		}
+		selecionarPorId(alvoCombo, selecionado);
+	}
+
+	private void atualizarArmas() {
+		String selecionado = armaCombo.getSelectedItem() instanceof Opcao opcao ? opcao.id() : "";
+		armaCombo.removeAllItems();
+		String operacao = String.valueOf(operacaoArmaCombo.getSelectedItem());
+		if ("VENDER".equals(operacao)) {
+			JsonArray armas = privada.getObject("recursos")
+					.flatMap(recursos -> recursos.getArray("armasEspeciais"))
+					.orElse(JsonArray.empty());
+			for (JsonValue valor : armas.values()) {
+				String id = valor instanceof JsonObject objeto ? objeto.getString("id").orElse("")
+						: valor instanceof JsonString texto ? texto.value() : "";
+				if (!id.isBlank()) {
+					armaCombo.addItem(new Opcao(id, id + " (possuída)"));
+				}
+			}
+		} else {
+			for (Carta carta : catalogo.cartas(TipoCarta.ARMA_ESPECIAL)) {
+				String texto = carta.placeholder() ? "[placeholder] " + carta.id() : resumir(carta.texto(), 35);
+				armaCombo.addItem(new Opcao(carta.id(), texto));
+			}
+		}
+		selecionarPorId(armaCombo, selecionado);
+	}
+
+	private void atualizarEspecialistas() {
+		String selecionado = especialistaCombo.getSelectedItem() instanceof Opcao opcao ? opcao.id() : "";
+		especialistaCombo.removeAllItems();
+		String portoAtual = portoAberto
+				? privada.getObject("porto").flatMap(porto -> porto.getString("porto")).orElse("")
+				: "";
+		for (Carta carta : catalogo.cartas(TipoCarta.GLORIA)) {
+			DetalhesCarta detalhes = carta.detalhes();
+			if (detalhes.especialista() == null) {
+				continue;
+			}
+			if (!portoAtual.isBlank() && !detalhes.local().isBlank()
+					&& !portoAtual.equals(detalhes.local())) {
+				continue;
+			}
+			String nome = detalhes.nome().isBlank() ? detalhes.especialista().name() : detalhes.nome();
+			String rotulo = nome + (detalhes.local().isBlank() ? "" : " (" + detalhes.local() + ")")
+					+ (carta.placeholder() || detalhes.placeholder() ? " [placeholder]" : "");
+			especialistaCombo.addItem(new Opcao(carta.id(), rotulo));
+		}
+		selecionarPorId(especialistaCombo, selecionado);
 	}
 
 	private void atualizarPortosDaZona(String portoPreferido) {
@@ -548,10 +721,12 @@ final class AcoesPanel extends JPanel {
 				}
 			}
 		}
+		atualizarArmas();
 	}
 
 	private void atualizarDecisao() {
-		JsonObject decisao = payload.getObject("decisaoPendente").orElse(null);
+		JsonObject decisao = payload.getObject("decisaoPendente")
+				.orElseGet(() -> privada.getObject("decisaoPendente").orElse(null));
 		String aguardando = payload.getString("aguardandoJogador").orElse("");
 		decisaoMinha = decisao != null && !encerrada;
 		decisaoDadosModel.clear();
@@ -640,16 +815,34 @@ final class AcoesPanel extends JPanel {
 		} else {
 			portoStatusLabel.setText("Ação de porto não iniciada. Entre em um porto e abra a ação para negociar.");
 		}
+		atualizarEspecialistas();
 	}
 
 	private void atualizarSaque() {
+		boolean estavaDisponivel = saqueDisponivel;
 		JsonObject saque = privada.getObject("saquePendente").orElse(null);
 		saqueDisponivel = saque != null && !encerrada;
 		if (saqueDisponivel) {
+			int ouroDisponivel = saque.getNumber("ouroDisponivel").map(BigDecimal::intValue).orElse(0);
+			saqueOuroField.setToolTipText("Máximo disponível: " + ouroDisponivel);
+			if (!estavaDisponivel) {
+				saqueOuroField.setText("0");
+				saqueRumorCheck.setSelected(false);
+				saqueCapturarCheck.setSelected(false);
+			}
+			preencherSaque(saqueCargasModel, saqueCargasList, saque.getArray("cargas").orElse(JsonArray.empty()));
+			preencherSaque(saqueCartasModel, saqueCartasList,
+					saque.getArray("cartasGloria").orElse(JsonArray.empty()));
+			preencherSaque(saqueArmasModel, saqueArmasList, saque.getArray("armas").orElse(JsonArray.empty()));
+			preencherSaque(saqueEspecialistasModel, saqueEspecialistasList,
+					saque.getArray("especialistas").orElse(JsonArray.empty()));
+			saqueRumorCheck.setText("Rumor"
+					+ (saque.getString("rumor").filter(texto -> !texto.isBlank()).isPresent() ? " disponível" : ""));
+			saqueCapturarCheck.setEnabled(saque.getBoolean("podeCapturarNavio").orElse(false));
 			StringBuilder texto = new StringBuilder();
 			stringAppend(texto, "Alvo: ", saque.getString("alvo").orElse(""));
 			stringAppend(texto, " | tipo: ", saque.getString("tipoAlvo").orElse(""));
-			texto.append(" | ouro: ").append(saque.getNumber("ouroDisponivel").map(BigDecimal::intValue).orElse(0));
+			texto.append(" | ouro: ").append(ouroDisponivel);
 			texto.append(" | cargas: ").append(contar(saque.getArray("cargas").orElse(JsonArray.empty())));
 			texto.append(" | cartas: ").append(contar(saque.getArray("cartasGloria").orElse(JsonArray.empty())));
 			texto.append(" | armas: ").append(contar(saque.getArray("armas").orElse(JsonArray.empty())));
@@ -659,7 +852,43 @@ final class AcoesPanel extends JPanel {
 			saqueInfoArea.setText(texto.toString());
 			selecionarAba(3);
 		} else {
+			saqueCargasModel.clear();
+			saqueCartasModel.clear();
+			saqueArmasModel.clear();
+			saqueEspecialistasModel.clear();
+			saqueOuroField.setText("0");
+			saqueRumorCheck.setSelected(false);
+			saqueCapturarCheck.setSelected(false);
 			saqueInfoArea.setText("Nenhum saque pendente.");
+		}
+	}
+
+	private static void preencherSaque(DefaultListModel<Opcao> modelo, JList<Opcao> lista, JsonArray itens) {
+		List<String> selecionados = idsSelecionados(lista);
+		modelo.clear();
+		for (JsonValue valor : itens.values()) {
+			String id = "";
+			String rotulo = "";
+			if (valor instanceof JsonObject objeto) {
+				id = objeto.getString("id").orElse("");
+				String mercadoria = objeto.getString("mercadoria").orElse(objeto.getString("texto").orElse(""));
+				rotulo = id + (mercadoria.isBlank() ? "" : " (" + mercadoria + ")");
+			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
+				id = texto.value();
+				rotulo = id;
+			}
+			if (!id.isBlank()) {
+				modelo.addElement(new Opcao(id, rotulo));
+			}
+		}
+		if (!selecionados.isEmpty()) {
+			List<Integer> indices = new ArrayList<>();
+			for (int i = 0; i < modelo.getSize(); i++) {
+				if (selecionados.contains(modelo.getElementAt(i).id())) {
+					indices.add(i);
+				}
+			}
+			lista.setSelectedIndices(indices.stream().mapToInt(Integer::intValue).toArray());
 		}
 	}
 
@@ -695,6 +924,7 @@ final class AcoesPanel extends JPanel {
 				&& payload.getString("aguardandoJogador").orElse("").isBlank());
 		zonaCombo.setEnabled(podeAgir);
 		portoCombo.setEnabled(podeAgir);
+		alvoCombo.setEnabled(podeAgir);
 		responderDecisaoButton.setEnabled(decisaoMinha && emPartida);
 		decisaoOpcoesCombo.setEnabled(decisaoMinha);
 		decisaoDadosList.setEnabled(decisaoMinha && decisaoDadosModel.getSize() > 0);
@@ -706,14 +936,29 @@ final class AcoesPanel extends JPanel {
 				&& !privada.getObject("porto").flatMap(p -> p.getBoolean("compraEmAndamento")).orElse(false));
 		comprarButton.setEnabled(podeAgir && portoAberto && ofertaModel.getSize() > 0);
 		estaleiroButton.setEnabled(podeAgir && portoAberto);
+		armaCombo.setEnabled(podeAgir && portoAberto);
 		recrutarButton.setEnabled(podeAgir && portoAberto);
 		missaoButton.setEnabled(podeAgir && portoAberto);
 		rumorButton.setEnabled(podeAgir && portoAberto);
 		investigarRumorPortoButton.setEnabled(podeAgir && portoAberto);
-		especialistaButton.setEnabled(podeAgir && portoAberto);
+		especialistaCombo.setEnabled(podeAgir && portoAberto);
+		especialistaButton.setEnabled(podeAgir && portoAberto
+				&& especialistaCombo.getSelectedItem() != null);
 		saquearTudoButton.setEnabled(saqueDisponivel && emPartida);
 		capturarNavioButton.setEnabled(saqueDisponivel && emPartida);
 		ignorarSaqueButton.setEnabled(saqueDisponivel && emPartida);
+		JsonObject saque = privada.getObject("saquePendente").orElse(null);
+		boolean saqueEditavel = saqueDisponivel && emPartida;
+		saqueOuroField.setEnabled(saqueEditavel);
+		saqueCargasList.setEnabled(saqueEditavel);
+		saqueCartasList.setEnabled(saqueEditavel);
+		saqueArmasList.setEnabled(saqueEditavel);
+		saqueEspecialistasList.setEnabled(saqueEditavel);
+		saqueRumorCheck.setEnabled(saqueEditavel && saque != null
+				&& saque.getString("rumor").filter(texto -> !texto.isBlank()).isPresent());
+		saqueCapturarCheck.setEnabled(saqueEditavel && saque != null
+				&& saque.getBoolean("podeCapturarNavio").orElse(false));
+		aplicarSelecaoSaqueButton.setEnabled(saqueEditavel);
 	}
 
 	private boolean emPorto() {
@@ -741,11 +986,8 @@ final class AcoesPanel extends JPanel {
 		JsonObject.Builder comando = JsonObject.builder().put("acao", Partida.ACAO_RASTREAR);
 		if (investigarRumor) {
 			comando.put("investigarRumor", true);
-		} else {
-			String alvo = alvoField.getText() == null ? "" : alvoField.getText().trim();
-			if (!alvo.isEmpty()) {
-				comando.put("alvo", alvo);
-			}
+		} else if (alvoCombo.getSelectedItem() instanceof Opcao alvo && !alvo.id().isBlank()) {
+			comando.put("alvo", alvo.id());
 		}
 		enviar(comando.build(), investigarRumor ? "Investigar rumor no mar" : "Rastrear");
 	}
@@ -763,7 +1005,8 @@ final class AcoesPanel extends JPanel {
 	}
 
 	private void enviarDecisao() {
-		JsonObject decisao = payload.getObject("decisaoPendente").orElse(null);
+		JsonObject decisao = payload.getObject("decisaoPendente")
+				.orElseGet(() -> privada.getObject("decisaoPendente").orElse(null));
 		if (decisao == null) {
 			return;
 		}
@@ -832,12 +1075,11 @@ final class AcoesPanel extends JPanel {
 				comando.put("pontos", BigDecimal.valueOf(pontos));
 			}
 		} else if (AcaoPorto.SERVICO_ARMA_ESPECIAL.equals(servico)) {
-			String arma = armaField.getText() == null ? "" : armaField.getText().trim();
-			if (arma.isEmpty()) {
-				mostrarFeedback("Informe o id da arma especial.", new Color(0xD9534F));
+			if (!(armaCombo.getSelectedItem() instanceof Opcao arma)) {
+				mostrarFeedback("Selecione a arma especial.", new Color(0xD9534F));
 				return;
 			}
-			comando.put("arma", arma)
+			comando.put("arma", arma.id())
 					.put("operacao", String.valueOf(operacaoArmaCombo.getSelectedItem()));
 		}
 		enviar(comando.build(), "Estaleiro: " + servico);
@@ -876,16 +1118,15 @@ final class AcoesPanel extends JPanel {
 	}
 
 	private void enviarEspecialista() {
-		String carta = especialistaField.getText() == null ? "" : especialistaField.getText().trim();
-		if (carta.isEmpty()) {
-			mostrarFeedback("Informe o id da carta de especialista.", new Color(0xD9534F));
+		if (!(especialistaCombo.getSelectedItem() instanceof Opcao especialista)) {
+			mostrarFeedback("Selecione um especialista disponível no porto.", new Color(0xD9534F));
 			return;
 		}
 		enviar(JsonObject.builder()
 				.put("acao", Partida.ACAO_PORTO)
 				.put("atividade", AcaoPorto.ATIVIDADE_ESPECIALISTA)
-				.put("carta", carta)
-				.build(), "Contratar especialista " + carta);
+				.put("carta", especialista.id())
+				.build(), "Contratar especialista " + especialista.id());
 	}
 
 	private void enviarEnterroPorto() {
@@ -910,6 +1151,36 @@ final class AcoesPanel extends JPanel {
 				.put("acao", Partida.ACAO_APLICAR_SAQUE)
 				.put("modo", modo)
 				.build(), "Saque: " + modo);
+	}
+
+	private void enviarSelecaoSaque() {
+		Integer ouro = lerInteiro(saqueOuroField);
+		if (ouro == null || ouro < 0) {
+			mostrarFeedback("Informe uma quantidade não negativa de ouro para o saque.", new Color(0xD9534F));
+			return;
+		}
+		List<String> cargas = idsSelecionados(saqueCargasList);
+		List<String> cartas = idsSelecionados(saqueCartasList);
+		List<String> armas = idsSelecionados(saqueArmasList);
+		List<String> especialistas = idsSelecionados(saqueEspecialistasList);
+		boolean rumor = saqueRumorCheck.isSelected();
+		boolean capturar = saqueCapturarCheck.isSelected();
+		if (ouro == 0 && cargas.isEmpty() && cartas.isEmpty() && armas.isEmpty() && especialistas.isEmpty()
+				&& !rumor && !capturar) {
+			mostrarFeedback("Selecione ao menos um item para o saque ou use Ignorar saque.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_APLICAR_SAQUE)
+				.put("modo", "SELECAO")
+				.put("ouro", BigDecimal.valueOf(ouro))
+				.put("cargas", JsonArray.ofStrings(cargas))
+				.put("cartas", JsonArray.ofStrings(cartas))
+				.put("rumor", rumor)
+				.put("armas", JsonArray.ofStrings(armas))
+				.put("especialistas", JsonArray.ofStrings(especialistas))
+				.put("capturarNavio", capturar)
+				.build(), "Saque: seleção");
 	}
 
 	private void enviar(JsonObject comando, String descricao) {

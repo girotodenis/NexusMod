@@ -113,11 +113,12 @@ public final class Catalogo {
 	}
 
 	/**
-	 * Perfil provisório para o protótipo jogável: mantém todos os itens
-	 * marcados como placeholder e preenche perícias 2/2/2/2 apenas nos
+	 * Perfil provisório explícito para testes/diagnóstico: mantém todos os
+	 * itens marcados como placeholder e preenche perícias 2/2/2/2 apenas nos
 	 * capitães placeholder ainda sem qualquer valor no catálogo. Valores
 	 * oficiais continuam pendentes de conferência e não são afirmados por este
-	 * perfil.
+	 * perfil. O fluxo padrão de partida usa {@link #carregar()} e nunca aplica
+	 * este perfil silenciosamente.
 	 */
 	public static Catalogo carregarProvisorio() {
 		return carregarProvisorio(Catalogo.class.getClassLoader());

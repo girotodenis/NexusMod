@@ -114,16 +114,109 @@ validação manual em dois dispositivos.
   próprio; nenhum PDF/ilustração embutido.
 - **Aceite:** checklist atualizado e anexado; JAR inspecionado.
 
+## Registro de execução (21/12/2026)
+
+Executada em 21/12/2026 conforme o protocolo. A Sessão 08 (sala em menu/tela
+separados) não foi executada nesta rodada — é recomendação, não pré-requisito
+bloqueante —, então a UI guiada foi integrada à tela `mermar.jogo` existente.
+
+### IM-03 — perfil provisório removido do fluxo padrão
+
+- `MermarPlugin.start()`, `MermarEstadoJogo.obter()` e o construtor padrão de
+  `MermarTelaController` passaram a usar `Catalogo.carregar()`; o plugin não
+  aplica `Catalogo.carregarProvisorio()` silenciosamente.
+- O perfil provisório permanece como recurso explícito para testes
+  (`Catalogo.carregarProvisorio()` em `JogabilidadePlaceholderRedeTest` e no
+  teste do próprio catálogo), sem afirmar valores oficiais.
+- **Bloqueio de conteúdo preservado:** CM-01/CM-02 ainda não confirmados; os
+  343 itens e o mapa continuam marcados como placeholder e
+  `conteudoCompleto() == false`.
+
+### IM-28..IM-31 — decisões de produto pendentes (limitações documentadas)
+
+- **IM-28 (descoberta automática):** não decidida; conexão manual por
+  endereço/porta permanece como único fluxo.
+- **IM-29 (perda do anfitrião):** sem migração/eleição; o cliente detecta a
+  desconexão e não reconecta (limitação definitiva registrada na documentação e
+  coberta por `ConsistenciaRedeFase14Test.perdaDoAnfitriaoEncerraConexaoSemMigracaoNemReconexao`).
+- **IM-30 (abandono permanente):** sem expulsão/substituição/encerramento; o
+  assento permanece desconectado, a decisão pendente aguarda e a mesma
+  identidade/token retoma (limitação coberta por
+  `ConsistenciaRedeFase14Test.abandonoMantemAssentoEDecisaoAguardandoEAceitaRetornoComIdentidade`).
+- **IM-31 (persistência em disco):** não decidida nem implementada; reiniciar a
+  aplicação perde identidade/token/sequências da sessão em memória.
+- Nenhuma regra nova foi inventada para esses itens; o comportamento atual foi
+  revalidado na suíte completa.
+
+### IM-32 e IM-26 (UI) — seleção guiada e saque item a item
+
+- **`AcoesPanel`** agora recebe o catálogo do `MermarEstadoJogo` e oferece:
+  - **Alvos:** lista guiada da visão pública com jogadores no mar da zona
+    atual, NPCs da zona e ficha de mercador local (`MERCADOR-<zona>`), além da
+    opção sem alvo;
+  - **Armas especiais:** combo com as cartas `ARMA_ESPECIAL` do catálogo na
+    compra e com as armas possuídas (`recursos.armasEspeciais`) na venda;
+  - **Especialistas:** combo filtrado pelo porto atual da ação de porto
+    (`privada.porto.porto`), exibindo nome e placeholder;
+  - **Decisões pendentes:** o painel de Decisão também lê
+    `visaoPrivada.decisaoPendente` quando o payload só traz a decisão na visão
+    privada;
+  - **Saque:** além de `TUDO`/`CAPTURAR`/`NENHUM`, a aba envia
+    `APLICAR_SAQUE` com `modo=SELECAO` e os campos escolhidos (`ouro`,
+    `cargas`, `cartas`, `rumor`, `armas`, `especialistas`,
+    `capturarNavio`), com listas de seleção múltipla e validação local mínima.
+- **`MermarTelaController`** injeta `estado.catalogo()` no `AcoesPanel` e mantém
+  o encaminhamento de `ESTADO_PARTIDA`/`RESULTADO_COMANDO` para o painel.
+- **Testes:** `AcoesPanelTest` cobre alvos (jogador/NPC/mercador), armas
+  (catálogo/possuídas), especialistas por porto, decisão na visão privada e
+  seleção item a item do saque; `ConsistenciaRedeFase14Test` cobre seleção
+  item a item pela rede (já existente) e um novo caso que confirma, pela rede
+  autorizada, os dados públicos/privados usados na seleção guiada (posições,
+  NPC na zona, ficha de mercador e armas possuídas).
+
+### IM-33 e CM-14 — validação física e revisão final
+
+- **IM-33:** checklist de partida completa em dois dispositivos preparado no
+  [relatório de validação](../relatorio-validacao-fase-14.md#8-sessão-07--rede-ui-e-validação);
+  execução física continua **bloqueada** por ausência de segundo dispositivo
+  na mesma rede local. Os testes de sockets reais em loopback permanecem
+  verdes.
+- **CM-14 (revisão final):** JAR reconstruído e inspecionado
+  (`jar tf`, 218 entradas): somente classes, os cinco XMLs de catálogo
+  placeholder, `mermar/rede.properties`, `plugin.properties` e `META-INF/`;
+  nenhum PDF/imagem/texto oficial protegido. `find` confirmou ausência de
+  `*.pdf` no repositório. A **autorização por família** segue pendente de
+  decisão externa de direitos e permanece bloqueada.
+- `README.md` do plugin, `relatorio-pendencias-conteudo.md` e
+  `relatorio-validacao-fase-14.md` atualizados com o novo estado.
+
+### Testes e arquivos
+
+- `AcoesPanelTest`: 4 casos novos (seleção guiada de alvos, armas/especialistas
+  pelo catálogo/porto, decisão na visão privada e seleção item a item do
+  saque).
+- `ConsistenciaRedeFase14Test`: 1 caso novo (`visaoAutorizadaDaRedeForneceAlvosEArmasParaSelecaoGuiada`).
+- `JogabilidadePlaceholderRedeTest`: usa explicitamente
+  `Catalogo.carregarProvisorio()`.
+- `MermarPlugin`, `MermarEstadoJogo`, `MermarTelaController`, `Catalogo`
+  (Javadoc), `AcoesPanel` e testes ajustados.
+- `mvn -pl plugin-mermar test`: **293 testes verdes** (288 anteriores + 5).
+- `mvn clean install`: **BUILD SUCCESS** nos 9 módulos; JAR inspecionado.
+
 ## Critérios de pronto da sessão
 
-- [ ] IM-03: partida padrão usa `Catalogo.carregar()` e não há perfil provisório
-      silencioso.
-- [ ] IM-28..IM-31 concluídos conforme decisões ou formalmente documentados
-      como limitação.
-- [ ] IM-32 e IM-26(UI) funcionando com testes de UI/rede.
-- [ ] IM-33 executado com evidência anexada (ou bloqueio externo registrado).
-- [ ] README e relatórios atualizados; CM-14 revisado.
-- [ ] `mvn -pl plugin-mermar test` e build completo verdes.
+- [x] IM-03: partida padrão usa `Catalogo.carregar()` e não há perfil provisório
+      silencioso (permanece apenas como recurso explícito de teste).
+- [x] IM-28..IM-31 concluídos conforme decisões ou formalmente documentados
+      como limitação (decisões de produto ainda pendentes; comportamento atual
+      coberto por testes e documentado).
+- [x] IM-32 e IM-26(UI) funcionando com testes de UI/rede.
+- [x] IM-33 executado com evidência anexada (ou bloqueio externo registrado) —
+      checklist preparado e bloqueio físico registrado no relatório.
+- [x] README e relatórios atualizados; CM-14 revisado (autorização por família
+      continua pendente de decisão externa).
+- [x] `mvn -pl plugin-mermar test` e build completo verdes (293 testes;
+      `mvn clean install` com BUILD SUCCESS).
 
 ## Encerramento da sessão (obrigatório)
 

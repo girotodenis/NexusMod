@@ -33,13 +33,13 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	private BarramentoRede.Ouvinte ouvintePartida;
 
 	public MermarTelaController() {
-		this(new MermarEstadoJogo(Catalogo.carregarProvisorio()));
+		this(new MermarEstadoJogo(Catalogo.carregar()));
 	}
 
 	MermarTelaController(MermarEstadoJogo estado) {
 		this.estado = estado;
 		salaPanel = new SalaPanel(estado.rede());
-		acoesPanel = new AcoesPanel(estado.rede());
+		acoesPanel = new AcoesPanel(estado.rede(), estado.catalogo());
 		panel.add(salaPanel, BorderLayout.WEST);
 		panel.add(tabuleiro, BorderLayout.CENTER);
 		panel.add(informacoesPanel, BorderLayout.EAST);

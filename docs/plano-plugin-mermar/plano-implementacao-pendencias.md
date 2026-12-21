@@ -20,10 +20,12 @@
 
 ## 1. Resumo executivo
 
-- **Estado atual:** 343 itens oficiais estão em placeholder (12 famílias de
-  catálogo); o plugin usa `Catalogo.carregarProvisorio()` (portos `P01..P16` e
-  perícias 2/2/2/2 não oficiais) para o protótipo. A suíte tem **233 testes
-  verdes** e o build/hot deploy passaram.
+- **Estado atual (pós-Sessão 07):** 343 itens oficiais estão em placeholder
+  (12 famílias de catálogo); o fluxo padrão usa `Catalogo.carregar()` e o
+  perfil provisório `Catalogo.carregarProvisorio()` ficou restrito a testes
+  explícitos. A UI guiada e o saque item a item estão implementados; a suíte
+  tem **293 testes verdes** e o build (`mvn clean install`) passou. A
+  validação em dois dispositivos físicos segue bloqueada externamente.
 - **Bloqueios externos (não resolvíveis só com código):** catálogo do mapa;
   conferência autorizada dos catálogos; direitos de uso/distribuição; decisões
   da seção 19 (preço de compra, manobrabilidade, quantidade de jogadores,
@@ -272,7 +274,7 @@ git commit -m "feat(plugin-mermar): <resumo da fase>"
   não provam que os PDFs/edições traduzidas correspondem ao jogo base.
 - **Direitos:** não incorporar PDFs, ilustrações ou reproduções das cartas no
   JAR; registrar autorização antes de distribuir.
-- **Regressão:** preservar os 233 testes verdes a cada família; usar a menor
+- **Regressão:** preservar os 293 testes verdes a cada família; usar a menor
   suíte aplicável (`mvn -pl plugin-mermar test`) e depois a suíte completa.
 - **Commits locais:** encerrar cada fase/onda com testes verdes e um commit
   local no git (nunca `git push`); não misturar mudanças de fases diferentes no

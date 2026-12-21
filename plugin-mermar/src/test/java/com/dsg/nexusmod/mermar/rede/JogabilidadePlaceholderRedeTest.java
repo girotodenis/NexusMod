@@ -23,7 +23,7 @@ class JogabilidadePlaceholderRedeTest {
 		Coletor hostBus = new Coletor();
 		Coletor guestBus = new Coletor();
 		try (ServidorPartida servidor = new ServidorPartida("P-14-8", "Sala Jogavel", "Anfitriao", 0,
-				configuracao, new BarramentoRede(Runnable::run), Catalogo.carregar(),
+				configuracao, new BarramentoRede(Runnable::run), Catalogo.carregarProvisorio(),
 				new RedeFase14Fixture.AleatoriedadeNeutra())) {
 			servidor.iniciar();
 			ClientePartida host = RedeFase14Fixture.novoCliente(servidor.portaLocal(), configuracao, hostBus);

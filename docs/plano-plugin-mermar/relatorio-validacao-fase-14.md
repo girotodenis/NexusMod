@@ -182,3 +182,92 @@ plugin, sem afirmar valores oficiais), reconexão/desconexão do controlador de
 NPC no servidor e testes de UI/rede. A suíte passou a **233 testes, 0 falhas**.
 Os bloqueios de conteúdo oficial, direitos, decisões da seção 19 e limitações
 de rede permanecem registrados no [README do plugin](../../plugin-mermar/README.md).
+
+## 8. Sessão 07 — rede, UI e validação
+
+Registro de 21/12/2026, conforme a
+[Sessão 07](plano-implementacao-pendencias/07-rede-ui-validacao.md).
+
+### 8.1 Perfil provisório e rede
+
+- O fluxo padrão (`MermarPlugin`, `MermarEstadoJogo.obter`,
+  `MermarTelaController`) passou a carregar `Catalogo.carregar()`;
+  `Catalogo.carregarProvisorio()` deixou de ser aplicado silenciosamente e
+  ficou restrito a testes explícitos (`JogabilidadePlaceholderRedeTest`).
+- Os catálogos continuam integralmente placeholder (`343` itens,
+  `conteudoCompleto() == false`) porque CM-01/CM-02 seguem sem conferência
+  autorizada.
+- **IM-28..IM-31 seguem dependentes de decisão de produto:** sem descoberta
+  automática de sala, sem migração na perda do anfitrião, sem abandono
+  permanente e sem persistência em disco. O comportamento atual foi revalidado
+  por `ConsistenciaRedeFase14Test` (perda do anfitrião, abandono/reconexão,
+  seleção item a item pela rede e novo caso de dados autorizados para seleção
+  guiada).
+
+### 8.2 UI guiada e saque item a item
+
+- **Turno:** `AcoesPanel` lista alvos elegíveis da zona atual a partir da
+  visão pública (jogadores no mar, NPCs e ficha de mercador local), mantendo a
+  opção sem alvo.
+- **Porto:** arma especial escolhida do catálogo na compra e das armas
+  possuídas na venda; especialistas filtrados pelo porto atual da ação de
+  porto; decisão pendente também é preenchida quando vem apenas da visão
+  privada.
+- **Saque:** além de `Saquear tudo`, `Capturar navio` e `Ignorar saque`, a aba
+  permite selecionar ouro, cargas, cartas, rumor, armas, especialistas e a
+  captura do navio, enviando `APLICAR_SAQUE` com `modo=SELECAO`.
+- **Evidências:** `AcoesPanelTest` (alvos, armas/especialistas, decisão
+  privada e saque item a item) e `ConsistenciaRedeFase14Test`
+  (`visaoAutorizadaDaRedeForneceAlvosEArmasParaSelecaoGuiada`).
+- A Sessão 08 (sala em menu e tela separados) não foi executada nesta rodada;
+  a UI guiada permanece na tela `mermar.jogo` atual.
+
+### 8.3 CM-14 — revisão final do JAR
+
+Verificação de **21/12/2026** após `mvn clean install`:
+
+- [x] `mvn -pl plugin-mermar test` → **293 testes verdes**, 0 falhas.
+- [x] `mvn clean install` → **BUILD SUCCESS** nos 9 módulos, com
+      `plugin-mermar-1.0.0.jar` em `dist/target/NexusMod-app/plugins/`.
+- [x] `jar tf plugin-mermar/target/plugin-mermar-1.0.0.jar` → 218 entradas:
+      somente classes compiladas, os cinco XMLs de catálogo placeholder,
+      `mermar/rede.properties`, `plugin.properties` e `META-INF/`.
+- [x] Nenhum PDF, imagem, ilustração, texto de carta oficial ou
+      `docs/plano-plugin-mermar/arte/*.png` no JAR ou no repositório
+      (`find . -iname '*.pdf'` sem resultados; filtro de extensões de imagem
+      sem resultados).
+- [ ] Autorização de uso/distribuição por família (nome, texto resumido e
+      dados) com data e escopo — **pendente de decisão externa de direitos**.
+
+**Conclusão do CM-14:** o empacotamento contém apenas conteúdo próprio ou
+placeholder e não distribui material protegido; a autorização jurídica por
+família continua bloqueada e impede declarar distribuição liberada.
+
+### 8.4 IM-33 — checklist manual em dois dispositivos
+
+**Estado:** checklist preparado e **não executado** nesta rodada por ausência
+de segundo dispositivo físico na mesma rede local (bloqueio externo
+registrado).
+
+| # | Passo | Resultado esperado | Evidência a anexar | Situação |
+|---|---|---|---|---|
+| 1 | Preparar duas máquinas na mesma LAN; anotar SO, JDK, host e IPs | Ambientes identificados | Captura/log das versões | [ ] |
+| 2 | Anfitrião: criar sala na tela Mermar (porta padrão `45213`) | Sala criada e endereços IPv4 exibidos | Captura da tela | [ ] |
+| 3 | Convidado: informar IP/porta/nome e entrar | Participante aparece na lista do anfitrião | Captura das duas telas | [ ] |
+| 4 | Ambos marcarem pronto; anfitrião iniciar | Início aceito com todos prontos e intervalo 2–5 provisório | Captura/log | [ ] |
+| 5 | Escolha secreta de escuna/caravela; revelação simultânea | Capitães/navios/posições publicados sem segredo alheio | Captura do tabuleiro | [ ] |
+| 6 | Turno: mover, rastrear alvo da lista guiada, abrir porto e consultar oferta | Tabuleiro/visões atualizam; alvo e compra chegam ao servidor | Captura/log | [ ] |
+| 7 | Porto: selecionar arma especial e especialista nas listas guiadas | Comandos chegam com os IDs escolhidos; recusas claras | Captura/log | [ ] |
+| 8 | Combate/decisão pendente e saque item a item (`Aplicar seleção`) | Decisão resolve uma vez; espólio vai ao vencedor e some ao derrotado | Captura/log | [ ] |
+| 9 | Declarar vitória e concluir a rodada (ou esgotar carta de evento) | Resultado público igual nas duas máquinas | Captura das duas telas | [ ] |
+| 10 | Desconectar/reconectar o convidado; simular queda do anfitrião | Reconexão preserva identidade/token; queda do anfitrião encerra sem migração | Log | [ ] |
+| 11 | Sair da sala e conferir limitações | Sessão encerrada; limitações de abandono/persistência confirmadas | Nota de observação | [ ] |
+
+**Limitações já conhecidas a registrar na execução:** catálogos/mapa em
+placeholder (343 itens), efeitos de cartas/fichas bloqueados, intervalo de
+jogadores 2–5 provisório, sem descoberta automática de sala, sem migração do
+anfitrião, abandono permanente não implementado e sem persistência em disco.
+
+**Conclusão:** validação manual em dois dispositivos permanece **bloqueada
+externamente**; a cobertura automatizada de sockets reais em loopback
+permanece verde.

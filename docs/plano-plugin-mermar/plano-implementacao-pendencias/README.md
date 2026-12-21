@@ -69,16 +69,19 @@ git commit -m "feat(plugin-mermar): <resumo da sessão>"
 - Não confundir quantidade oficial com fidelidade do material; conferir antes
   de marcar `data-placeholder="false"` (exige `fonte`).
 - Não incorporar PDFs, ilustrações ou reproduções das cartas no JAR.
-- Preservar os 233 testes verdes existentes e a separação entre visão pública e
+- Preservar os 293 testes verdes existentes e a separação entre visão pública e
   privada.
 - Nunca executar `git push`.
 
-## Estado de partida (pós-fase 14)
+## Estado de partida (atualizado após a Sessão 07)
 
 - 343 itens oficiais em placeholder (12 famílias de catálogo).
-- Plugin usa `Catalogo.carregarProvisorio()` (portos `P01..P16` e perícias
-  2/2/2/2 não oficiais) para o protótipo.
-- Suíte com 233 testes verdes; build e hot deploy aprovados.
+- Fluxo padrão usa `Catalogo.carregar()`; o perfil provisório
+  `Catalogo.carregarProvisorio()` (perícias 2/2/2/2 não oficiais) ficou
+  restrito a testes explícitos.
+- Suíte com 293 testes verdes; build (`mvn clean install`) aprovado.
+- UI guiada de alvos/armas/especialistas e saque item a item implementados;
+  validação manual em dois dispositivos segue bloqueada externamente.
 - Pendências de conteúdo e decisões em aberto registradas no
   [relatório de pendências](../relatorio-pendencias-conteudo.md) e na seção 19
   de [regras e mecânicas](../plano-jogo/regras-e-mecanicas.md).

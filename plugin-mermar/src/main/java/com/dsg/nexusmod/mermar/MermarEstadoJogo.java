@@ -40,7 +40,7 @@ final class MermarEstadoJogo {
 		PluginSession session = services.scope().session();
 		synchronized (session) {
 			return session.get(CHAVE_SESSAO, MermarEstadoJogo.class).orElseGet(() -> {
-				MermarEstadoJogo novo = new MermarEstadoJogo(Catalogo.carregarProvisorio());
+				MermarEstadoJogo novo = new MermarEstadoJogo(Catalogo.carregar());
 				session.put(CHAVE_SESSAO, novo);
 				return novo;
 			});
