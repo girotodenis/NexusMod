@@ -82,6 +82,36 @@ final class MermarEstadoJogo {
 		}
 	}
 
+	/**
+	 * Publica o estado do plugin na sessão sem substituir um estado já criado
+	 * pelos providers durante o carregamento das extensões. Se já houver estado
+	 * na sessão, ele é mantido (evitando divergência de sessões/barramentos) e o
+	 * candidato é encerrado.
+	 */
+	static MermarEstadoJogo publicarNaSessao(PluginServices services, MermarEstadoJogo candidato) {
+		Objects.requireNonNull(services, "serviços do plugin são obrigatórios");
+		PluginSession session = services.scope().session();
+		synchronized (session) {
+			if (session.isClosed()) {
+				return candidato;
+			}
+			MermarEstadoJogo existente = session.get(CHAVE_SESSAO, MermarEstadoJogo.class).orElse(null);
+			if (existente != null) {
+				if (candidato != null && existente != candidato) {
+					candidato.encerrar();
+				}
+				return existente;
+			}
+			if (candidato != null) {
+				session.put(CHAVE_SESSAO, candidato);
+				return candidato;
+			}
+			MermarEstadoJogo novo = new MermarEstadoJogo(Catalogo.carregar());
+			session.put(CHAVE_SESSAO, novo);
+			return novo;
+		}
+	}
+
 	long iniciadoEmEpochMs() {
 		return iniciadoEmEpochMs;
 	}

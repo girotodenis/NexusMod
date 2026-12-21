@@ -314,7 +314,7 @@ Registro de 21/12/2026, conforme a
 
 ### 9.4 Evidências e bloqueios
 
-- `mvn -pl plugin-mermar test` → **307 testes verdes**, 0 falhas (incluindo
+- `mvn -pl plugin-mermar test` → **308 testes verdes**, 0 falhas (incluindo
   `MermarTelaProviderTest`, `MermarSalaControllerTest`,
   `MermarPainelProviderTest`, `MermarAcoesControllerTest`,
   `MermarInformacoesControllerTest`, `MermarRodapeProviderTest`,

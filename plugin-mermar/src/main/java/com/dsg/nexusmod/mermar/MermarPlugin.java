@@ -44,11 +44,8 @@ public class MermarPlugin extends Plugin {
 	void publicarEstadoNaSessao() {
 		PluginServices atuais = services;
 		MermarEstadoJogo estado = estadoJogo;
-		if (atuais != null && estado != null) {
-			PluginSession session = atuais.scope().session();
-			if (!session.isClosed()) {
-				session.put(MermarEstadoJogo.CHAVE_SESSAO, estado);
-			}
+		if (atuais != null) {
+			estadoJogo = MermarEstadoJogo.publicarNaSessao(atuais, estado);
 		}
 	}
 

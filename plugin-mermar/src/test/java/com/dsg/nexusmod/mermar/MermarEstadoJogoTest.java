@@ -7,9 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
+
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.osgi.PluginServices;
+import com.dsg.nexusmod.osgi.SimplePluginScope;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
@@ -88,5 +92,24 @@ class MermarEstadoJogoTest {
 		assertNull(estado.ultimoEstadoPartida());
 		assertFalse(estado.partidaAtiva());
 		estado.encerrar();
+	}
+
+	@Test
+	void publicacaoDoPluginPreservaEstadoCriadoPeloProviderDuranteCarregamento() {
+		SimplePluginScope escopo = new SimplePluginScope("mermar");
+		PluginServices services = (PluginServices) Proxy.newProxyInstance(
+				getClass().getClassLoader(), new Class<?>[] { PluginServices.class },
+				(proxy, method, args) -> "scope".equals(method.getName()) ? escopo : null);
+
+		MermarEstadoJogo criadoPeloProvider = MermarEstadoJogo.obter(services);
+		MermarEstadoJogo estadoDoPlugin = new MermarEstadoJogo(Catalogo.carregar());
+
+		MermarEstadoJogo publicado = MermarEstadoJogo.publicarNaSessao(services, estadoDoPlugin);
+
+		assertSame(criadoPeloProvider, publicado,
+				"o estado já usado pelo provider não pode ser substituído pelo estado do plugin");
+		assertSame(criadoPeloProvider, MermarEstadoJogo.obter(services));
+		criadoPeloProvider.encerrar();
+		escopo.close();
 	}
 }
