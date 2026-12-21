@@ -18,9 +18,15 @@ public final class JanelaSuspensao {
 	private final String descricao;
 	private final List<String> opcoes;
 	private final Consumer<String> continuacao;
+	private final Consumer<String> validador;
 
 	public JanelaSuspensao(String id, String jogadorId, String descricao, List<String> opcoes,
 			Consumer<String> continuacao) {
+		this(id, jogadorId, descricao, opcoes, continuacao, null);
+	}
+
+	public JanelaSuspensao(String id, String jogadorId, String descricao, List<String> opcoes,
+			Consumer<String> continuacao, Consumer<String> validador) {
 		if (id == null || id.isBlank()) {
 			throw new IllegalArgumentException("id da janela de suspensão é obrigatório");
 		}
@@ -36,6 +42,7 @@ public final class JanelaSuspensao {
 		this.opcoes = opcoes == null ? List.of() : List.copyOf(opcoes);
 		this.continuacao = Objects.requireNonNullElse(continuacao, opcao -> {
 		});
+		this.validador = validador;
 	}
 
 	public static JanelaSuspensao de(String id, String jogadorId, String descricao, List<String> opcoes) {
@@ -60,6 +67,10 @@ public final class JanelaSuspensao {
 
 	Consumer<String> continuacao() {
 		return continuacao;
+	}
+
+	Consumer<String> validador() {
+		return validador;
 	}
 
 	Partida.DecisaoPendente decisaoPendente() {

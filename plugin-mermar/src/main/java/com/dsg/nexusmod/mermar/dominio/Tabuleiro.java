@@ -40,6 +40,9 @@ public final class Tabuleiro {
 	private final Map<String, Porto> portoPorId;
 	private final Map<String, Porto> portoPorZona;
 	private final Map<String, Ficha> mercadorPorZona;
+	private final Map<String, Nacao> nacaoPorZona = new LinkedHashMap<>();
+	private final List<Ficha> mercadoresNaTrilha = new ArrayList<>();
+	private final Aleatoriedade aleatoriedade;
 	private List<Carta> missoesReveladas;
 	private final Map<String, Integer> gloriaPorJogador;
 	private final Map<String, Map<Nacao, Integer>> recompensasPorJogador;
@@ -96,7 +99,8 @@ public final class Tabuleiro {
 		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
 		this.portoPorId = mapaPortos;
 		this.portoPorZona = mapaPortosPorZona;
-		this.mercadorPorZona = Collections.unmodifiableMap(new LinkedHashMap<>(preparacao.mercadorPorZona()));
+		this.mercadorPorZona = new LinkedHashMap<>(preparacao.mercadorPorZona());
+		this.aleatoriedade = preparacao.aleatoriedade();
 		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
 		this.placeholder = true;
 
@@ -172,12 +176,21 @@ public final class Tabuleiro {
 			portosJson.add(portoJson.build());
 		}
 
-		List<JsonValue> mercadoresJson = new ArrayList<>(mercadorPorZona.size());
-		for (String zona : mercadorPorZona.keySet()) {
+		List<JsonValue> mercadoresJson = new ArrayList<>(zonas.size());
+		for (ZonaMaritima zona : zonas) {
 			mercadoresJson.add(JsonObject.builder()
-					.put("zona", zona)
+					.put("zona", zona.id())
+					.put("presente", mercadorPorZona.containsKey(zona.id()))
 					.put("viradaParaBaixo", true)
 					.put("placeholder", true)
+					.build());
+		}
+		List<JsonValue> mercadoresNaTrilhaJson = new ArrayList<>(mercadoresNaTrilha.size());
+		for (Ficha ficha : mercadoresNaTrilha) {
+			mercadoresNaTrilhaJson.add(JsonObject.builder()
+					.put("id", ficha.id())
+					.put("nacionalidade", ficha.nacionalidade().name())
+					.put("placeholder", ficha.placeholder() || !ficha.nacionalidadeConhecida())
 					.build());
 		}
 
@@ -220,12 +233,17 @@ public final class Tabuleiro {
 						.build())
 				.put("trilhaRecompensas", JsonObject.builder()
 						.put("placeholder", true)
+						.put("implementado", true)
+						.put("maximoPorNacao", BigDecimal.valueOf(5))
 						.put("fichasOficiais", BigDecimal.valueOf(reservas.getOrDefault("recompensas", 0)))
 						.put("porJogador", recompensasPorJogadorJson.build())
-						.put("aviso", "Trilha de recompensas pendente de valores/posições oficiais (seção 19)")
+						.put("aviso", "Mecânica de recompensa implementada; fichas oficiais de valores/posições "
+								+ "pendentes de confirmação (seção 19)")
 						.build())
 				.put("trilhaMercadores", mercadoresArray)
 				.put("mercadoresPorZona", mercadoresArray)
+				.put("fichasNaTrilhaMercadores", BigDecimal.valueOf(mercadoresNaTrilha.size()))
+				.put("mercadoresNaTrilha", JsonArray.of(mercadoresNaTrilhaJson.toArray(JsonValue[]::new)))
 				.put("missoesReveladas", JsonArray.of(missoesJson.toArray(JsonValue[]::new)))
 				.put("reservas", reservasJson.build())
 				.build();
@@ -389,8 +407,88 @@ public final class Tabuleiro {
 		return zonaId == null ? null : portoPorZona.get(zonaId);
 	}
 
-	public Map<String, Ficha> mercadorPorZona() {
-		return mercadorPorZona;
+	public synchronized Map<String, Ficha> mercadorPorZona() {
+		return Collections.unmodifiableMap(new LinkedHashMap<>(mercadorPorZona));
+	}
+
+	public synchronized Ficha mercadorDaZona(String zonaId) {
+		return zonaId == null ? null : mercadorPorZona.get(zonaId);
+	}
+
+	/** Remove a ficha de mercador da zona e a coloca na trilha de mercadores. */
+	public synchronized Ficha removerMercador(String zonaId) {
+		Ficha ficha = zonaId == null ? null : mercadorPorZona.remove(zonaId);
+		if (ficha != null) {
+			mercadoresNaTrilha.add(ficha);
+		}
+		return ficha;
+	}
+
+	public synchronized int fichasNaTrilhaMercadores() {
+		return mercadoresNaTrilha.size();
+	}
+
+	/**
+	 * Reposição do início da rodada: com oito ou mais fichas na trilha, as
+	 * fichas são embaralhadas sem olhar e recolocadas uma por zona vazia.
+	 */
+	public synchronized boolean reporMercadores() {
+		if (mercadoresNaTrilha.size() < 8) {
+			return false;
+		}
+		List<String> zonasVazias = new ArrayList<>();
+		for (ZonaMaritima zona : zonas) {
+			if (!mercadorPorZona.containsKey(zona.id())) {
+				zonasVazias.add(zona.id());
+			}
+		}
+		if (zonasVazias.isEmpty()) {
+			return false;
+		}
+		List<Ficha> fichas = new ArrayList<>(mercadoresNaTrilha);
+		aleatoriedade.embaralhar(fichas);
+		mercadoresNaTrilha.clear();
+		int recolocadas = Math.min(fichas.size(), zonasVazias.size());
+		for (int i = 0; i < recolocadas; i++) {
+			mercadorPorZona.put(zonasVazias.get(i), fichas.get(i));
+		}
+		for (int i = recolocadas; i < fichas.size(); i++) {
+			mercadoresNaTrilha.add(fichas.get(i));
+		}
+		return recolocadas > 0;
+	}
+
+	/** Nacionalidade conhecida da zona; usa o porto quando não há valor explícito. */
+	public synchronized Nacao nacaoDaZona(String zonaId) {
+		if (zonaId != null && nacaoPorZona.containsKey(zonaId)) {
+			return nacaoPorZona.get(zonaId);
+		}
+		Porto porto = zonaId == null ? null : portoPorZona.get(zonaId);
+		return porto == null ? Nacao.DESCONHECIDA : porto.nacao();
+	}
+
+	public synchronized void definirNacaoZona(String zonaId, Nacao nacao) {
+		if (zonaId == null || zonaPorId.get(zonaId) == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Zona desconhecida no tabuleiro: " + zonaId);
+		}
+		if (nacao == null) {
+			throw new IllegalArgumentException("nação da zona é obrigatória");
+		}
+		nacaoPorZona.put(zonaId, nacao);
+	}
+
+	public synchronized void definirNacaoPorto(String portoId, Nacao nacao) {
+		Porto porto = exigirPorto(portoId);
+		substituirPorto(porto, porto.comNacao(Objects.requireNonNull(nacao, "nação do porto é obrigatória")));
+	}
+
+	public synchronized void definirNomePorto(String portoId, String nome) {
+		Porto porto = exigirPorto(portoId);
+		if (nome == null || nome.isBlank()) {
+			throw new IllegalArgumentException("nome do porto é obrigatório");
+		}
+		substituirPorto(porto, porto.comNome(nome.trim()));
 	}
 
 	public synchronized Map<String, Integer> reservas() {
@@ -416,7 +514,7 @@ public final class Tabuleiro {
 		return trilha == null ? 0 : trilha.getOrDefault(nacao, 0);
 	}
 
-	/** Atualiza a trilha de recompensas por nação; base para a fase 09. */
+	/** Atualiza a trilha de recompensas por nação; zero remove a recompensa. */
 	public synchronized void definirRecompensa(String jogadorId, Nacao nacao, int nivel) {
 		if (jogadorId == null || !recompensasPorJogador.containsKey(jogadorId)) {
 			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
@@ -426,7 +524,73 @@ public final class Tabuleiro {
 		if (nivel < 0 || nivel > 5) {
 			throw new IllegalArgumentException("Nível de recompensa deve estar entre 0 e 5: " + nivel);
 		}
-		recompensasPorJogador.get(jogadorId).put(nacao, nivel);
+		Map<Nacao, Integer> trilha = recompensasPorJogador.get(jogadorId);
+		if (nivel == 0) {
+			trilha.remove(nacao);
+		} else {
+			trilha.put(nacao, nivel);
+		}
+	}
+
+	public synchronized int adicionarRecompensa(String jogadorId, Nacao nacao, int pontos) {
+		if (jogadorId == null || !recompensasPorJogador.containsKey(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
+					"Jogador não pertence ao tabuleiro: " + jogadorId);
+		}
+		Objects.requireNonNull(nacao, "nação da recompensa é obrigatória");
+		if (pontos < 0) {
+			throw new IllegalArgumentException("Pontos de recompensa não podem ser negativos: " + pontos);
+		}
+		Map<Nacao, Integer> trilha = recompensasPorJogador.get(jogadorId);
+		int novo = Math.min(5, trilha.getOrDefault(nacao, 0) + pontos);
+		if (novo == 0) {
+			trilha.remove(nacao);
+		} else {
+			trilha.put(nacao, novo);
+		}
+		return novo;
+	}
+
+	public synchronized int removerRecompensa(String jogadorId, Nacao nacao, int pontos) {
+		if (jogadorId == null || !recompensasPorJogador.containsKey(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.JOGADOR_DESCONHECIDO,
+					"Jogador não pertence ao tabuleiro: " + jogadorId);
+		}
+		Objects.requireNonNull(nacao, "nação da recompensa é obrigatória");
+		if (pontos < 0) {
+			throw new IllegalArgumentException("Pontos de recompensa não podem ser negativos: " + pontos);
+		}
+		Map<Nacao, Integer> trilha = recompensasPorJogador.get(jogadorId);
+		int novo = Math.max(0, trilha.getOrDefault(nacao, 0) - pontos);
+		if (novo == 0) {
+			trilha.remove(nacao);
+		} else {
+			trilha.put(nacao, novo);
+		}
+		return novo;
+	}
+
+	public synchronized int recompensaTotal(String jogadorId) {
+		Map<Nacao, Integer> trilha = recompensasPorJogador.get(jogadorId);
+		if (trilha == null) {
+			return 0;
+		}
+		int total = 0;
+		for (Integer nivel : trilha.values()) {
+			if (nivel != null) {
+				total += nivel;
+			}
+		}
+		return total;
+	}
+
+	public synchronized boolean ehPirata(String jogadorId) {
+		return recompensaTotal(jogadorId) > 0;
+	}
+
+	public synchronized Map<Nacao, Integer> recompensasDe(String jogadorId) {
+		Map<Nacao, Integer> trilha = recompensasPorJogador.get(jogadorId);
+		return trilha == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(trilha));
 	}
 
 	public boolean placeholder() {

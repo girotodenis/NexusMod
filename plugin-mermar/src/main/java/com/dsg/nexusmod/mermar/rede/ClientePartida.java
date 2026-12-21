@@ -441,6 +441,19 @@ public final class ClientePartida implements AutoCloseable {
 				.build());
 	}
 
+	public Envelope resolverDecisao(String decisaoId, String opcao) throws IOException {
+		if (decisaoId == null || decisaoId.isBlank()) {
+			throw new IllegalArgumentException("Identificação da decisão é obrigatória");
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisaoId.trim());
+		if (opcao != null && !opcao.isBlank()) {
+			comando.put("opcao", opcao.trim());
+		}
+		return enviarComando(comando.build());
+	}
+
 	public void reenviar(Envelope envelope) throws IOException {
 		CanalAtivo ativo = canalAtual();
 		escrever(ativo, envelope);

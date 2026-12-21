@@ -47,4 +47,12 @@ public record Porto(String id, String nome, String zonaId, Nacao nacao, Ficha de
 	public Porto comModificacao(Carta novaModificacao, TipoModificacao novoTipo) {
 		return new Porto(id, nome, zonaId, nacao, demanda, novaModificacao, placeholder, novoTipo);
 	}
+
+	public Porto comNacao(Nacao novaNacao) {
+		return new Porto(id, nome, zonaId, novaNacao, demanda, modificacao, placeholder, tipoModificacao);
+	}
+
+	public Porto comNome(String novoNome) {
+		return new Porto(id, novoNome, zonaId, nacao, demanda, modificacao, placeholder, tipoModificacao);
+	}
 }

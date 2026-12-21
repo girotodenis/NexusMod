@@ -3,7 +3,7 @@ package com.dsg.nexusmod.mermar.dominio;
 import java.util.Objects;
 
 /** Ficha do jogo base, com descrição ainda não conferida quando placeholder. */
-public record Ficha(String id, TipoFicha tipo, String descricao, boolean placeholder) {
+public record Ficha(String id, TipoFicha tipo, String descricao, boolean placeholder, Nacao nacionalidade) {
 
 	public static final String DESCRICAO_PENDENTE = "[placeholder] Ficha pendente de confirmação";
 
@@ -15,9 +15,18 @@ public record Ficha(String id, TipoFicha tipo, String descricao, boolean placeho
 		if (descricao == null || descricao.isBlank()) {
 			throw new IllegalArgumentException("descrição da ficha é obrigatória");
 		}
+		nacionalidade = nacionalidade == null ? Nacao.DESCONHECIDA : nacionalidade;
+	}
+
+	public Ficha(String id, TipoFicha tipo, String descricao, boolean placeholder) {
+		this(id, tipo, descricao, placeholder, Nacao.DESCONHECIDA);
 	}
 
 	public static Ficha placeholder(String id, TipoFicha tipo) {
-		return new Ficha(id, tipo, DESCRICAO_PENDENTE, true);
+		return new Ficha(id, tipo, DESCRICAO_PENDENTE, true, Nacao.DESCONHECIDA);
+	}
+
+	public boolean nacionalidadeConhecida() {
+		return nacionalidade != Nacao.DESCONHECIDA;
 	}
 }

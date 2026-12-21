@@ -596,6 +596,21 @@ public final class Preparacao {
 		baralhosCartas.computeIfAbsent(tipo, chave -> new ArrayList<>()).add(carta);
 	}
 
+	/** Espia as próximas cartas de carga sem removê-las do baralho. */
+	public synchronized List<Carta> espiarCartasCarga(int quantidade) {
+		if (quantidade <= 0) {
+			return List.of();
+		}
+		List<Carta> deck = baralhosCartas.getOrDefault(TipoCarta.CARGA, List.of());
+		if (deck.size() >= quantidade) {
+			return List.copyOf(deck.subList(0, quantidade));
+		}
+		List<Carta> combinado = new ArrayList<>(deck);
+		combinado.addAll(descarteCarga);
+		int limite = Math.min(quantidade, combinado.size());
+		return List.copyOf(combinado.subList(0, limite));
+	}
+
 	/**
 	 * Compra a próxima carta de carga; quando o baralho acaba, embaralha o
 	 * descarte disponível para formar um novo baralho (regras, seção 8.2).
@@ -653,6 +668,10 @@ public final class Preparacao {
 
 	public synchronized int cartasCargaRestantes() {
 		return baralhosCartas.getOrDefault(TipoCarta.CARGA, List.of()).size();
+	}
+
+	Aleatoriedade aleatoriedade() {
+		return aleatoriedade;
 	}
 
 	public synchronized int cargaNoDescarte() {

@@ -3,6 +3,7 @@ package com.dsg.nexusmod.mermar.dominio;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -41,6 +42,17 @@ public final class Partida {
 	public static final int LIMITE_MAO_GLORIA = 4;
 	public static final int CUSTO_RUMOR = 2;
 	public static final int CUSTO_ESPECIALISTA_FALHA = 2;
+	public static final String OPCAO_ATACAR_MERCANTE = "ATACAR";
+	public static final String OPCAO_DEIXAR_PARTIR_MERCANTE = "DEIXAR_PARTIR";
+	public static final String OPCAO_PARAR = "PARAR";
+	public static final String OPCAO_ADICIONAR_CARGA = "ADICIONAR";
+	public static final String OPCAO_DESCARTAR_CARGA = "DESCARTAR:";
+	public static final String OPCAO_TROCAR_CARGA = "TROCAR:";
+	public static final String CONTEXTO_ATAQUE_MERCANTE = "ATAQUE_MERCANTE";
+	public static final int LIMITE_RECOMPENSA_POR_NACAO = 5;
+	public static final int VALOR_PREMIO_POR_NIVEL = 5;
+	public static final int VALOR_PREMIO_NPC_ESCUNA = 5;
+	public static final int VALOR_PREMIO_NPC_FRAGATA = 15;
 
 	public record Evento(long sequencia, String jogadorId, String acao, String detalhePublico) {
 
@@ -148,12 +160,15 @@ public final class Partida {
 	private final Map<String, List<Rumor>> rumoresVisiveisPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<Especialista>> especialistasPorJogador = new LinkedHashMap<>();
 	private final List<RegistroGloria> registrosGloria = new ArrayList<>();
+	private final Map<Nacao, Set<Nacao>> guerras = new EnumMap<>(Nacao.class);
 	private final Tabuleiro tabuleiro;
 	private final Dado dado;
 	private final List<TestePericia> testesPericia = new ArrayList<>();
 	private GanchosPartida ganchos = GanchosPartida.NENHUM;
 	private DecisaoPendente decisaoPendente;
 	private Consumer<String> continuacaoDecisao;
+	private Consumer<String> validadorDecisao;
+	private AtaqueMercante ataqueMercante;
 	private Rodada rodadaAtual;
 	private Turno turnoAtual;
 	private AcaoPorto acaoPortoAtual;
@@ -262,9 +277,21 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
 						"Opção ilegal para a decisão " + decisaoPendente.id() + ": " + opcaoEscolhida);
 			}
+			if (validadorDecisao != null) {
+				if (opcaoEscolhida == null) {
+					throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
+							"Decisão " + decisaoPendente.id() + " exige a opção escolhida");
+				}
+				try {
+					validadorDecisao.accept(opcaoEscolhida);
+				} catch (RegraJogoException e) {
+					throw registrarRejeicao(jogadorId, sequencia, e.codigo(), e.getMessage());
+				}
+			}
 			continuacaoARetomar = continuacaoDecisao;
 			decisaoPendente = null;
 			continuacaoDecisao = null;
+			validadorDecisao = null;
 			decisaoResolvida = true;
 		}
 		String detalhePublico = "";
@@ -459,7 +486,22 @@ public final class Partida {
 		if (capitao != null && porto.id().equals(capitao.portoOrigem())) {
 			return true;
 		}
+		if (ehPortRoyal(porto)) {
+			return true;
+		}
 		return ganchos.excecaoPortoProibido(this, jogadorId, porto);
+	}
+
+	private static boolean ehPortRoyal(Porto porto) {
+		return porto != null && (contemPortRoyal(porto.id()) || contemPortRoyal(porto.nome()));
+	}
+
+	private static boolean contemPortRoyal(String texto) {
+		if (texto == null) {
+			return false;
+		}
+		String normalizado = texto.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+		return normalizado.contains("portroyal");
 	}
 
 	private int descartarExcedenteDeCarga(String jogadorId) {
@@ -496,6 +538,115 @@ public final class Partida {
 		return navio == null ? Integer.MAX_VALUE : navio.carga();
 	}
 
+	private enum TipoAlvoRastreio {
+		MERCADOR, JOGADOR, NPC
+	}
+
+	private record AlvoRastreio(TipoAlvoRastreio tipo, String identificador) {
+	}
+
+	private static final class AtaqueMercante {
+		final String jogadorId;
+		final String zonaId;
+		final Ficha ficha;
+		final Nacao nacionalidade;
+		final List<Carta> cartas;
+		final TestePericia teste;
+		int sucessosRestantes;
+		int falhasRestantes;
+		final List<String> armasUtilizadas = new ArrayList<>();
+
+		AtaqueMercante(String jogadorId, String zonaId, Ficha ficha, Nacao nacionalidade, List<Carta> cartas,
+				TestePericia teste, int sucessosRestantes, int falhasRestantes) {
+			this.jogadorId = jogadorId;
+			this.zonaId = zonaId;
+			this.ficha = ficha;
+			this.nacionalidade = nacionalidade;
+			this.cartas = new ArrayList<>(cartas);
+			this.teste = teste;
+			this.sucessosRestantes = sucessosRestantes;
+			this.falhasRestantes = falhasRestantes;
+		}
+	}
+
+	private AlvoRastreio validarAlvoRastreio(String jogadorId, long sequencia, String alvo) {
+		if (alvo == null || tabuleiro == null || preparacao == null) {
+			return null;
+		}
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Posição do navio indisponível para rastrear alvo");
+		}
+		String zonaAtual = posicao.zonaId();
+		String maiusculo = alvo.toUpperCase(Locale.ROOT);
+		if (maiusculo.startsWith("MERCADOR")) {
+			String zonaAlvo = zonaAtual;
+			int separador = alvo.indexOf('-');
+			if (separador >= 0) {
+				String sufixo = alvo.substring(separador + 1).trim();
+				if (!sufixo.isEmpty()) {
+					zonaAlvo = sufixo;
+				}
+			}
+			if (!zonaAlvo.equalsIgnoreCase(zonaAtual)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+						"Ficha de mercador " + alvo + " não está na zona atual " + zonaAtual);
+			}
+			if (tabuleiro.mercadorDaZona(zonaAtual) == null) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+						"Não há ficha de mercador na zona " + zonaAtual);
+			}
+			return new AlvoRastreio(TipoAlvoRastreio.MERCADOR, zonaAtual);
+		}
+		if (jogadores.contains(alvo)) {
+			if (jogadorId.equals(alvo)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+						"Não é possível rastrear o próprio navio");
+			}
+			PosicaoNavio alvoPosicao = posicoesNavios.get(alvo);
+			if (alvoPosicao == null || alvoPosicao.emPorto() || !alvoPosicao.zonaId().equals(zonaAtual)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+						"Jogador " + alvo + " não está no mar da mesma zona " + zonaAtual);
+			}
+			return new AlvoRastreio(TipoAlvoRastreio.JOGADOR, alvo);
+		}
+		if (ganchos.alvoNpcNaZona(this, zonaAtual, alvo)) {
+			return new AlvoRastreio(TipoAlvoRastreio.NPC, alvo);
+		}
+		Ficha fichaZona = tabuleiro.mercadorDaZona(zonaAtual);
+		if (fichaZona != null && fichaZona.id().equals(alvo)) {
+			return new AlvoRastreio(TipoAlvoRastreio.MERCADOR, zonaAtual);
+		}
+		throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+				"Alvo inválido ou ausente na zona " + zonaAtual + ": " + alvo);
+	}
+
+	private String chaveAlvoRastreio(String jogadorId, String alvo) {
+		if (alvo == null || alvo.isBlank()) {
+			return alvo;
+		}
+		String maiusculo = alvo.toUpperCase(Locale.ROOT);
+		if (maiusculo.startsWith("MERCADOR")) {
+			String zona = "";
+			int separador = alvo.indexOf('-');
+			if (separador >= 0) {
+				zona = alvo.substring(separador + 1).trim();
+			}
+			if (zona.isEmpty() && posicoesNavios.get(jogadorId) != null) {
+				zona = posicoesNavios.get(jogadorId).zonaId();
+			}
+			return "MERCADOR:" + zona;
+		}
+		if (jogadores.contains(alvo)) {
+			return "JOGADOR:" + alvo;
+		}
+		if (maiusculo.startsWith("NPC")) {
+			return "NPC:" + alvo;
+		}
+		return alvo;
+	}
+
 	private ResultadoAcao executarRastreio(String jogadorId, long sequencia, JsonObject comando) {
 		boolean investigarRumor = comando.getBoolean("investigarRumor").orElse(false)
 				|| comando.getString("rumor").map(texto -> !texto.isBlank()).orElse(false);
@@ -503,10 +654,12 @@ public final class Partida {
 			return executarInvestigacaoRumorNoMar(jogadorId, sequencia, comando);
 		}
 		String alvo = comando.getString("alvo").map(String::trim).filter(texto -> !texto.isEmpty()).orElse(null);
-		if (alvo != null && turnoAtual.alvoRastreado(alvo)) {
+		String chaveAlvo = chaveAlvoRastreio(jogadorId, alvo);
+		if (alvo != null && (turnoAtual.alvoRastreado(alvo) || turnoAtual.alvoRastreado(chaveAlvo))) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_REPETIDO,
 					"Alvo " + alvo + " já foi rastreado neste turno");
 		}
+		AlvoRastreio alvoValidado = validarAlvoRastreio(jogadorId, sequencia, alvo);
 		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
 		int valorPericia = capitao == null ? 0 : capitao.valor(Pericia.RASTREAR);
 		List<TestePericia.Modificador> modificadores = ganchos.modificadoresTeste(this, jogadorId,
@@ -517,6 +670,7 @@ public final class Partida {
 		testesPericia.add(teste);
 		turnoAtual.consumirAcao();
 		turnoAtual.registrarAlvoRastreado(alvo);
+		turnoAtual.registrarAlvoRastreado(chaveAlvo);
 		String detalhe = "Perícia RASTREAR: " + teste.quantidadeDados() + " dado(s), "
 				+ teste.sucessos() + " sucesso(s), resultado " + (teste.sucesso() ? "SUCESSO" : "FALHA");
 		if (alvo != null) {
@@ -530,12 +684,439 @@ public final class Partida {
 		if (alvo != null) {
 			extraBuilder.put("alvo", alvo);
 		}
+		if (alvoValidado != null) {
+			extraBuilder.put("tipoAlvo", alvoValidado.tipo().name());
+		}
+		if (teste.sucesso() && alvoValidado != null && alvoValidado.tipo() == TipoAlvoRastreio.MERCADOR) {
+			return iniciarEncontroMercador(jogadorId, alvoValidado, teste, detalhe, extraBuilder);
+		}
 		JsonObject extra = extraBuilder.build();
-		Optional<JanelaSuspensao> suspensao = ganchos.aoRastrear(this, jogadorId, teste);
-		if (suspensao.isPresent()) {
-			abrirJanelaSuspensao(suspensao.get(), this::avancarTurnoSeSemAcoes);
+		if (teste.sucesso()) {
+			Optional<JanelaSuspensao> suspensao = alvoValidado != null
+					&& (alvoValidado.tipo() == TipoAlvoRastreio.JOGADOR || alvoValidado.tipo() == TipoAlvoRastreio.NPC)
+							? ganchos.aoRastrearAlvo(this, jogadorId, teste, alvoValidado.identificador(),
+									alvoValidado.tipo() == TipoAlvoRastreio.NPC)
+							: ganchos.aoRastrear(this, jogadorId, teste);
+			if (suspensao.isPresent()) {
+				abrirJanelaSuspensao(suspensao.get(), this::avancarTurnoSeSemAcoes);
+			}
 		}
 		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao iniciarEncontroMercador(String jogadorId, AlvoRastreio alvo, TestePericia teste,
+			String detalheBase, JsonObject.Builder extraBuilder) {
+		String zonaId = alvo.identificador();
+		Ficha ficha = tabuleiro == null ? null : tabuleiro.removerMercador(zonaId);
+		if (ficha == null) {
+			throw new RegraJogoException(RegraJogoException.ALVO_INVALIDO,
+					"Não há ficha de mercador para revelar na zona " + zonaId);
+		}
+		extraBuilder.put("mercador", JsonObject.builder()
+				.put("id", ficha.id())
+				.put("tipo", ficha.tipo().name())
+				.put("nacionalidade", ficha.nacionalidade().name())
+				.put("placeholder", ficha.placeholder() || !ficha.nacionalidadeConhecida())
+				.put("zona", zonaId)
+				.put("naTrilha", true)
+				.build());
+		extraBuilder.put("fichaNaTrilha", true);
+		if (ficha.placeholder() || !ficha.nacionalidadeConhecida()) {
+			String detalhe = detalheBase + "; mercador encontrado em " + zonaId
+					+ " com ficha em placeholder (nacionalidade pendente); ataque indisponível";
+			registrarMensagemPrivada(jogadorId, "Mercador encontrado em " + zonaId
+					+ ": ficha em placeholder; conteúdo pendente de confirmação");
+			extraBuilder.put("fluxoMercadorPendente", true);
+			return new ResultadoAcao(detalhe, extraBuilder.build(), false);
+		}
+		List<Nacao> opcoesNacionalidade = new ArrayList<>();
+		opcoesNacionalidade.add(ficha.nacionalidade());
+		Nacao nacaoZona = tabuleiro.nacaoDaZona(zonaId);
+		if (nacaoZona != null && nacaoZona != Nacao.DESCONHECIDA && !opcoesNacionalidade.contains(nacaoZona)) {
+			opcoesNacionalidade.add(nacaoZona);
+		}
+		String detalhe = detalheBase + "; mercador encontrado em " + zonaId + " ("
+				+ ficha.nacionalidade().name() + "); ficha segue para a trilha";
+		if (opcoesNacionalidade.size() > 1) {
+			String idDecisao = "MERCANTE_NACIONALIDADE_" + (proximoIdDecisao++);
+			List<String> opcoes = opcoesNacionalidade.stream().map(Enum::name).toList();
+			extraBuilder.put("escolhaPendente", true).put("escolhaNacionalidade", true)
+					.putStrings("opcoes", opcoes);
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
+					"Escolher entre a nacionalidade da ficha e a da zona para o mercador em " + zonaId,
+					opcoes, opcao -> abrirDecisaoAtaqueMercante(jogadorId, zonaId, ficha,
+							Nacao.valueOf(opcao), teste), opcao -> {
+					}),
+					this::avancarTurnoSeSemAcoes);
+			return new ResultadoAcao(detalhe, extraBuilder.build(), false);
+		}
+		Nacao nacionalidade = opcoesNacionalidade.get(0);
+		extraBuilder.put("escolhaPendente", true)
+				.put("nacionalidade", nacionalidade.name());
+		abrirDecisaoAtaqueMercante(jogadorId, zonaId, ficha, nacionalidade, teste);
+		return new ResultadoAcao(detalhe, extraBuilder.build(), false);
+	}
+
+	private void abrirDecisaoAtaqueMercante(String jogadorId, String zonaId, Ficha ficha, Nacao nacionalidade,
+			TestePericia teste) {
+		String idDecisao = "MERCANTE_ATAQUE_" + (proximoIdDecisao++);
+		List<String> opcoes = List.of(OPCAO_ATACAR_MERCANTE, OPCAO_DEIXAR_PARTIR_MERCANTE);
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
+				"Mercador " + ficha.id() + " (" + nacionalidade.name() + ") em " + zonaId
+						+ ": atacar ou deixar partir?",
+				opcoes, opcao -> {
+					if (OPCAO_ATACAR_MERCANTE.equals(opcao)) {
+						iniciarAtaqueMercante(jogadorId, zonaId, ficha, nacionalidade);
+					} else {
+						registrarEventoPublico(jogadorId, "MERCANTE",
+								"Mercador " + ficha.id() + " deixado partir em " + zonaId);
+						registrarMensagemPrivada(jogadorId,
+								"Mercador " + ficha.id() + " deixado partir; ficha na trilha de mercadores");
+					}
+				}, opcao -> {
+					if (OPCAO_ATACAR_MERCANTE.equals(opcao)) {
+						validarAtaqueMercantePossivel(jogadorId);
+					}
+				}), this::avancarTurnoSeSemAcoes);
+	}
+
+	private void validarAtaqueMercantePossivel(String jogadorId) {
+		if (possuiLocalDestruido(jogadorId)) {
+			throw new RegraJogoException(RegraJogoException.LOCAL_DESTRUIDO,
+					"Ataque mercante bloqueado: navio atacante possui local de impacto destruído");
+		}
+		if (preparacao == null) {
+			throw new RegraJogoException(RegraJogoException.ATAQUE_MERCANTE_INVALIDO,
+					"Ataque mercante exige preparação com cartas de carga");
+		}
+		List<Carta> proximas = preparacao.espiarCartasCarga(3);
+		if (proximas.size() < 3) {
+			throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+					"Cartas de carga insuficientes para revelar as três cartas do ataque mercante");
+		}
+		for (Carta carta : proximas) {
+			exigirCartaCargaAtaqueConfirmada(carta);
+		}
+	}
+
+	private void exigirCartaCargaAtaqueConfirmada(Carta carta) {
+		if (carta == null || carta.placeholder() || carta.detalhes().placeholder()
+				|| !carta.detalhes().possuiEfeitoConfirmado()) {
+			String idCarta = carta == null ? "?" : carta.id();
+			throw new RegraJogoException(RegraJogoException.EFEITO_PLACEHOLDER,
+					"Carta de carga " + idCarta + " em placeholder ou com ícones não confirmados");
+		}
+	}
+
+	private boolean possuiLocalDestruido(String jogadorId) {
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (localDestruido(jogadorId, local)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean localDestruido(String jogadorId, LocalImpacto local) {
+		if (preparacao == null) {
+			return false;
+		}
+		Navio navio = preparacao.navio(jogadorId);
+		int valorLocal = navio == null ? 0 : navio.valorInicial(local);
+		return valorLocal > 0 && danoDe(jogadorId, local) >= valorLocal;
+	}
+
+	private void iniciarAtaqueMercante(String jogadorId, String zonaId, Ficha ficha, Nacao nacionalidade) {
+		validarAtaqueMercantePossivel(jogadorId);
+		List<Carta> cartas = new ArrayList<>(3);
+		for (int i = 0; i < 3; i++) {
+			Optional<Carta> carta = preparacao.comprarCartaCarga();
+			if (carta.isEmpty()) {
+				for (Carta devolvida : cartas) {
+					preparacao.devolverCartaEmbaralhada(TipoCarta.CARGA, devolvida);
+				}
+				throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+						"Cartas de carga insuficientes para o ataque mercante");
+			}
+			cartas.add(carta.get());
+		}
+		try {
+			for (Carta carta : cartas) {
+				exigirCartaCargaAtaqueConfirmada(carta);
+			}
+		} catch (RegraJogoException e) {
+			for (Carta devolvida : cartas) {
+				preparacao.devolverCartaEmbaralhada(TipoCarta.CARGA, devolvida);
+			}
+			throw e;
+		}
+		int nivelRecompensa = adicionarRecompensa(jogadorId, nacionalidade, 1, "ATAQUE_MERCANTE");
+		TestePericia teste = executarTestePericiaCriterio(jogadorId, Pericia.NAVEGACAO,
+				CONTEXTO_ATAQUE_MERCANTE, TestePericia.Criterio.QUANTIDADE_SUCESSOS);
+		int sucessos = teste.sucessos();
+		int falhas = Math.max(0, teste.quantidadeDados() - teste.sucessos());
+		AtaqueMercante ataque = new AtaqueMercante(jogadorId, zonaId, ficha, nacionalidade, cartas, teste, sucessos,
+				falhas);
+		ataqueMercante = ataque;
+		registrarEventoPublico(jogadorId, "ATAQUE_MERCANTE",
+				"Ataque mercante em " + zonaId + " (" + nacionalidade.name() + "); ficha " + ficha.id()
+						+ " na trilha; recompensa " + nacionalidade.name() + " nível " + nivelRecompensa);
+		continuarConversaoArmasAtaqueMercante(ataque);
+	}
+
+	private void continuarConversaoArmasAtaqueMercante(AtaqueMercante ataque) {
+		List<String> armas = armasDe(ataque.jogadorId);
+		if (ataque.falhasRestantes <= 0 || armas.isEmpty()) {
+			iniciarGastoSucessosAtaqueMercante(ataque);
+			return;
+		}
+		String idDecisao = "MERCANTE_ARMA_" + (proximoIdDecisao++);
+		List<String> opcoes = new ArrayList<>(armas);
+		opcoes.add(OPCAO_PARAR);
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, ataque.jogadorId,
+				"Conversão de falha em sucesso com arma especial (falhas restantes: " + ataque.falhasRestantes
+						+ ")",
+				opcoes, opcao -> {
+					if (OPCAO_PARAR.equals(opcao)) {
+						iniciarGastoSucessosAtaqueMercante(ataque);
+						return;
+					}
+					List<String> atuais = new ArrayList<>(armasDe(ataque.jogadorId));
+					if (atuais.remove(opcao)) {
+						definirArmas(ataque.jogadorId, atuais);
+						ataque.armasUtilizadas.add(opcao);
+						ataque.falhasRestantes--;
+						ataque.sucessosRestantes++;
+						registrarMensagemPrivada(ataque.jogadorId,
+								"Arma especial " + opcao + " gastada: uma falha convertida em sucesso");
+					}
+					continuarConversaoArmasAtaqueMercante(ataque);
+				}), this::avancarTurnoSeSemAcoes);
+	}
+
+	private boolean podeAlterarCargaComNovaCarta() {
+		if (preparacao == null || preparacao.cartasCargaRestantes() <= 0) {
+			return false;
+		}
+		List<Carta> proximas = preparacao.espiarCartasCarga(1);
+		if (proximas.isEmpty()) {
+			return false;
+		}
+		Carta proxima = proximas.get(0);
+		return !proxima.placeholder() && !proxima.detalhes().placeholder()
+				&& proxima.detalhes().possuiEfeitoConfirmado();
+	}
+
+	private List<String> opcoesOperacaoCarga(AtaqueMercante ataque) {
+		List<String> opcoes = new ArrayList<>();
+		if (podeAlterarCargaComNovaCarta()) {
+			opcoes.add(OPCAO_ADICIONAR_CARGA);
+		}
+		for (Carta carta : ataque.cartas) {
+			opcoes.add(OPCAO_DESCARTAR_CARGA + carta.id());
+			if (podeAlterarCargaComNovaCarta()) {
+				opcoes.add(OPCAO_TROCAR_CARGA + carta.id());
+			}
+		}
+		return opcoes;
+	}
+
+	private void iniciarGastoSucessosAtaqueMercante(AtaqueMercante ataque) {
+		if (ataque != ataqueMercante) {
+			return;
+		}
+		if (ataque.sucessosRestantes <= 0) {
+			resolverAtaqueMercante(ataque);
+			return;
+		}
+		List<String> opcoes = opcoesOperacaoCarga(ataque);
+		if (opcoes.isEmpty()) {
+			resolverAtaqueMercante(ataque);
+			return;
+		}
+		opcoes.add(OPCAO_PARAR);
+		String idDecisao = "MERCANTE_CARGA_" + (proximoIdDecisao++);
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, ataque.jogadorId,
+				"Navegação: usar um sucesso para alterar a carga (sucessos restantes: " + ataque.sucessosRestantes
+						+ ")",
+				opcoes, opcao -> {
+					if (OPCAO_PARAR.equals(opcao)) {
+						ataque.sucessosRestantes = 0;
+						resolverAtaqueMercante(ataque);
+						return;
+					}
+					aplicarOperacaoCarga(ataque, opcao);
+					ataque.sucessosRestantes--;
+					iniciarGastoSucessosAtaqueMercante(ataque);
+				}, opcao -> validarOperacaoCarga(ataque, opcao)), this::avancarTurnoSeSemAcoes);
+	}
+
+	private void validarOperacaoCarga(AtaqueMercante ataque, String opcao) {
+		if (OPCAO_ADICIONAR_CARGA.equals(opcao) || opcao.startsWith(OPCAO_TROCAR_CARGA)) {
+			if (!podeAlterarCargaComNovaCarta()) {
+				throw new RegraJogoException(RegraJogoException.OPERACAO_CARGA_INVALIDA,
+						"Não há carta de carga confirmada disponível para esta operação");
+			}
+		}
+		if (opcao.startsWith(OPCAO_DESCARTAR_CARGA) || opcao.startsWith(OPCAO_TROCAR_CARGA)) {
+			String idCarta = extrairIdCartaOperacao(opcao);
+			if (idCarta == null || ataque.cartas.stream().noneMatch(carta -> carta.id().equals(idCarta))) {
+				throw new RegraJogoException(RegraJogoException.OPERACAO_CARGA_INVALIDA,
+						"Carta de carga não está entre as cartas reveladas: " + opcao);
+			}
+		}
+	}
+
+	private static String extrairIdCartaOperacao(String opcao) {
+		if (opcao.startsWith(OPCAO_DESCARTAR_CARGA)) {
+			return opcao.substring(OPCAO_DESCARTAR_CARGA.length());
+		}
+		if (opcao.startsWith(OPCAO_TROCAR_CARGA)) {
+			return opcao.substring(OPCAO_TROCAR_CARGA.length());
+		}
+		return null;
+	}
+
+	private void aplicarOperacaoCarga(AtaqueMercante ataque, String opcao) {
+		if (OPCAO_ADICIONAR_CARGA.equals(opcao)) {
+			Carta nova = preparacao.comprarCartaCarga().orElseThrow(
+					() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+							"Sem cartas de carga para adicionar"));
+			ataque.cartas.add(nova);
+			return;
+		}
+		String idCarta = extrairIdCartaOperacao(opcao);
+		if (idCarta == null) {
+			throw new RegraJogoException(RegraJogoException.OPERACAO_CARGA_INVALIDA,
+					"Operação de carga desconhecida: " + opcao);
+		}
+		for (int i = 0; i < ataque.cartas.size(); i++) {
+			Carta carta = ataque.cartas.get(i);
+			if (!carta.id().equals(idCarta)) {
+				continue;
+			}
+			if (opcao.startsWith(OPCAO_DESCARTAR_CARGA)) {
+				ataque.cartas.remove(i);
+				preparacao.descartarCartaCarga(carta);
+				return;
+			}
+			if (opcao.startsWith(OPCAO_TROCAR_CARGA)) {
+				Carta nova = preparacao.comprarCartaCarga().orElseThrow(
+						() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+								"Sem cartas de carga para trocar"));
+				ataque.cartas.set(i, nova);
+				preparacao.descartarCartaCarga(carta);
+				return;
+			}
+		}
+		throw new RegraJogoException(RegraJogoException.OPERACAO_CARGA_INVALIDA,
+				"Carta de carga não encontrada para a operação: " + opcao);
+	}
+
+	private void resolverAtaqueMercante(AtaqueMercante ataque) {
+		if (ataque != ataqueMercante) {
+			return;
+		}
+		ataqueMercante = null;
+		String jogadorId = ataque.jogadorId;
+		Map<LocalImpacto, Integer> impactos = new EnumMap<>(LocalImpacto.class);
+		int fuga = 0;
+		int ouroSaque = 0;
+		int cargasRestantes = 0;
+		for (Carta carta : ataque.cartas) {
+			DetalhesCarta detalhes = carta.detalhes();
+			fuga += detalhes.iconeFuga();
+			ouroSaque += detalhes.saqueOuro();
+			cargasRestantes++;
+			for (LocalImpacto local : LocalImpacto.values()) {
+				int icones = detalhes.impacto(local);
+				if (icones > 0) {
+					impactos.merge(local, icones, Integer::sum);
+				}
+			}
+		}
+		for (Map.Entry<LocalImpacto, Integer> entrada : impactos.entrySet()) {
+			definirDano(jogadorId, entrada.getKey(), danoDe(jogadorId, entrada.getKey()) + entrada.getValue());
+		}
+		List<String> locaisDestruidos = new ArrayList<>();
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (localDestruido(jogadorId, local)) {
+				locaisDestruidos.add(local.name());
+			}
+		}
+		boolean cascoDestruido = locaisDestruidos.contains(LocalImpacto.CASCO.name());
+		Navio navio = preparacao.navio(jogadorId);
+		int manobrabilidade = navio == null ? 0 : navio.manobrabilidade();
+		boolean mercadorEscapou = fuga >= manobrabilidade;
+		boolean sucesso = !mercadorEscapou && locaisDestruidos.isEmpty();
+		int ouroRecebido = 0;
+		List<Carga> cargasMantidas = new ArrayList<>();
+		int cargasDescartadas = 0;
+		if (sucesso) {
+			ouroRecebido = ouroSaque;
+			if (ouroRecebido > 0) {
+				definirOuro(jogadorId, ouroDe(jogadorId) + ouroRecebido);
+			}
+			List<Carga> cargaAtual = cargaDe(jogadorId);
+			int capacidade = capacidadeDeCarga(jogadorId);
+			int espacoLivre = Math.max(0, capacidade - cargaAtual.size());
+			for (Carta carta : ataque.cartas) {
+				if (cargasMantidas.size() < espacoLivre) {
+					cargasMantidas.add(new Carga(carta.id(), mercadoriaDaCargaId(carta.id())));
+				} else {
+					cargasDescartadas++;
+					preparacao.descartarCartaCarga(carta);
+				}
+			}
+			if (!cargasMantidas.isEmpty()) {
+				List<Carga> novaCarga = new ArrayList<>(cargaAtual);
+				novaCarga.addAll(cargasMantidas);
+				definirCarga(jogadorId, novaCarga);
+			}
+		} else {
+			for (Carta carta : ataque.cartas) {
+				cargasDescartadas++;
+				preparacao.descartarCartaCarga(carta);
+			}
+		}
+		if (sucesso && ouroRecebido >= 12) {
+			concederGloriaPublica(jogadorId, MotivoGloria.SAQUE_MERCANTE);
+		}
+		StringBuilder detalhe = new StringBuilder("Ataque mercante em ").append(ataque.zonaId).append(": ");
+		if (sucesso) {
+			detalhe.append("SAQUE com sucesso, ").append(ouroRecebido).append(" ouros e ")
+					.append(cargasMantidas.size()).append(" carga(s) guardada(s)");
+		} else if (mercadorEscapou) {
+			detalhe.append("mercador escapou (fuga ").append(fuga).append(" >= manobrabilidade ")
+					.append(manobrabilidade).append(")");
+		} else {
+			detalhe.append("ataque sem saque: local destruído (")
+					.append(String.join(", ", locaisDestruidos)).append(")");
+		}
+		if (!impactos.isEmpty()) {
+			List<String> partes = new ArrayList<>();
+			for (Map.Entry<LocalImpacto, Integer> entrada : impactos.entrySet()) {
+				partes.add(entrada.getKey().name() + "+" + entrada.getValue());
+			}
+			detalhe.append("; impactos aplicados: ").append(String.join(", ", partes));
+		}
+		if (cascoDestruido) {
+			detalhe.append("; casco destruído (morte do capitão: sucessão na fase 12)");
+		}
+		if (cargasDescartadas > 0) {
+			detalhe.append("; cargas descartadas: ").append(cargasDescartadas);
+		}
+		registrarEventoPublico(jogadorId, "ATAQUE_MERCANTE", detalhe.toString());
+		StringBuilder privado = new StringBuilder(detalhe);
+		if (sucesso) {
+			privado.append("; ouro total ").append(ouroDe(jogadorId));
+			if (ouroRecebido >= 12) {
+				privado.append("; glória +1 por saque >= 12 ouros");
+			}
+		}
+		privado.append("; cartas restantes: ").append(cargasRestantes);
+		registrarMensagemPrivada(jogadorId, privado.toString());
+		versao++;
 	}
 
 	private ResultadoAcao executarAcaoPorto(String jogadorId, long sequencia, JsonObject comando) {
@@ -1642,13 +2223,18 @@ public final class Partida {
 	}
 
 	private TestePericia executarTestePericia(String jogadorId, Pericia pericia, String contexto) {
+		return executarTestePericiaCriterio(jogadorId, pericia, contexto, TestePericia.Criterio.SUCESSO);
+	}
+
+	private TestePericia executarTestePericiaCriterio(String jogadorId, Pericia pericia, String contexto,
+			TestePericia.Criterio criterio) {
 		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
 		int valorPericia = capitao == null ? 0 : capitao.valor(pericia);
 		List<TestePericia.Modificador> modificadores = ganchos.modificadoresTeste(this, jogadorId, pericia,
 				contexto);
 		String idTeste = "T" + (proximoTesteId++);
 		TestePericia teste = TestePericia.executar(idTeste, jogadorId, pericia, valorPericia, modificadores,
-				TestePericia.Criterio.SUCESSO, contexto, dado);
+				criterio, contexto, dado);
 		testesPericia.add(teste);
 		return teste;
 	}
@@ -2247,6 +2833,7 @@ public final class Partida {
 		}
 		decisaoPendente = new DecisaoPendente(idDecisao, jogadorId, descricao, opcoes == null ? List.of() : opcoes);
 		continuacaoDecisao = null;
+		validadorDecisao = null;
 		versao++;
 	}
 
@@ -2264,6 +2851,7 @@ public final class Partida {
 		}
 		decisaoPendente = janela.decisaoPendente();
 		Consumer<String> continuacao = janela.continuacao();
+		validadorDecisao = janela.validador();
 		continuacaoDecisao = opcao -> {
 			continuacao.accept(opcao);
 			if (aposResolver != null && !encerrada && decisaoPendente == null) {
@@ -2286,6 +2874,7 @@ public final class Partida {
 		Consumer<String> continuacao = continuacaoDecisao;
 		decisaoPendente = null;
 		continuacaoDecisao = null;
+		validadorDecisao = null;
 		versao++;
 		if (continuacao != null) {
 			continuacao.accept("");
@@ -2624,9 +3213,10 @@ public final class Partida {
 		rodadaAtual = nova;
 		turnoAtual = null;
 		versao++;
-		boolean reposicao = ganchos.verificarTrilhaMercadores(this, numero);
+		boolean reposicaoHook = ganchos.verificarTrilhaMercadores(this, numero);
+		boolean reposicao = reposicaoHook || (tabuleiro != null && tabuleiro.reporMercadores());
 		nova.registrarEtapa(Rodada.Etapa.VERIFICAR_TRILHA_MERCADORES,
-				reposicao ? "reposicao_solicitada" : "");
+				reposicao ? (reposicaoHook ? "reposicao_solicitada" : "reposicao_realizada") : "");
 		Optional<Carta> evento = preparacao.comprarCarta(TipoCarta.EVENTO);
 		if (evento.isEmpty()) {
 			nova.registrarEtapa(Rodada.Etapa.COMPRAR_EVENTO, "sem_carta");
@@ -2864,6 +3454,170 @@ public final class Partida {
 		}
 		tabuleiro.definirRecompensa(jogadorId, nacao, nivel);
 		versao++;
+	}
+
+	/**
+	 * Recebe recompensa por iniciar combate contra um alvo não pirata (inclusive
+	 * ataque mercante). Piratas não geram nova recompensa por essa ação.
+	 */
+	public synchronized int registrarRecompensaPorAcaoHostil(String agressorId, String alvoId, Nacao nacao) {
+		validarJogador(agressorId);
+		if (alvoId != null && !alvoId.isBlank() && jogadores.contains(alvoId) && ehPirata(alvoId)) {
+			return tabuleiro == null ? 0 : tabuleiro.recompensa(agressorId, nacao);
+		}
+		return adicionarRecompensa(agressorId, nacao, 1, "ACAO_HOSTIL");
+	}
+
+	/** Derrotar uma embarcação naval gera outra recompensa da nação da embarcação. */
+	public synchronized int registrarRecompensaPorDerrotaNaval(String vencedorId, Nacao nacaoEmbarcacao) {
+		validarJogador(vencedorId);
+		return adicionarRecompensa(vencedorId, nacaoEmbarcacao, 1, "DERROTA_NAVAL");
+	}
+
+	public synchronized int adicionarRecompensa(String jogadorId, Nacao nacao, int pontos, String motivo) {
+		validarJogador(jogadorId);
+		if (tabuleiro == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO, "A partida não possui tabuleiro");
+		}
+		if (nacao == null || nacao == Nacao.DESCONHECIDA) {
+			throw new RegraJogoException(RegraJogoException.RECOMPENSA_INVALIDA,
+					"Recompensa exige uma nação confirmada");
+		}
+		if (pontos <= 0) {
+			return tabuleiro.recompensa(jogadorId, nacao);
+		}
+		int novo = tabuleiro.adicionarRecompensa(jogadorId, nacao, pontos);
+		registrarEventoPublico(jogadorId, "RECOMPENSA",
+				"Recompensa " + nacao.name() + " +" + pontos + " (" + motivo + "); nível " + novo
+						+ " (máximo " + LIMITE_RECOMPENSA_POR_NACAO + ")");
+		registrarMensagemPrivada(jogadorId,
+				"Recompensa " + nacao.name() + " agora nível " + novo + " (" + motivo + ")");
+		versao++;
+		return novo;
+	}
+
+	/** Perdão/redução de recompensa; ao chegar a zero a respectiva recompensa é retirada. */
+	public synchronized int removerRecompensa(String jogadorId, Nacao nacao, int pontos) {
+		validarJogador(jogadorId);
+		if (tabuleiro == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO, "A partida não possui tabuleiro");
+		}
+		if (nacao == null) {
+			throw new RegraJogoException(RegraJogoException.RECOMPENSA_INVALIDA,
+					"Nacionalidade da recompensa é obrigatória");
+		}
+		int novo = tabuleiro.removerRecompensa(jogadorId, nacao, Math.max(0, pontos));
+		registrarEventoPublico(jogadorId, "RECOMPENSA",
+				"Recompensa " + nacao.name() + " reduzida para nível " + novo);
+		versao++;
+		return novo;
+	}
+
+	public synchronized boolean ehPirata(String jogadorId) {
+		validarJogador(jogadorId);
+		return tabuleiro != null && tabuleiro.ehPirata(jogadorId);
+	}
+
+	/**
+	 * Prêmio por derrotar um jogador pirata: 5 ouros por nível de recompensa
+	 * elegível. A elegibilidade exclui nações em guerra com a nacionalidade do
+	 * vencedor (regra provisória até confirmação da seção 19).
+	 */
+	public synchronized int concederPremioDerrotaJogadorPirata(String vencedorId, String derrotadoId) {
+		validarJogador(vencedorId);
+		validarJogador(derrotadoId);
+		if (!ehPirata(derrotadoId)) {
+			return 0;
+		}
+		int niveisElegiveis = 0;
+		for (Nacao nacao : Nacao.values()) {
+			if (nacao == Nacao.DESCONHECIDA) {
+				continue;
+			}
+			int nivel = tabuleiro == null ? 0 : tabuleiro.recompensa(derrotadoId, nacao);
+			if (nivel > 0 && premioElegivel(vencedorId, nacao)) {
+				niveisElegiveis += nivel;
+			}
+		}
+		int premio = niveisElegiveis * VALOR_PREMIO_POR_NIVEL;
+		if (premio > 0) {
+			definirOuro(vencedorId, ouroDe(vencedorId) + premio);
+			registrarEventoPublico(vencedorId, "PREMIO",
+					"Prêmio por derrotar o pirata " + derrotadoId + ": " + premio + " ouros ("
+							+ niveisElegiveis + " nível(is) elegível(is))");
+			registrarMensagemPrivada(vencedorId, "Prêmio recebido: " + premio + " ouros");
+			versao++;
+		}
+		return premio;
+	}
+
+	/**
+	 * Prêmio por derrotar NPC pirata: 5 ouros por escuna ou 15 por fragata,
+	 * exclusivo para vencedor não pirata.
+	 */
+	public synchronized int concederPremioDerrotaNpcPirata(String vencedorId, TipoNavio tipoNpc) {
+		validarJogador(vencedorId);
+		if (ehPirata(vencedorId) || tipoNpc == null) {
+			return 0;
+		}
+		int premio = switch (tipoNpc) {
+			case ESCUNA -> VALOR_PREMIO_NPC_ESCUNA;
+			case FRAGATA -> VALOR_PREMIO_NPC_FRAGATA;
+			default -> 0;
+		};
+		if (premio > 0) {
+			definirOuro(vencedorId, ouroDe(vencedorId) + premio);
+			registrarEventoPublico(vencedorId, "PREMIO",
+					"Prêmio por derrotar NPC pirata (" + tipoNpc.name() + "): " + premio + " ouros");
+			registrarMensagemPrivada(vencedorId,
+					"Prêmio por NPC pirata " + tipoNpc.name() + ": " + premio + " ouros");
+			versao++;
+		}
+		return premio;
+	}
+
+	private boolean premioElegivel(String vencedorId, Nacao nacaoPagadora) {
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(vencedorId);
+		if (capitao == null || capitao.nacionalidade() == null
+				|| capitao.nacionalidade() == Nacao.DESCONHECIDA) {
+			return true;
+		}
+		return !emGuerra(capitao.nacionalidade(), nacaoPagadora);
+	}
+
+	public synchronized void definirGuerra(Nacao primeira, Nacao segunda) {
+		if (primeira == null || segunda == null || primeira == Nacao.DESCONHECIDA
+				|| segunda == Nacao.DESCONHECIDA || primeira == segunda) {
+			throw new IllegalArgumentException("Guerra exige duas nações conhecidas e distintas");
+		}
+		guerras.computeIfAbsent(primeira, chave -> new LinkedHashSet<>()).add(segunda);
+		guerras.computeIfAbsent(segunda, chave -> new LinkedHashSet<>()).add(primeira);
+		registrarEventoPublico(jogadores.get(0), "GUERRA",
+				"Guerra entre " + primeira.name() + " e " + segunda.name());
+		versao++;
+	}
+
+	public synchronized void encerrarGuerra(Nacao primeira, Nacao segunda) {
+		if (primeira == null || segunda == null) {
+			return;
+		}
+		Set<Nacao> contraPrimeira = guerras.get(primeira);
+		if (contraPrimeira != null) {
+			contraPrimeira.remove(segunda);
+		}
+		Set<Nacao> contraSegunda = guerras.get(segunda);
+		if (contraSegunda != null) {
+			contraSegunda.remove(primeira);
+		}
+		versao++;
+	}
+
+	public synchronized boolean emGuerra(Nacao primeira, Nacao segunda) {
+		if (primeira == null || segunda == null) {
+			return false;
+		}
+		Set<Nacao> contra = guerras.get(primeira);
+		return contra != null && contra.contains(segunda);
 	}
 
 	public synchronized List<MensagemPrivada> mensagensPrivadas() {

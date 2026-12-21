@@ -33,6 +33,11 @@ public interface GanchosPartida {
 		return false;
 	}
 
+	/** Validação opcional de alvo NPC na zona do rastreio (fases 09–10). */
+	default boolean alvoNpcNaZona(Partida partida, String zonaId, String alvo) {
+		return false;
+	}
+
 	/** Modificadores válidos para um teste de perícia (fases 08–11). */
 	default List<TestePericia.Modificador> modificadoresTeste(Partida partida, String jogadorId, Pericia pericia,
 			String contexto) {
@@ -48,5 +53,11 @@ public interface GanchosPartida {
 	/** Gancho após um teste de rastrear; pode suspender para ataque/combate (fase 09). */
 	default Optional<JanelaSuspensao> aoRastrear(Partida partida, String jogadorId, TestePericia teste) {
 		return Optional.empty();
+	}
+
+	/** Gancho após rastreio bem-sucedido com alvo validado (jogador no mar ou NPC; fase 11). */
+	default Optional<JanelaSuspensao> aoRastrearAlvo(Partida partida, String jogadorId, TestePericia teste,
+			String alvo, boolean npc) {
+		return aoRastrear(partida, jogadorId, teste);
 	}
 }

@@ -279,3 +279,74 @@ duplicar a família.
   efeitos individuais das 54 cartas de glória, 25 missões e 25 rumores,
   gatilhos/janelas reativas, limites especiais (ex.: Navio fantasma) e
   conteúdo autorizado para nomes/textos continuam pendentes de conferência.
+
+## Rastreio, mercantes, recompensas e prêmios (fase 09)
+
+- **Catálogo:** o catálogo oficial continua integralmente em placeholder. A
+  `Ficha` ganhou o campo opcional `Nacao nacionalidade`, lido de
+  `<nacionalidade>` em `fichas.xml` (usado nas fixtures). As cartas de carga
+  passaram a aceitar metadados opcionais em `<detalhes>`:
+  `saque-ouro`, `fuga` e `impacto-casco|carga|mastros|tripulacao|canhoes`.
+  Sem esses metadados (ou sem efeito confirmado), o ataque mercante é
+  bloqueado com `EFEITO_PLACEHOLDER`, identificando a carta; nenhum ícone,
+  valor de ouro ou nacionalidade foi inventado. Uma ficha de mercador
+  placeholder encontrada por rastreio apenas vai para a trilha com marcação
+  pendente, sem abrir o fluxo de ataque.
+- **Rastreio:** valida alvo na mesma zona — ficha de mercador
+  (`MERCADOR`, `MERCADOR-<zona>` ou id da ficha), jogador no mar
+  (não em porto) ou NPC via gancho `GanchosPartida.alvoNpcNaZona`. Falha
+  consome a ação; o mesmo alvo não pode ser rastreado duas vezes no mesmo
+  turno; alvos distintos são permitidos. Sucesso contra jogador/NPC aciona
+  `aoRastrearAlvo`/`aoRastrear` (combate fica para a fase 11); sucesso contra
+  mercador segue o fluxo da seção 10.3 das regras. Sem preparação/tabuleiro,
+  o comando `RASTREAR` mantém o comportamento anterior dos testes de fase 06.
+- **Encontro e ataque mercante:** a ficha é removida da zona e revelada na
+  trilha de mercadores; a escolha de nacionalidade entre ficha e zona só é
+  oferecida quando a nacionalidade da zona é conhecida e diferente. A
+  nacionalidade da zona é derivada do porto da zona (`Tabuleiro.nacaoDaZona`)
+  e pode ser ajustada por `definirNacaoZona`/`definirNacaoPorto`; a regra
+  oficial de nacionalidade por zona continua pendente. Deixar partir mantém a
+  ficha na trilha sem recompensa. Atacar recebe imediatamente a recompensa da
+  nação (trilha limitada a 5), revela três cartas de carga e testa Navegação
+  (cada sucesso é gasto um por vez em adicionar, descartar ou trocar uma
+  carta; a decisão pode parar antes de gastar todos). Armas especiais
+  possuem apenas a conversão genérica de uma falha em um sucesso por ficha
+  gasta; os efeitos individuais das 12 armas seguem pendentes da fase 11.
+  Impactos são aplicados nas cartas restantes mesmo com fuga; fuga ≥
+  manobrabilidade faz o mercador escapar; êxito exige mercador não escapar e
+  nenhum local do atacante destruído. No êxito, ouro é somado, cargas
+  restantes são guardadas até a capacidade livre e saque ≥ 12 ouros concede
+  glória (`SAQUE_MERCANTE`). A escolha manual de quais cargas guardar quando
+  excedem a capacidade fica pendente: a ordem das cartas é usada como padrão
+  determinístico. Casco destruído é registrado e causa morte, cuja sucessão
+  pertence à fase 12.
+- **Trilha e reposição de mercadores:** `Tabuleiro` mantém a trilha de fichas
+  encontradas e a reposição no início da rodada, antes do evento, somente
+  quando há oito ou mais fichas na trilha; as fichas são embaralhadas sem
+  olhar (`Aleatoriedade`) e recolocadas uma por zona vazia. A oitava ficha
+  colocada no meio da rodada não dispara reposição imediata. A visão pública
+  informa `fichasNaTrilhaMercadores` e `mercadoresNaTrilha` (ficha revelada);
+  a posição das fichas em zonas continua virada para baixo.
+- **Recompensas e prêmios:** trilhas públicas por nação com máximo 5
+  (`LIMITE_RECOMPENSA_POR_NACAO`); ao chegar a zero a recompensa é retirada.
+  Um jogador com ao menos uma recompensa é considerado pirata. Ações hostis
+  contra não pirata (incluindo ataque mercante), derrota naval e ataque
+  mercante geram recompensa; `removerRecompensa` cobre perdão/redução. Os
+  prêmios são calculados separadamente: 5 ouros por nível de recompensa
+  elegível ao derrotar jogador pirata e 5/15 ouros ao derrotar NPC pirata
+  escuna/fragata (somente vencedor não pirata). A elegibilidade de prêmio por
+  guerra usa uma regra provisória: exclui nações em guerra com a
+  nacionalidade do vencedor (`definirGuerra`/`encerrarGuerra`); a seção 19
+  ainda exige confirmação das restrições oficiais da nação pagadora e da
+  guerra em vigor. A trilha pública segue marcada como `placeholder=true`
+  porque os valores/posições das 20 fichas oficiais de recompensa continuam
+  pendentes.
+- **Portos:** a proibição por recompensa continua usando a nacionalidade do
+  porto com exceção do porto de origem e de `excecaoPortoProibido`. Port Royal
+  passou a ser reconhecido como exceção pelo id/nome (`port royal`); a regra
+  específica de Port Royal e demais situações dependem do mapa oficial.
+- **Bloqueios mantidos:** nacionalidades e efeitos das 17 fichas de mercador,
+  inventário e ícones das 64 cartas de carga, efeitos individuais das armas
+  especiais, nacionalidades oficiais das zonas, regra exata de Port Royal,
+  restrições de guerra para prêmios, hostilidade de NPCs (fase 10) e sucessão
+  por casco destruído (fase 12).

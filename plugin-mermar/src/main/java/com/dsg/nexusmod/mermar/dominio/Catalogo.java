@@ -303,6 +303,14 @@ public final class Catalogo {
 		Element detalhes = encontrados.get(0);
 		String contexto = "carta " + item.getAttribute("id");
 		boolean placeholder = booleanoAtributoOpcional(detalhes, "placeholder", false);
+		Map<LocalImpacto, Integer> impactos = new EnumMap<>(LocalImpacto.class);
+		for (LocalImpacto local : LocalImpacto.values()) {
+			int valor = inteiroAtributoOpcional(detalhes,
+					"impacto-" + local.name().toLowerCase(Locale.ROOT), 0, contexto);
+			if (valor > 0) {
+				impactos.put(local, valor);
+			}
+		}
 		return new DetalhesCarta(
 				atributoOpcional(detalhes, "local"),
 				atributoOpcional(detalhes, "local-conclusao"),
@@ -317,7 +325,10 @@ public final class Catalogo {
 				booleanoAtributoOpcional(detalhes, "manter-visivel", false),
 				booleanoAtributoOpcional(detalhes, "permite-outro-rumor", false),
 				janelasAtributo(detalhes, contexto),
-				enumAtributoOpcional(detalhes, "especialista", TipoEspecialista.class, contexto));
+				enumAtributoOpcional(detalhes, "especialista", TipoEspecialista.class, contexto),
+				impactos,
+				inteiroAtributoOpcional(detalhes, "saque-ouro", 0, contexto),
+				inteiroAtributoOpcional(detalhes, "fuga", 0, contexto));
 	}
 
 	private static Set<ContextoUso> janelasAtributo(Element elemento, String contexto) {
@@ -392,7 +403,17 @@ public final class Catalogo {
 			for (Element item : filhos(familia, "item")) {
 				String id = registrarId(ids, item, ARQUIVO_FICHAS);
 				boolean placeholder = itemPlaceholder(item);
-				itens.add(new Ficha(id, tipo, textoFilho(item, "descricao"), placeholder));
+				Nacao nacionalidade = Nacao.DESCONHECIDA;
+				String textoNacionalidade = textoFilhoOpcional(item, "nacionalidade");
+				if (!textoNacionalidade.isBlank()) {
+					try {
+						nacionalidade = Nacao.valueOf(textoNacionalidade.toUpperCase(Locale.ROOT));
+					} catch (IllegalArgumentException e) {
+						throw new IllegalStateException(
+								"Nacionalidade inválida na ficha " + id + ": " + textoNacionalidade, e);
+					}
+				}
+				itens.add(new Ficha(id, tipo, textoFilho(item, "descricao"), placeholder, nacionalidade));
 				if (tipo == TipoFicha.DEMANDA) {
 					String mercadoria = textoFilhoOpcional(item, "mercadoria");
 					if (!mercadoria.isEmpty()) {

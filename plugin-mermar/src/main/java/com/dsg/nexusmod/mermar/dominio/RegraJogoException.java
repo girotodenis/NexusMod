@@ -65,6 +65,11 @@ public final class RegraJogoException extends RuntimeException {
 	public static final String ESPECIALISTA_INVALIDO = "ESPECIALISTA_INVALIDO";
 	public static final String ESPECIALISTA_DUPLICADO = "ESPECIALISTA_DUPLICADO";
 	public static final String ESPECIALISTA_PORTO_INVALIDO = "ESPECIALISTA_PORTO_INVALIDO";
+	public static final String ALVO_INVALIDO = "ALVO_INVALIDO";
+	public static final String LOCAL_DESTRUIDO = "LOCAL_DESTRUIDO";
+	public static final String ATAQUE_MERCANTE_INVALIDO = "ATAQUE_MERCANTE_INVALIDO";
+	public static final String OPERACAO_CARGA_INVALIDA = "OPERACAO_CARGA_INVALIDA";
+	public static final String RECOMPENSA_INVALIDA = "RECOMPENSA_INVALIDA";
 
 	private final String codigo;
 

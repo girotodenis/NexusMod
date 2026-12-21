@@ -1,8 +1,11 @@
 package com.dsg.nexusmod.mermar.dominio;
 
 import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -18,10 +21,11 @@ import com.dsg.nexusmod.json.JsonValue;
 public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor acaoRumor, Pericia pericia,
 		TipoConclusaoMissao conclusaoMissao, int recompensaOuro, EfeitoCarta efeito, boolean placeholder,
 		boolean revelarAoInvestigar, boolean manterVisivelAposInvestigar, boolean permiteOutroRumor,
-		Set<ContextoUso> janelas, TipoEspecialista especialista) {
+		Set<ContextoUso> janelas, TipoEspecialista especialista, Map<LocalImpacto, Integer> impactos,
+		int saqueOuro, int iconeFuga) {
 
 	private static final DetalhesCarta PENDENTE = new DetalhesCarta("", "", null, null, null, 0,
-			EfeitoCarta.pendente(), true, false, false, false, Set.of(), null);
+			EfeitoCarta.pendente(), true, false, false, false, Set.of(), null, Map.of(), 0, 0);
 
 	public DetalhesCarta {
 		local = local == null ? "" : local.trim();
@@ -30,10 +34,37 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		if (recompensaOuro < 0) {
 			throw new IllegalArgumentException("Recompensa em ouros não pode ser negativa: " + recompensaOuro);
 		}
+		if (saqueOuro < 0) {
+			throw new IllegalArgumentException("Saque em ouros não pode ser negativo: " + saqueOuro);
+		}
+		if (iconeFuga < 0) {
+			throw new IllegalArgumentException("Ícone de fuga não pode ser negativo: " + iconeFuga);
+		}
 		janelas = janelas == null ? Set.of() : Set.copyOf(new LinkedHashSet<>(janelas));
+		EnumMap<LocalImpacto, Integer> copiaImpactos = new EnumMap<>(LocalImpacto.class);
+		if (impactos != null) {
+			for (Map.Entry<LocalImpacto, Integer> entrada : impactos.entrySet()) {
+				if (entrada.getKey() == null || entrada.getValue() == null || entrada.getValue() < 0) {
+					throw new IllegalArgumentException("Ícone de impacto inválido");
+				}
+				if (entrada.getValue() > 0) {
+					copiaImpactos.put(entrada.getKey(), entrada.getValue());
+				}
+			}
+		}
+		impactos = Collections.unmodifiableMap(copiaImpactos);
 		if (placeholder && efeito.confirmado()) {
 			throw new IllegalArgumentException("Detalhes placeholder não podem declarar efeito confirmado");
 		}
+	}
+
+	public DetalhesCarta(String local, String localConclusao, TipoAcaoRumor acaoRumor, Pericia pericia,
+			TipoConclusaoMissao conclusaoMissao, int recompensaOuro, EfeitoCarta efeito, boolean placeholder,
+			boolean revelarAoInvestigar, boolean manterVisivelAposInvestigar, boolean permiteOutroRumor,
+			Set<ContextoUso> janelas, TipoEspecialista especialista) {
+		this(local, localConclusao, acaoRumor, pericia, conclusaoMissao, recompensaOuro, efeito, placeholder,
+				revelarAoInvestigar, manterVisivelAposInvestigar, permiteOutroRumor, janelas, especialista, Map.of(),
+				0, 0);
 	}
 
 	public static DetalhesCarta pendente() {
@@ -56,7 +87,11 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		return !local.isEmpty() || !localConclusao.isEmpty() || acaoRumor != null || pericia != null
 				|| conclusaoMissao != null || recompensaOuro > 0 || !efeito.estaPendente() || !placeholder
 				|| revelarAoInvestigar || manterVisivelAposInvestigar || permiteOutroRumor || !janelas.isEmpty()
-				|| especialista != null;
+				|| especialista != null || !impactos.isEmpty() || saqueOuro > 0 || iconeFuga > 0;
+	}
+
+	public int impacto(LocalImpacto local) {
+		return local == null ? 0 : impactos.getOrDefault(local, 0);
 	}
 
 	public JsonObject paraJson() {
@@ -90,6 +125,20 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 			List<JsonValue> valores = janelas.stream()
 					.map(janela -> (JsonValue) new com.dsg.nexusmod.json.JsonString(janela.name())).toList();
 			builder.put("janelas", JsonArray.of(valores.toArray(JsonValue[]::new)));
+		}
+		if (saqueOuro > 0) {
+			builder.put("saqueOuro", BigDecimal.valueOf(saqueOuro));
+		}
+		if (iconeFuga > 0) {
+			builder.put("iconeFuga", BigDecimal.valueOf(iconeFuga));
+		}
+		if (!impactos.isEmpty()) {
+			JsonObject.Builder impactosJson = JsonObject.builder();
+			for (Map.Entry<LocalImpacto, Integer> entrada : impactos.entrySet()) {
+				impactosJson.put(entrada.getKey().name().toLowerCase(java.util.Locale.ROOT),
+						BigDecimal.valueOf(entrada.getValue()));
+			}
+			builder.put("impactos", impactosJson.build());
 		}
 		return builder.build();
 	}

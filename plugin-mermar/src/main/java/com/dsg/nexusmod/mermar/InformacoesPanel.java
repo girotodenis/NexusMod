@@ -212,7 +212,9 @@ final class InformacoesPanel extends JPanel {
 		texto.append("\nRecompensas: ").append(mapaValores(recompensas));
 
 		int mercadores = mesa.getArray("trilhaMercadores").map(JsonArray::size).orElse(0);
-		texto.append("\nMercadores: ").append(mercadores).append(" zonas (virados para baixo)");
+		int fichasNaTrilha = numeroInteiro(mesa, "fichasNaTrilhaMercadores");
+		texto.append("\nMercadores: ").append(mercadores).append(" zonas (virados para baixo)")
+				.append(" | na trilha: ").append(fichasNaTrilha);
 
 		JsonObject reservas = mesa.getObject("reservas").orElse(JsonObject.empty());
 		if (!reservas.isEmpty()) {
