@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -998,11 +999,16 @@ final class AcoesPanel extends JPanel {
 		}
 	}
 
+	private boolean podeAgirAgora() {
+		boolean emPartida = enviador != null && !meuId.isBlank() && !encerrada;
+		return emPartida && meuTurno && !decisaoMinha
+				&& payload.getString("aguardandoJogador").orElse("").isBlank();
+	}
+
 	private void habilitarControles() {
 		boolean clientePronto = enviador != null;
 		boolean emPartida = clientePronto && !meuId.isBlank() && !encerrada;
-		boolean podeAgir = emPartida && meuTurno && !decisaoMinha
-				&& payload.getString("aguardandoJogador").orElse("").isBlank();
+		boolean podeAgir = podeAgirAgora();
 		moverButton.setEnabled(podeAgir);
 		rastrearButton.setEnabled(podeAgir);
 		investigarRumorMarButton.setEnabled(podeAgir);
@@ -1291,6 +1297,81 @@ final class AcoesPanel extends JPanel {
 				.put("acao", Preparacao.ACAO_ESCOLHER_NAVIO)
 				.put("navio", tipo.name())
 				.build(), "Escolha secreta: " + tipo.rotulo());
+	}
+
+	void acionarMoverMenu(String zona, String porto) {
+		if (zona == null || zona.isBlank()) {
+			mostrarFeedback("Destino inválido para mover.", new Color(0xD9534F));
+			return;
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona.trim());
+		if (porto != null && !porto.isBlank()) {
+			comando.put("porto", porto.trim());
+		}
+		enviar(comando.build(), "Mover para " + zona.trim());
+	}
+
+	void acionarRastrearMenu() {
+		enviar(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build(), "Rastrear");
+	}
+
+	void acionarPortoMenu(String atividade) {
+		selecionarAba(1);
+		if (!emPorto()) {
+			mostrarFeedback("Ação de porto exige o navio em um porto.", new Color(0xD9534F));
+			return;
+		}
+		String normalizada = atividade == null ? "" : atividade.trim().toUpperCase(Locale.ROOT);
+		switch (normalizada) {
+		case AcaoPorto.ATIVIDADE_VENDER -> {
+			portoAbas.setSelectedIndex(0);
+			prepararAtividadePortoMenu("Vender mercadoria: selecione as cargas e confirme.");
+		}
+		case AcaoPorto.ATIVIDADE_COMPRAR -> {
+			portoAbas.setSelectedIndex(1);
+			prepararAtividadePortoMenu("Comprar mercadoria: consulte a oferta e selecione as cargas.");
+		}
+		case AcaoPorto.ATIVIDADE_ESTALEIRO -> {
+			portoAbas.setSelectedIndex(2);
+			prepararAtividadePortoMenu("Estaleiro: escolha o serviço e execute.");
+		}
+		case AcaoPorto.ATIVIDADE_RECRUTAR -> {
+			portoAbas.setSelectedIndex(3);
+			enviarRecrutamento();
+		}
+		case AcaoPorto.ATIVIDADE_RUMOR -> {
+			portoAbas.setSelectedIndex(3);
+			enviarAtividadeRumor("OBTER");
+		}
+		case AcaoPorto.ATIVIDADE_MISSAO -> {
+			portoAbas.setSelectedIndex(3);
+			operacaoMissaoCombo.setSelectedItem("REIVINDICAR");
+			if (missaoCombo.getSelectedItem() == null && missaoCombo.getItemCount() > 0) {
+				missaoCombo.setSelectedIndex(0);
+			}
+			prepararAtividadePortoMenu("Reivindicar missão: confirme a missão e execute.");
+		}
+		case AcaoPorto.ATIVIDADE_ENTERRAR_OURO -> {
+			portoAbas.setSelectedIndex(4);
+			prepararAtividadePortoMenu("Enterrar ouro: informe a quantidade e confirme.");
+		}
+		default -> mostrarFeedback("Atividade de porto desconhecida: " + atividade, new Color(0xD9534F));
+		}
+	}
+
+	private void prepararAtividadePortoMenu(String instrucao) {
+		if (!portoAberto) {
+			if (podeAgirAgora() && !publica.getBoolean("acaoPortoUtilizada").orElse(false)) {
+				enviar(JsonObject.builder().put("acao", Partida.ACAO_PORTO).build(), "Abrir ação de porto");
+				mostrarFeedback("Abrindo ação de porto — " + instrucao, corNormal);
+				return;
+			}
+			mostrarFeedback("Abra a ação de porto no painel para continuar. " + instrucao, corNormal);
+			return;
+		}
+		mostrarFeedback(instrucao, corNormal);
 	}
 
 	private void enviar(JsonObject comando, String descricao) {

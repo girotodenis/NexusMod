@@ -1,0 +1,360 @@
+package com.dsg.nexusmod.mermar;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
+
+import org.junit.jupiter.api.Test;
+
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
+import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.Preparacao;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
+import com.dsg.nexusmod.mermar.rede.BarramentoRede;
+import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
+import com.dsg.nexusmod.mermar.rede.Envelope;
+import com.dsg.nexusmod.mermar.rede.TipoMensagem;
+
+class MenuAcoesFlutuanteTest {
+
+	private static final int LARGURA = 900;
+	private static final int ALTURA = 600;
+
+	private static final class AleatoriedadeFixa implements Aleatoriedade {
+
+		@Override
+		public <T> void embaralhar(List<T> lista) {
+			Collections.reverse(lista);
+		}
+
+		@Override
+		public int proximoInt(int limite) {
+			return 0;
+		}
+	}
+
+	private static Partida partida() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new AleatoriedadeFixa());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		return new Partida("M-MENU", List.of("J1", "J2"), preparacao);
+	}
+
+	private static TabuleiroPanel painelCom(Partida partida) {
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		return panel;
+	}
+
+	private static void clicarEm(TabuleiroPanel panel, double x, double y) {
+		panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0,
+				(int) Math.round(x), (int) Math.round(y), 1, false, MouseEvent.BUTTON1));
+	}
+
+	private static void moverMouse(TabuleiroPanel panel, double x, double y) {
+		panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0,
+				(int) Math.round(x), (int) Math.round(y), 0, false));
+	}
+
+	private static void abrirMenuPeloNavio(TabuleiroPanel panel) {
+		TabuleiroPanel.PosicaoNavioProprio posicao = panel.posicaoNavioProprio();
+		assertNotNull(posicao, "navio do jogador deve estar renderizado");
+		clicarEm(panel, posicao.x(), posicao.y());
+		assertTrue(panel.menuAcoes().isAberto(), "clique no próprio barco abre o menu flutuante");
+	}
+
+	private static MenuAcoesFlutuante.Layout layoutAtual(TabuleiroPanel panel) {
+		TabuleiroPanel.PosicaoNavioProprio posicao = panel.posicaoNavioProprio();
+		return panel.menuAcoes().calcularLayout(LARGURA, ALTURA, (int) Math.round(posicao.x()),
+				(int) Math.round(posicao.y()), panel.contextoMenuAtual());
+	}
+
+	private static MenuAcoesFlutuante.ItemPrincipal itemPrincipal(TabuleiroPanel panel,
+			MenuAcoesFlutuante.AcaoPrincipal acao) {
+		return layoutAtual(panel).itens().stream().filter(item -> item.acao() == acao).findFirst().orElseThrow();
+	}
+
+	private static void pairarSobrePrincipal(TabuleiroPanel panel, MenuAcoesFlutuante.AcaoPrincipal acao) {
+		MenuAcoesFlutuante.ItemPrincipal item = itemPrincipal(panel, acao);
+		moverMouse(panel, item.area().centroX(), item.area().centroY());
+	}
+
+	private static MenuAcoesFlutuante.ItemSubmenu itemSubmenu(TabuleiroPanel panel, String chave) {
+		return layoutAtual(panel).submenus().stream()
+				.filter(item -> item.destino() != null && item.destino().zona().equals(chave)
+						|| chave.equals(item.atividade()))
+				.findFirst().orElseThrow();
+	}
+
+	@Test
+	void cliqueNoBarcoAbreMenuECliqueForaFecha() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z02", "");
+		TabuleiroPanel panel = painelCom(partida);
+
+		assertFalse(panel.menuAcoes().isAberto());
+		abrirMenuPeloNavio(panel);
+
+		clicarEm(panel, 4, 4);
+		assertFalse(panel.menuAcoes().isAberto(), "clique fora do menu deve fechá-lo");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void passarMouseEmMoverListaPortoDaZonaEAdjacentes() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z02", "");
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.MOVER, panel.menuAcoes().submenuAtivo(),
+				"pairar em Mover abre a lista de destinos");
+
+		List<MenuAcoesFlutuante.ItemSubmenu> destinos = layoutAtual(panel).submenus();
+		assertTrue(destinos.stream().anyMatch(item -> item.destino() != null
+				&& "Z02".equals(item.destino().zona()) && !item.destino().porto().isBlank()),
+				"zona atual no mar oferece entrar no porto da própria zona");
+		assertTrue(destinos.stream().anyMatch(item -> item.destino() != null
+				&& "Z01".equals(item.destino().zona()) && item.destino().porto().isBlank()),
+				"Nassau é adjacente a Havana pelo mar");
+		assertTrue(destinos.stream().anyMatch(item -> item.destino() != null
+				&& "Z04".equals(item.destino().zona())), "Tortuga é adjacente a Havana pelo mar");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void clicarEmDestinoDoSubmenuMoverDisparaAcao() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z02", "");
+		TabuleiroPanel panel = painelCom(partida);
+		List<MenuAcoesFlutuante.OpcaoMover> movidos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+				movidos.add(destino);
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+
+		MenuAcoesFlutuante.ItemSubmenu destino = itemSubmenu(panel, "Z01");
+		clicarEm(panel, destino.area().centroX(), destino.area().centroY());
+
+		assertEquals(1, movidos.size());
+		assertEquals("Z01", movidos.get(0).zona());
+		assertTrue(movidos.get(0).porto().isBlank());
+		assertFalse(panel.menuAcoes().isAberto(), "menu fecha após o destino ser selecionado");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void passarMouseEmPortoListaAsSeteAtividadesEClicarDisparaOuvinte() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelCom(partida);
+		List<String> atividades = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				atividades.add(atividade);
+			}
+		});
+		abrirMenuPeloNavio(panel);
+
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.PORTO, panel.menuAcoes().submenuAtivo());
+		List<MenuAcoesFlutuante.ItemSubmenu> acoes = layoutAtual(panel).submenus();
+		assertEquals(List.of(AcaoPorto.ATIVIDADE_VENDER, AcaoPorto.ATIVIDADE_COMPRAR,
+				AcaoPorto.ATIVIDADE_ESTALEIRO, AcaoPorto.ATIVIDADE_RECRUTAR, AcaoPorto.ATIVIDADE_RUMOR,
+				AcaoPorto.ATIVIDADE_MISSAO, AcaoPorto.ATIVIDADE_ENTERRAR_OURO),
+				acoes.stream().map(MenuAcoesFlutuante.ItemSubmenu::atividade).toList());
+		assertTrue(acoes.stream().allMatch(MenuAcoesFlutuante.ItemSubmenu::habilitado),
+				"navio no porto em sua vez habilita todas as ações de porto");
+
+		MenuAcoesFlutuante.ItemSubmenu rumor = itemSubmenu(panel, AcaoPorto.ATIVIDADE_RUMOR);
+		clicarEm(panel, rumor.area().centroX(), rumor.area().centroY());
+
+		assertEquals(List.of(AcaoPorto.ATIVIDADE_RUMOR), atividades);
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void foraDaVezAcoesDoMenuFicamDesabilitadas() {
+		Partida partida = partida();
+		partida.aplicarComando("J1", partida.ultimaSequencia("J1") + 1,
+				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build());
+		TabuleiroPanel panel = painelCom(partida);
+		List<String> atividades = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				atividades.add(atividade);
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		List<MenuAcoesFlutuante.ItemSubmenu> acoes = layoutAtual(panel).submenus();
+		assertTrue(acoes.stream().noneMatch(MenuAcoesFlutuante.ItemSubmenu::habilitado));
+
+		MenuAcoesFlutuante.ItemSubmenu rumor = itemSubmenu(panel, AcaoPorto.ATIVIDADE_RUMOR);
+		clicarEm(panel, rumor.area().centroX(), rumor.area().centroY());
+		assertTrue(atividades.isEmpty(), "ação desabilitada não deve disparar o ouvinte");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void pinturaComMenuAbertoEmSubmenusFunciona() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z02", "");
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+
+		BufferedImage imagem = new BufferedImage(LARGURA, ALTURA, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+			pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+			panel.paint(g);
+			pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		assertTrue(panel.menuAcoes().isAberto());
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.PORTO, panel.menuAcoes().submenuAtivo());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void layoutMantemMenuDentroDoPainelPertoDasBordas() {
+		TabuleiroPanel panel = new TabuleiroPanel();
+		MenuAcoesFlutuante menu = panel.menuAcoes();
+		menu.abrir();
+		MenuAcoesFlutuante.Contexto contexto = new MenuAcoesFlutuante.Contexto(true, true, null,
+				List.of(new MenuAcoesFlutuante.OpcaoMover("Z01", "", "Nassau", "Mar")));
+		for (int[] ancora : new int[][] { { 3, 3 }, { LARGURA - 3, 3 }, { 3, ALTURA - 3 }
+				, { LARGURA - 3, ALTURA - 3 } }) {
+			MenuAcoesFlutuante.Layout layout = menu.calcularLayout(LARGURA, ALTURA, ancora[0], ancora[1],
+					contexto);
+			MenuAcoesFlutuante.Retangulo caixa = layout.caixaPrincipal();
+			assertTrue(caixa.x() >= 0 && caixa.y() >= 0 && caixa.x() + caixa.largura() <= LARGURA
+					&& caixa.y() + caixa.altura() <= ALTURA, "menu principal deve caber no painel");
+		}
+		menu.fechar();
+	}
+
+	private static JsonObject aguardarComando(List<JsonObject> enviados, Predicate<JsonObject> condicao) {
+		long prazo = System.nanoTime() + 2_000_000_000L;
+		while (System.nanoTime() < prazo) {
+			for (JsonObject comando : enviados) {
+				if (condicao.test(comando)) {
+					return comando;
+				}
+			}
+			try {
+				Thread.sleep(5);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new AssertionError(e);
+			}
+		}
+		throw new AssertionError("Comando não enviado; enviados=" + enviados);
+	}
+
+	@Test
+	void painelDeAcoesExecutaOsComandosDoMenu() {
+		Partida partida = partida();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		acoes.atualizar(partida.visaoPara("J1"));
+
+		acoes.acionarMoverMenu("Z01", "");
+		JsonObject mover = aguardarComando(enviados,
+				comando -> Partida.ACAO_MOVER.equals(comando.getString("acao").orElse("")));
+		assertEquals("Z01", mover.getString("zona").orElse(""));
+		assertTrue(mover.getString("porto").isEmpty());
+
+		enviados.clear();
+		acoes.acionarRastrearMenu();
+		aguardarComando(enviados,
+				comando -> Partida.ACAO_RASTREAR.equals(comando.getString("acao").orElse("")));
+
+		enviados.clear();
+		acoes.acionarPortoMenu(AcaoPorto.ATIVIDADE_RUMOR);
+		JsonObject rumor = aguardarComando(enviados,
+				comando -> Partida.ACAO_PORTO.equals(comando.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_RUMOR.equals(comando.getString("atividade").orElse("")));
+		assertEquals("OBTER", rumor.getString("operacao").orElse(""));
+		acoes.abas().setSelectedIndex(0);
+	}
+
+	@Test
+	void cliqueNoMenuFlutuanteEnviaComandoPeloPainelDeAcoesDaTela() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partida();
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu rumor = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_RUMOR);
+		clicarEm(tabuleiro, rumor.area().centroX(), rumor.area().centroY());
+
+		JsonObject comando = aguardarComando(enviados,
+				candidato -> Partida.ACAO_PORTO.equals(candidato.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_RUMOR.equals(candidato.getString("atividade").orElse("")));
+		assertEquals("OBTER", comando.getString("operacao").orElse(""));
+		controller.onDispose();
+		estado.encerrar();
+	}
+}

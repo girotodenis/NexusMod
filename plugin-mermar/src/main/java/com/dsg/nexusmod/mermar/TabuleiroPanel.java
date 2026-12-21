@@ -4,6 +4,7 @@ import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Composite;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -11,6 +12,8 @@ import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
@@ -28,6 +31,7 @@ import java.util.Set;
 
 import javax.imageio.ImageIO;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import org.slf4j.Logger;
@@ -177,6 +181,13 @@ public class TabuleiroPanel extends JPanel {
 	private final List<PortoRender> portosRender = new ArrayList<>();
 	private final List<NavioRender> naviosRender = new ArrayList<>();
 	private List<String> jogadoresOrdem = List.of();
+	private final MenuAcoesFlutuante menuAcoes = new MenuAcoesFlutuante();
+	private MenuAcoesFlutuante.Ouvinte ouvinteMenuAcoes;
+	private String meuJogadorId = "";
+	private boolean partidaEncerrada;
+	private String jogadorAtivo = "";
+	private int acoesRestantes;
+	private String aguardandoJogador = "";
 
 	private double distanciaPercorrida;
 	private BufferedImage cacheMapa;
@@ -231,7 +242,43 @@ public class TabuleiroPanel extends JPanel {
 
 		timer = new Timer(INTERVALO_MS, e -> avancarQuadro());
 		timer.setCoalesce(true);
+		MouseAdapter interacao = new MouseAdapter() {
+			@Override
+			public void mousePressed(MouseEvent e) {
+				tratarCliqueMenu(e);
+			}
+
+			@Override
+			public void mouseMoved(MouseEvent e) {
+				tratarMovimentoMenu(e);
+			}
+
+			@Override
+			public void mouseExited(MouseEvent e) {
+				if (menuAcoes.isAberto()) {
+					menuAcoes.limparHover();
+					repaint();
+				}
+			}
+		};
+		addMouseListener(interacao);
+		addMouseMotionListener(interacao);
 		inicializarMapaPadrao();
+	}
+
+	void definirOuvinteMenuAcoes(MenuAcoesFlutuante.Ouvinte ouvinte) {
+		this.ouvinteMenuAcoes = ouvinte;
+	}
+
+	void fecharMenuAcoes() {
+		if (menuAcoes.isAberto()) {
+			menuAcoes.fechar();
+			repaint();
+		}
+	}
+
+	MenuAcoesFlutuante menuAcoes() {
+		return menuAcoes;
 	}
 
 	public void iniciarAnimacao() {
@@ -347,6 +394,11 @@ public class TabuleiroPanel extends JPanel {
 			return;
 		}
 		final JsonObject mesa = visaoPublica.getObject("tabuleiro").orElse(visaoPublica);
+		meuJogadorId = jogadorId == null ? "" : jogadorId;
+		partidaEncerrada = "ENCERRADA".equalsIgnoreCase(visaoPublica.getString("estado").orElse(""));
+		jogadorAtivo = visaoPublica.getString("jogadorAtivo").orElse("");
+		aguardandoJogador = visaoPublica.getString("aguardandoJogador").orElse("");
+		acoesRestantes = visaoPublica.getNumber("acoesRestantes").map(numero -> numero.intValue()).orElse(0);
 		mapaPlaceholder = mesa.getBoolean("mapaPlaceholder").orElse(true);
 		avisoMapa = mesa.getString("avisoMapa").orElse(Tabuleiro.AVISO_MAPA_PLACEHOLDER);
 		List<String> ordemJogadores = new ArrayList<>();
@@ -440,12 +492,21 @@ public class TabuleiroPanel extends JPanel {
 		});
 		naviosRender.clear();
 		naviosRender.addAll(novosNavios);
+		if (menuAcoes.isAberto() && naviosRender.stream().noneMatch(NavioRender::proprio)) {
+			menuAcoes.fechar();
+		}
 		cacheMapa = null;
 		repaint();
 	}
 
 	public void limparVisao() {
 		jogadoresOrdem = List.of();
+		meuJogadorId = "";
+		partidaEncerrada = false;
+		jogadorAtivo = "";
+		aguardandoJogador = "";
+		acoesRestantes = 0;
+		menuAcoes.fechar();
 		inicializarMapaPadrao();
 		repaint();
 	}
@@ -482,9 +543,17 @@ public class TabuleiroPanel extends JPanel {
 		try {
 			aplicarHints(g2);
 			g2.drawImage(obterMapaCacheado(largura, altura), 0, 0, null);
-			desenharNavios(g2, largura, altura);
+			List<NavioTela> naviosTela = calcularNaviosTela(largura, altura);
+			desenharNavios(g2, largura, altura, naviosTela);
 			if (naviosRender.isEmpty()) {
 				desenharToken(g2, largura, altura);
+			}
+			if (menuAcoes.isAberto()) {
+				NavioTela meu = localizarMeuNavio(naviosTela);
+				if (meu != null) {
+					menuAcoes.desenhar(g2, largura, altura, (int) Math.round(meu.px()),
+							(int) Math.round(meu.py()), construirContextoMenu(meu));
+				}
 			}
 		} finally {
 			g2.dispose();
@@ -686,19 +755,23 @@ public class TabuleiroPanel extends JPanel {
 		g2.drawString(texto, x, y);
 	}
 
-	private void desenharNavios(Graphics2D g2, int largura, int altura) {
+	private record NavioTela(int indice, NavioRender navio, double px, double py, double s, boolean posicionado) {
+	}
+
+	record PosicaoNavioProprio(double x, double y, double raio) {
+	}
+
+	private List<NavioTela> calcularNaviosTela(int largura, int altura) {
 		if (naviosRender.isEmpty()) {
-			return;
+			return List.of();
 		}
 		double base = Math.min(largura, altura);
 		double s = Math.max(8, base * 0.026);
 		AreaImagem imagem = areaImagem(largura, altura);
 		int pendentes = 0;
+		List<NavioTela> resultado = new ArrayList<>(naviosRender.size());
 		for (int i = 0; i < naviosRender.size(); i++) {
 			NavioRender navio = naviosRender.get(i);
-			int indiceCor = indiceCorJogador(navio.jogador(), i);
-			Color cor = CORES_JOGADORES[indiceCor];
-			BufferedImage spriteNavio = ArtesMermar.navio(indiceCor, navio.tipo());
 			double px;
 			double py;
 			boolean emPorto = !"MAR".equalsIgnoreCase(navio.local());
@@ -741,17 +814,174 @@ public class TabuleiroPanel extends JPanel {
 				px = 44 + pendentes * s * 4.5;
 				py = altura - 38;
 				pendentes++;
+			}
+			resultado.add(new NavioTela(i, navio, px, py, s, posicionado));
+		}
+		return List.copyOf(resultado);
+	}
+
+	private void desenharNavios(Graphics2D g2, int largura, int altura, List<NavioTela> naviosTela) {
+		if (naviosTela.isEmpty()) {
+			return;
+		}
+		double base = Math.min(largura, altura);
+		for (NavioTela item : naviosTela) {
+			NavioRender navio = item.navio();
+			double s = item.s();
+			int indiceCor = indiceCorJogador(navio.jogador(), item.indice());
+			Color cor = CORES_JOGADORES[indiceCor];
+			BufferedImage spriteNavio = ArtesMermar.navio(indiceCor, navio.tipo());
+			boolean emPorto = !"MAR".equalsIgnoreCase(navio.local());
+			if (!item.posicionado()) {
 				g2.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(9, (int) Math.round(base * 0.016))));
 				g2.setColor(new Color(0xE0B45C));
 				g2.drawString(navio.jogador() + " (" + (emPorto ? "porto" : "mar") + " pendente)",
-						(float) (px - s), (float) (py + s * 2.2f));
+						(float) (item.px() - s), (float) (item.py() + s * 2.2f));
 			}
-			desenharNavioToken(g2, px, py, s, cor, navio.proprio(), emPorto, spriteNavio);
+			desenharNavioToken(g2, item.px(), item.py(), s, cor, navio.proprio(), emPorto, spriteNavio);
 			g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, (int) Math.round(base * 0.016))));
 			g2.setColor(cor);
 			String rotulo = navio.jogador() + (emPorto ? " [porto]" : " [mar]");
-			g2.drawString(rotulo, (float) (px - s * 1.5), (float) (py - s * 1.5));
+			g2.drawString(rotulo, (float) (item.px() - s * 1.5), (float) (item.py() - s * 1.5));
 		}
+	}
+
+	private NavioTela localizarMeuNavio(List<NavioTela> naviosTela) {
+		for (NavioTela item : naviosTela) {
+			if (item.navio().proprio()) {
+				return item;
+			}
+		}
+		return null;
+	}
+
+	private static boolean sobreNavio(NavioTela navio, int x, int y) {
+		double raio = Math.max(18, navio.s() * 1.9);
+		return Math.hypot(x - navio.px(), y - navio.py()) <= raio;
+	}
+
+	private void tratarCliqueMenu(MouseEvent e) {
+		int largura = getWidth();
+		int altura = getHeight();
+		if (largura <= 0 || altura <= 0) {
+			return;
+		}
+		if (!SwingUtilities.isLeftMouseButton(e)) {
+			if (menuAcoes.isAberto()) {
+				menuAcoes.fechar();
+				repaint();
+			}
+			return;
+		}
+		List<NavioTela> naviosTela = calcularNaviosTela(largura, altura);
+		NavioTela meu = localizarMeuNavio(naviosTela);
+		if (menuAcoes.isAberto()) {
+			if (meu != null) {
+				MenuAcoesFlutuante.Contexto contexto = construirContextoMenu(meu);
+				menuAcoes.clicar(e.getX(), e.getY(), largura, altura, (int) Math.round(meu.px()),
+						(int) Math.round(meu.py()), contexto, ouvinteMenuAcoes);
+			} else {
+				menuAcoes.fechar();
+			}
+			repaint();
+			return;
+		}
+		if (meu != null && sobreNavio(meu, e.getX(), e.getY())) {
+			menuAcoes.abrir();
+			repaint();
+		}
+	}
+
+	private void tratarMovimentoMenu(MouseEvent e) {
+		int largura = getWidth();
+		int altura = getHeight();
+		if (largura <= 0 || altura <= 0) {
+			return;
+		}
+		List<NavioTela> naviosTela = calcularNaviosTela(largura, altura);
+		NavioTela meu = localizarMeuNavio(naviosTela);
+		if (menuAcoes.isAberto()) {
+			if (meu == null) {
+				menuAcoes.fechar();
+				repaint();
+				return;
+			}
+			MenuAcoesFlutuante.Contexto contexto = construirContextoMenu(meu);
+			if (menuAcoes.moverMouse(e.getX(), e.getY(), largura, altura, (int) Math.round(meu.px()),
+					(int) Math.round(meu.py()), contexto)) {
+				repaint();
+			}
+			return;
+		}
+		boolean sobre = meu != null && sobreNavio(meu, e.getX(), e.getY());
+		setCursor(sobre ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+	}
+
+	MenuAcoesFlutuante.Contexto contextoMenuAtual() {
+		NavioTela meu = localizarMeuNavio(calcularNaviosTela(getWidth(), getHeight()));
+		return meu == null ? MenuAcoesFlutuante.Contexto.vazio() : construirContextoMenu(meu);
+	}
+
+	PosicaoNavioProprio posicaoNavioProprio() {
+		NavioTela meu = localizarMeuNavio(calcularNaviosTela(getWidth(), getHeight()));
+		return meu == null ? null
+				: new PosicaoNavioProprio(meu.px(), meu.py(), Math.max(18, meu.s() * 1.9));
+	}
+
+	private MenuAcoesFlutuante.Contexto construirContextoMenu(NavioTela meu) {
+		NavioRender navio = meu.navio();
+		boolean emPorto = "PORTO".equalsIgnoreCase(navio.local());
+		String aviso = null;
+		if (partidaEncerrada) {
+			aviso = "Partida encerrada";
+		} else if (meuJogadorId.isBlank()) {
+			aviso = "Aguardando partida";
+		} else if (!aguardandoJogador.isBlank()) {
+			aviso = "Decisão pendente";
+		} else if (!meuJogadorId.equals(jogadorAtivo)) {
+			aviso = "Aguardando sua vez";
+		} else if (acoesRestantes <= 0) {
+			aviso = "Sem ações restantes";
+		}
+		boolean podeAgir = aviso == null && !meuJogadorId.isBlank();
+		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio));
+	}
+
+	private List<MenuAcoesFlutuante.OpcaoMover> destinosMenu(NavioRender navio) {
+		List<MenuAcoesFlutuante.OpcaoMover> destinos = new ArrayList<>();
+		String zonaId = navio.zona() == null ? "" : navio.zona();
+		int indiceZona = indiceDaZona(zonaId);
+		ZonaRender zonaAtual = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
+		String nomeZona = zonaAtual != null ? rotuloZona(zonaAtual, indiceZona) : zonaId;
+		boolean emPorto = "PORTO".equalsIgnoreCase(navio.local());
+		if (emPorto) {
+			destinos.add(new MenuAcoesFlutuante.OpcaoMover(zonaId, "", nomeZona, "Mar"));
+			return List.copyOf(destinos);
+		}
+		String portoAtual = navio.porto() == null ? "" : navio.porto();
+		PortoRender portoDaZona = null;
+		for (PortoRender porto : portosRender) {
+			if ((!portoAtual.isBlank() && porto.id().equals(portoAtual))
+					|| (!zonaId.isBlank() && porto.zona().equals(zonaId))) {
+				portoDaZona = porto;
+				break;
+			}
+		}
+		if (portoDaZona != null) {
+			destinos.add(new MenuAcoesFlutuante.OpcaoMover(zonaId, portoDaZona.id(), nomeZona, "Porto"));
+		}
+		if (zonaAtual != null) {
+			for (String adjacente : zonaAtual.adjacentes()) {
+				int indiceAdjacente = indiceDaZona(adjacente);
+				if (indiceAdjacente < 0) {
+					continue;
+				}
+				ZonaRender zonaAdjacente = zonasRender.get(indiceAdjacente);
+				destinos.add(new MenuAcoesFlutuante.OpcaoMover(zonaAdjacente.id(), "",
+						rotuloZona(zonaAdjacente, indiceAdjacente), "Mar"));
+			}
+		}
+		return List.copyOf(destinos);
 	}
 
 	private int indiceCorJogador(String jogador, int fallback) {

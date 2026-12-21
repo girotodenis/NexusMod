@@ -134,6 +134,15 @@ O plugin Mermar possui duas telas no grupo `Mermar`:
     (`x`, `y`, `porto-x`, `porto-y`) e transparência da bola com o nome da zona
     (`transparencia` por zona e `transparencia-padrao` na raiz) são
     configuráveis no `mapa.xml`;
+  - **menu flutuante de ações do jogador** sobre o tabuleiro: clicar no próprio
+    navio abre Mover, Rastrear e Porto; pairar em **Mover** lista os destinos
+    legais (mar da própria zona ao sair do porto, ou porto da zona atual e
+    zonas adjacentes quando no mar) e pairar em **Porto** lista **Vender
+    mercadoria**, **Comprar mercadoria**, **Visitar o estaleiro**,
+    **Recrutar**, **Obter um rumor**, **Reivindicar missão** e **Enterrar
+    ouro**. Mover e Rastrear enviam o comando direto e as ações de porto levam
+    à aba/subaba correspondente do painel lateral (abrindo a ação de porto
+    quando necessário); fora da vez do jogador o menu fica desabilitado;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável, dois cartões privados acima das abas e as abas:
     - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,
@@ -250,6 +259,10 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
 - `AcoesPanelTest` — habilitação por turno, comandos das abas Turno, Porto,
   Decisão, Saque e Barco, seleção guiada de alvos/armas/especialistas, decisão
   vinda da visão privada e seleção item a item do saque;
+- `MenuAcoesFlutuanteTest` — abertura pelo clique no próprio navio, submenu de
+  Mover com destinos legais, submenu de Porto com as sete atividades,
+  desabilitação fora da vez, limites do layout no painel e encaminhamento dos
+  comandos pelo painel de ações;
 - `MermarSalaControllerTest`, `MermarAcoesControllerTest`,
   `MermarInformacoesControllerTest`, `MermarPainelProviderTest`,
   `MermarRodapeProviderTest` e `MermarTelaControllerTest` — tela dedicada da

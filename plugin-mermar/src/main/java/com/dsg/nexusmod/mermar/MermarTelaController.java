@@ -5,6 +5,7 @@ import java.awt.BorderLayout;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +14,7 @@ import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.UiHost;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ClientePartida;
 import com.dsg.nexusmod.mermar.rede.Envelope;
@@ -47,6 +49,22 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		JPanel rodape = new JPanel(new BorderLayout());
 		rodape.add(statusLabel, BorderLayout.CENTER);
 		panel.add(rodape, BorderLayout.SOUTH);
+		tabuleiro.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+				executarMoverMenu(destino);
+			}
+
+			@Override
+			public void aoRastrear() {
+				executarRastrearMenu();
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				executarPortoMenu(atividade);
+			}
+		});
 	}
 
 	@Override
@@ -87,6 +105,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		JsonObject visaoPublica = payload.getObject("visaoPublica").orElse(JsonObject.empty());
 		ClientePartida cliente = estado.rede().cliente();
 		String meuId = cliente == null || cliente.idJogador() == null ? "" : cliente.idJogador();
+		if (meuId.isBlank()) {
+			meuId = payload.getObject("visaoPrivada")
+					.flatMap(privada -> privada.getString("jogador"))
+					.orElse("");
+		}
 		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId);
 		statusLabel.setText(STATUS_PADRAO);
 	}
@@ -133,9 +156,69 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		ouvindo = false;
 	}
 
+	private void executarMoverMenu(MenuAcoesFlutuante.OpcaoMover destino) {
+		if (destino == null) {
+			return;
+		}
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarMoverMenu(destino.zona(), destino.porto());
+			return;
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", destino.zona());
+		if (destino.porto() != null && !destino.porto().isBlank()) {
+			comando.put("porto", destino.porto());
+		}
+		enviarComandoMenu(comando.build());
+	}
+
+	private void executarRastrearMenu() {
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarRastrearMenu();
+			return;
+		}
+		enviarComandoMenu(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build());
+	}
+
+	private void executarPortoMenu(String atividade) {
+		if (host != null) {
+			host.openSidePanel(MermarPaineis.ACOES);
+		}
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarPortoMenu(atividade);
+			return;
+		}
+		SwingUtilities.invokeLater(() -> {
+			AcoesPanel painel = estado.acoesPanel();
+			if (painel != null) {
+				painel.acionarPortoMenu(atividade);
+			} else {
+				log.debug("Menu de porto acionado sem painel de ações disponível: {}", atividade);
+			}
+		});
+	}
+
+	private void enviarComandoMenu(JsonObject comando) {
+		if (comando == null || !estado.rede().ativa()) {
+			return;
+		}
+		Thread.ofVirtual().name("mermar-menu-acao").start(() -> {
+			try {
+				estado.rede().enviarComando(comando);
+			} catch (Exception e) {
+				log.debug("Falha ao enviar comando do menu flutuante", e);
+			}
+		});
+	}
+
 	@OnHide
 	public void onHide() {
 		estado.definirTelaJogoVisivel(false);
+		tabuleiro.fecharMenuAcoes();
 		tabuleiro.pararAnimacao();
 		pararOuvinte();
 		MermarPaineis.fecharSeVisiveis(host, estado);
@@ -145,6 +228,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	@OnDispose
 	public void onDispose() {
 		estado.definirTelaJogoVisivel(false);
+		tabuleiro.fecharMenuAcoes();
 		pararOuvinte();
 		tabuleiro.pararAnimacao();
 		tabuleiro.liberarRecursos();
