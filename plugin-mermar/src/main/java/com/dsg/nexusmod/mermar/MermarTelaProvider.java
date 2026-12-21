@@ -18,21 +18,35 @@ public class MermarTelaProvider implements ScreenProvider {
 
 	@Override
 	public List<ScreenDefinition> screens() {
-		return List.of(ScreenDefinition.builder()
-				.id("mermar.jogo")
-				.title("Jogo")
-				.group("Mermar")
-				.order(10)
-				.iconDescription("FileChooser.detailsViewIcon")
-				.factory(this::criarController)
-				.build());
+		return List.of(
+				ScreenDefinition.builder()
+						.id("mermar.sala")
+						.title("Sala de rede local")
+						.group("Mermar")
+						.order(5)
+						.iconDescription("FileChooser.homeFolderIcon")
+						.factory(this::criarSalaController)
+						.build(),
+				ScreenDefinition.builder()
+						.id("mermar.jogo")
+						.title("Jogo")
+						.group("Mermar")
+						.order(10)
+						.iconDescription("FileChooser.detailsViewIcon")
+						.factory(this::criarTelaController)
+						.build());
 	}
 
-	private MermarTelaController criarController() {
+	private MermarSalaController criarSalaController() {
+		return new MermarSalaController(estadoAtual());
+	}
+
+	private MermarTelaController criarTelaController() {
+		return new MermarTelaController(estadoAtual());
+	}
+
+	private MermarEstadoJogo estadoAtual() {
 		PluginServices atuais = services;
-		MermarEstadoJogo estado = atuais == null
-				? new MermarEstadoJogo(Catalogo.carregar())
-				: MermarEstadoJogo.obter(atuais);
-		return new MermarTelaController(estado);
+		return atuais == null ? new MermarEstadoJogo(Catalogo.carregar()) : MermarEstadoJogo.obter(atuais);
 	}
 }

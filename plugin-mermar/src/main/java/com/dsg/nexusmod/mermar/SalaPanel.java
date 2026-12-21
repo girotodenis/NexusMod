@@ -28,7 +28,6 @@ import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Sala;
 import com.dsg.nexusmod.mermar.dominio.SalaSnapshot;
-import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ClientePartida;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
@@ -36,6 +35,7 @@ import com.dsg.nexusmod.mermar.rede.Envelope;
 import com.dsg.nexusmod.mermar.rede.SalaHospedada;
 import com.dsg.nexusmod.mermar.rede.ServidorPartida;
 import com.dsg.nexusmod.mermar.rede.SessaoRede;
+import com.dsg.nexusmod.mermar.rede.TipoMensagem;
 
 /**
  * Painel de sala em rede local: criar/entrar, lista de participantes,
@@ -54,6 +54,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 
 	private final SessaoRede sessao;
 	private final ConfiguracaoRede configuracao;
+	private final Runnable aoLimparCache;
 
 	private final JTextField nomeSalaField = new JTextField("Sala Mermar");
 	private final JTextField nomeAnfitriaoField = new JTextField();
@@ -80,8 +81,6 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private final JPanel preparacaoPanel = new JPanel();
 	private final JTextArea preparacaoPrivadaArea = new JTextArea(4, 26);
 	private final JTextArea preparacaoPublicaArea = new JTextArea(3, 26);
-	private final JButton escolherEscunaButton = new JButton("Escolher Escuna");
-	private final JButton escolherCaravelaButton = new JButton("Escolher Caravela");
 
 	private final Color corNormal;
 	private final Color corErro = new Color(0xD9534F);
@@ -91,18 +90,23 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private boolean operacaoEmAndamento;
 	private SalaSnapshot ultimaSala;
 	private boolean partidaIniciada;
-	private boolean escolhaNavioPendente;
 	private boolean preparacaoRevelada;
 
 	SalaPanel(SessaoRede sessao) {
+		this(sessao, () -> {
+		});
+	}
+
+	SalaPanel(SessaoRede sessao, Runnable aoLimparCache) {
 		this.sessao = Objects.requireNonNull(sessao, "sessão de rede é obrigatória");
 		this.configuracao = sessao.configuracao();
+		this.aoLimparCache = aoLimparCache == null ? () -> {
+		} : aoLimparCache;
 		portaField.setText(String.valueOf(configuracao.portaPadrao()));
 		portaEntrarField.setText(String.valueOf(configuracao.portaPadrao()));
 
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-		setPreferredSize(new Dimension(350, 620));
 
 		JLabel titulo = new JLabel("Sala em rede local");
 		titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, titulo.getFont().getSize2D() + 2f));
@@ -141,15 +145,10 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		iniciarButton.addActionListener(evento -> acaoIniciar());
 		reconectarButton.addActionListener(evento -> acaoReconectar());
 		sairButton.addActionListener(evento -> acaoSair());
-		escolherEscunaButton.addActionListener(evento -> acaoEscolherNavio(TipoNavio.ESCUNA));
-		escolherCaravelaButton.addActionListener(evento -> acaoEscolherNavio(TipoNavio.CARAVELA));
-
 		lobbyPanel.setVisible(false);
 		reconectarButton.setVisible(false);
 		prontoButton.setEnabled(false);
 		iniciarButton.setEnabled(false);
-		escolherEscunaButton.setEnabled(false);
-		escolherCaravelaButton.setEnabled(false);
 		atualizarStatus("Sem conexão — crie uma sala como anfitrião ou entre em uma sala existente.", corNormal);
 	}
 
@@ -227,11 +226,6 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			area.setFont(area.getFont().deriveFont(area.getFont().getSize2D() - 1f));
 			preparacaoPanel.add(area);
 		}
-		JPanel escolhas = new JPanel(new GridLayout(0, 2, 4, 4));
-		escolhas.setAlignmentX(Component.LEFT_ALIGNMENT);
-		escolhas.add(escolherEscunaButton);
-		escolhas.add(escolherCaravelaButton);
-		preparacaoPanel.add(escolhas);
 		preparacaoPanel.setVisible(false);
 		return preparacaoPanel;
 	}
@@ -271,6 +265,40 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			label.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
 			return label;
 		};
+	}
+
+	void aplicarEstadoCache(MermarEstadoJogo estado) {
+		if (estado == null) {
+			return;
+		}
+		BarramentoRede.EstadoConexao conexao = estado.ultimoEstadoConexao();
+		String detalhe = estado.ultimoDetalheConexao();
+		if (conexao != null) {
+			aoMudarEstado(conexao, detalhe);
+		}
+		JsonObject sala = estado.ultimoEstadoSala();
+		if (sala != null) {
+			aoReceber(new Envelope(TipoMensagem.ESTADO_SALA, "", "", 0, sala));
+		}
+		JsonObject partida = estado.ultimoEstadoPartida();
+		if (partida != null) {
+			aoReceber(new Envelope(TipoMensagem.ESTADO_PARTIDA, "", "", 0, partida));
+		}
+		if (conexao != null && conexao != BarramentoRede.EstadoConexao.CONECTADO) {
+			aoMudarEstado(conexao, detalhe);
+		}
+	}
+
+	boolean ouvindo() {
+		return registrado;
+	}
+
+	boolean lobbyVisivel() {
+		return lobbyPanel.isVisible();
+	}
+
+	String tituloLobby() {
+		return tituloLobbyLabel.getText();
 	}
 
 	void iniciar() {
@@ -316,7 +344,6 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		case CONECTADO -> {
 			atualizarStatus(detalhe, corOk);
 			reconectarButton.setEnabled(false);
-			atualizarBotoesEscolhaNavio();
 			atualizarBotoesAcesso();
 		}
 		case DESCONECTADO -> {
@@ -327,8 +354,6 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			reconectarButton.setEnabled(podeReconectar);
 			prontoButton.setEnabled(false);
 			iniciarButton.setEnabled(false);
-			escolherEscunaButton.setEnabled(false);
-			escolherCaravelaButton.setEnabled(false);
 			atualizarBotoesAcesso();
 		}
 		case ERRO -> {
@@ -442,18 +467,9 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		preparacaoPanel.setVisible(true);
 		preparacaoPrivadaArea.setText(textoPreparacaoPrivada(privada, preparacaoRevelada));
 		preparacaoPublicaArea.setText(textoPreparacaoPublica(publica));
-		escolhaNavioPendente = !preparacaoRevelada && privada.getObject("decisaoPendente").isPresent();
-		atualizarBotoesEscolhaNavio();
-		if (escolhaNavioPendente) {
-			decisaoLabel.setText("Escolha secreta pendente: selecione escuna ou caravela.");
+		if (!preparacaoRevelada && privada.getObject("decisaoPendente").isPresent()) {
+			decisaoLabel.setText("Escolha secreta pendente: use a aba Barco na tela Jogo.");
 		}
-	}
-
-	private void atualizarBotoesEscolhaNavio() {
-		ClientePartida cliente = sessao.cliente();
-		boolean habilitado = escolhaNavioPendente && !preparacaoRevelada && cliente != null && cliente.conectado();
-		escolherEscunaButton.setEnabled(habilitado);
-		escolherCaravelaButton.setEnabled(habilitado);
 	}
 
 	private String textoPreparacaoPrivada(JsonObject privada, boolean revelada) {
@@ -483,7 +499,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 				texto.append(" (escolha secreta registrada)");
 			}
 		} else if (!revelada) {
-			texto.append("\nEscolha sua embarcação em segredo (escuna ou caravela).");
+			texto.append("\nEscolha sua embarcação em segredo na aba Barco da tela Jogo.");
 		}
 		if (revelada) {
 			texto.append("\nOuro: ").append(numero(privada, "ouro"))
@@ -563,6 +579,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			mostrarErro("Porta inválida: informe um número entre 1 e 65535.");
 			return;
 		}
+		aoLimparCache.run();
 		executarAssincrono("Criando sala e conectando cliente local...", () -> {
 			SalaHospedada hospedada = sessao.hospedar(nomeSala, nomeAnfitriao, porta);
 			return "Sala '" + hospedada.nomeSala() + "' criada em " + hospedada.textoEnderecos()
@@ -584,6 +601,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			mostrarErro("Porta inválida: informe um número entre 1 e 65535.");
 			return;
 		}
+		aoLimparCache.run();
 		executarAssincrono("Conectando ao anfitrião " + host + ":" + porta + "...", () -> {
 			sessao.entrar(host, porta, nome);
 			return null;
@@ -619,13 +637,6 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		});
 	}
 
-	private void acaoEscolherNavio(TipoNavio tipo) {
-		executarAssincrono("Registrando escolha secreta: " + tipo.rotulo() + "...", () -> {
-			sessao.escolherNavio(tipo);
-			return null;
-		});
-	}
-
 	private void acaoSair() {
 		executarAssincrono("Saindo da sala...", () -> {
 			sessao.sair();
@@ -637,7 +648,6 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private void limparSala() {
 		ultimaSala = null;
 		partidaIniciada = false;
-		escolhaNavioPendente = false;
 		preparacaoRevelada = false;
 		modeloParticipantes.clear();
 		lobbyPanel.setVisible(false);
@@ -647,11 +657,10 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		reconectarButton.setVisible(false);
 		prontoButton.setEnabled(false);
 		iniciarButton.setEnabled(false);
-		escolherEscunaButton.setEnabled(false);
-		escolherCaravelaButton.setEnabled(false);
 		enderecoLabel.setText("");
 		decisaoLabel.setText("");
 		atualizarBotoesAcesso();
+		aoLimparCache.run();
 	}
 
 	private void executarAssincrono(String descricao, AcaoRede acao) {

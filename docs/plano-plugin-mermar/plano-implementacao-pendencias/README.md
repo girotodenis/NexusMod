@@ -17,7 +17,7 @@ critérios de aceite e o encerramento obrigatório (testes + commit local).
 | 05 | [Eventos, NPCs e mercantes](05-eventos-npcs-mercantes.md) | Incorporar eventos/NPCs, fichas de mercador e fluxo de ataque mercante | CM-04, CM-12, IM-17, IM-18, IM-20, IM-21 | S00 + S01 + S02 + S03 |
 | 06 | [Combate, saque e vitória](06-combate-saque-vitoria.md) | Completar combate, modificações de combate, saque, sucessão e ouro enterrado | IM-22..IM-27, DR-02, DR-06, DR-07, partes de combate de CM-09/CM-10 | S00 + S03 + S04 + S05 |
 | 07 | [Rede, UI e validação](07-rede-ui-validacao.md) | Fechar produto, remover perfil provisório, UI guiada e validação em dois dispositivos | IM-03, IM-28..IM-33, CM-14 (revisão final) | S00 + S02..S06 + S08 (recomendado) |
-| 08 | [Sala de rede local em menu/tela separados](08-sala-rede-menu-tela-separada.md) | Separar a sala em item de menu e tela dedicada, mantendo a tela Jogo focada no tabuleiro | UI de sala/rede (sem IDs CM/DR/IM) | nenhum (recomendado antes da S07) |
+| 08 | [Sala de rede local em menu/tela separados](08-sala-rede-menu-tela-separada.md) | Separar a sala em item de menu/tela dedicada; tela Jogo com abas em painel lateral fixo (inclui Barco) e informações em painel flutuante | UI de sala/rede (sem IDs CM/DR/IM) | nenhum (recomendado antes da S07) |
 
 ## Ordem e paralelismo
 

@@ -490,4 +490,72 @@ class AcoesPanelTest {
 		assertTrue(comando.getBoolean("rumor").orElse(false));
 		assertTrue(comando.getBoolean("capturarNavio").orElse(false));
 	}
+
+	@Test
+	void abasIncluemBarcoNaOrdemTurnoPortoDecisaoSaqueBarco() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		assertEquals(5, painel.abas().getTabCount());
+		assertEquals("Turno", painel.abas().getTitleAt(0));
+		assertEquals("Porto", painel.abas().getTitleAt(1));
+		assertEquals("Decisão", painel.abas().getTitleAt(2));
+		assertEquals("Saque", painel.abas().getTitleAt(3));
+		assertEquals("Barco", painel.abas().getTitleAt(4));
+	}
+
+	@Test
+	void abaBarcoHabilitaEscolhaPendenteEEnviaComandoEscolherNavio() {
+		JsonObject payloadPendente = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.ZERO)
+						.build())
+				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
+				.put("preparacao", JsonObject.builder()
+						.put("publica", JsonObject.builder()
+								.put("revelada", false)
+								.put("aguardandoEscolha", JsonArray.ofStrings(List.of("J1", "J2")))
+								.build())
+						.put("privada", JsonObject.builder()
+								.put("decisaoPendente", JsonObject.builder()
+										.put("descricao", "Escolha embarcação")
+										.build())
+								.build())
+						.build())
+				.build();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+
+		painel.atualizar(payloadPendente);
+		JButton escolherEscuna = achar(painel, JButton.class, "Escolher Escuna");
+		JButton escolherCaravela = achar(painel, JButton.class, "Escolher Caravela");
+		assertNotNull(escolherEscuna);
+		assertNotNull(escolherCaravela);
+		assertTrue(escolherEscuna.isEnabled());
+		assertTrue(escolherCaravela.isEnabled());
+		assertTrue(painel.textoBarco().contains("pendente"));
+
+		escolherCaravela.doClick();
+		JsonObject comando = aguardarComando(enviados,
+				enviado -> Preparacao.ACAO_ESCOLHER_NAVIO.equals(enviado.getString("acao").orElse("")));
+		assertEquals(TipoNavio.CARAVELA.name(), comando.getString("navio").orElse(""));
+
+		JsonObject payloadRevelado = JsonObject.builder()
+				.put("visaoPublica", payloadPendente.getObject("visaoPublica").orElseThrow())
+				.put("visaoPrivada", payloadPendente.getObject("visaoPrivada").orElseThrow())
+				.put("preparacao", JsonObject.builder()
+						.put("publica", JsonObject.builder()
+								.put("revelada", true)
+								.putStrings("aguardandoEscolha", List.of())
+								.build())
+						.put("privada", JsonObject.builder()
+								.put("navio", JsonObject.builder().put("tipoRotulo", "Caravela").build())
+								.build())
+						.build())
+				.build();
+		painel.atualizar(payloadRevelado);
+		assertFalse(escolherEscuna.isEnabled());
+		assertFalse(escolherCaravela.isEnabled());
+		assertTrue(painel.textoBarco().contains("revelada"));
+	}
 }

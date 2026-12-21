@@ -2,11 +2,14 @@ package com.dsg.nexusmod.mermar;
 
 import java.util.Objects;
 
+import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
+import com.dsg.nexusmod.mermar.rede.Envelope;
 import com.dsg.nexusmod.mermar.rede.SessaoRede;
+import com.dsg.nexusmod.mermar.rede.TipoMensagem;
 import com.dsg.nexusmod.osgi.PluginServices;
 import com.dsg.nexusmod.osgi.PluginSession;
 
@@ -22,17 +25,49 @@ final class MermarEstadoJogo {
 	private final Catalogo catalogo;
 	private final ConfiguracaoRede configuracaoRede;
 	private final SessaoRede sessaoRede;
+	private final BarramentoRede.Ouvinte ouvinteCache;
 	private volatile boolean partidaAtiva;
+	private volatile JsonObject ultimoEstadoSala;
+	private volatile JsonObject ultimoEstadoPartida;
+	private volatile BarramentoRede.EstadoConexao ultimoEstadoConexao;
+	private volatile String ultimoDetalheConexao = "";
+	private volatile boolean telaJogoVisivel;
+	private volatile boolean painelAcoesVisivel;
+	private volatile boolean painelInformacoesVisivel;
 
 	MermarEstadoJogo(Catalogo catalogo) {
 		this(catalogo, ConfiguracaoRede.carregar());
 	}
 
 	MermarEstadoJogo(Catalogo catalogo, ConfiguracaoRede configuracaoRede) {
+		this(catalogo, configuracaoRede, new BarramentoRede());
+	}
+
+	MermarEstadoJogo(Catalogo catalogo, ConfiguracaoRede configuracaoRede, BarramentoRede barramento) {
 		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
 		this.configuracaoRede = Objects.requireNonNull(configuracaoRede, "configuração de rede é obrigatória");
-		this.sessaoRede = new SessaoRede(configuracaoRede, new BarramentoRede(), catalogo,
+		BarramentoRede barramentoEfetivo = Objects.requireNonNull(barramento, "barramento é obrigatório");
+		this.sessaoRede = new SessaoRede(configuracaoRede, barramentoEfetivo, catalogo,
 				Aleatoriedade.deProducao());
+		this.ultimoEstadoConexao = barramentoEfetivo.estadoConexao();
+		this.ouvinteCache = new BarramentoRede.Ouvinte() {
+			@Override
+			public void aoReceber(Envelope envelope) {
+				if (envelope.tipo() == TipoMensagem.ESTADO_SALA) {
+					ultimoEstadoSala = envelope.payload();
+				} else if (envelope.tipo() == TipoMensagem.ESTADO_PARTIDA) {
+					ultimoEstadoPartida = envelope.payload();
+					partidaAtiva = true;
+				}
+			}
+
+			@Override
+			public void aoMudarEstado(BarramentoRede.EstadoConexao estado, String detalhe) {
+				ultimoEstadoConexao = estado == null ? BarramentoRede.EstadoConexao.DESCONECTADO : estado;
+				ultimoDetalheConexao = detalhe == null ? "" : detalhe;
+			}
+		};
+		barramentoEfetivo.adicionarOuvinte(ouvinteCache);
 	}
 
 	static MermarEstadoJogo obter(PluginServices services) {
@@ -75,8 +110,60 @@ final class MermarEstadoJogo {
 		this.partidaAtiva = ativa;
 	}
 
-	void encerrar() {
+	JsonObject ultimoEstadoSala() {
+		return ultimoEstadoSala;
+	}
+
+	JsonObject ultimoEstadoPartida() {
+		return ultimoEstadoPartida;
+	}
+
+	BarramentoRede.EstadoConexao ultimoEstadoConexao() {
+		return ultimoEstadoConexao;
+	}
+
+	String ultimoDetalheConexao() {
+		return ultimoDetalheConexao;
+	}
+
+	void limparCache() {
+		ultimoEstadoSala = null;
+		ultimoEstadoPartida = null;
+		ultimoEstadoConexao = BarramentoRede.EstadoConexao.DESCONECTADO;
+		ultimoDetalheConexao = "";
 		partidaAtiva = false;
+	}
+
+	boolean telaJogoVisivel() {
+		return telaJogoVisivel;
+	}
+
+	void definirTelaJogoVisivel(boolean visivel) {
+		this.telaJogoVisivel = visivel;
+	}
+
+	boolean painelAcoesVisivel() {
+		return painelAcoesVisivel;
+	}
+
+	void definirPainelAcoesVisivel(boolean visivel) {
+		this.painelAcoesVisivel = visivel;
+	}
+
+	boolean painelInformacoesVisivel() {
+		return painelInformacoesVisivel;
+	}
+
+	void definirPainelInformacoesVisivel(boolean visivel) {
+		this.painelInformacoesVisivel = visivel;
+	}
+
+	void encerrar() {
+		sessaoRede.barramento().removerOuvinte(ouvinteCache);
+		limparCache();
+		definirTelaJogoVisivel(false);
+		definirPainelAcoesVisivel(false);
+		definirPainelInformacoesVisivel(false);
 		sessaoRede.close();
 	}
 }

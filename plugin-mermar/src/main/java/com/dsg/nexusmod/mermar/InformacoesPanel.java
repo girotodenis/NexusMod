@@ -42,7 +42,6 @@ final class InformacoesPanel extends JPanel {
 	InformacoesPanel() {
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-		setPreferredSize(new Dimension(340, 620));
 
 		titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, titulo.getFont().getSize2D() + 2f));
 		titulo.setAlignmentX(Component.LEFT_ALIGNMENT);

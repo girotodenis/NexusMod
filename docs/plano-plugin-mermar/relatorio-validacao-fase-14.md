@@ -252,10 +252,10 @@ registrado).
 | # | Passo | Resultado esperado | Evidência a anexar | Situação |
 |---|---|---|---|---|
 | 1 | Preparar duas máquinas na mesma LAN; anotar SO, JDK, host e IPs | Ambientes identificados | Captura/log das versões | [ ] |
-| 2 | Anfitrião: criar sala na tela Mermar (porta padrão `45213`) | Sala criada e endereços IPv4 exibidos | Captura da tela | [ ] |
+| 2 | Anfitrião: criar sala na tela **Sala de rede local** (porta padrão `45213`) | Sala criada e endereços IPv4 exibidos | Captura da tela | [ ] |
 | 3 | Convidado: informar IP/porta/nome e entrar | Participante aparece na lista do anfitrião | Captura das duas telas | [ ] |
 | 4 | Ambos marcarem pronto; anfitrião iniciar | Início aceito com todos prontos e intervalo 2–5 provisório | Captura/log | [ ] |
-| 5 | Escolha secreta de escuna/caravela; revelação simultânea | Capitães/navios/posições publicados sem segredo alheio | Captura do tabuleiro | [ ] |
+| 5 | Escolha secreta de escuna/caravela na aba **Barco**; revelação simultânea | Capitães/navios/posições publicados sem segredo alheio | Captura do tabuleiro | [ ] |
 | 6 | Turno: mover, rastrear alvo da lista guiada, abrir porto e consultar oferta | Tabuleiro/visões atualizam; alvo e compra chegam ao servidor | Captura/log | [ ] |
 | 7 | Porto: selecionar arma especial e especialista nas listas guiadas | Comandos chegam com os IDs escolhidos; recusas claras | Captura/log | [ ] |
 | 8 | Combate/decisão pendente e saque item a item (`Aplicar seleção`) | Decisão resolve uma vez; espólio vai ao vencedor e some ao derrotado | Captura/log | [ ] |
@@ -271,3 +271,55 @@ anfitrião, abandono permanente não implementado e sem persistência em disco.
 **Conclusão:** validação manual em dois dispositivos permanece **bloqueada
 externamente**; a cobertura automatizada de sockets reais em loopback
 permanece verde.
+
+## 9. Sessão 08 — sala em menu/tela separados e painéis laterais
+
+Registro de 21/12/2026, conforme a
+[Sessão 08](plano-implementacao-pendencias/08-sala-rede-menu-tela-separada.md).
+
+### 9.1 Menu e telas
+
+- O plugin passou a contribuir duas telas no grupo `Mermar`:
+  **Sala de rede local** (`mermar.sala`, `order=5`, `MermarSalaController`) e
+  **Jogo** (`mermar.jogo`, `order=10`, `MermarTelaController`).
+- O `SalaPanel` saiu da tela Jogo e é hospedado em tela cheia pelo
+  `MermarSalaController`; a sessão de rede permanece ativa ao alternar de menu.
+- A tela Jogo ficou restrita ao tabuleiro central e ao rodapé de status, com
+  mensagem neutra orientando a abrir a **Sala de rede local** quando não há
+  partida iniciada.
+
+### 9.2 Painéis laterais e escolha da embarcação
+
+- As abas de ações passaram para o painel lateral fixo `mermar.acoes`
+  (`SidePanelMode.DOCKED`, com `JSplitPane`/divisória arrastável e largura
+  persistida pelo host) e a ordem das abas é **Turno**, **Porto**, **Decisão**,
+  **Saque** e **Barco**.
+- A escolha secreta de embarcação (Escuna/Caravela) saiu do `SalaPanel` e
+  passou para a aba **Barco** do `AcoesPanel`, que envia
+  `ESCOLHER_NAVIO` para o servidor.
+- As informações da partida passaram para o painel lateral flutuante
+  `mermar.informacoes` (`SidePanelMode.OVERLAY`, no mesmo padrão das
+  configurações globais), aberto/fechado pelas ações de rodapé **Ações da
+  partida** e **Informações da partida**.
+
+### 9.3 Estado compartilhado e listeners
+
+- `MermarEstadoJogo` mantém um ouvinte único do `BarramentoRede` com cache do
+  último `ESTADO_SALA`, do último `ESTADO_PARTIDA` (visão pública/privada e
+  preparação) e do último estado de conexão/detalhe; o cache é reaplicado ao
+  reabrir telas e painéis e é limpo em `limparCache()`/`encerrar()`.
+- Cada controller assina o barramento somente enquanto está visível e remove o
+  ouvinte ao ocultar/descartar, evitando ouvintes duplicados ou vazamentos ao
+  alternar telas e abrir/fechar painéis repetidamente.
+
+### 9.4 Evidências e bloqueios
+
+- `mvn -pl plugin-mermar test` → **307 testes verdes**, 0 falhas (incluindo
+  `MermarTelaProviderTest`, `MermarSalaControllerTest`,
+  `MermarPainelProviderTest`, `MermarAcoesControllerTest`,
+  `MermarInformacoesControllerTest`, `MermarRodapeProviderTest`,
+  `MermarTelaControllerTest`, `MermarEstadoJogoTest` e `AcoesPanelTest`).
+- A validação manual em dois dispositivos físicos (**IM-33**) permanece
+  bloqueada externamente; o checklist da seção 8.4 deve considerar a nova tela
+  **Sala de rede local**, a aba **Barco** no painel lateral fixo e o painel
+  flutuante **Informações da partida**.

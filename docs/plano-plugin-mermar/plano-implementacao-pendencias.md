@@ -184,7 +184,7 @@ de pronto e encerramento com testes + commit local).
 | 05 | [Eventos, NPCs e mercantes](plano-implementacao-pendencias/05-eventos-npcs-mercantes.md) | CM-04, CM-12, IM-17, IM-18, IM-20, IM-21 | S00 + S01 + S02 + S03 |
 | 06 | [Combate, saque e vitória](plano-implementacao-pendencias/06-combate-saque-vitoria.md) | IM-22..IM-27, DR-02, DR-06, DR-07, combate de CM-09/CM-10 | S00 + S03 + S04 + S05 |
 | 07 | [Rede, UI e validação](plano-implementacao-pendencias/07-rede-ui-validacao.md) | IM-03, IM-28..IM-33, CM-14 (revisão) | S00 + S02..S06 + S08 (recomendado) |
-| 08 | [Sala de rede local em menu/tela separados](plano-implementacao-pendencias/08-sala-rede-menu-tela-separada.md) | Separar a sala em item de menu e tela dedicada; rehidratar estado ao alternar telas | nenhum (recomendado antes da S07) |
+| 08 | [Sala de rede local em menu/tela separados](plano-implementacao-pendencias/08-sala-rede-menu-tela-separada.md) | Separar a sala em item de menu e tela dedicada; rehidratar estado ao alternar telas; tela Jogo com abas (Turno/Porto/Decisão/Saque/Barco) em painel lateral fixo e informações em painel flutuante | nenhum (recomendado antes da S07) |
 
 O **backlog de conferência por carta** (antigo §7) foi distribuído nas sessões
 correspondentes: capitães em S03; eventos em S05; glória, missões e rumores em
@@ -230,7 +230,10 @@ S04; navios/zonas em S03/S02.
 ### Onda 4 — Produto, UI e validação — Sessões 07 e 08
 1. **Sessão 08 (recomendada antes da 07):** separar a Sala de rede local em
    item de menu (`mermar.sala`) e tela dedicada, removendo-a da tela Jogo e
-   mantendo a rehidratação do estado compartilhado ao alternar telas.
+   mantendo a rehidratação do estado compartilhado ao alternar telas; na tela
+   Jogo, mover as abas (Turno/Porto/Decisão/Saque/Barco) para painel lateral
+   fixo com split e exibir as informações da partida em painel lateral
+   flutuante (OVERLAY, como as configurações globais).
 2. Sala/rede (IM-28..IM-31 conforme decisões).
 3. UI guiada (IM-32, IM-26).
 4. Remover perfil provisório (IM-03) e atualizar README.

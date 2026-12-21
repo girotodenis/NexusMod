@@ -44,7 +44,7 @@ mvn -pl plugin-mermar -am clean package -DskipTests
 mvn clean install
 ```
 
-`mvn -pl plugin-mermar test` executa hoje **293 testes** com 0 falhas
+`mvn -pl plugin-mermar test` executa hoje **307 testes** com 0 falhas
 (inclusive em um cache Maven local vazio:
 `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
 O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega
@@ -77,21 +77,27 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
 
 ## Iniciar e conectar na rede local
 
-1. Abra o NexusMod e entre na tela **Mermar** (menu registrado pelo plugin).
-2. **Anfitrião:** informe o nome da sala, o nome do anfitrião e a porta (padrão
-   `45213`) e clique em **Criar sala e aguardar**. A tela exibe os endereços
-   IPv4 locais e a porta a compartilhar.
-3. **Convidados:** informe o IP do anfitrião, a porta e o nome e clique em
-   **Entrar na sala**.
+1. Abra o NexusMod e use o grupo **Mermar** no menu lateral: **Sala de rede
+   local** para criar/entrar em uma sala e **Jogo** para o tabuleiro e as ações
+   da partida.
+2. **Anfitrião** (na tela **Sala de rede local**): informe o nome da sala, o
+   nome do anfitrião e a porta (padrão `45213`) e clique em **Criar sala e
+   aguardar**. A tela exibe os endereços IPv4 locais e a porta a compartilhar.
+3. **Convidados** (na tela **Sala de rede local**): informe o IP do anfitrião,
+   a porta e o nome e clique em **Entrar na sala**.
 4. Cada participante clica em **Estou pronto**; o anfitrião inicia com
    **Iniciar partida** (somente com todos prontos, conectados e dentro do
    intervalo configurado).
-5. Na preparação, cada jogador escolhe **Escuna** ou **Caravela** em segredo;
-   com todas as escolhas, capitães, navios, posições e o primeiro jogador são
-   revelados. A tela central mostra o tabuleiro e o painel lateral mostra as
+5. Na preparação, cada jogador escolhe **Escuna** ou **Caravela** em segredo na
+   aba **Barco** do painel lateral fixo de ações (tela **Jogo**); com todas as
+   escolhas, capitães, navios, posições e o primeiro jogador são revelados. A
+   tela **Jogo** mostra o tabuleiro no centro, o painel lateral fixo com as
+   abas **Turno**, **Porto**, **Decisão**, **Saque** e **Barco** (redimensionável
+   pelo split) e, em painel lateral flutuante **Informações da partida**, as
    visões pública e privada.
-6. Use **Reconectar** para retomar a conexão com a mesma identidade/token
-   enquanto a aplicação e o anfitrião estiverem ativos.
+6. Use **Reconectar** (na tela **Sala de rede local**) para retomar a conexão
+   com a mesma identidade/token enquanto a aplicação e o anfitrião estiverem
+   ativos.
 
 Observações de operação:
 
@@ -107,33 +113,41 @@ Observações de operação:
 
 ## O que a tela atual faz (e o que não faz)
 
-A tela Mermar implementa:
+O plugin Mermar possui duas telas no grupo `Mermar`:
 
-- criação/entrada de sala, lista de participantes, prontidão, validação de
-  início, reconexão e saída;
-- escolha secreta de embarcação e exibição pública/privada da preparação;
-- tabuleiro Java2D com 17 zonas/16 portos marcados como **MAPA PLACEHOLDER**,
-  posições públicas, demandas/modificações viradas para baixo, navios e HUD;
-- painel de informações com indicadores, recursos privados do jogador,
-  decisões pendentes, eventos/histórico, mensagens privadas, declaração de
-  vitória e resultado/encerramento;
-- **painel de ações de jogo** (parte inferior da janela) com abas:
-  - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores no
-    mar da zona atual, NPCs da zona e ficha de mercador local), investigar
-    rumor no mar, passar, declarar vitória, aposentar, usar carta de glória e
-    enterrar ouro;
-  - **Porto:** abrir ação de porto, vender cargas, consultar/comprar oferta,
-    estaleiro (comprar navio, reparar, modificação e arma especial escolhida
-    do catálogo/armas possuídas), recrutar, missão (reivindicar/concluir),
-    obter/investigar rumor, especialista em lista guiada pelo porto atual e
-    enterrar ouro;
-  - **Decisão:** opções legais de qualquer janela pendente (combate, reação,
-    escolha de evento, rumor, especialista etc.), inclusive quando a decisão
-    vem só da visão privada, com seleção de subconjunto de dados quando expõe
-    `dadosSelecionaveis`;
-  - **Saque:** saquear tudo, capturar navio ou ignorar espólio pendente, além
-    da seleção item a item (ouro, cargas, cartas, rumor, armas, especialistas
-    e captura do navio) enviada em `APLICAR_SAQUE` com `modo=SELECAO`.
+- **Sala de rede local** (`mermar.sala`): criação/entrada de sala, lista de
+  participantes, prontidão, validação de início, reconexão, saída e resumo
+  público/privado da preparação. A escolha secreta de embarcação não fica mais
+  nesta tela, e a sessão de rede continua ativa ao alternar para **Jogo**;
+- **Jogo** (`mermar.jogo`):
+  - tabuleiro Java2D com 17 zonas/16 portos marcados como **MAPA PLACEHOLDER**,
+    posições públicas, demandas/modificações viradas para baixo, navios e HUD;
+  - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
+    redimensionável e abas:
+    - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores
+      no mar da zona atual, NPCs da zona e ficha de mercador local), investigar
+      rumor no mar, passar, declarar vitória, aposentar, usar carta de glória e
+      enterrar ouro;
+    - **Porto:** abrir ação de porto, vender cargas, consultar/comprar oferta,
+      estaleiro (comprar navio, reparar, modificação e arma especial escolhida
+      do catálogo/armas possuídas), recrutar, missão (reivindicar/concluir),
+      obter/investigar rumor, especialista em lista guiada pelo porto atual e
+      enterrar ouro;
+    - **Decisão:** opções legais de qualquer janela pendente (combate, reação,
+      escolha de evento, rumor, especialista etc.), inclusive quando a decisão
+      vem só da visão privada, com seleção de subconjunto de dados quando expõe
+      `dadosSelecionaveis`;
+    - **Saque:** saquear tudo, capturar navio ou ignorar espólio pendente, além
+      da seleção item a item (ouro, cargas, cartas, rumor, armas, especialistas
+      e captura do navio) enviada em `APLICAR_SAQUE` com `modo=SELECAO`;
+    - **Barco:** escolha secreta da embarcação (Escuna ou Caravela) durante a
+      preparação, com estado pendente/registrado/revelado;
+  - **painel lateral flutuante de informações da partida**
+    (`mermar.informacoes`, OVERLAY, como as configurações globais) com
+    indicadores, recursos privados do jogador, decisões pendentes,
+    eventos/histórico, mensagens privadas, declaração de vitória e
+    resultado/encerramento, aberto/fechado pelas ações de rodapé **Ações da
+    partida** e **Informações da partida**.
 
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
@@ -206,8 +220,13 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
 - `rede/JogabilidadePlaceholderRedeTest` — porto válido, abertura de ação de
   porto, consulta de compra e movimento com perfil placeholder explícito;
 - `AcoesPanelTest` — habilitação por turno, comandos das abas Turno, Porto,
-  Decisão e Saque, seleção guiada de alvos/armas/especialistas, decisão vinda
-  da visão privada e seleção item a item do saque;
+  Decisão, Saque e Barco, seleção guiada de alvos/armas/especialistas, decisão
+  vinda da visão privada e seleção item a item do saque;
+- `MermarSalaControllerTest`, `MermarAcoesControllerTest`,
+  `MermarInformacoesControllerTest`, `MermarPainelProviderTest`,
+  `MermarRodapeProviderTest` e `MermarTelaControllerTest` — tela dedicada da
+  sala, painéis DOCKED/OVERLAY, rehidratação do estado em cache e ciclo de vida
+  dos listeners;
 - `rede/RedeFase14Fixture` — apoio de teste com catálogo de capitães marcado
   como fixture.
 
