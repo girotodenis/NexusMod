@@ -1,6 +1,7 @@
 package com.dsg.nexusmod.mermar;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.pf4j.Extension;
 
@@ -28,14 +29,7 @@ public class MermarTelaProvider implements ScreenProvider {
 						.iconDescription("FileChooser.homeFolderIcon")
 						.factory(this::criarSalaController)
 						.build(),
-				ScreenDefinition.builder()
-						.id("mermar.jogo")
-						.title("Jogo")
-						.group("Mermar")
-						.order(10)
-						.iconDescription("FileChooser.detailsViewIcon")
-						.factory(this::criarTelaController)
-						.build(),
+				telaJogo(this::estadoAtual),
 				ScreenDefinition.builder()
 						.id("mermar.capitaes")
 						.title("Capitães")
@@ -90,8 +84,15 @@ public class MermarTelaProvider implements ScreenProvider {
 		return new MermarSalaController(estadoAtual());
 	}
 
-	private MermarTelaController criarTelaController() {
-		return new MermarTelaController(estadoAtual());
+	static ScreenDefinition telaJogo(Supplier<MermarEstadoJogo> estado) {
+		return ScreenDefinition.builder()
+				.id("mermar.jogo")
+				.title("Jogo")
+				.group("Mermar")
+				.order(10)
+				.iconDescription("FileChooser.detailsViewIcon")
+				.factory(() -> new MermarTelaController(estado.get()))
+				.build();
 	}
 
 	private MermarCapitaesController criarCapitaesController() {

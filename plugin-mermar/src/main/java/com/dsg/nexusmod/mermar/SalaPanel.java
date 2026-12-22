@@ -94,6 +94,8 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private SalaSnapshot ultimaSala;
 	private boolean partidaIniciada;
 	private boolean preparacaoRevelada;
+	private Runnable aoIrParaTelaJogo = () -> {
+	};
 
 	SalaPanel(SessaoRede sessao) {
 		this(sessao, () -> {
@@ -628,9 +630,14 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 			}
 		}
 		final boolean novoPronto = alvo;
+		final boolean convidado = souConvidado();
 		executarAssincrono("Enviando prontidão...", () -> {
 			sessao.marcarPronto(novoPronto);
 			return null;
+		}, () -> {
+			if (convidado && novoPronto) {
+				irParaTelaJogo();
+			}
 		});
 	}
 
@@ -638,7 +645,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		executarAssincrono("Solicitando início da partida ao servidor...", () -> {
 			sessao.iniciarPartida();
 			return null;
-		});
+		}, this::irParaTelaJogo);
 	}
 
 	private void acaoReconectar() {
@@ -675,6 +682,10 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	}
 
 	private void executarAssincrono(String descricao, AcaoRede acao) {
+		executarAssincrono(descricao, acao, null);
+	}
+
+	private void executarAssincrono(String descricao, AcaoRede acao, Runnable aoConcluir) {
 		operacaoEmAndamento = true;
 		atualizarBotoesAcesso();
 		atualizarStatus(descricao, corNormal);
@@ -687,6 +698,9 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 						atualizarStatus(mensagem, corOk);
 					}
 					atualizarBotoesAcesso();
+					if (aoConcluir != null) {
+						aoConcluir.run();
+					}
 				});
 			} catch (Exception e) {
 				String mensagem = e.getMessage() == null || e.getMessage().isBlank()
@@ -699,6 +713,23 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 				});
 			}
 		});
+	}
+
+	private boolean souConvidado() {
+		ClientePartida cliente = sessao.cliente();
+		if (cliente == null || cliente.idJogador() == null || ultimaSala == null) {
+			return false;
+		}
+		return !cliente.idJogador().equals(ultimaSala.anfitriaoId());
+	}
+
+	void definirAoIrParaTelaJogo(Runnable aoIrParaTelaJogo) {
+		this.aoIrParaTelaJogo = aoIrParaTelaJogo == null ? () -> {
+		} : aoIrParaTelaJogo;
+	}
+
+	private void irParaTelaJogo() {
+		aoIrParaTelaJogo.run();
 	}
 
 	private Integer lerPorta(String texto) {

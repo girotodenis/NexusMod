@@ -91,7 +91,9 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
    a porta e o nome e clique em **Entrar na sala**.
 4. Cada participante clica em **Estou pronto**; o anfitrião inicia com
    **Iniciar partida** (somente com todos prontos, conectados e dentro do
-   intervalo configurado).
+   intervalo configurado). Ao ficar pronto como convidado ou ao iniciar a
+   partida como anfitrião, a aplicação redireciona automaticamente para a tela
+   **Jogo**.
 5. Na preparação, cada jogador escolhe **Escuna** ou **Caravela** em segredo
    diretamente no card **Sua embarcação** (tela **Jogo**) pelos botões-token das
    embarcações; depois da escolha os botões somem e o card mostra a embarcação

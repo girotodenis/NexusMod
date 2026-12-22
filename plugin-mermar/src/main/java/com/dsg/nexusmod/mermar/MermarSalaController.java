@@ -8,6 +8,7 @@ import javax.swing.JScrollPane;
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.UiHost;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.ui.ScreenDefinition;
 import com.dsg.nexusmod.ui.lifecycle.OnChange;
 import com.dsg.nexusmod.ui.lifecycle.OnDispose;
 import com.dsg.nexusmod.ui.lifecycle.OnHide;
@@ -22,6 +23,7 @@ final class MermarSalaController implements ControllerContent<JPanel> {
 	private final MermarEstadoJogo estado;
 	private final SalaPanel salaPanel;
 	private final JPanel panel = new JPanel(new BorderLayout());
+	private UiHost host;
 
 	MermarSalaController() {
 		this(new MermarEstadoJogo(Catalogo.carregar()));
@@ -34,6 +36,7 @@ final class MermarSalaController implements ControllerContent<JPanel> {
 	MermarSalaController(MermarEstadoJogo estado, SalaPanel salaPanel) {
 		this.estado = estado;
 		this.salaPanel = salaPanel;
+		salaPanel.definirAoIrParaTelaJogo(this::abrirTelaJogo);
 		JScrollPane rolagem = new JScrollPane(salaPanel);
 		rolagem.setBorder(null);
 		rolagem.getVerticalScrollBar().setUnitIncrement(16);
@@ -51,6 +54,7 @@ final class MermarSalaController implements ControllerContent<JPanel> {
 
 	@OnInit
 	public void onInit(UiHost host) {
+		this.host = host;
 		salaPanel.iniciar();
 		salaPanel.aplicarEstadoCache(estado);
 		MermarPaineis.fecharSeVisiveis(host, estado);
@@ -58,6 +62,7 @@ final class MermarSalaController implements ControllerContent<JPanel> {
 
 	@OnChange
 	public void onChange(UiHost host) {
+		this.host = host;
 		salaPanel.iniciar();
 		salaPanel.aplicarEstadoCache(estado);
 	}
@@ -65,10 +70,21 @@ final class MermarSalaController implements ControllerContent<JPanel> {
 	@OnHide
 	public void onHide() {
 		// A sessão de rede permanece ativa ao alternar de menu.
+		this.host = null;
 	}
 
 	@OnDispose
 	public void onDispose() {
 		salaPanel.parar();
+		this.host = null;
+	}
+
+	private void abrirTelaJogo() {
+		UiHost atual = host;
+		if (atual == null) {
+			return;
+		}
+		ScreenDefinition jogo = MermarTelaProvider.telaJogo(() -> estado);
+		atual.openScreen(jogo);
 	}
 }
