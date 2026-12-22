@@ -69,6 +69,23 @@ class MermarCabecalhoPanelTest {
 		painel.dispor();
 	}
 
+	@Test
+	void exibeResultadoDoUltimoTesteDePericiaComCorDeSucessoOuFracasso() {
+		publicarSala();
+		publicarPartidaComTeste("J1", 2, "EM_ANDAMENTO", "RASTREAR", 3, 2, true);
+
+		assertTrue(painel.resultadoLabel().isVisible());
+		assertEquals("Perícia RASTREAR: 3 dado(s), 2 sucesso(s), resultado Sucesso",
+				painel.resultadoLabel().getText());
+		assertEquals(MermarCabecalhoPanel.COR_SUCESSO, painel.resultadoLabel().getForeground());
+
+		publicarPartidaComTeste("J1", 1, "EM_ANDAMENTO", "NAVEGACAO", 2, 0, false);
+		assertEquals("Perícia NAVEGACAO: 2 dado(s), 0 sucesso(s), resultado Fracasso",
+				painel.resultadoLabel().getText());
+		assertEquals(MermarCabecalhoPanel.COR_FRACASSO, painel.resultadoLabel().getForeground());
+		painel.dispor();
+	}
+
 	private void publicarSala() {
 		JsonObject sala = JsonObject.builder()
 				.put("id", "SALA-1")
@@ -80,12 +97,32 @@ class MermarCabecalhoPanelTest {
 	}
 
 	private void publicarPartida(String jogadorAtivo, int acoesRestantes, String estadoPartida) {
+		publicarPartida(jogadorAtivo, acoesRestantes, estadoPartida, null);
+	}
+
+	private void publicarPartidaComTeste(String jogadorAtivo, int acoesRestantes, String estadoPartida,
+			String pericia, int quantidadeDados, int sucessos, boolean sucesso) {
+		JsonObject teste = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("pericia", pericia)
+				.put("quantidadeDados", java.math.BigDecimal.valueOf(quantidadeDados))
+				.put("sucessos", java.math.BigDecimal.valueOf(sucessos))
+				.put("sucesso", sucesso)
+				.build();
+		publicarPartida(jogadorAtivo, acoesRestantes, estadoPartida, JsonArray.of(teste));
+	}
+
+	private void publicarPartida(String jogadorAtivo, int acoesRestantes, String estadoPartida,
+			JsonArray testesPericia) {
+		JsonObject.Builder publica = JsonObject.builder()
+				.put("estado", estadoPartida)
+				.put("jogadorAtivo", jogadorAtivo)
+				.put("acoesRestantes", java.math.BigDecimal.valueOf(acoesRestantes));
+		if (testesPericia != null) {
+			publica.put("testesPericia", testesPericia);
+		}
 		JsonObject payload = JsonObject.builder()
-				.put("visaoPublica", JsonObject.builder()
-						.put("estado", estadoPartida)
-						.put("jogadorAtivo", jogadorAtivo)
-						.put("acoesRestantes", java.math.BigDecimal.valueOf(acoesRestantes))
-						.build())
+				.put("visaoPublica", publica.build())
 				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
 				.build();
 		barramento.publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2, payload));

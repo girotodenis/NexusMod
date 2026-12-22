@@ -1,13 +1,14 @@
 package com.dsg.nexusmod.mermar;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Font;
-import java.awt.GridLayout;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
@@ -30,22 +31,30 @@ final class MermarCabecalhoPanel extends JPanel {
 
 	static final Color COR_SUA_VEZ = new Color(0x3FB950);
 	static final Color COR_AGUARDE = new Color(0xE3B341);
+	static final Color COR_SUCESSO = new Color(0x3FB950);
+	static final Color COR_FRACASSO = new Color(0xF85149);
 
 	private final MermarEstadoJogo estado;
 	private final JLabel statusLabel = new JLabel();
 	private final JLabel acoesLabel = new JLabel();
+	private final JLabel resultadoLabel = new JLabel();
 	private final BarramentoRede.Ouvinte ouvinte;
 	private boolean ouvindo;
 
 	MermarCabecalhoPanel(MermarEstadoJogo estado) {
-		super(new GridLayout(2, 1));
+		super();
 		this.estado = estado;
+		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
 		statusLabel.setFont(statusLabel.getFont().deriveFont(Font.BOLD, 12f));
 		acoesLabel.setFont(acoesLabel.getFont().deriveFont(Font.PLAIN, 11f));
-		add(statusLabel);
-		add(acoesLabel);
+		resultadoLabel.setFont(resultadoLabel.getFont().deriveFont(Font.BOLD, 13f));
+		resultadoLabel.setVisible(false);
+		for (JLabel label : new JLabel[] { statusLabel, acoesLabel, resultadoLabel }) {
+			label.setAlignmentX(Component.LEFT_ALIGNMENT);
+			add(label);
+		}
 		ouvinte = new BarramentoRede.Ouvinte() {
 			@Override
 			public void aoReceber(Envelope envelope) {
@@ -96,8 +105,9 @@ final class MermarCabecalhoPanel extends JPanel {
 			setVisible(false);
 			return;
 		}
+		String meuId = meuId(payload);
 		int acoesRestantes = visaoPublica.getNumber("acoesRestantes").map(BigDecimal::intValue).orElse(0);
-		if (jogadorAtivo.equals(meuId(payload))) {
+		if (jogadorAtivo.equals(meuId)) {
 			int acoesUsadas = Math.max(0, Turno.ACOES_PRINCIPAIS - acoesRestantes);
 			statusLabel.setText("Sua vez");
 			acoesLabel.setText("Ações usadas: " + acoesUsadas);
@@ -108,7 +118,41 @@ final class MermarCabecalhoPanel extends JPanel {
 			acoesLabel.setText("Ações usadas: 0");
 			aplicarCor(COR_AGUARDE);
 		}
+		atualizarResultado(visaoPublica, meuId);
 		setVisible(true);
+	}
+
+	private void atualizarResultado(JsonObject visaoPublica, String meuId) {
+		JsonObject teste = ultimoTeste(visaoPublica, meuId);
+		if (teste == null) {
+			resultadoLabel.setText("");
+			resultadoLabel.setVisible(false);
+			return;
+		}
+		boolean sucesso = teste.getBoolean("sucesso").orElse(false);
+		String pericia = teste.getString("pericia").orElse("?");
+		int quantidadeDados = teste.getNumber("quantidadeDados").map(BigDecimal::intValue).orElse(0);
+		int sucessos = teste.getNumber("sucessos").map(BigDecimal::intValue).orElse(0);
+		resultadoLabel.setText("Perícia " + pericia + ": " + quantidadeDados + " dado(s), "
+				+ sucessos + " sucesso(s), resultado " + (sucesso ? "Sucesso" : "Fracasso"));
+		resultadoLabel.setForeground(sucesso ? COR_SUCESSO : COR_FRACASSO);
+		resultadoLabel.setVisible(true);
+	}
+
+	private static JsonObject ultimoTeste(JsonObject visaoPublica, String meuId) {
+		JsonArray testes = visaoPublica.getArray("testesPericia").orElse(JsonArray.empty());
+		JsonObject ultimo = null;
+		JsonObject ultimoGeral = null;
+		for (JsonValue valor : testes.values()) {
+			if (!(valor instanceof JsonObject teste)) {
+				continue;
+			}
+			ultimoGeral = teste;
+			if (!meuId.isBlank() && meuId.equals(teste.getString("jogador").orElse(""))) {
+				ultimo = teste;
+			}
+		}
+		return meuId.isBlank() ? ultimoGeral : ultimo;
 	}
 
 	private void aplicarCor(Color cor) {
@@ -163,5 +207,9 @@ final class MermarCabecalhoPanel extends JPanel {
 
 	JLabel acoesLabel() {
 		return acoesLabel;
+	}
+
+	JLabel resultadoLabel() {
+		return resultadoLabel;
 	}
 }
