@@ -1,5 +1,14 @@
 # 08 — Modificação
 
+> **Status:** base provisória catalogada. As 16 cartas de `cartas.xml` estão
+> estruturadas como placeholders (duas cópias de cada um dos 8 tipos da tabela
+> 8.4), com tipo em `<modificacao>`, parâmetros e pendências individuais; a
+> compra provisória está liberada para cartas classificadas e continua bloqueada
+> para carta sem classificação (`MODIFICACAO_PENDENTE`). `CASCO_REFORCADO` e
+> `PUAS` têm efeitos condicionais aplicados; `CANHOES_GIRATORIOS` e
+> `ARMAS_DE_LONGO_ALCANCE` seguem com efeito de combate bloqueado até a
+> confirmação do teste/restrições.
+
 ## Objetivo
 
 Sair do placeholder genérico da família `MODIFICACAO` (16 cartas) e permitir
@@ -117,3 +126,20 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "feat(plugin-mermar): estruturar e aplicar modificações provisórias"`.
+
+> **Registro da execução:** as 16 cartas (`CARTA-MODIFICACAO-01..16`) foram
+> transcritas provisoriamente com duas cópias por tipo, `<modificacao>`,
+> parâmetros numéricos e `confirmacao-pendente`. `Catalogo.cartaModificacao` e
+> `parametrosModificacao` expõem a classificação estruturada sem inferência.
+> `CASCO_REFORCADO` passou a ser ofertado após a localização do impacto
+> (`COMBATE_CASCO`/`absorvido=true`) e reativado no porto por 3 ouros
+> (`SERVICO_REATIVAR_CASCO`), preservando o bloqueio quando falta o metadado
+> `absorve-impacto` no catálogo. `PUAS` manteve o gatilho após fuga e a
+> reativação por combate. `CANHOES_GIRATORIOS` e `ARMAS_DE_LONGO_ALCANCE`
+> seguem sem automação por dependerem do teste/restrições individuais
+> confirmadas. A UI marca a modificação revelada como `PROVISÓRIO`, mostra
+> tipo/efeito/parâmetros no catálogo e não infere tipo sem classificação.
+> Testes da família (`CatalogoTest`, `CatalogoMetadadosTest`,
+> `EstaleiroTest`, `CombateNavalTest`, `CartasCatalogoPanelTest`,
+> `AcoesPanelTest`) passaram, restando apenas as 2 falhas pré-existentes de
+> coordenadas do mapa registradas nos planos anteriores.

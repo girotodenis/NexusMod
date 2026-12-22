@@ -176,7 +176,7 @@ final class FixtureFase10 {
 		familiaSimples(sb, "MISSAO", 25);
 		familiaSimples(sb, "RUMOR", 25);
 		familiaSimples(sb, "CARGA", 64);
-		familiaSimples(sb, "MODIFICACAO", 16);
+		familiaModificacao(sb);
 		familiaSimples(sb, "ARMA_ESPECIAL", 12);
 		sb.append("</catalogo>\n");
 		return sb.toString();
@@ -190,6 +190,32 @@ final class FixtureFase10 {
 					.append("\" data-placeholder=\"true\">\n");
 			sb.append("\t\t<texto>[fixture] ").append(tipo).append(" ").append(i).append("</texto>\n");
 			sb.append("\t\t<efeito-resolvido>false</efeito-resolvido>\n");
+			sb.append("\t</item>\n");
+		}
+		sb.append("</familia>\n");
+	}
+
+	private static void familiaModificacao(StringBuilder sb) {
+		List<TipoModificacao> tipos = List.of(TipoModificacao.PORAO_ESTENDIDO,
+				TipoModificacao.DORMITORIOS_EXTRAS, TipoModificacao.VELAS_E_AMARRACOES_AVANCADAS,
+				TipoModificacao.CASCO_REFORCADO, TipoModificacao.PUAS,
+				TipoModificacao.ABERTURA_PARA_CANHAO_EXTRA, TipoModificacao.CANHOES_GIRATORIOS,
+				TipoModificacao.ARMAS_DE_LONGO_ALCANCE);
+		sb.append("<familia tipo=\"MODIFICACAO\" quantidade-oficial=\"16\" data-placeholder=\"true\">\n");
+		for (int i = 0; i < 16; i++) {
+			TipoModificacao tipo = tipos.get(i % tipos.size());
+			sb.append("\t<item id=\"MOD-").append(String.format("%02d", i + 1))
+					.append("\" data-placeholder=\"true\">\n");
+			sb.append("\t\t<texto>[fixture] Modificação ").append(tipo.name()).append("</texto>\n");
+			sb.append("\t\t<modificacao>").append(tipo.name()).append("</modificacao>\n");
+			sb.append("\t\t<detalhes placeholder=\"true\" efeito=\"").append(tipo.name())
+					.append("\" efeito-confirmado=\"false\">\n");
+			if (tipo == TipoModificacao.CASCO_REFORCADO) {
+				sb.append("\t\t\t<meta nome=\"absorve-impacto\" valor=\"1\" />\n");
+				sb.append("\t\t\t<meta nome=\"custo-reativacao\" valor=\"3\" />\n");
+			}
+			sb.append("\t\t\t<meta nome=\"confirmacao-pendente\" valor=\"fixture\" />\n");
+			sb.append("\t\t</detalhes>\n");
 			sb.append("\t</item>\n");
 		}
 		sb.append("</familia>\n");

@@ -48,6 +48,25 @@ class CartasCatalogoPanelTest {
 	}
 
 	@Test
+	void cartaoDeModificacaoTrazTipoEfeitoECopiaProvisoria() {
+		CartasCatalogoPanel painel = new CartasCatalogoPanel(Catalogo.carregar(), TipoCarta.MODIFICACAO);
+		assertEquals(16, painel.totalCartoes());
+		CartasCatalogo.Dados modificacao = painel.dado("CARTA-MODIFICACAO-05");
+
+		assertNotNull(modificacao);
+		assertEquals("Casco reforçado", modificacao.titulo());
+		assertEquals("CARTA-MODIFICACAO-05 · Modificação", modificacao.subtitulo());
+		assertTrue(modificacao.placeholder());
+		assertFalse(modificacao.texto().contains("[placeholder]"));
+		assertEquals("Casco reforçado", valor(modificacao.atributos(), "Tipo"));
+		assertTrue(valor(modificacao.atributos(), "Efeito").contains("absorver um impacto"));
+		assertEquals("1", valor(modificacao.atributos(), "Absorve impacto"));
+		assertEquals("3", valor(modificacao.atributos(), "Custo de reativação"));
+		assertEquals("1/2", valor(modificacao.atributos(), "Cópia"));
+		assertTrue(modificacao.pendencias().contains("direitos"));
+	}
+
+	@Test
 	void cartaoDeEventoTrazTextoLimpoDestaquesEMetadados() {
 		CartasCatalogoPanel painel = new CartasCatalogoPanel(Catalogo.carregar(), TipoCarta.EVENTO);
 		CartasCatalogo.Dados furacao = painel.dado("CARTA-EVENTO-13");

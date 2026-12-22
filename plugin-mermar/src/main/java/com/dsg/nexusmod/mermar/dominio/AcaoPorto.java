@@ -30,6 +30,7 @@ public final class AcaoPorto {
 	public static final String SERVICO_COMPRAR_NAVIO = "COMPRAR_NAVIO";
 	public static final String SERVICO_REPARAR = "REPARAR";
 	public static final String SERVICO_MODIFICACAO = "COMPRAR_MODIFICACAO";
+	public static final String SERVICO_REATIVAR_CASCO = "REATIVAR_CASCO";
 	public static final String SERVICO_ARMA_ESPECIAL = "ARMA_ESPECIAL";
 
 	public record ItemOferta(String id, String mercadoria) {

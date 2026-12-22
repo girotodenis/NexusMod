@@ -261,7 +261,10 @@ class EstaleiroTest {
 
 		Partida.ResultadoComando compra = enviar(partida, "J1", estaleiro(AcaoPorto.SERVICO_MODIFICACAO));
 		assertTrue(compra.aplicado());
+		assertEquals("PORAO_ESTENDIDO", compra.resultado().getString("modificacao").orElse(""));
 		assertEquals(17, partida.ouro("J1"));
+		assertTrue(partida.preparacao().navio("J1").placeholder(),
+				"compra provisória preserva o selo placeholder do catálogo");
 		assertEquals(3, partida.preparacao().navio("J1").carga(), "porão estendido aumenta a carga");
 		assertEquals(3, partida.preparacao().navio("J1").valorInicial(LocalImpacto.CARGA));
 		assertEquals(List.of(TipoModificacao.PORAO_ESTENDIDO), partida.modificacoes("J1"));
@@ -297,6 +300,48 @@ class EstaleiroTest {
 		RegraJogoException indisponivel = recusar(semModificacao, "J1",
 				estaleiro(AcaoPorto.SERVICO_MODIFICACAO));
 		assertEquals(RegraJogoException.MODIFICACAO_INDISPONIVEL, indisponivel.codigo());
+	}
+
+	@Test
+	void cascoReforcadoReativaNoPortoPorTresOuros() {
+		Partida partida = FixtureFase07.partida();
+		definir(partida, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(10))
+				.put("modificacoes", JsonArray.ofStrings(List.of("CASCO_REFORCADO")))
+				.put("cascoReforcadoUsado", true)
+				.build());
+
+		Partida.ResultadoComando reativacao = enviar(partida, "J1",
+				estaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO));
+		assertTrue(reativacao.aplicado());
+		assertEquals(7, partida.ouro("J1"));
+		assertEquals(3, reativacao.resultado().getNumber("custo").orElseThrow().intValue());
+		assertFalse(partida.estadoPrivado("J1").getBoolean("cascoReforcadoUsado").orElse(false),
+				"reativação restaura o casco para o próximo combate");
+
+		Partida ativa = FixtureFase07.partida();
+		definir(ativa, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(10))
+				.put("modificacoes", JsonArray.ofStrings(List.of("CASCO_REFORCADO")))
+				.build());
+		RegraJogoException jaAtivo = recusar(ativa, "J1", estaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO));
+		assertEquals(RegraJogoException.MODIFICACAO_INDISPONIVEL, jaAtivo.codigo());
+
+		Partida semCasco = FixtureFase07.partida();
+		definir(semCasco, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(10)).build());
+		RegraJogoException semModificacao = recusar(semCasco, "J1",
+				estaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO));
+		assertEquals(RegraJogoException.MODIFICACAO_INDISPONIVEL, semModificacao.codigo());
+
+		Partida semRegra = FixtureFase07.partidaSemClassificacaoModificacao();
+		definir(semRegra, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(10))
+				.put("modificacoes", JsonArray.ofStrings(List.of("CASCO_REFORCADO")))
+				.put("cascoReforcadoUsado", true)
+				.build());
+		RegraJogoException pendente = recusar(semRegra, "J1", estaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO));
+		assertEquals(RegraJogoException.MODIFICACAO_PENDENTE, pendente.codigo(),
+				"sem metadado de regra, o efeito condicional permanece bloqueado");
 	}
 
 	@Test

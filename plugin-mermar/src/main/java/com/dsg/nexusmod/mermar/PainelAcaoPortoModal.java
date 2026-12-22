@@ -94,7 +94,8 @@ final class PainelAcaoPortoModal extends JPanel {
 
 	private final JComboBox<String> servicoCombo = new JComboBox<>(new String[] {
 			AcaoPorto.SERVICO_COMPRAR_NAVIO, AcaoPorto.SERVICO_REPARAR,
-			AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL });
+			AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_REATIVAR_CASCO,
+			AcaoPorto.SERVICO_ARMA_ESPECIAL });
 	private final JComboBox<Opcao> navioCombo = new JComboBox<>();
 	private final JComboBox<Opcao> localCombo = new JComboBox<>();
 	private final JTextField pontosField = new JTextField(4);

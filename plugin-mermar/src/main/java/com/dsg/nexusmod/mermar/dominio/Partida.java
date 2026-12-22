@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonBoolean;
 import com.dsg.nexusmod.json.JsonNull;
 import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
@@ -70,6 +71,7 @@ public final class Partida {
 	public static final String CONTEXTO_COMBATE_NAVAL = Combate.CONTEXTO_NAVEGACAO;
 	public static final String CONTEXTO_COMBATE_TRIPULACAO = Combate.CONTEXTO_TRIPULACAO;
 	public static final String OPCAO_USAR_PUAS = "USAR_PUAS";
+	public static final String OPCAO_USAR_CASCO_REFORCADO = "USAR_CASCO_REFORCADO";
 	public static final String OPCAO_USAR_GANCHOS = "USAR_GANCHOS";
 	public static final String OPCAO_USAR_HABILIDADE = "USAR_HABILIDADE";
 	public static final String OPCAO_NAO_USAR = "NAO_USAR";
@@ -375,6 +377,8 @@ public final class Partida {
 		boolean habilidadeDecidida;
 		boolean localAlteradoPorHabilidade;
 		LocalImpacto localHabilidade;
+		boolean cascoDecidido;
+		boolean absorvidoPorCasco;
 
 		ImpactoPendente(int ordem, String origemId, String alvoId, LocalizacaoDano.RolagemLocal rolagem) {
 			this.ordem = ordem;
@@ -2020,7 +2024,8 @@ public final class Partida {
 						AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR, AcaoPorto.ATIVIDADE_ESPECIALISTA,
 						AcaoPorto.ATIVIDADE_ENTERRAR_OURO))
 				.putStrings("servicosEstaleiro", List.of(AcaoPorto.SERVICO_COMPRAR_NAVIO,
-						AcaoPorto.SERVICO_REPARAR, AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL))
+						AcaoPorto.SERVICO_REPARAR, AcaoPorto.SERVICO_MODIFICACAO,
+						AcaoPorto.SERVICO_REATIVAR_CASCO, AcaoPorto.SERVICO_ARMA_ESPECIAL))
 				.put("ordemVenda", "VENDER deve ser a primeira atividade, se houver venda")
 				.build();
 	}
@@ -2349,13 +2354,15 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
 					"Serviço do estaleiro é obrigatório: " + String.join(", ", List.of(
 							AcaoPorto.SERVICO_COMPRAR_NAVIO, AcaoPorto.SERVICO_REPARAR,
-							AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_ARMA_ESPECIAL)));
+							AcaoPorto.SERVICO_MODIFICACAO, AcaoPorto.SERVICO_REATIVAR_CASCO,
+							AcaoPorto.SERVICO_ARMA_ESPECIAL)));
 		}
 		servico = servico.toUpperCase(Locale.ROOT);
 		return switch (servico) {
 			case AcaoPorto.SERVICO_COMPRAR_NAVIO -> executarCompraNavio(jogadorId, sequencia, comando);
 			case AcaoPorto.SERVICO_REPARAR -> executarReparo(jogadorId, sequencia, comando);
 			case AcaoPorto.SERVICO_MODIFICACAO -> executarCompraModificacao(jogadorId, sequencia);
+			case AcaoPorto.SERVICO_REATIVAR_CASCO -> executarReativarCasco(jogadorId, sequencia);
 			case AcaoPorto.SERVICO_ARMA_ESPECIAL -> executarArmaEspecial(jogadorId, sequencia, comando);
 			case "VENDER_NAVIO" -> throw registrarRejeicao(jogadorId, sequencia,
 					RegraJogoException.VENDA_AVULSA_PROIBIDA,
@@ -2577,6 +2584,43 @@ public final class Partida {
 		}
 		JsonObject extra = extraPorto(extraBuilder.build());
 		return new ResultadoAcao("Comprou a modificação " + tipo.rotulo() + " no porto " + portoId + " ("
+				+ custo + " ouros)", extra, false);
+	}
+
+	private ResultadoAcao executarReativarCasco(String jogadorId, long sequencia) {
+		String chave = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO);
+		exigirAtividadeNaoUsada(jogadorId, sequencia, chave);
+		if (!modificacoesDe(jogadorId).contains(TipoModificacao.CASCO_REFORCADO)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MODIFICACAO_INDISPONIVEL,
+					"O jogador não possui a modificação Casco reforçado");
+		}
+		if (parametroInteiroModificacao(TipoModificacao.CASCO_REFORCADO, "absorve-impacto", 0) <= 0) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MODIFICACAO_PENDENTE,
+					"Regra do Casco reforçado ainda não confirmada no catálogo");
+		}
+		if (cascoReforcadoAtivo(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MODIFICACAO_INDISPONIVEL,
+					"O Casco reforçado já está ativo");
+		}
+		int custo = custoReativacaoCasco();
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (disponivel < custo) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente para reativar o Casco reforçado: custo " + custo
+							+ ", disponível " + disponivel);
+		}
+		int ouroDepois = debitarOuroNoPorto(jogadorId, custo);
+		definirCascoReforcadoUsado(jogadorId, false);
+		acaoPortoAtual.registrar(chave);
+		String portoId = acaoPortoAtual.portoId();
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_REATIVAR_CASCO)
+				.put("modificacao", TipoModificacao.CASCO_REFORCADO.name())
+				.put("custo", BigDecimal.valueOf(custo))
+				.put("ouro", BigDecimal.valueOf(ouroDepois))
+				.build());
+		return new ResultadoAcao("Reativou a modificação Casco reforçado no porto " + portoId + " ("
 				+ custo + " ouros)", extra, false);
 	}
 
@@ -2986,9 +3030,57 @@ public final class Partida {
 	}
 
 	private void definirModificacoes(String jogadorId, List<TipoModificacao> mods) {
+		boolean tinhaCasco = modificacoesDe(jogadorId).contains(TipoModificacao.CASCO_REFORCADO);
+		boolean temCasco = mods.contains(TipoModificacao.CASCO_REFORCADO);
 		Map<String, JsonValue> estado = mapaEstado(jogadorId);
 		estado.put("modificacoes", JsonArray.ofStrings(mods.stream().map(Enum::name).toList()));
+		if (!temCasco || !tinhaCasco) {
+			estado.remove("cascoReforcadoUsado");
+		}
 		salvarEstado(jogadorId, estado);
+	}
+
+	private int parametroInteiroModificacao(TipoModificacao tipo, String chave, int padrao) {
+		if (preparacao == null || tipo == null || chave == null) {
+			return padrao;
+		}
+		String valor = preparacao.catalogo().parametrosModificacao(tipo).get(chave);
+		if (valor == null || valor.isBlank()) {
+			return padrao;
+		}
+		try {
+			return Integer.parseInt(valor.trim());
+		} catch (NumberFormatException e) {
+			return padrao;
+		}
+	}
+
+	private boolean cascoReforcadoAtivo(String jogadorId) {
+		if (jogadorId == null || !jogadores.contains(jogadorId)
+				|| !modificacoesDe(jogadorId).contains(TipoModificacao.CASCO_REFORCADO)) {
+			return false;
+		}
+		if (parametroInteiroModificacao(TipoModificacao.CASCO_REFORCADO, "absorve-impacto", 0) <= 0) {
+			return false;
+		}
+		JsonObject estado = estadosPrivados.get(jogadorId);
+		return estado == null || !estado.getBoolean("cascoReforcadoUsado").orElse(false);
+	}
+
+	private void definirCascoReforcadoUsado(String jogadorId, boolean usado) {
+		Map<String, JsonValue> estado = mapaEstado(jogadorId);
+		if (usado) {
+			estado.put("cascoReforcadoUsado", new JsonBoolean(true));
+		} else {
+			estado.remove("cascoReforcadoUsado");
+		}
+		salvarEstado(jogadorId, estado);
+	}
+
+	private int custoReativacaoCasco() {
+		int custo = parametroInteiroModificacao(TipoModificacao.CASCO_REFORCADO, "custo-reativacao",
+				TipoModificacao.CUSTO_REATIVACAO_CASCO);
+		return Math.max(0, custo);
 	}
 
 	private List<String> armasDe(String jogadorId) {
@@ -6596,10 +6688,45 @@ public final class Partida {
 			if (abrirJanelaMudarLocalImpacto(imp)) {
 				return true;
 			}
+			if (abrirJanelaCascoReforcado(imp)) {
+				return true;
+			}
 			aplicarImpacto(imp);
 			indiceImpactoAtual++;
 		}
 		return false;
+	}
+
+	/**
+	 * Casco reforçado: após a localização do impacto ser determinada, o alvo
+	 * pode absorvê-lo uma vez; a modificação fica inativa até a reativação no
+	 * porto por 3 ouros. Sem os parâmetros de regra no catálogo, não é ofertado.
+	 */
+	private boolean abrirJanelaCascoReforcado(ImpactoPendente imp) {
+		if (imp.cascoDecidido || !cascoReforcadoAtivo(imp.alvoId)) {
+			return false;
+		}
+		LocalImpacto local = imp.localPretendido();
+		if (local == null) {
+			return false;
+		}
+		imp.cascoDecidido = true;
+		String idDecisao = "COMBATE_CASCO_" + (proximoIdDecisao++);
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, donoDecisaoParticipante(imp.alvoId),
+				"Casco reforçado de " + imp.alvoId + ": absorver o impacto de " + imp.origemId + " em "
+						+ local.name() + "?",
+				List.of(OPCAO_USAR_CASCO_REFORCADO, OPCAO_NAO_USAR), opcao -> {
+					if (OPCAO_USAR_CASCO_REFORCADO.equals(opcao)) {
+						imp.absorvidoPorCasco = true;
+						definirCascoReforcadoUsado(imp.alvoId, true);
+						String detalhe = "Casco reforçado de " + imp.alvoId + " absorveu impacto de "
+								+ imp.origemId + " em " + local.name();
+						registrarEventoCombate(imp.alvoId, "COMBATE_CASCO_REFORCADO", detalhe);
+						registrarMensagemPrivada(imp.alvoId, detalhe);
+					}
+					continuarCombate();
+				}, opcao -> validarDecisaoParticipante(imp.alvoId, opcao, false)), null);
+		return true;
 	}
 
 	/**
@@ -6675,8 +6802,9 @@ public final class Partida {
 				redirecionadoCasco = efetivo != local;
 			}
 		}
+		boolean absorvido = imp.absorvidoPorCasco;
 		int cargasDescartadas = 0;
-		if (!anulado) {
+		if (!anulado && !absorvido) {
 			cargasDescartadas = aplicarUmPontoDanoParticipante(alvo, destino);
 			if (localDestruidoParticipante(alvo, destino)) {
 				locaisDestruidosNaRodada.add(chaveLocal(alvo, destino));
@@ -6684,7 +6812,7 @@ public final class Partida {
 		}
 		impactosCombateAtual.add(new ImpactoCombate(imp.ordem, imp.origemId, alvo,
 				imp.rolagem.face(), imp.rolagem.local(), anulado ? null : destino,
-				imp.rolagem.escolhaDoAlvo(), redirecionadoCasco, anulado, false, imp.armaEspecial,
+				imp.rolagem.escolhaDoAlvo(), redirecionadoCasco, anulado, absorvido, imp.armaEspecial,
 				imp.localAlteradoPorHabilidade
 						? HabilidadeCapitao.MUDAR_LOCAL_IMPACTO_UMA_VEZ_POR_BATALHA
 						: null));
@@ -6692,6 +6820,8 @@ public final class Partida {
 				.append(alvo).append(": ");
 		if (anulado) {
 			detalhe.append("anulado por exceção de arma especial em ").append(local.name());
+		} else if (absorvido) {
+			detalhe.append(destino.name()).append(" (absorvido pelo casco reforçado)");
 		} else {
 			detalhe.append(destino.name());
 			if (redirecionadoCasco) {

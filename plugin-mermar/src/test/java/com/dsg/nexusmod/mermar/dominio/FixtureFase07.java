@@ -179,6 +179,14 @@ final class FixtureFase07 {
 			sb.append("\t\t<texto>[fixture] Modificação ").append(tipo.name()).append("</texto>\n");
 			if (classificadas) {
 				sb.append("\t\t<modificacao>").append(tipo.name()).append("</modificacao>\n");
+				sb.append("\t\t<detalhes placeholder=\"true\" efeito=\"").append(tipo.name())
+						.append("\" efeito-confirmado=\"false\">\n");
+				if (tipo == TipoModificacao.CASCO_REFORCADO) {
+					sb.append("\t\t\t<meta nome=\"absorve-impacto\" valor=\"1\" />\n");
+					sb.append("\t\t\t<meta nome=\"custo-reativacao\" valor=\"3\" />\n");
+				}
+				sb.append("\t\t\t<meta nome=\"confirmacao-pendente\" valor=\"fixture\" />\n");
+				sb.append("\t\t</detalhes>\n");
 			}
 			sb.append("\t</item>\n");
 		}
@@ -218,11 +226,14 @@ final class FixtureFase07 {
 	}
 
 	static Partida partidaSemClassificacaoModificacao() {
+		return partidaSemClassificacaoModificacao(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+	}
+
+	static Partida partidaSemClassificacaoModificacao(Dado dado) {
 		Preparacao preparacao = new Preparacao(catalogoTeste(false), List.of("J1", "J2"),
 				new AleatoriedadeNeutra());
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
 		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
-		return new Partida("M-07-SEM-MODIFICACAO", List.of("J1", "J2"), preparacao,
-				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		return new Partida("M-07-SEM-MODIFICACAO", List.of("J1", "J2"), preparacao, dado);
 	}
 }

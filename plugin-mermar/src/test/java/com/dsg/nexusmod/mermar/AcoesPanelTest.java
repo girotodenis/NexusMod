@@ -915,6 +915,25 @@ class AcoesPanelTest {
 	}
 
 	@Test
+	void cartaoZonaMarcaModificacaoProvisoriaComSelo() {
+		JsonObject demanda = JsonObject.builder()
+				.put("revelada", true).put("viradaParaBaixo", false)
+				.put("id", "FICHA-DEMANDA-01").put("descricao", "Demanda de Açúcar")
+				.put("mercadoria", "ACUCAR")
+				.build();
+		JsonObject modificacao = JsonObject.builder()
+				.put("revelada", true).put("viradaParaBaixo", false)
+				.put("rotulo", "Casco reforçado").put("efeito", "Pode absorver um impacto")
+				.put("placeholder", true).put("provisorio", true)
+				.build();
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadZona(demanda, modificacao, false));
+
+		assertTrue(painel.cartasJogador().textoZona()
+				.contains("Pública: Casco reforçado — Pode absorver um impacto (PROVISÓRIO)"));
+	}
+
+	@Test
 	void cartaoZonaExibeDemandaModificacaoOcultasUsadasEAusentes() {
 		AcoesPanel painel = new AcoesPanel(comando -> { });
 		JsonObject oculta = JsonObject.builder().put("revelada", false).put("viradaParaBaixo", true).build();

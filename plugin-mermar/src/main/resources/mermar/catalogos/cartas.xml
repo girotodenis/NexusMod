@@ -7,6 +7,9 @@
   Sessão 03: a família CARGA recebeu o inventário de carga.md (64 de 64
   cartas) ainda marcado como placeholder; MODIFICACAO (CM-09) e
   ARMA_ESPECIAL (CM-10) permanecem sem classificação confirmada.
+  Plano 08: a família MODIFICACAO recebeu as 16 cartas provisórias (duas
+  cópias de cada um dos 8 tipos da tabela 8.4), ainda placeholder, com tipo
+  classificado e parâmetros/pendências individuais.
   Sessão 04: GLORIA (70), MISSAO (25) e RUMOR (25) foram transcritas de
   gloria.md, missoes.md e rumores.md como placeholders com metadados não
   confirmados (título, local, ação, perícia, janelas, especialista, pendências);
@@ -1835,9 +1838,186 @@
 		</item>
 	</familia>
 	<familia tipo="MODIFICACAO" quantidade-oficial="16" data-placeholder="true">
-		<item id="CARTA-MODIFICACAO-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da modificação de embarcação não resolvido</texto>
+		<!-- Plano 08: 16 cartas provisórias = 2 cópias de cada um dos 8 tipos da tabela 8.4 (regras-e-mecanicas.md §8.4). -->
+		<item id="CARTA-MODIFICACAO-01" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Dormitórios extras</nome>
+			<texto>[placeholder] Dormitórios extras — aumenta a capacidade de tripulação em 1; a tripulação extra precisa ser recrutada.</texto>
+			<modificacao>DORMITORIOS_EXTRAS</modificacao>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="DORMITORIOS_EXTRAS" efeito-confirmado="false">
+				<meta nome="incremento-tripulacao" valor="1" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-02" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Dormitórios extras</nome>
+			<texto>[placeholder] Dormitórios extras — aumenta a capacidade de tripulação em 1; a tripulação extra precisa ser recrutada.</texto>
+			<modificacao>DORMITORIOS_EXTRAS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="DORMITORIOS_EXTRAS" efeito-confirmado="false">
+				<meta nome="incremento-tripulacao" valor="1" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-03" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Velas e amarrações avançadas</nome>
+			<texto>[placeholder] Velas e amarrações avançadas — aumenta a manobrabilidade em 1.</texto>
+			<modificacao>VELAS_E_AMARRACOES_AVANCADAS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="VELAS_E_AMARRACOES_AVANCADAS" efeito-confirmado="false">
+				<meta nome="incremento-manobrabilidade" valor="1" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-04" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Velas e amarrações avançadas</nome>
+			<texto>[placeholder] Velas e amarrações avançadas — aumenta a manobrabilidade em 1.</texto>
+			<modificacao>VELAS_E_AMARRACOES_AVANCADAS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="VELAS_E_AMARRACOES_AVANCADAS" efeito-confirmado="false">
+				<meta nome="incremento-manobrabilidade" valor="1" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-05" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Casco reforçado</nome>
+			<texto>[placeholder] Casco reforçado — pode absorver um impacto após a localização ser determinada; reativação custa 3 ouros no porto.</texto>
+			<modificacao>CASCO_REFORCADO</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CASCO_REFORCADO" efeito-confirmado="false">
+				<meta nome="absorve-impacto" valor="1" />
+				<meta nome="custo-reativacao" valor="3" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,momento-reativacao,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-06" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Casco reforçado</nome>
+			<texto>[placeholder] Casco reforçado — pode absorver um impacto após a localização ser determinada; reativação custa 3 ouros no porto.</texto>
+			<modificacao>CASCO_REFORCADO</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CASCO_REFORCADO" efeito-confirmado="false">
+				<meta nome="absorve-impacto" valor="1" />
+				<meta nome="custo-reativacao" valor="3" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,momento-reativacao,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-07" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Porão estendido</nome>
+			<texto>[placeholder] Porão estendido — aumenta a capacidade e o local de carga em 1.</texto>
+			<modificacao>PORAO_ESTENDIDO</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PORAO_ESTENDIDO" efeito-confirmado="false">
+				<meta nome="incremento-carga" valor="1" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-08" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Porão estendido</nome>
+			<texto>[placeholder] Porão estendido — aumenta a capacidade e o local de carga em 1.</texto>
+			<modificacao>PORAO_ESTENDIDO</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PORAO_ESTENDIDO" efeito-confirmado="false">
+				<meta nome="incremento-carga" valor="1" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-09" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Puas</nome>
+			<texto>[placeholder] Puas — pode causar um impacto após declaração de fuga; é reativada depois do combate.</texto>
+			<modificacao>PUAS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PUAS" efeito-confirmado="false">
+				<meta nome="impacto-apos-fuga" valor="1" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-10" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Puas</nome>
+			<texto>[placeholder] Puas — pode causar um impacto após declaração de fuga; é reativada depois do combate.</texto>
+			<modificacao>PUAS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="PUAS" efeito-confirmado="false">
+				<meta nome="impacto-apos-fuga" valor="1" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-11" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Abertura para canhão extra</nome>
+			<texto>[placeholder] Abertura para canhão extra — aumenta a capacidade e o local de canhões em 1.</texto>
+			<modificacao>ABERTURA_PARA_CANHAO_EXTRA</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ABERTURA_PARA_CANHAO_EXTRA" efeito-confirmado="false">
+				<meta nome="incremento-canhoes" valor="1" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-12" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Abertura para canhão extra</nome>
+			<texto>[placeholder] Abertura para canhão extra — aumenta a capacidade e o local de canhões em 1.</texto>
+			<modificacao>ABERTURA_PARA_CANHAO_EXTRA</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ABERTURA_PARA_CANHAO_EXTRA" efeito-confirmado="false">
+				<meta nome="incremento-canhoes" valor="1" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-13" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Canhões giratórios</nome>
+			<texto>[placeholder] Canhões giratórios — podem causar impacto em tripulação no combate de abordagem, conforme seu teste.</texto>
+			<modificacao>CANHOES_GIRATORIOS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CANHOES_GIRATORIOS" efeito-confirmado="false">
+				<meta nome="local-impacto" valor="TRIPULACAO" />
+				<meta nome="momento" valor="COMBATE_ABORDAGEM" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="teste-gatilho,restricoes,classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-14" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Canhões giratórios</nome>
+			<texto>[placeholder] Canhões giratórios — podem causar impacto em tripulação no combate de abordagem, conforme seu teste.</texto>
+			<modificacao>CANHOES_GIRATORIOS</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="CANHOES_GIRATORIOS" efeito-confirmado="false">
+				<meta nome="local-impacto" valor="TRIPULACAO" />
+				<meta nome="momento" valor="COMBATE_ABORDAGEM" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="teste-gatilho,restricoes,classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-15" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Armas de longo alcance</nome>
+			<texto>[placeholder] Armas de longo alcance — disparam antes da primeira rodada naval, conforme o teste e as restrições do efeito.</texto>
+			<modificacao>ARMAS_DE_LONGO_ALCANCE</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ARMAS_DE_LONGO_ALCANCE" efeito-confirmado="false">
+				<meta nome="momento" valor="ANTES_PRIMEIRA_RODADA_NAVAL" />
+				<meta nome="copia" valor="1/2" />
+				<meta nome="confirmacao-pendente" valor="teste-gatilho,restricoes,classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-MODIFICACAO-16" data-placeholder="true" fonte="regras-e-mecanicas.md §8.4 (transcrição provisória; classificação individual, exceções locais e direitos pendentes)">
+			<nome>Armas de longo alcance</nome>
+			<texto>[placeholder] Armas de longo alcance — disparam antes da primeira rodada naval, conforme o teste e as restrições do efeito.</texto>
+			<modificacao>ARMAS_DE_LONGO_ALCANCE</modificacao>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="ARMAS_DE_LONGO_ALCANCE" efeito-confirmado="false">
+				<meta nome="momento" valor="ANTES_PRIMEIRA_RODADA_NAVAL" />
+				<meta nome="copia" valor="2/2" />
+				<meta nome="confirmacao-pendente" valor="teste-gatilho,restricoes,classificacao-individual,excecoes-locais,direitos" />
+			</detalhes>
 		</item>
 	</familia>
 	<familia tipo="ARMA_ESPECIAL" quantidade-oficial="12" data-placeholder="true">

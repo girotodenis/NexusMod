@@ -2,8 +2,8 @@
 
 > **Status:** planejamento e implementação incremental por família. Bases
 > provisórias já implementadas em Eventos/NPCs, Carga, Missão, Rumor, Glória,
-> Capitão e Navio (tipos liberados descritos no plano); as demais famílias
-> seguem planejadas.
+> Capitão, Navio e Modificação (tipos liberados descritos no plano); as demais
+> famílias seguem planejadas.
 >
 > **Relacionado:** [plano de pendências](../plano-implementacao-pendencias/README.md)
 > · [relatório de pendências de conteúdo](../relatorio-pendencias-conteudo.md)
@@ -42,7 +42,7 @@ marcado como placeholder em regras jogáveis, preservando:
 | [05-gloria.md](05-gloria.md) | Glória | 70 | Sim (efeito, janelas, especialistas) | Base provisória implementada |
 | [06-capitao.md](06-capitao.md) | Capitão | 16 | Atributos + habilidade estruturada | Base provisória implementada (9 aplicadas, 7 pendentes) |
 | [07-navio.md](07-navio.md) | Navio | 20 | Sim (atributos de tipos) | Base provisória implementada (atributos dos 5 tipos formalizados) |
-| [08-modificacao.md](08-modificacao.md) | Modificação | 16 | Não (placeholder genérico) | Planejado (depende de transcrição) |
+| [08-modificacao.md](08-modificacao.md) | Modificação | 16 | Sim (8 tipos × 2 cópias) | Base provisória implementada (Casco reforçado/Puas aplicados; giratórios/longo alcance bloqueados) |
 | [09-arma-especial.md](09-arma-especial.md) | Arma especial | 12 | Não (placeholder genérico) | Planejado (depende de transcrição) |
 | [10-ficha-demanda.md](10-ficha-demanda.md) | Ficha de demanda | 24 | Sim (mercadoria) | Planejado |
 | [11-ficha-mercador.md](11-ficha-mercador.md) | Ficha de mercador | 17 | Não (placeholder genérico) | Planejado (depende de transcrição) |

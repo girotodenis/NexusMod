@@ -237,8 +237,9 @@ class CatalogoMetadadosTest {
 		Catalogo real = Catalogo.carregar();
 		Carta modificacaoPlaceholder = real.cartas(TipoCarta.MODIFICACAO).get(0);
 		assertTrue(modificacaoPlaceholder.placeholder());
-		assertTrue(real.tipoModificacaoDaCarta(modificacaoPlaceholder.id()).isEmpty(),
-				"modificação sem classificação confirmada continua sujeita a MODIFICACAO_PENDENTE");
+		assertTrue(real.tipoModificacaoDaCarta(modificacaoPlaceholder.id()).isPresent(),
+				"modificações transcritas provisoriamente têm tipo classificado no catálogo");
+		assertTrue(modificacaoPlaceholder.detalhes().placeholder());
 		Carta cargaClassificada = real.cartas(TipoCarta.CARGA).get(63);
 		assertEquals("CARTA-CARGA-64", cargaClassificada.id());
 		assertTrue(real.mercadoriaDaCarta(cargaClassificada.id()).isPresent(),
@@ -247,6 +248,27 @@ class CatalogoMetadadosTest {
 		assertFalse(cargaClassificada.detalhes().possuiEfeitoConfirmado());
 		assertTrue(cargaClassificada.detalhes().possuiDadosCargaProvisorios(),
 				"carga do inventário oficial tem dados provisórios aplicáveis");
+	}
+
+	@Test
+	void modificacaoSemElementoDeClassificacaoContinuaPendente() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-teste-cartas">
+					<familia tipo="MODIFICACAO" quantidade-oficial="1" data-placeholder="true">
+						<item id="MOD-SEM-CLASSIFICACAO" data-placeholder="true">
+							<texto>[placeholder] Modificação sem classificação</texto>
+							<detalhes placeholder="true" efeito="MODIFICACAO_TESTE" efeito-confirmado="false" />
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		Catalogo catalogo = FixtureMetadados.catalogoComCartas(xml);
+		Carta carta = catalogo.cartas(TipoCarta.MODIFICACAO).get(0);
+		assertTrue(carta.placeholder());
+		assertTrue(catalogo.tipoModificacaoDaCarta(carta.id()).isEmpty(),
+				"tipo só é obtido do elemento estruturado <modificacao>, sem inferência por id/texto");
+		assertTrue(catalogo.cartaModificacao(TipoModificacao.PORAO_ESTENDIDO).isEmpty());
 	}
 
 	@Test

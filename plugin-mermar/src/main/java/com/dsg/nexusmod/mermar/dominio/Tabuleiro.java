@@ -500,7 +500,8 @@ public final class Tabuleiro {
 						.put("tipo", carta.tipo().name())
 						.put("texto", carta.texto())
 						.put("efeitoResolvido", carta.efeitoResolvido())
-						.put("placeholder", carta.placeholder());
+						.put("placeholder", carta.placeholder())
+						.put("provisorio", carta.placeholder());
 			}
 			if (porto.tipoModificacao() != null) {
 				builder.put("modificacao", porto.tipoModificacao().name())

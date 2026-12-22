@@ -109,6 +109,34 @@ class CatalogoTest {
 	}
 
 	@Test
+	void modificacoesTranscritasMantemPlaceholderEClassificacaoDoTipo() {
+		var modificacoes = catalogo.cartas(TipoCarta.MODIFICACAO);
+		assertEquals(16, modificacoes.size());
+		var contagem = new java.util.EnumMap<TipoModificacao, Integer>(TipoModificacao.class);
+		for (int i = 0; i < modificacoes.size(); i++) {
+			Carta carta = modificacoes.get(i);
+			assertEquals("CARTA-MODIFICACAO-" + String.format("%02d", i + 1), carta.id());
+			assertTrue(carta.placeholder(), "carta segue placeholder: " + carta.id());
+			assertTrue(carta.detalhes().placeholder(), "detalhes seguem placeholder: " + carta.id());
+			assertFalse(carta.efeitoResolvido());
+			assertFalse(carta.detalhes().possuiEfeitoConfirmado());
+			TipoModificacao tipo = catalogo.tipoModificacaoDaCarta(carta.id()).orElseThrow();
+			assertEquals(tipo.rotulo(), carta.detalhes().nome());
+			contagem.merge(tipo, 1, Integer::sum);
+			assertFalse(carta.detalhes().metadado("confirmacao-pendente").isBlank(),
+					"pendências individuais preservadas: " + carta.id());
+			assertFalse(carta.detalhes().metadado("copia").isBlank(), "cópia registrada: " + carta.id());
+		}
+		for (TipoModificacao tipo : TipoModificacao.values()) {
+			assertEquals(2, contagem.getOrDefault(tipo, 0), "duas cópias provisórias por tipo: " + tipo);
+		}
+		assertEquals("1", catalogo.parametrosModificacao(TipoModificacao.DORMITORIOS_EXTRAS)
+				.get("incremento-tripulacao"));
+		assertEquals("3", catalogo.parametrosModificacao(TipoModificacao.CASCO_REFORCADO)
+				.get("custo-reativacao"));
+	}
+
+	@Test
 	void perfilProvisorioMantemPlaceholdersEPericiasJogaveis() {
 		Catalogo provisorio = Catalogo.carregarProvisorio();
 		assertEquals(343, provisorio.totalPlaceholders());

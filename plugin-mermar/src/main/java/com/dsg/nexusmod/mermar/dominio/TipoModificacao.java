@@ -23,6 +23,7 @@ public enum TipoModificacao {
 			"Disparam antes da primeira rodada naval, conforme o teste e as restrições do efeito");
 
 	public static final int LIMITE_POR_EMBARCACAO = 5;
+	public static final int CUSTO_REATIVACAO_CASCO = 3;
 
 	private final String rotulo;
 	private final String efeito;

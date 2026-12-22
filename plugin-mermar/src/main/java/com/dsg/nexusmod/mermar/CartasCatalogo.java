@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import com.dsg.nexusmod.mermar.dominio.AtivacaoNpc;
 import com.dsg.nexusmod.mermar.dominio.Carta;
@@ -29,6 +30,7 @@ import com.dsg.nexusmod.mermar.dominio.TipoAcaoRumor;
 import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.TipoConclusaoMissao;
 import com.dsg.nexusmod.mermar.dominio.TipoEspecialista;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
@@ -115,6 +117,7 @@ final class CartasCatalogo {
 			case MISSAO -> atributosMissao(catalogo, detalhes, destaques, atributos, pendencias);
 			case RUMOR -> atributosRumor(catalogo, detalhes, destaques, atributos, pendencias);
 			case CARGA -> atributosCarga(detalhes, atributos, destaques, pendencias);
+			case MODIFICACAO -> atributosModificacao(catalogo, carta, detalhes, atributos, pendencias);
 			default -> atributosGenericos(detalhes, atributos, pendencias);
 		}
 		return new Dados(carta.id(), titulo, subtitulo, texto, placeholder, arteDe(tipo), mercadoria,
@@ -329,6 +332,18 @@ final class CartasCatalogo {
 			StringBuilder pendencias) {
 		adicionarEfeito(detalhes, atributos);
 		adicionar(atributos, "Local", detalhes.local());
+		adicionarMetadados(detalhes, atributos, pendencias);
+	}
+
+	private static void atributosModificacao(Catalogo catalogo, Carta carta, DetalhesCarta detalhes,
+			List<Atributo> atributos, StringBuilder pendencias) {
+		Optional<TipoModificacao> tipo = catalogo.tipoModificacaoDaCarta(carta.id());
+		if (tipo.isPresent()) {
+			adicionar(atributos, "Tipo", tipo.get().rotulo());
+			adicionar(atributos, "Efeito", tipo.get().efeito());
+		} else {
+			adicionar(atributos, "Classificação", "pendente (MODIFICACAO_PENDENTE)");
+		}
 		adicionarMetadados(detalhes, atributos, pendencias);
 	}
 
@@ -560,6 +575,16 @@ final class CartasCatalogo {
 			case "personagem" -> "Personagem";
 			case "requisito" -> "Requisito";
 			case "posicao-carta" -> "Posição";
+			case "incremento-tripulacao" -> "Incremento de tripulação";
+			case "incremento-manobrabilidade" -> "Incremento de manobrabilidade";
+			case "incremento-carga" -> "Incremento de carga";
+			case "incremento-canhoes" -> "Incremento de canhões";
+			case "absorve-impacto" -> "Absorve impacto";
+			case "custo-reativacao" -> "Custo de reativação";
+			case "impacto-apos-fuga" -> "Impacto após fuga";
+			case "local-impacto" -> "Local do impacto";
+			case "regra-condicional" -> "Regra condicional";
+			case "copia" -> "Cópia";
 			default -> humanizarChave(chave);
 		};
 	}
@@ -602,6 +627,7 @@ final class CartasCatalogo {
 				case "influencia" -> "Influência";
 				case "lideranca" -> "Liderança";
 				case "navegacao" -> "Navegação";
+				case "tripulacao" -> "Tripulação";
 				default -> parte;
 			});
 		}

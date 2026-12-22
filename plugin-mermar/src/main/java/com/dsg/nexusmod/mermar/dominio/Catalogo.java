@@ -205,6 +205,20 @@ public final class Catalogo {
 		return id == null ? Optional.empty() : Optional.ofNullable(modificacaoPorCarta.get(id));
 	}
 
+	/** Primeira carta estruturada de uma modificação classificada pelo campo {@code <modificacao>}. */
+	public Optional<Carta> cartaModificacao(TipoModificacao tipo) {
+		Objects.requireNonNull(tipo, "tipo de modificação é obrigatório");
+		return cartas.stream()
+				.filter(carta -> carta.tipo() == TipoCarta.MODIFICACAO
+						&& tipo.equals(modificacaoPorCarta.get(carta.id())))
+				.findFirst();
+	}
+
+	/** Parâmetros provisórios da primeira carta estruturada do tipo de modificação. */
+	public Map<String, String> parametrosModificacao(TipoModificacao tipo) {
+		return cartaModificacao(tipo).map(carta -> carta.detalhes().metadados()).orElse(Map.of());
+	}
+
 	/** Mercadoria exigida por uma ficha de demanda (opcional até o catálogo oficial). */
 	public Optional<String> mercadoriaDaFicha(String id) {
 		return id == null ? Optional.empty() : Optional.ofNullable(mercadoriaPorFicha.get(id));

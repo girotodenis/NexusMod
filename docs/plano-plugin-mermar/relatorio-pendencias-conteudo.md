@@ -233,15 +233,21 @@ duplicar a família.
   mercante; carta sem metadados continua bloqueada. Os testes da fase usam
   fixture própria com mercadorias artificiais; conferência oficial e direitos
   seguem pendentes (CM-11/CM-14).
-- **Modificações de porto:** os tipos vêm do elemento opcional `<modificacao>`
-  nas cartas de `MODIFICACAO` e aplicam os efeitos gerais da tabela 8.4
-  (`Dormitórios extras` +1 tripulação, `Velas e amarrações avançadas` +1
-  manobrabilidade, `Porão estendido` +1 carga, `Abertura para canhão extra` +1
-  canhões, respeitando o limite de 5). Sem classificação confirmada no
-  catálogo, a compra é recusada com `MODIFICACAO_PENDENTE`. A redistribuição
-  ao vender/afundar/abandonar coloca cada modificação no primeiro porto sem
-  ficha disponível (ou guarda para o próximo porto liberado); exceções locais e
-  critérios oficiais de elegibilidade continuam pendentes.
+- **Modificações de porto:** as 16 cartas de `MODIFICACAO` foram transcritas
+  provisoriamente em `cartas.xml` (`CARTA-MODIFICACAO-01..16`, duas cópias de
+  cada um dos 8 tipos da tabela 8.4), ainda `data-placeholder="true"`, com
+  `<modificacao>`, parâmetros (`incremento-*`, `absorve-impacto`,
+  `custo-reativacao`, `impacto-apos-fuga`, `local-impacto`, `momento`) e
+  `confirmacao-pendente`. O tipo vem exclusivamente do elemento estruturado
+  (sem inferência por id/texto); sem classificação a compra segue recusada com
+  `MODIFICACAO_PENDENTE`. Os efeitos gerais aplicam os incrementos respeitando
+  o limite de 5; `PUAS` permanece após declaração de fuga e `CASCO_REFORCADO`
+  absorve um impacto após a localização (ficando inativo até a reativação no
+  porto por 3 ouros). `CANHOES_GIRATORIOS` e `ARMAS_DE_LONGO_ALCANCE` seguem
+  com efeitos de combate bloqueados até confirmação de teste/restrições. A
+  redistribuição ao vender/afundar/abandonar coloca cada modificação no primeiro
+  porto sem ficha disponível (ou guarda para o próximo porto liberado);
+  exceções locais e critérios oficiais de elegibilidade continuam pendentes.
 - **Armas especiais:** sem inventário oficial de tipos, o id da carta de
   `ARMA_ESPECIAL` funciona provisoriamente como tipo (permitida uma por id),
   com compra a 3 ouros, venda a 1 ouro e retirada/devolução ao baralho.
@@ -739,7 +745,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-06 | Missões (25) | `divergente` | 25 cartas em [missoes.md](plano-jogo/missoes.md). | 23 cartas com pendência individual; tratamento de baralho esgotado e conflitos pendente; direitos. |
 | CM-07 | Rumores (25) | `divergente` | 25 cartas (R01–R25) em [rumores.md](plano-jogo/rumores.md); R10/R14 repetem “Cores falsas”, totalizando 24 efeitos. | 23 seções com pendência individual; R20/R21 com símbolo visual de porto junto de texto de Rastrear no mar; direitos. |
 | CM-08 | Carga (64) | `divergente` | Inventário integral de `carga.md` transcrito em `cartas.xml` (mercadoria, saque 1..5, fuga/impacto), ainda placeholder; metadados aplicados provisoriamente no ataque mercante. | Confirmação oficial dos valores, alinhamento das mercadorias às fichas de demanda (CM-11) e direitos. |
-| CM-09 | Modificações (16) | `divergente`/`ausente` | Tabela 8.4 com efeitos gerais de 4 tipos (Dormitórios extras, Velas e amarrações avançadas, Porão estendido, Abertura para canhão extra). | Classificação oficial das 16 cartas, efeitos individuais, exceções locais e regras de combate ausentes; direitos. |
+| CM-09 | Modificações (16) | `divergente` | 16 cartas transcritas provisoriamente (2 cópias de cada um dos 8 tipos da tabela 8.4) com `<modificacao>`, parâmetros e pendências; incrementos, Puas e Casco reforçado aplicados provisoriamente. | Confirmação do teste/restrições de Canhões giratórios e Armas de longo alcance, exceções locais, classificação individual e direitos. |
 | CM-10 | Armas especiais (12) | `divergente`/`ausente` | Três tipos reconhecidos por efeito (ganchos, tiros de corrente e tiros de estilhaços). | Nomes, tipos e efeitos individuais das 12 cartas não confirmados; direitos. |
 | CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória (3 × 8 mercadorias) e demandas sempre públicas no `plugin-mermar`. | Valores, posições/distribuição oficiais e direitos. |
 | CM-12 | Fichas de mercador (17) | `ausente` | Somente a quantidade oficial (17) está registrada. | Nacionalidades, efeitos e distribuição não conferidos; direitos. |
@@ -1039,8 +1045,12 @@ confirmados continuam bloqueados.
 
 ### CM-09, CM-10 e CM-11 — Modificações, armas e demandas
 
-- **CM-09:** as 16 modificações seguem placeholder sem classificação
-  (`MODIFICACAO_PENDENTE`); redistribuição continua em portos sem ficha.
+- **CM-09:** as 16 modificações estão estruturadas como placeholders
+  classificados (2 cópias de cada tipo da tabela 8.4), com compra provisória
+  para tipo mapeado e `MODIFICACAO_PENDENTE` para carta sem `<modificacao>`;
+  `CASCO_REFORCADO` e `PUAS` têm efeitos condicionais aplicados e
+  `CANHOES_GIRATORIOS`/`ARMAS_DE_LONGO_ALCANCE` seguem bloqueados até detalhe
+  confirmado; redistribuição continua em portos sem ficha.
 - **CM-10/IM-09:** `ArmasEspeciais.classificar` passou a priorizar o metadado
   oficial `arma-tipo` do catálogo antes de efeito/id/texto; o estaleiro compara
   o tipo classificado (e não só o id) para o limite de uma arma por tipo,
@@ -1266,9 +1276,12 @@ preservados.
   `EventoNpcTest`/`CombateNavalTest`/`ConsistenciaRedeFase14Test`; escolha
   digital de controlador e tratamento de disputa seguem bloqueados por decisão
   de produto da S00.
-- **IM-23:** CM-09 continua sem classificação/efeitos individuais; não foram
-  automatizados `CASCO_REFORCADO`, `CANHOES_GIRATORIOS` ou
-  `ARMAS_DE_LONGO_ALCANCE`; `MODIFICACAO_PENDENTE` permanece.
+- **IM-23:** CM-09 recebeu as 16 cartas classificadas e os parâmetros
+  provisórios; `CASCO_REFORCADO` absorve um impacto após a localização e é
+  reativado no porto por 3 ouros; `PUAS` mantém o gatilho após fuga;
+  `CANHOES_GIRATORIOS` e `ARMAS_DE_LONGO_ALCANCE` seguem bloqueados até
+  confirmação do teste/restrições; `MODIFICACAO_PENDENTE` permanece para carta
+  sem `<modificacao>`.
 - **IM-24:** implementada a seleção de subconjunto de dados na janela digital:
   `DecisaoPendente` expõe `dadosSelecionaveis`; `Partida` aceita `dados` na
   resolução e chama `ArmasEspeciais.repetirDados` apenas nos índices escolhidos

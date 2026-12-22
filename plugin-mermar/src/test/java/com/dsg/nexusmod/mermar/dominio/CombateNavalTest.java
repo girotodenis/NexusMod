@@ -296,6 +296,66 @@ class CombateNavalTest {
 	}
 
 	@Test
+	void cascoReforcadoAbsorveImpactoAposLocalizacaoEUmaVezAteReativar() {
+		Partida partida = partida(navio(4, 2, 2, 1, 4), navio(4, 4, 1, 1, 4),
+				FaceDado.SUCESSO_1, FaceDado.UM, FaceDado.UM,
+				FaceDado.UM, FaceDado.UM,
+				FaceDado.TRES);
+		FixtureFase11.definirModificacoes(partida, "J2", TipoModificacao.CASCO_REFORCADO);
+
+		Combate combate = partida.iniciarCombateNaval("J1", "J2");
+		declarar(partida, "ATIRAR", "ATIRAR");
+
+		assertNotNull(partida.decisaoPendente());
+		assertEquals("J2", partida.decisaoPendente().jogadorId());
+		assertTrue(partida.decisaoPendente().id().startsWith("COMBATE_CASCO_"));
+		assertEquals(List.of(Partida.OPCAO_USAR_CASCO_REFORCADO, Partida.OPCAO_NAO_USAR),
+				partida.decisaoPendente().opcoes());
+		FixtureFase11.responder(partida, Partida.OPCAO_USAR_CASCO_REFORCADO);
+
+		assertEquals(1, partida.tripulacaoAtual("J2"), "impacto absorvido não reduz a tripulação");
+		assertEquals(0, partida.dano("J2", LocalImpacto.TRIPULACAO));
+		Partida.ImpactoCombate impacto = partida.impactosCombateAtual().get(0);
+		assertTrue(impacto.absorvido());
+		assertEquals(LocalImpacto.TRIPULACAO, impacto.localFinal());
+		assertTrue(partida.estadoPrivado("J2").getBoolean("cascoReforcadoUsado").orElse(false));
+		assertTrue(partida.eventos().stream().anyMatch(evento -> evento.acao().equals("COMBATE_CASCO_REFORCADO")));
+		assertEquals(2, combate.rodada());
+
+		Partida usada = partida(navio(4, 2, 2, 1, 4), navio(4, 4, 1, 1, 4),
+				FaceDado.SUCESSO_1, FaceDado.UM, FaceDado.UM,
+				FaceDado.UM, FaceDado.UM,
+				FaceDado.TRES);
+		FixtureFase11.definirModificacoes(usada, "J2", TipoModificacao.CASCO_REFORCADO);
+		FixtureFase11.adicionarEstado(usada, "J2",
+				JsonObject.builder().put("cascoReforcadoUsado", true).build());
+		usada.iniciarCombateNaval("J1", "J2");
+		declarar(usada, "ATIRAR", "ATIRAR");
+
+		assertEquals("J1", usada.decisaoPendente().jogadorId());
+		assertTrue(usada.decisaoPendente().id().startsWith("COMBATE_DECLARACAO_"),
+				"casco usado não oferece nova absorção antes da reativação");
+		assertEquals(0, usada.tripulacaoAtual("J2"));
+	}
+
+	@Test
+	void cascoReforcadoSemRegraNoCatalogoFicaBloqueado() {
+		Partida partida = FixtureFase07.partidaSemClassificacaoModificacao(Dado.comResultadosFixos(
+				FaceDado.SUCESSO_1, FaceDado.UM, FaceDado.UM,
+				FaceDado.UM, FaceDado.UM,
+				FaceDado.TRES));
+		FixtureFase11.definirNavios(partida, navio(4, 2, 2, 1, 4), navio(4, 4, 1, 1, 4));
+		FixtureFase11.definirModificacoes(partida, "J2", TipoModificacao.CASCO_REFORCADO);
+		partida.iniciarCombateNaval("J1", "J2");
+		declarar(partida, "ATIRAR", "ATIRAR");
+
+		assertEquals("J1", partida.decisaoPendente().jogadorId());
+		assertTrue(partida.decisaoPendente().id().startsWith("COMBATE_DECLARACAO_"),
+				"sem metadado de regra no catálogo, o casco reforçado não é ofertado");
+		assertEquals(0, partida.tripulacaoAtual("J2"));
+	}
+
+	@Test
 	void ganchosPermitemRepetirDadosAposEscolherAbordar() {
 		Partida partida = partida(navio(4, 2, 2, 1, 4), navio(4, 4, 1, 1, 4),
 				FaceDado.UM, FaceDado.DOIS, FaceDado.UM,

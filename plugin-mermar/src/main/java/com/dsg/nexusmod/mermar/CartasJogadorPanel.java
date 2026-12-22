@@ -878,13 +878,17 @@ final class CartasJogadorPanel extends JPanel {
 			}
 			String rotulo = modJson.getString("rotulo").orElse("");
 			String efeito = modJson.getString("efeito").orElse("");
+			boolean provisoria = modJson.getBoolean("provisorio").orElse(false)
+					|| modJson.getBoolean("placeholder").orElse(false);
+			String selo = provisoria ? " (PROVISÓRIO)" : "";
 			if (!rotulo.isBlank()) {
-				return "Pública: " + rotulo + (efeito.isBlank() ? "" : " — " + efeito);
+				return "Pública: " + rotulo + (efeito.isBlank() ? "" : " — " + efeito) + selo;
 			}
 			String id = modJson.getString("id").orElse("");
 			String texto = modJson.getString("texto").orElse("");
 			if (!id.isBlank() || !texto.isBlank()) {
-				return "Pública: " + (id.isBlank() ? texto : id + (texto.isBlank() ? "" : " — " + texto));
+				return "Pública: " + (id.isBlank() ? texto : id + (texto.isBlank() ? "" : " — " + texto))
+						+ selo;
 			}
 			return "Nenhuma modificação disponível para venda.";
 		}
