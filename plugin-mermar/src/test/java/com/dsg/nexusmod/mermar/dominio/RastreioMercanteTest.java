@@ -471,7 +471,7 @@ class RastreioMercanteTest {
 	}
 
 	@Test
-	void fichaMercadorPlaceholderDoCatalogoOficialVaiParaTrilhaSemAbrirAtaque() {
+	void fichaMercadorProvisoriaDoCatalogoOficialAbreEncontroEAtaquePelaNacionalidadeDaZona() {
 		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
 				new FixtureFase10.AleatoriedadeNeutra());
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
@@ -479,18 +479,85 @@ class RastreioMercanteTest {
 		Partida partida = new Partida("M-09-OFICIAL", List.of("J1", "J2"), preparacao,
 				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
 		String zona = partida.posicaoNavio("J1").zonaId();
+		assertEquals("Z14", zona);
 		assertNotNull(partida.tabuleiro().mercadorDaZona(zona), "esperava ficha de mercador na zona do J1");
 
 		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-" + zona));
 
 		assertTrue(rastreio.aplicado());
-		assertTrue(rastreio.resultado().getBoolean("fluxoMercadorPendente").orElse(false),
-				"ficha placeholder não abre nacionalidade nem ataque");
-		assertTrue(rastreio.resultado().getObject("mercador").orElseThrow()
-				.getBoolean("placeholder").orElse(false));
-		assertNull(partida.decisaoPendente());
+		assertFalse(rastreio.resultado().getBoolean("fluxoMercadorPendente").orElse(false));
+		JsonObject mercador = rastreio.resultado().getObject("mercador").orElseThrow();
+		assertTrue(mercador.getBoolean("placeholder").orElse(false), "selo provisório preservado");
+		assertTrue(mercador.getBoolean("provisoriaAplicavel").orElse(false));
+		assertEquals("INGLATERRA", mercador.getString("nacionalidade").orElse(""),
+				"nacionalidade revelada pela zona do encontro");
+		Partida.DecisaoPendente ataque = partida.decisaoPendente();
+		assertNotNull(ataque);
+		assertTrue(ataque.id().startsWith("MERCANTE_ATAQUE_"),
+				"sem alternativa de nacionalidade impressa não há escolha ficha/zona");
 		assertEquals(1, partida.tabuleiro().fichasNaTrilhaMercadores());
 		assertNull(partida.tabuleiro().mercadorDaZona(zona));
+		assertEquals(2, partida.acoesRestantes());
+		JsonObject publica = partida.visaoPublicaPara("J2").paraJson();
+		JsonObject naTrilha = (JsonObject) publica.getObject("tabuleiro").orElseThrow()
+				.getArray("mercadoresNaTrilha").orElseThrow().values().get(0);
+		assertEquals("INGLATERRA", naTrilha.getString("nacionalidade").orElse(""),
+				"ficha revelada na trilha expõe a nacionalidade conhecida");
+		assertTrue(naTrilha.getBoolean("placeholder").orElse(false));
+
+		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
+		assertEquals(1, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
+		JsonArray reveladas = partida.visaoPublicaPara("J2").paraJson()
+				.getObject("ataqueMercante").orElseThrow().getArray("cartas").orElseThrow();
+		assertEquals(3, reveladas.size(), "ataque revela três cartas de carga do catálogo oficial");
+		assertTrue(idsCartas(reveladas).stream().allMatch(id -> id.startsWith("CARTA-CARGA-")));
+
+		resolver(partida, Partida.OPCAO_PARAR);
+		assertNull(partida.decisaoPendente());
+	}
+
+	@Test
+	void fichaMercadorProvisoriaEmZonaSemNacionalidadeMantemFluxoPendente() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new FixtureFase10.AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		Partida partida = new Partida("M-09-OFICIAL-SEM-ZONA", List.of("J1", "J2"), preparacao,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		partida.registrarMovimento("J1", "Z17", "");
+
+		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-Z17"));
+
+		assertTrue(rastreio.aplicado());
+		assertTrue(rastreio.resultado().getBoolean("fluxoMercadorPendente").orElse(false),
+				"Mar do Caribe não tem nacionalidade para revelar a ficha provisória");
+		JsonObject mercador = rastreio.resultado().getObject("mercador").orElseThrow();
+		assertTrue(mercador.getBoolean("placeholder").orElse(false));
+		assertFalse(mercador.getBoolean("provisoriaAplicavel").orElse(true));
+		assertEquals("DESCONHECIDA", mercador.getString("nacionalidade").orElse(""));
+		assertNull(partida.decisaoPendente());
+		assertEquals(1, partida.tabuleiro().fichasNaTrilhaMercadores());
+		assertNull(partida.tabuleiro().mercadorDaZona("Z17"));
+		assertEquals(2, partida.acoesRestantes());
+	}
+
+	@Test
+	void fichaMercadorSemDadosMinimosMantemFluxoPendenteMesmoComNacionalidadeNaZona() {
+		Partida partida = FixtureFase07.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		String zona = partida.posicaoNavio("J1").zonaId();
+		assertEquals(Nacao.INGLATERRA, partida.tabuleiro().nacaoDaZona(zona));
+		assertNotNull(partida.tabuleiro().mercadorDaZona(zona));
+
+		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-" + zona));
+
+		assertTrue(rastreio.aplicado());
+		assertTrue(rastreio.resultado().getBoolean("fluxoMercadorPendente").orElse(false),
+				"ficha sem nacionalidade nem revelação pela zona segue bloqueada");
+		JsonObject mercador = rastreio.resultado().getObject("mercador").orElseThrow();
+		assertTrue(mercador.getBoolean("placeholder").orElse(false));
+		assertFalse(mercador.getBoolean("provisoriaAplicavel").orElse(true));
+		assertNull(partida.decisaoPendente());
+		assertEquals(1, partida.tabuleiro().fichasNaTrilhaMercadores());
 		assertEquals(2, partida.acoesRestantes());
 		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
 	}

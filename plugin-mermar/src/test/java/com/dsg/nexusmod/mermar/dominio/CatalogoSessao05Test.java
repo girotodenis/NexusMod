@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +20,20 @@ import com.dsg.nexusmod.json.JsonObject;
 
 /** Transcrição provisória da Sessão 05 (CM-04, CM-12, IM-17, IM-18, IM-20, IM-21) e bloqueios mantidos. */
 class CatalogoSessao05Test {
+
+	private static Catalogo catalogoComFichas(String xml) {
+		ClassLoader base = CatalogoSessao05Test.class.getClassLoader();
+		ClassLoader custom = new ClassLoader(base) {
+			@Override
+			public InputStream getResourceAsStream(String name) {
+				if ("mermar/catalogos/fichas.xml".equals(name)) {
+					return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+				}
+				return super.getResourceAsStream(name);
+			}
+		};
+		return Catalogo.carregar(custom);
+	}
 
 	private static Carta carta(Catalogo catalogo, TipoCarta tipo, String id) {
 		return catalogo.cartas(tipo).stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow();
@@ -298,17 +316,61 @@ class CatalogoSessao05Test {
 	}
 
 	@Test
-	void fichasDeMercadorSeguemDezessetePlaceholdersSemNacionalidadeOuEfeito() {
+	void fichasDeMercadorSeguemDezessetePlaceholdersComRevelacaoPelaZona() {
 		Catalogo catalogo = Catalogo.carregar();
 		List<Ficha> mercadores = catalogo.fichas(TipoFicha.MERCADOR);
 
 		assertEquals(17, mercadores.size());
-		for (Ficha mercador : mercadores) {
+		for (int i = 0; i < mercadores.size(); i++) {
+			Ficha mercador = mercadores.get(i);
+			assertEquals("FICHA-MERCADOR-" + String.format("%02d", i + 1), mercador.id());
 			assertTrue(mercador.placeholder(), "CM-12 sem inventário: " + mercador.id());
-			assertFalse(mercador.nacionalidadeConhecida(), "nacionalidade não conferida: " + mercador.id());
+			assertFalse(mercador.nacionalidadeConhecida(), "nacionalidade impressa não conferida: " + mercador.id());
 			assertTrue(mercador.descricao().contains("[placeholder]"), mercador.id());
+			assertTrue(FichaMercador.revelaNacionalidadePelaZona(mercador),
+					"revelação provisória pela zona registrada: " + mercador.id());
+			assertTrue(FichaMercador.possuiPendencia(mercador, "nacionalidade"),
+					"pendência de nacionalidade preservada: " + mercador.id());
 			assertNull(mercador.metadado("efeito"), "nenhum efeito inventado: " + mercador.id());
 		}
+		assertTrue(FichaMercador.efeitoProvisorioAplicavel(mercadores.get(0), Nacao.INGLATERRA),
+				"revelação pela zona abre o encontro provisório");
+		assertFalse(FichaMercador.efeitoProvisorioAplicavel(mercadores.get(0), Nacao.DESCONHECIDA),
+				"zona sem nacionalidade mantém o encontro bloqueado");
 		assertTrue(catalogo.contemPlaceholders());
+	}
+
+	@Test
+	void recusaFichaDeMercadorComRevelacaoInvalidaOuConflitante() {
+		String revelacaoInvalida = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-mercador-invalido">
+					<familia tipo="MERCADOR" quantidade-oficial="1" data-placeholder="true">
+						<item id="FICHA-MERCADOR-X" data-placeholder="true">
+							<descricao>Ficha com revelação inválida</descricao>
+							<meta nome="nacionalidade-revelacao" valor="baralho" />
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erroRevelacao = assertThrows(IllegalStateException.class,
+				() -> catalogoComFichas(revelacaoInvalida));
+		assertTrue(erroRevelacao.getMessage().contains("Revelação de nacionalidade inválida"));
+
+		String conflitante = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-mercador-conflitante">
+					<familia tipo="MERCADOR" quantidade-oficial="1" data-placeholder="true">
+						<item id="FICHA-MERCADOR-Y" data-placeholder="true">
+							<descricao>Ficha com nacionalidade e revelação pela zona</descricao>
+							<nacionalidade>ESPANHA</nacionalidade>
+							<meta nome="nacionalidade-revelacao" valor="zona" />
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erroConflito = assertThrows(IllegalStateException.class,
+				() -> catalogoComFichas(conflitante));
+		assertTrue(erroConflito.getMessage().contains("ao mesmo tempo"));
 	}
 }

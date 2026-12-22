@@ -335,6 +335,25 @@ class MenuZonaFlutuanteTest {
 	}
 
 	@Test
+	void detalheDaFichaDeMercadorDistingueProvisoriaAplicavelDeBloqueada() {
+		Catalogo catalogo = Catalogo.carregar();
+		ItensZona.Item aplicavel = new ItensZona.Item(ItensZona.Tipo.MERCADOR, "mercador:Z01",
+				"Ficha de mercador", "Virada para baixo · oculta", "Z01", true, true, 2,
+				JsonObject.builder().put("zona", "Z01").put("placeholder", true)
+						.put("provisoriaAplicavel", true).build());
+		String textoAplicavel = DetalheItemZona.construir(aplicavel, catalogo).textoConteudo();
+		assertTrue(textoAplicavel.contains("nacionalidade revelada pela zona no encontro"));
+		assertFalse(textoAplicavel.contains("sem dados mínimos"));
+
+		ItensZona.Item bloqueada = new ItensZona.Item(ItensZona.Tipo.MERCADOR, "mercador:Z17",
+				"Ficha de mercador", "Virada para baixo · oculta", "Z17", true, true, 2,
+				JsonObject.builder().put("zona", "Z17").put("placeholder", true)
+						.put("provisoriaAplicavel", false).build());
+		String textoBloqueado = DetalheItemZona.construir(bloqueada, catalogo).textoConteudo();
+		assertTrue(textoBloqueado.contains("sem dados mínimos para o encontro"));
+	}
+
+	@Test
 	void detalheDoNavioExibeCardDoCapitaoETodasInformacoesPublicas() {
 		ItensZona.Item navio = ItensZona.coletar(visaoPublica(), "Z01", Map.of("J2", "Ana"),
 				Catalogo.carregar()).stream().filter(item -> item.tipo() == ItensZona.Tipo.NAVIO)

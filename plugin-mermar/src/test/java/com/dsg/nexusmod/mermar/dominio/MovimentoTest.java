@@ -226,8 +226,17 @@ class MovimentoTest {
 		assertFalse(publica.toString().contains("CARGA_PRIVADA"));
 		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("SEGREDO_TESTE"));
 
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao, "encontro mercante provisório abre decisão de ataque");
+		assertTrue(decisao.id().startsWith("MERCANTE_ATAQUE_"));
+		assertTrue(partida.aplicarComando("J1", 2, JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisao.id())
+				.put("opcao", Partida.OPCAO_DEIXAR_PARTIR_MERCANTE)
+				.build()).aplicado());
+
 		RegraJogoException repetido = assertThrows(RegraJogoException.class,
-				() -> partida.aplicarComando("J1", 2, JsonObject.builder()
+				() -> partida.aplicarComando("J1", 3, JsonObject.builder()
 						.put("acao", Partida.ACAO_RASTREAR)
 						.put("alvo", "MERCADOR-Z01")
 						.build()));

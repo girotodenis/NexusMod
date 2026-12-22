@@ -42,7 +42,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-01..12`, placeholder) | 4 cópias provisórias de cada tipo de §13.3 (Ganchos, Tiros de corrente, Tiros de estilhaços) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso em combate provisórios; distribuição individual, confirmação e direitos pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria validada contra o catálogo de cargas (3 cópias de cada uma das 8 mercadorias, alinhada aos tokens de `carga.jpeg`); distribuição 16+8, venda/reposição e Praga exercitados sem depender de `placeholder=false`; direitos e conferência oficial pendentes. |
-| Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-PLACEHOLDER-01..17`) | Sem inventário de nacionalidade, efeitos/valores, distribuição ou ícones (CM-12/IM-17); seguem placeholder e bloqueadas. |
+| Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-01..17`, placeholder) | 17 fichas estruturadas com `nacionalidade-revelacao=zona` e `confirmacao-pendente`, sem nacionalidade impressa/ícones inventados; encontro/ataque provisórios usam a nacionalidade da zona (zona sem nacionalidade mantém bloqueio); conferência oficial e direitos pendentes. |
 | Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-PLACEHOLDER-01..20`) | Trilhas e valores não conferidos. |
 
 Total: 343 itens oficiais, todos em placeholder nesta fase. `TipoFicha`
@@ -392,9 +392,11 @@ duplicar a família.
   mesmo sem efeito confirmado; carta sem nenhum desses dados segue bloqueada
   com `EFEITO_PLACEHOLDER`, identificando a carta. Nenhum ícone, valor de ouro
   ou nacionalidade foi inventado; as cartas com dados continuam
-  `data-placeholder="true"` e com selo provisório. Uma ficha de mercador
-  placeholder encontrada por rastreio apenas vai para a trilha com marcação
-  pendente, sem abrir o fluxo de ataque.
+  `data-placeholder="true"` e com selo provisório. As 17 fichas de mercador
+  seguem placeholder, mas declaram `<meta nome="nacionalidade-revelacao"
+  valor="zona"/>`; a ficha sem dados mínimos (nem nacionalidade própria nem
+  revelação pela zona) ainda vai para a trilha com
+  `fluxoMercadorPendente=true`, sem abrir o fluxo de ataque.
 - **Rastreio:** valida alvo na mesma zona — ficha de mercador
   (`MERCADOR`, `MERCADOR-<zona>` ou id da ficha), jogador no mar
   (não em porto) ou NPC via gancho `GanchosPartida.alvoNpcNaZona`. Falha
@@ -405,7 +407,11 @@ duplicar a família.
   o comando `RASTREAR` mantém o comportamento anterior dos testes de fase 06.
 - **Encontro e ataque mercante:** a ficha é removida da zona e revelada na
   trilha de mercadores; a escolha de nacionalidade entre ficha e zona só é
-  oferecida quando a nacionalidade da zona é conhecida e diferente. A
+  oferecida quando a nacionalidade da zona é conhecida e diferente. Quando a
+  ficha não traz nacionalidade impressa e declara a revelação provisória pela
+  zona, a nacionalidade revelada é a da zona e a decisão de ataque abre
+  diretamente; em zona sem nacionalidade (Mar do Caribe) o encontro permanece
+  pendente (`fluxoMercadorPendente`). A
   nacionalidade da zona é derivada do porto da zona (`Tabuleiro.nacaoDaZona`)
   e pode ser ajustada por `definirNacaoZona`/`definirNacaoPorto`; a regra
   oficial de nacionalidade por zona continua pendente. Deixar partir mantém a
@@ -429,7 +435,9 @@ duplicar a família.
   olhar (`Aleatoriedade`) e recolocadas uma por zona vazia. A oitava ficha
   colocada no meio da rodada não dispara reposição imediata. A visão pública
   informa `fichasNaTrilhaMercadores` e `mercadoresNaTrilha` (ficha revelada);
-  a posição das fichas em zonas continua virada para baixo.
+  a posição das fichas em zonas continua virada para baixo. Ao ir para a
+  trilha, a ficha é exposta com a nacionalidade revelada no encontro (inclusive
+  a revelação provisória pela zona) e mantém o selo `placeholder`.
 - **Recompensas e prêmios:** trilhas públicas por nação com máximo 5
   (`LIMITE_RECOMPENSA_POR_NACAO`); ao chegar a zero a recompensa é retirada.
   Um jogador com ao menos uma recompensa é considerado pirata. Ações hostis
@@ -448,8 +456,10 @@ duplicar a família.
   porto com exceção do porto de origem e de `excecaoPortoProibido`. Port Royal
   passou a ser reconhecido como exceção pelo id/nome (`port royal`); a regra
   específica de Port Royal e demais situações dependem do mapa oficial.
-- **Bloqueios mantidos:** nacionalidades e efeitos das 17 fichas de mercador,
-  inventário e ícones das 64 cartas de carga, efeitos individuais das armas
+- **Bloqueios mantidos:** nacionalidade impressa, efeitos/valores e
+  distribuição oficiais das 17 fichas de mercador (a revelação provisória pela
+  zona está liberada), inventário e ícones das 64 cartas de carga, efeitos
+  individuais das armas
   especiais, nacionalidades oficiais das zonas, regra exata de Port Royal,
   restrições de guerra para prêmios, hostilidade de NPCs (fase 10) e sucessão
   por casco destruído (fase 12).
@@ -758,7 +768,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-09 | Modificações (16) | `divergente` | 16 cartas transcritas provisoriamente (2 cópias de cada um dos 8 tipos da tabela 8.4) com `<modificacao>`, parâmetros e pendências; incrementos, Puas e Casco reforçado aplicados provisoriamente. | Confirmação do teste/restrições de Canhões giratórios e Armas de longo alcance, exceções locais, classificação individual e direitos. |
 | CM-10 | Armas especiais (12) | `divergente` | 12 cartas transcritas provisoriamente (4 cópias hipotéticas de cada tipo de §13.3) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso provisórios em combate aplicados. | Distribuição 4/4/4, detalhes individuais e direitos não confirmados. |
 | CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória validada contra o catálogo de cargas (3 × 8 mercadorias), distribuição 16+8 e demandas sempre públicas no `plugin-mermar`; venda em demanda, reposição e Praga cobertas com tokens placeholder. | Valores, posições/distribuição oficiais, reembaralhamento do descarte em DR-04 e direitos. |
-| CM-12 | Fichas de mercador (17) | `ausente` | Somente a quantidade oficial (17) está registrada. | Nacionalidades, efeitos e distribuição não conferidos; direitos. |
+| CM-12 | Fichas de mercador (17) | `parcial` | 17 fichas placeholder com `<meta nome="nacionalidade-revelacao" valor="zona"/>` e `confirmacao-pendente`; encontro/ataque provisório usa a nacionalidade da zona do encontro (zona sem nacionalidade bloqueada) e a ficha revelada vai à trilha. | Nacionalidade impressa, efeitos/valores, distribuição e ícones não conferidos; direitos. |
 | CM-13 | Fichas de recompensa (20) | `ausente` | Somente a quantidade oficial (20) está registrada; trilha em placeholder. | Trilhas, valores e posições não conferidos; direitos. |
 
 ### DR-01..DR-08 — decisões formalmente bloqueadas
@@ -826,7 +836,7 @@ Verificação de **21/12/2026**:
 | CM-09 Modificações | Nenhum; 16 placeholders | Não registrada | Bloqueado |
 | CM-10 Armas especiais | Nenhum; 12 placeholders | Não registrada | Bloqueado |
 | CM-11 Fichas de demanda | `<mercadoria>` provisória nas 24 fichas | Não registrada | Bloqueado (conferência/direitos) |
-| CM-12 Fichas de mercador | Nenhum; 17 placeholders | Não registrada | Bloqueado |
+| CM-12 Fichas de mercador | `<meta nome="nacionalidade-revelacao" valor="zona"/>` e `confirmacao-pendente` nas 17 fichas | Não registrada | Bloqueado (conferência/direitos) |
 | CM-13 Fichas de recompensa | Nenhum; 20 placeholders | Não registrada | Bloqueado |
 
 **Conclusão parcial do CM-14:** a regra de não incorporar PDFs/reproduções no
@@ -961,6 +971,9 @@ itens oficiais em placeholder.
   (nacionalidade, posição e valor).
 - `trilhaMercadores` deriva `placeholder` de cada ficha (placeholder ou
   nacionalidade desconhecida); permanece `true` no catálogo atual.
+- `mercadoresNaTrilha` expõe a ficha revelada com a nacionalidade conhecida no
+  encontro (na ficha provisória sem nacionalidade impressa, a nacionalidade da
+  zona).
 - **DR-05 bloqueado:** regra de prêmios/guerra inalterada.
 
 ### IM-02 — preparação e locais das missões
@@ -1232,6 +1245,11 @@ conferido; todas as cartas transcritas seguem `data-placeholder="true"`,
   abrir escolha de nacionalidade nem decisão de ataque, consumindo a ação.
 - **IM-17:** fluxo de ataque com cartas de carga confirmadas por fixture segue
   preservado; ficha e cartas placeholder permanecem bloqueadas.
+- **Atualização do plano 11:** as 17 fichas passaram a ser
+  `FICHA-MERCADOR-01..17`, ainda `data-placeholder="true"`, com
+  `nacionalidade-revelacao=zona` e `confirmacao-pendente`; o encontro/ataque
+  abre pela nacionalidade da zona e só permanece pendente quando não há dados
+  mínimos ou a zona não tem nacionalidade.
 
 ### IM-18, IM-20 e IM-21
 

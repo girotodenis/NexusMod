@@ -10,9 +10,11 @@
   Observação: as 16 modificações e 12 armas especiais constam na família de
   cartas (cartas.xml); TipoFicha mantém esses valores para as fichas de porto
   das fases seguintes, sem duplicar a contagem oficial.
-  Sessão 05: as 17 fichas de mercador (CM-12) permanecem sem inventário de
-  nacionalidade, efeitos/valores, distribuição e ícones; cada ficha ausente é
-  gerada como placeholder identificado, sem nacionalidade confirmada.
+  As 17 fichas de mercador (CM-12) continuam data-placeholder="true": nenhuma
+  fonte inventaria nacionalidade impressa, distribuição ou ícones. Cada ficha
+  declara <meta nome="nacionalidade-revelacao" valor="zona"/> para a revelação
+  provisória seguir a nacionalidade da zona do encontro (regra 10.2) e mantém
+  <meta nome="confirmacao-pendente"/> com as pendências de conferência.
 -->
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
@@ -115,8 +117,90 @@
 		</item>
 	</familia>
 	<familia tipo="MERCADOR" quantidade-oficial="17" data-placeholder="true">
-		<item id="FICHA-MERCADOR-PLACEHOLDER-01" data-placeholder="true">
-			<descricao>[placeholder] Ficha de mercador pendente de confirmação</descricao>
+		<item id="FICHA-MERCADOR-01" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-02" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-03" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-04" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-05" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-06" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-07" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-08" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-09" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-10" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-11" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-12" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-13" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-14" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-15" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-16" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
+		</item>
+		<item id="FICHA-MERCADOR-17" data-placeholder="true">
+			<descricao>[placeholder] Ficha de mercador — nacionalidade revelada pela zona</descricao>
+			<meta nome="nacionalidade-revelacao" valor="zona" />
+			<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte" />
 		</item>
 	</familia>
 	<familia tipo="RECOMPENSA" quantidade-oficial="20" data-placeholder="true">

@@ -773,6 +773,9 @@ public final class Catalogo {
 			if (tipo == TipoFicha.DEMANDA) {
 				validarDemandas(itens, mercadoriaPorFicha, mercadoriasConhecidas);
 			}
+			if (tipo == TipoFicha.MERCADOR) {
+				validarMercadores(itens);
+			}
 			todas.addAll(itens);
 		}
 		return todas;
@@ -795,6 +798,26 @@ public final class Catalogo {
 			if (!mercadoriasConhecidas.isEmpty() && !mercadoriasConhecidas.contains(mercadoria)) {
 				throw new IllegalStateException("Mercadoria desconhecida na ficha de demanda " + ficha.id()
 						+ ": " + mercadoria);
+			}
+		}
+	}
+
+	/**
+	 * Fichas de MERCADOR aceitam nacionalidade impressa (&lt;nacionalidade&gt;) ou
+	 * revelação provisória pela zona (&lt;meta nome="nacionalidade-revelacao"
+	 * valor="zona"/&gt;), sem confirmar o placeholder. Ficha sem nenhuma das duas
+	 * segue sem dados mínimos e mantém o encontro bloqueado na partida.
+	 */
+	private static void validarMercadores(List<Ficha> mercadores) {
+		for (Ficha ficha : mercadores) {
+			String revelacao = ficha.metadado(FichaMercador.META_NACIONALIDADE_REVELACAO);
+			if (revelacao != null && !FichaMercador.REVELACAO_ZONA.equalsIgnoreCase(revelacao)) {
+				throw new IllegalStateException("Revelação de nacionalidade inválida na ficha de mercador "
+						+ ficha.id() + ": " + revelacao);
+			}
+			if (revelacao != null && ficha.nacionalidadeConhecida()) {
+				throw new IllegalStateException("Ficha de mercador " + ficha.id()
+						+ " declara nacionalidade e revelação pela zona ao mesmo tempo");
 			}
 		}
 	}

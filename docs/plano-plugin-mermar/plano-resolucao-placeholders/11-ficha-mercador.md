@@ -1,5 +1,13 @@
 # 11 — Ficha de mercador
 
+> **Status:** base provisória implementada. As 17 fichas de `fichas.xml`
+> continuam `data-placeholder="true"`, sem nacionalidade impressa inventada,
+> com `<meta nome="nacionalidade-revelacao" valor="zona"/>` e
+> `confirmacao-pendente`; o encontro mercante abre provisoriamente pela
+> nacionalidade da zona (regra 10.2) e mantém `fluxoMercadorPendente` quando a
+> ficha não tem dados mínimos (nem nacionalidade própria nem revelação pela
+> zona) ou a zona não tem nacionalidade (Mar do Caribe).
+
 ## Objetivo
 
 Transcrever as 17 fichas de mercador e habilitar o fluxo de encontro/ataque
@@ -109,3 +117,32 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "feat(plugin-mermar): estruturar fichas de mercador e encontro mercante"`.
+
+> **Registro da execução:** `fichas.xml` passou a ter as 17 fichas
+> `FICHA-MERCADOR-01..17`, ainda `data-placeholder="true"`, com descrição
+> provisória, `<meta nome="nacionalidade-revelacao" valor="zona"/>` e
+> `<meta nome="confirmacao-pendente" valor="nacionalidade,distribuicao,icones,valores,fonte"/>`;
+> nenhuma nacionalidade impressa, ícone ou valor foi inventado. O `Catalogo`
+> valida a revelação declarada em `MERCADOR` (valor inválido ou conflito com
+> `<nacionalidade>` são recusados). O helper `FichaMercador` centraliza
+> `nacionalidadeRevelada`/`efeitoProvisorioAplicavel`: o encontro abre quando a
+> ficha tem nacionalidade conhecida ou revelável pela zona; caso contrário
+> `Partida.iniciarEncontroMercador` mantém `fluxoMercadorPendente`. Com a
+> nacionalidade revelada pela zona não há escolha ficha/zona (a alternativa só
+> existe quando a ficha traz nacionalidade própria diferente da zona). O
+> fluxo liberado segue para a decisão de ataque e para a revelação das três
+> cartas de `CARGA` do plano 02; a ficha vai à trilha com a nacionalidade
+> revelada na visão pública (`mercadoresNaTrilha`), enquanto as fichas em zona
+> continuam `viradaParaBaixo=true` sem vazar a nacionalidade. Reposição e
+> distribuição por zona foram preservadas (oito fichas no início da rodada,
+> uma por zona vazia, inclusive Z17). `DetalheItemZona` diferencia a ficha
+> provisória aplicável da ficha sem dados mínimos. Testes da família
+> (`RastreioMercanteTest`, `CatalogoSessao05Test`, `CatalogoTest`,
+> `PreparacaoTest`, `MovimentoTest`, `MenuZonaFlutuanteTest`) passaram; o
+> comando específico da família só mantém a falha pré-existente de coordenadas
+> do mapa em `TabuleiroTest`, e a suíte do plugin rodou 467 testes com apenas
+> as 2 falhas pré-existentes de coordenadas do mapa
+> (`CatalogoMetadadosTest`/`TabuleiroTest`). Fica registrado como pendência o
+> inventário oficial de nacionalidade impressa, efeitos/valores, distribuição
+> e ícones das 17 fichas (CM-12) e a decisão sobre a nacionalidade revelada na
+> trilha permanecer vinculada à ficha ou à nova zona após repor.

@@ -64,7 +64,7 @@ class CatalogoTest {
 		assertEquals("CARTA-NPC-18", catalogo.cartas(TipoCarta.EVENTO).get(33).id());
 		assertEquals("CARTA-CARGA-18", catalogo.cartas(TipoCarta.CARGA).get(17).id());
 		assertEquals("CARTA-CARGA-64", catalogo.cartas(TipoCarta.CARGA).get(63).id());
-		assertEquals("FICHA-MERCADOR-PLACEHOLDER-17", catalogo.fichas(TipoFicha.MERCADOR).get(16).id());
+		assertEquals("FICHA-MERCADOR-17", catalogo.fichas(TipoFicha.MERCADOR).get(16).id());
 
 		Set<String> ids = new HashSet<>();
 		catalogo.capitaes().forEach(item -> assertTrue(ids.add(item.id())));

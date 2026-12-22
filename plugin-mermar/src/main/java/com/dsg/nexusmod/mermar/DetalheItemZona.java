@@ -239,7 +239,9 @@ final class DetalheItemZona {
 		linhas.add("Estado: " + (item.oculto() ? "Virada para baixo (oculta)" : "Presente na zona"));
 		linhas.add("Zona: " + nomeZona(catalogo, item.zona()));
 		if (item.dados().getBoolean("placeholder").orElse(false)) {
-			linhas.add("Conferência: ficha em placeholder (conteúdo provisório)");
+			linhas.add(item.dados().getBoolean("provisoriaAplicavel").orElse(false)
+					? "Conferência: ficha em placeholder (nacionalidade revelada pela zona no encontro)"
+					: "Conferência: ficha em placeholder (sem dados mínimos para o encontro)");
 		}
 		return new Detalhe("Ficha de mercador", item.titulo(), item.subtitulo(), Imagem.TOKEN_VIRADO, null,
 				List.of(new Secao("Ficha de mercador", linhas)));

@@ -105,6 +105,11 @@ class PreparacaoTest {
 		Set<String> idsMercadores = new HashSet<>();
 		coletarIds(mercadores.values().stream().map(Ficha::id).toList(), idsMercadores);
 		assertEquals(Preparacao.QUANTIDADE_ZONAS, idsMercadores.size());
+		for (Ficha mercador : mercadores.values()) {
+			assertTrue(mercador.placeholder(), "ficha de mercador segue placeholder: " + mercador.id());
+			assertTrue(FichaMercador.revelaNacionalidadePelaZona(mercador),
+					"ficha de mercador com revelação provisória pela zona: " + mercador.id());
+		}
 
 		List<Carta> missoes = preparacao.missoesReveladas();
 		assertEquals(Preparacao.MISSOES_REVELADAS, missoes.size());

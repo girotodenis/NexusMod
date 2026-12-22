@@ -35,6 +35,15 @@ public final class Tabuleiro {
 			"Z10", "Z11", "Z12", "Z13", "Z14", "Z15", "Z16", "Z17");
 	private static final Map<String, List<String>> TOPOLOGIA_PLACEHOLDER = criarTopologiaPlaceholder();
 
+	/** Ficha revelada na trilha com a nacionalidade conhecida no encontro. */
+	private record MercadorTrilha(Ficha ficha, Nacao nacionalidadeRevelada) {
+
+		MercadorTrilha {
+			Objects.requireNonNull(ficha, "ficha da trilha é obrigatória");
+			nacionalidadeRevelada = nacionalidadeRevelada == null ? Nacao.DESCONHECIDA : nacionalidadeRevelada;
+		}
+	}
+
 	private final List<ZonaMaritima> zonas;
 	private final Map<String, ZonaMaritima> zonaPorId;
 	private final Map<String, Map<Direcao, String>> direcoesPorZona = new LinkedHashMap<>();
@@ -43,7 +52,7 @@ public final class Tabuleiro {
 	private final Map<String, Porto> portoPorZona;
 	private final Map<String, Ficha> mercadorPorZona;
 	private final Map<String, Nacao> nacaoPorZona = new LinkedHashMap<>();
-	private final List<Ficha> mercadoresNaTrilha = new ArrayList<>();
+	private final List<MercadorTrilha> mercadoresNaTrilha = new ArrayList<>();
 	private final Aleatoriedade aleatoriedade;
 	private List<Carta> missoesReveladas;
 	private final Map<String, Integer> gloriaPorJogador;
@@ -375,14 +384,17 @@ public final class Tabuleiro {
 					.put("presente", ficha != null)
 					.put("viradaParaBaixo", true)
 					.put("placeholder", mercadorPlaceholder)
+					.put("provisoriaAplicavel",
+							FichaMercador.efeitoProvisorioAplicavel(ficha, nacaoDaZona(zona.id())))
 					.build());
 		}
 		List<JsonValue> mercadoresNaTrilhaJson = new ArrayList<>(mercadoresNaTrilha.size());
-		for (Ficha ficha : mercadoresNaTrilha) {
+		for (MercadorTrilha entrada : mercadoresNaTrilha) {
+			Ficha ficha = entrada.ficha();
 			mercadoresNaTrilhaJson.add(JsonObject.builder()
 					.put("id", ficha.id())
-					.put("nacionalidade", ficha.nacionalidade().name())
-					.put("placeholder", ficha.placeholder() || !ficha.nacionalidadeConhecida())
+					.put("nacionalidade", entrada.nacionalidadeRevelada().name())
+					.put("placeholder", ficha.placeholder())
 					.build());
 		}
 
@@ -647,11 +659,17 @@ public final class Tabuleiro {
 		return zonaId == null ? null : mercadorPorZona.get(zonaId);
 	}
 
-	/** Remove a ficha de mercador da zona e a coloca na trilha de mercadores. */
+	/**
+	 * Remove a ficha de mercador da zona e a coloca na trilha de mercadores já
+	 * revelada; a nacionalidade revelada é a da ficha ou, na revelação
+	 * provisória, a da zona (regra 10.2).
+	 */
 	public synchronized Ficha removerMercador(String zonaId) {
 		Ficha ficha = zonaId == null ? null : mercadorPorZona.remove(zonaId);
 		if (ficha != null) {
-			mercadoresNaTrilha.add(ficha);
+			Nacao nacionalidade = FichaMercador.nacionalidadeRevelada(ficha, nacaoDaZona(zonaId))
+					.orElse(ficha.nacionalidade());
+			mercadoresNaTrilha.add(new MercadorTrilha(ficha, nacionalidade));
 		}
 		return ficha;
 	}
@@ -662,7 +680,8 @@ public final class Tabuleiro {
 
 	/**
 	 * Reposição do início da rodada: com oito ou mais fichas na trilha, as
-	 * fichas são embaralhadas sem olhar e recolocadas uma por zona vazia.
+	 * fichas são embaralhadas sem olhar e recolocadas uma por zona vazia, de
+	 * volta viradas para baixo.
 	 */
 	public synchronized boolean reporMercadores() {
 		if (mercadoresNaTrilha.size() < 8) {
@@ -677,12 +696,12 @@ public final class Tabuleiro {
 		if (zonasVazias.isEmpty()) {
 			return false;
 		}
-		List<Ficha> fichas = new ArrayList<>(mercadoresNaTrilha);
+		List<MercadorTrilha> fichas = new ArrayList<>(mercadoresNaTrilha);
 		aleatoriedade.embaralhar(fichas);
 		mercadoresNaTrilha.clear();
 		int recolocadas = Math.min(fichas.size(), zonasVazias.size());
 		for (int i = 0; i < recolocadas; i++) {
-			mercadorPorZona.put(zonasVazias.get(i), fichas.get(i));
+			mercadorPorZona.put(zonasVazias.get(i), fichas.get(i).ficha());
 		}
 		for (int i = recolocadas; i < fichas.size(); i++) {
 			mercadoresNaTrilha.add(fichas.get(i));

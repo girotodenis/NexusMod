@@ -1381,36 +1381,40 @@ public final class Partida {
 	private ResultadoAcao iniciarEncontroMercador(String jogadorId, AlvoRastreio alvo, TestePericia teste,
 			String detalheBase, JsonObject.Builder extraBuilder) {
 		String zonaId = alvo.identificador();
+		Nacao nacaoZona = tabuleiro == null ? Nacao.DESCONHECIDA : tabuleiro.nacaoDaZona(zonaId);
 		Ficha ficha = tabuleiro == null ? null : tabuleiro.removerMercador(zonaId);
 		if (ficha == null) {
 			throw new RegraJogoException(RegraJogoException.ALVO_INVALIDO,
 					"Não há ficha de mercador para revelar na zona " + zonaId);
 		}
+		Optional<Nacao> nacionalidadeRevelada = FichaMercador.nacionalidadeRevelada(ficha, nacaoZona);
+		boolean provisoriaAplicavel = nacionalidadeRevelada.isPresent();
 		extraBuilder.put("mercador", JsonObject.builder()
 				.put("id", ficha.id())
 				.put("tipo", ficha.tipo().name())
-				.put("nacionalidade", ficha.nacionalidade().name())
+				.put("nacionalidade", nacionalidadeRevelada.map(Enum::name).orElse(Nacao.DESCONHECIDA.name()))
 				.put("placeholder", ficha.placeholder() || !ficha.nacionalidadeConhecida())
+				.put("provisoriaAplicavel", provisoriaAplicavel)
 				.put("zona", zonaId)
 				.put("naTrilha", true)
 				.build());
 		extraBuilder.put("fichaNaTrilha", true);
-		if (ficha.placeholder() || !ficha.nacionalidadeConhecida()) {
+		if (!provisoriaAplicavel) {
 			String detalhe = detalheBase + "; mercador encontrado em " + zonaId
-					+ " com ficha em placeholder (nacionalidade pendente); ataque indisponível";
+					+ " com ficha em placeholder (sem dados mínimos de nacionalidade); ataque indisponível";
 			registrarMensagemPrivada(jogadorId, "Mercador encontrado em " + zonaId
 					+ ": ficha em placeholder; conteúdo pendente de confirmação");
 			extraBuilder.put("fluxoMercadorPendente", true);
 			return new ResultadoAcao(detalhe, extraBuilder.build(), false);
 		}
 		List<Nacao> opcoesNacionalidade = new ArrayList<>();
-		opcoesNacionalidade.add(ficha.nacionalidade());
-		Nacao nacaoZona = tabuleiro.nacaoDaZona(zonaId);
-		if (nacaoZona != null && nacaoZona != Nacao.DESCONHECIDA && !opcoesNacionalidade.contains(nacaoZona)) {
+		opcoesNacionalidade.add(nacionalidadeRevelada.get());
+		if (ficha.nacionalidadeConhecida() && nacaoZona != null && nacaoZona != Nacao.DESCONHECIDA
+				&& !opcoesNacionalidade.contains(nacaoZona)) {
 			opcoesNacionalidade.add(nacaoZona);
 		}
 		String detalhe = detalheBase + "; mercador encontrado em " + zonaId + " ("
-				+ ficha.nacionalidade().name() + "); ficha segue para a trilha";
+				+ nacionalidadeRevelada.get().name() + "); ficha segue para a trilha";
 		if (opcoesNacionalidade.size() > 1) {
 			String idDecisao = "MERCANTE_NACIONALIDADE_" + (proximoIdDecisao++);
 			List<String> opcoes = opcoesNacionalidade.stream().map(Enum::name).toList();
