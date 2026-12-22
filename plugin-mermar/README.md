@@ -140,9 +140,14 @@ O plugin Mermar possui duas telas no grupo `Mermar`:
     zonas adjacentes quando no mar) e pairar em **Porto** lista **Vender
     mercadoria**, **Comprar mercadoria**, **Visitar o estaleiro**,
     **Recrutar**, **Obter um rumor**, **Reivindicar missão** e **Enterrar
-    ouro**. Mover e Rastrear enviam o comando direto e as ações de porto levam
-    à aba/subaba correspondente do painel lateral (abrindo a ação de porto
-    quando necessário); fora da vez do jogador o menu fica desabilitado;
+    ouro**. Os submenus ficam encostados ao menu (sem vão que feche o submenu
+    ao mover o mouse). Mover e Rastrear enviam o comando direto; as ações de
+    porto abrem uma **modal presa à janela do NexusMod** com as abas **Compra**,
+    **Vender**, **Estaleiro**, **Tripulação/Missão/Rumor** e
+    **Especialista/Ouro**, já na aba da atividade escolhida. Abrir a modal não
+    envia comando: a operação só é enviada ao confirmar um botão dentro dela, e
+    fechar a modal (X, Esc ou **Cancelar**) cancela a ação não confirmada.
+    Fora da vez do jogador o menu fica desabilitado;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável, dois cartões privados acima das abas e as abas:
     - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,
@@ -261,8 +266,12 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   vinda da visão privada e seleção item a item do saque;
 - `MenuAcoesFlutuanteTest` — abertura pelo clique no próprio navio, submenu de
   Mover com destinos legais, submenu de Porto com as sete atividades,
-  desabilitação fora da vez, limites do layout no painel e encaminhamento dos
-  comandos pelo painel de ações;
+  submenus encostados ao menu, desabilitação fora da vez, limites do layout no
+  painel e abertura da modal de porto sem envio imediato de comando;
+- `PainelAcaoPortoModalTest` — abas Compra/Vender e seleção inicial por
+  atividade, operação não enviada ao abrir, venda de cargas selecionadas,
+  consulta de oferta seguida de compra, desabilitação fora da vez e feedback
+  de comando aplicado;
 - `MermarSalaControllerTest`, `MermarAcoesControllerTest`,
   `MermarInformacoesControllerTest`, `MermarPainelProviderTest`,
   `MermarRodapeProviderTest` e `MermarTelaControllerTest` — tela dedicada da

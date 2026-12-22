@@ -201,6 +201,9 @@ final class MenuAcoesFlutuante {
 			}
 			return true;
 		}
+		if (layout.dentroDePainel(x, y)) {
+			return true;
+		}
 		fechar();
 		return true;
 	}
@@ -228,7 +231,7 @@ final class MenuAcoesFlutuante {
 				submenuAtivo = acao == AcaoPrincipal.MOVER || acao == AcaoPrincipal.PORTO ? acao : null;
 			} else {
 				principalSobMouse = null;
-				if (layout.caixaSubmenu() == null || !layout.caixaSubmenu().contem(x, y)) {
+				if (!layout.dentroDePainel(x, y)) {
 					submenuAtivo = null;
 				}
 			}
@@ -282,9 +285,9 @@ final class MenuAcoesFlutuante {
 		double alturaSubmenu = PADDING_SUBMENU * 2 + submenus.size() * ALTURA_ITEM_SUBMENU
 				+ Math.max(0, submenus.size() - 1) * ESPACO_SUBMENU;
 		double larguraSub = LARGURA_SUBMENU;
-		double xSub = x + LARGURA_PRINCIPAL + 6;
+		double xSub = x + LARGURA_PRINCIPAL;
 		if (xSub + larguraSub > larguraPainel - MARGEM_TELA) {
-			xSub = x - 6 - larguraSub;
+			xSub = x - larguraSub;
 		}
 		xSub = Math.max(MARGEM_TELA, Math.min(xSub, Math.max(MARGEM_TELA, larguraPainel - larguraSub - MARGEM_TELA)));
 		double yReferencia = y;

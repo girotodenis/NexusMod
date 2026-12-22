@@ -1,6 +1,8 @@
 package com.dsg.nexusmod.mermar;
 
 import java.awt.BorderLayout;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -184,22 +186,17 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	}
 
 	private void executarPortoMenu(String atividade) {
-		if (host != null) {
-			host.openSidePanel(MermarPaineis.ACOES);
-		}
-		AcoesPanel acoes = estado.acoesPanel();
-		if (acoes != null) {
-			acoes.acionarPortoMenu(atividade);
+		abrirModalAcaoPorto(atividade);
+	}
+
+	void abrirModalAcaoPorto(String atividade) {
+		if (GraphicsEnvironment.isHeadless()) {
+			log.debug("Modal de ação de porto não aberta em ambiente headless: {}", atividade);
 			return;
 		}
-		SwingUtilities.invokeLater(() -> {
-			AcoesPanel painel = estado.acoesPanel();
-			if (painel != null) {
-				painel.acionarPortoMenu(atividade);
-			} else {
-				log.debug("Menu de porto acionado sem painel de ações disponível: {}", atividade);
-			}
-		});
+		Window owner = SwingUtilities.getWindowAncestor(panel);
+		DialogoAcaoPorto dialogo = new DialogoAcaoPorto(owner, estado.catalogo(), estado, atividade);
+		dialogo.setVisible(true);
 	}
 
 	private void enviarComandoMenu(JsonObject comando) {

@@ -318,21 +318,37 @@ class MenuAcoesFlutuanteTest {
 		acoes.acionarRastrearMenu();
 		aguardarComando(enviados,
 				comando -> Partida.ACAO_RASTREAR.equals(comando.getString("acao").orElse("")));
-
-		enviados.clear();
-		acoes.acionarPortoMenu(AcaoPorto.ATIVIDADE_RUMOR);
-		JsonObject rumor = aguardarComando(enviados,
-				comando -> Partida.ACAO_PORTO.equals(comando.getString("acao").orElse(""))
-						&& AcaoPorto.ATIVIDADE_RUMOR.equals(comando.getString("atividade").orElse("")));
-		assertEquals("OBTER", rumor.getString("operacao").orElse(""));
-		acoes.abas().setSelectedIndex(0);
 	}
 
 	@Test
-	void cliqueNoMenuFlutuanteEnviaComandoPeloPainelDeAcoesDaTela() {
+	void submenuFicaEncostadoNoMenuEReabreSemFecharNoVao() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z02", "");
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+		MenuAcoesFlutuante.Layout layout = layoutAtual(panel);
+		assertNotNull(layout.caixaSubmenu());
+		assertEquals(layout.caixaPrincipal().x() + layout.caixaPrincipal().largura(),
+				layout.caixaSubmenu().x(), 1e-9, "submenu deve ficar encostado à direita do menu");
+		assertEquals(layout.caixaPrincipal().y(), layout.caixaSubmenu().y(), 1e-9,
+				"submenu de Mover começa alinhado ao item Mover");
+
+		double xVao = layout.caixaPrincipal().x() + layout.caixaPrincipal().largura() - 2;
+		MenuAcoesFlutuante.ItemPrincipal mover = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+		moverMouse(panel, xVao, mover.area().centroY());
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.MOVER, panel.menuAcoes().submenuAtivo(),
+				"atravessar a emenda encostada não pode fechar o submenu");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmAcaoDePortoAbreModalSemEnviarComando() {
 		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
 				new BarramentoRede(Runnable::run));
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		List<String> atividadesModal = new ArrayList<>();
 		AcoesPanel acoes = new AcoesPanel(enviados::add);
 		estado.registrarAcoesPanel(acoes);
 		Partida partida = partida();
@@ -340,7 +356,12 @@ class MenuAcoesFlutuanteTest {
 		acoes.atualizar(payload);
 		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
 
-		MermarTelaController controller = new MermarTelaController(estado);
+		MermarTelaController controller = new MermarTelaController(estado) {
+			@Override
+			void abrirModalAcaoPorto(String atividade) {
+				atividadesModal.add(atividade);
+			}
+		};
 		controller.onInit(new UiHostFake());
 		TabuleiroPanel tabuleiro = controller.tabuleiro();
 		tabuleiro.setSize(LARGURA, ALTURA);
@@ -350,10 +371,8 @@ class MenuAcoesFlutuanteTest {
 		MenuAcoesFlutuante.ItemSubmenu rumor = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_RUMOR);
 		clicarEm(tabuleiro, rumor.area().centroX(), rumor.area().centroY());
 
-		JsonObject comando = aguardarComando(enviados,
-				candidato -> Partida.ACAO_PORTO.equals(candidato.getString("acao").orElse(""))
-						&& AcaoPorto.ATIVIDADE_RUMOR.equals(candidato.getString("atividade").orElse("")));
-		assertEquals("OBTER", comando.getString("operacao").orElse(""));
+		assertEquals(List.of(AcaoPorto.ATIVIDADE_RUMOR), atividadesModal);
+		assertTrue(enviados.isEmpty(), "abrir a modal não pode enviar comando de ação de porto");
 		controller.onDispose();
 		estado.encerrar();
 	}
