@@ -12,6 +12,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonObject;
+
 /** Transcrição provisória da Sessão 05 (CM-04, CM-12, IM-17, IM-18, IM-20, IM-21) e bloqueios mantidos. */
 class CatalogoSessao05Test {
 
@@ -40,7 +42,7 @@ class CatalogoSessao05Test {
 	}
 
 	@Test
-	void carregaDezesseisEventosE18NpcsComoPlaceholdersBloqueados() {
+	void carregaDezesseisEventosE18NpcsComoPlaceholdersComEfeitosProvisorios() {
 		Catalogo catalogo = Catalogo.carregar();
 		List<Carta> cartas = catalogo.cartas(TipoCarta.EVENTO);
 
@@ -55,14 +57,15 @@ class CatalogoSessao05Test {
 			Evento evento = new Evento(carta);
 			assertTrue(evento.placeholder());
 			assertFalse(evento.confirmado());
-			assertTrue(evento.ativacoes().isEmpty(), "ativação bloqueada em placeholder: " + carta.id());
-			assertTrue(evento.entradaNpc().isEmpty(), "entrada de NPC bloqueada em placeholder: " + carta.id());
+			assertTrue(evento.efeitoProvisorioAplicavel(), "dados estruturados permitem aplicar provisoriamente: " + carta.id());
 			if (carta.id().startsWith("CARTA-EVENTO-")) {
-				assertEquals(3, carta.detalhes().evento().ativacoes().size(),
+				assertEquals(3, evento.ativacoes().size(),
 						"evento transcreve os três ícones da esquerda para a direita: " + carta.id());
-				assertNotNull(carta.detalhes().evento().momento(), "momento provisório documentado: " + carta.id());
+				assertTrue(evento.entradaNpc().isEmpty());
+				assertNotNull(evento.momento(), "momento provisório documentado: " + carta.id());
 			} else {
-				assertTrue(carta.detalhes().evento().ativacoes().isEmpty(), carta.id());
+				assertTrue(evento.ativacoes().isEmpty(), carta.id());
+				assertTrue(evento.entradaNpc().isPresent(), "dados do NPC disponíveis para entrada provisória: " + carta.id());
 				assertEquals(MomentoEvento.FIM_DA_RODADA, evento.momento());
 			}
 		}
@@ -233,7 +236,7 @@ class CatalogoSessao05Test {
 	}
 
 	@Test
-	void eventoDoCatalogoOficialContinuaBloqueadoSemAplicarEfeito() {
+	void eventoDoCatalogoOficialAplicaEfeitoProvisorioENovaRodadaCompraOutroEvento() {
 		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
 				new FixtureFase10.AleatoriedadeNeutra());
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
@@ -244,11 +247,54 @@ class CatalogoSessao05Test {
 		partida.rodada();
 
 		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
-		assertTrue(resolucao.placeholderBloqueado());
+		assertFalse(resolucao.placeholderBloqueado());
 		assertFalse(resolucao.confirmado());
-		assertFalse(resolucao.aplicado());
-		assertFalse(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
+		assertTrue(resolucao.aplicado());
+		assertEquals("CARTA-EVENTO-01", resolucao.eventoId());
+		assertTrue(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
 		assertEquals("J1", partida.jogadorAtivo());
+
+		assertTrue(partida.aplicarComando("J1", 1,
+				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build()).aplicado());
+		assertTrue(partida.aplicarComando("J2", 1,
+				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build()).aplicado());
+
+		assertEquals(2, partida.rodada());
+		assertEquals("CARTA-EVENTO-02", partida.eventoAtual().orElseThrow().id());
+		assertEquals(2, partida.resolucoesEvento().size());
+		assertFalse(partida.resolucoesEvento().get(1).placeholderBloqueado());
+		assertTrue(partida.resolucoesEvento().get(1).aplicado());
+		assertEquals("CARTA-EVENTO-02", partida.resolucoesEvento().get(1).eventoId());
+		assertFalse(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
+	}
+
+	@Test
+	void cartaNpcDoCatalogoOficialEntraNoFimDaRodadaComEfeitoProvisorio() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new FixtureFase10.AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		for (int i = 0; i < 16; i++) {
+			assertTrue(preparacao.comprarCarta(TipoCarta.EVENTO).isPresent());
+		}
+		Partida partida = new Partida("M-05B", List.of("J1", "J2"), preparacao,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+
+		partida.rodada();
+
+		assertEquals("CARTA-NPC-01", partida.eventoAtual().orElseThrow().id());
+		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
+		assertFalse(resolucao.placeholderBloqueado());
+		assertTrue(resolucao.aplicado());
+		assertTrue(partida.npcPorId("N01").isEmpty(), "NPC entra apenas ao final da rodada");
+
+		assertTrue(partida.aplicarComando("J1", 1,
+				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build()).aplicado());
+		assertTrue(partida.aplicarComando("J2", 1,
+				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build()).aplicado());
+
+		assertEquals(2, partida.rodada());
+		assertEquals("Z12", partida.npcPorId("N01").orElseThrow().zonaId());
 	}
 
 	@Test

@@ -242,7 +242,12 @@ final class CartasCatalogoPanel extends JPanel implements Scrollable {
 		}
 	}
 
-	private final class CardCarta extends JPanel {
+	/** Cria o mesmo cartão ilustrado do catálogo para pré-visualizações (ex.: tooltip). */
+	static JComponent criarCartaoCarta(CartasCatalogo.Dados dado) {
+		return new CardCarta(dado);
+	}
+
+	private static final class CardCarta extends JPanel {
 
 		private static final long serialVersionUID = 1L;
 

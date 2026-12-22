@@ -117,6 +117,11 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
 
 Observações de operação:
 
+- No início de cada rodada a mesa compra uma carta de evento e, ao iniciar a
+  rodada seguinte, compra outra. Os efeitos estruturados das cartas de evento
+  são aplicados provisoriamente (inclusive nas cartas ainda marcadas como
+  placeholder), respeitando o momento indicado (imediato, durante turnos ou
+  fim da rodada); as ativações de NPC e entradas de NPC também são aplicadas.
 - Falhas de conexão e recusas do servidor (sala cheia, partida já iniciada,
   jogador fora do turno etc.) são exibidas sem afirmar sucesso.
 - O intervalo de participantes padrão é **2–5** e permanece **provisório**
@@ -377,8 +382,9 @@ as limitações do ambiente estão em
    placeholder; atributos, efeitos, fichas, textos e direitos individuais
    dependem de conferência autorizada. O fluxo padrão usa `Catalogo.carregar()`
    (sem aplicar `carregarProvisorio()` silenciosamente); os capitães placeholder
-   usam portos `P01..P16` provisórios e efeitos não confirmados ficam
-   bloqueados.
+   usam portos `P01..P16` provisórios. Os eventos do catálogo têm efeitos
+   estruturados aplicados provisoriamente; demais efeitos não confirmados
+   continuam bloqueados.
 2. **Regras:** permanecem divergências da seção 19 (interpretação do preço de
    compra, manobrabilidade +2 provisória, quantidade de jogadores, exaustão e
    colisão de efeitos etc.), além dos efeitos bloqueados registrados em cada

@@ -514,7 +514,7 @@ final class MenuZonaFlutuante {
 			case NAVIO, NPC -> desenharEmbarcacao(g, item, cx, cy, raio);
 			case DEMANDA -> desenharDemanda(g, item, cx, cy, raio);
 			case MERCADOR -> desenharTokenVirado(g, cx, cy, raio);
-			case MODIFICACAO, EVENTO -> desenharCarta(g, item, cx, cy, raio);
+			case MODIFICACAO, MISSAO, EVENTO -> desenharCarta(g, item, cx, cy, raio);
 			}
 		} finally {
 			g.dispose();
@@ -614,7 +614,7 @@ final class MenuZonaFlutuante {
 		g2.setPaint(new GradientPaint(0f, (float) (cy - altura / 2), new Color(0x182E48), 0f,
 				(float) (cy + altura / 2), new Color(0x0E2238)));
 		g2.fill(carta);
-		BufferedImage arte = ArtesMermar.arteCarta("evento");
+		BufferedImage arte = ArtesMermar.arteCarta(chaveArteCarta(item));
 		if (arte != null) {
 			double escala = Math.max(largura / arte.getWidth(), altura / arte.getHeight());
 			int l = (int) Math.ceil(arte.getWidth() * escala);
@@ -626,6 +626,10 @@ final class MenuZonaFlutuante {
 		g2.setColor(COR_BORDA);
 		g2.setStroke(new BasicStroke(1.2f));
 		g2.draw(carta);
+	}
+
+	private static String chaveArteCarta(ItensZona.Item item) {
+		return item.tipo() == ItensZona.Tipo.MISSAO ? "missao" : "evento";
 	}
 
 	private static String tipoEmbarcacao(ItensZona.Item item) {

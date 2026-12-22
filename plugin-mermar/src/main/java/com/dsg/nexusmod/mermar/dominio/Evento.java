@@ -58,11 +58,20 @@ public final class Evento {
 	}
 
 	public List<AtivacaoNpc> ativacoes() {
-		return confirmado() ? detalhes.ativacoes() : List.of();
+		return detalhes.ativacoes();
 	}
 
 	public Optional<EntradaNpc> entradaNpc() {
-		return confirmado() ? Optional.ofNullable(detalhes.entradaNpc()) : Optional.empty();
+		return Optional.ofNullable(detalhes.entradaNpc());
+	}
+
+	/**
+	 * Indica se a carta possui dados estruturados suficientes para aplicar o
+	 * efeito provisoriamente, mesmo quando o catálogo ainda a marca como
+	 * placeholder (efeito não confirmado).
+	 */
+	public boolean efeitoProvisorioAplicavel() {
+		return !efeitoCodigo().isBlank() || entradaNpc().isPresent();
 	}
 
 	public String parametro(String nome) {

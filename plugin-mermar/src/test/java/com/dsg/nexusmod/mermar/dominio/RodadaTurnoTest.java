@@ -158,10 +158,11 @@ class RodadaTurnoTest {
 		Partida partida = FixtureFase06.partida();
 		assertEquals("J1", partida.jogadorAtivo());
 
+		int eventosAntes = partida.totalEventos();
 		RegraJogoException j2Antes = assertThrows(RegraJogoException.class,
 				() -> partida.aplicarComando("J2", 1, mover("Z02", "")));
 		assertEquals(RegraJogoException.FORA_DO_TURNO, j2Antes.codigo());
-		assertEquals(0, partida.totalEventos());
+		assertEquals(eventosAntes, partida.totalEventos());
 
 		partida.definirDecisaoPendente("REACAO", "J2", "Responder janela reativa", List.of("ACEITAR"));
 		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();

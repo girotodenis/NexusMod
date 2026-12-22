@@ -1,10 +1,20 @@
 package com.dsg.nexusmod.mermar;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.Collections;
 import java.util.List;
+
+import javax.swing.JLabel;
+import javax.swing.JToolTip;
 
 import org.junit.jupiter.api.Test;
 
@@ -97,6 +107,73 @@ class InformacoesPanelTest {
 	}
 
 	@Test
+	void missoesExpostasExibemNomeDaCartaComZonaEDicaNoTamanhoCorreto() {
+		Partida partida = partidaRevelada();
+		Catalogo catalogo = Catalogo.carregar();
+		List<String> rotulos = partida.preparacao().missoesReveladas().stream()
+				.map(carta -> {
+					String nome = carta.detalhes().nome();
+					var zona = catalogo.mapa().portosPorId().get(carta.detalhes().local());
+					return zona == null ? nome : nome + " (" + zona.nome() + ")";
+				})
+				.filter(rotulo -> rotulo != null && !rotulo.isBlank())
+				.toList();
+		assertFalse(rotulos.isEmpty(), "a preparação deve expor cartas de missão com nome");
+		for (String rotulo : rotulos) {
+			assertTrue(rotulo.contains(" ("), "o nome da missão deve vir com a zona entre parênteses: " + rotulo);
+		}
+
+		InformacoesPanel painel = new InformacoesPanel(catalogo);
+		painel.atualizar(partida.visaoPublicaPara("J1").paraJson(),
+				partida.visaoPrivadaPara("J1").paraJson(), partida.visaoPara("J1"));
+
+		assertEquals(rotulos, painel.nomesMissoesExpostas());
+		String mesa = painel.textoMesa();
+		assertTrue(mesa.contains("Missões expostas:"));
+		for (String rotulo : rotulos) {
+			assertTrue(mesa.contains(rotulo), "o nome da missão com a zona deve aparecer na mesa: " + rotulo);
+		}
+		assertFalse(mesa.contains("CARTA-MISSAO-"), "os identificadores crus das cartas não devem aparecer");
+
+		for (String rotuloMissao : rotulos) {
+			JLabel rotulo = encontrarRotuloMissao(painel, rotuloMissao);
+			assertNotNull(rotulo, "deve existir um rótulo com tooltip para a missão " + rotuloMissao);
+			JToolTip dica = rotulo.createToolTip();
+			assertEquals(new Dimension(CartasCatalogoPanel.LARGURA_CARTA, CartasCatalogoPanel.ALTURA_CARTA),
+					dica.getPreferredSize(), "a dica deve mostrar a carta no tamanho do catálogo");
+			dica.setSize(dica.getPreferredSize());
+			dica.doLayout();
+			BufferedImage imagem = new BufferedImage(dica.getWidth(), dica.getHeight(),
+					BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = imagem.createGraphics();
+			try {
+				dica.paint(g);
+			} finally {
+				g.dispose();
+			}
+			assertTrue((imagem.getRGB(dica.getWidth() / 2, dica.getHeight() / 2) >>> 24) > 0,
+					"a pré-visualização da carta deve ser desenhada na dica");
+		}
+	}
+
+	private static JLabel encontrarRotuloMissao(Component componente, String rotuloMissao) {
+		if (componente instanceof JLabel label && label.getToolTipText() != null
+				&& label.getToolTipText().startsWith(rotuloMissao + " (") && label.getText() != null
+				&& label.getText().contains(rotuloMissao)) {
+			return label;
+		}
+		if (componente instanceof Container container) {
+			for (Component filho : container.getComponents()) {
+				JLabel encontrado = encontrarRotuloMissao(filho, rotuloMissao);
+				if (encontrado != null) {
+					return encontrado;
+				}
+			}
+		}
+		return null;
+	}
+
+	@Test
 	void naoExibeAvisoDeMapaPlaceholderComMapaConfirmado() {
 		Partida partida = new Partida("M-INFO-OFICIAL", List.of("J1", "J2"),
 				FixtureMapaOficial.preparacaoRevelada());
@@ -134,5 +211,20 @@ class InformacoesPanelTest {
 		assertTrue(indicadores.contains("Condição de encerramento: DECLARACAO_VITORIA"));
 		assertTrue(indicadores.contains("Desempate utilizado: OURO_ENTERRADO"));
 		assertTrue(indicadores.contains("Vencedores: J2"));
+	}
+
+	@Test
+	void indicadoresExibemEventoProvisorioEResolucaoAplicada() {
+		Partida partida = partidaRevelada();
+		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();
+		InformacoesPanel painel = new InformacoesPanel();
+		painel.atualizar(publica, partida.visaoPrivadaPara("J1").paraJson(), partida.visaoPara("J1"));
+
+		String indicadores = painel.textoIndicadores();
+		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
+		assertTrue(indicadores.contains("Evento: " + resolucao.eventoId()));
+		assertTrue(indicadores.contains("efeito provisório aplicado"));
+		assertFalse(resolucao.detalhe().isBlank());
+		assertTrue(indicadores.contains(resolucao.detalhe()));
 	}
 }

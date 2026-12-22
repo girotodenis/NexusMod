@@ -151,6 +151,25 @@ class MenuZonaFlutuanteTest {
 						.put("momento", "IMEDIATO")
 						.put("placeholder", true)
 						.build())
+				.put("missoesReveladas", JsonArray.of(
+						JsonObject.builder()
+								.put("id", "CARTA-MISSAO-01")
+								.put("tipo", "MISSAO")
+								.put("texto", "[placeholder] Caçado — texto de teste.")
+								.put("detalhes", JsonObject.builder()
+										.put("nome", "Caçado")
+										.put("local", "P01")
+										.build())
+								.build(),
+						JsonObject.builder()
+								.put("id", "CARTA-MISSAO-05")
+								.put("tipo", "MISSAO")
+								.put("texto", "[placeholder] Contrabando de armas — texto de teste.")
+								.put("detalhes", JsonObject.builder()
+										.put("nome", "Contrabando de armas")
+										.put("local", "P02")
+										.build())
+								.build()))
 				.build();
 	}
 
@@ -197,7 +216,8 @@ class MenuZonaFlutuanteTest {
 		assertTrue(menu.isAberto(), "clique na zona deve abrir o menu flutuante");
 		assertEquals("Z01", menu.zonaId());
 		assertEquals(List.of(ItensZona.Tipo.NAVIO, ItensZona.Tipo.NPC, ItensZona.Tipo.MERCADOR,
-				ItensZona.Tipo.DEMANDA, ItensZona.Tipo.MODIFICACAO, ItensZona.Tipo.EVENTO),
+				ItensZona.Tipo.DEMANDA, ItensZona.Tipo.MODIFICACAO, ItensZona.Tipo.MISSAO,
+				ItensZona.Tipo.EVENTO),
 				menu.itens().stream().map(ItensZona.Item::tipo).toList());
 
 		ItensZona.Item navio = menu.itens().stream()
@@ -220,6 +240,31 @@ class MenuZonaFlutuanteTest {
 				.filter(item -> item.tipo() == ItensZona.Tipo.EVENTO).findFirst().orElseThrow();
 		assertEquals("Guerra e paz", evento.titulo());
 		assertTrue(evento.clicavel());
+
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void missaoVinculadaAoPortoDaZonaApareceNoMenuComNomeEDetalhes() {
+		TabuleiroPanel panel = painelComVisao();
+		clicarEm(panel, CLIQUE_X, CLIQUE_Y);
+		MenuZonaFlutuante menu = panel.menuZona();
+		List<ItensZona.Item> missoes = menu.itens().stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.MISSAO).toList();
+		assertEquals(1, missoes.size(), "somente a missão vinculada a um porto da zona deve aparecer");
+		ItensZona.Item missao = missoes.get(0);
+		assertEquals("Caçado", missao.titulo());
+		assertTrue(missao.subtitulo().contains("Carta de missão"));
+		assertTrue(missao.subtitulo().contains("Porto Teste"));
+		assertFalse(missao.oculto());
+		assertTrue(missao.clicavel());
+
+		DetalheItemZona.Detalhe detalhe = DetalheItemZona.construir(missao, Catalogo.carregar());
+		assertTrue(detalhe.tipoRotulo().contains("missão"));
+		String texto = detalhe.textoConteudo();
+		assertTrue(texto.contains("Caçado"));
+		assertTrue(texto.contains("CARTA-MISSAO-01"));
+		assertFalse(texto.contains("CARTA-MISSAO-05"));
 
 		panel.liberarRecursos();
 	}

@@ -96,7 +96,7 @@ class EventoNpcTest {
 	}
 
 	@Test
-	void eventoNaoConfirmadoFicaBloqueadoSemInventarEfeito() {
+	void eventoNaoConfirmadoAplicaEfeitoProvisorioEstruturado() {
 		String evento = FixtureFase10.eventoNaoConfirmado("EV-PEND", EfeitoCarta.GUERRA_E_PAZ, null);
 		Partida partida = FixtureFase10.partida(evento);
 
@@ -104,10 +104,11 @@ class EventoNpcTest {
 
 		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
 		assertEquals("EV-PEND", resolucao.eventoId());
-		assertTrue(resolucao.placeholderBloqueado());
-		assertFalse(resolucao.aplicado());
-		assertFalse(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
-		assertTrue(eventosComAcao(partida, "GUERRA").isEmpty());
+		assertFalse(resolucao.placeholderBloqueado());
+		assertFalse(resolucao.confirmado());
+		assertTrue(resolucao.aplicado());
+		assertTrue(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
+		assertFalse(eventosComAcao(partida, "GUERRA").isEmpty());
 		assertEquals("J1", partida.jogadorAtivo());
 	}
 

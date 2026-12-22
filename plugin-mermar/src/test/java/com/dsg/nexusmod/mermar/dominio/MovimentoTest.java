@@ -121,7 +121,7 @@ class MovimentoTest {
 
 	@Test
 	void portoProibidoPorRecompensaRespeitaOrigemEExcecaoConfigurada() {
-		Partida origem = FixtureFase06.partida();
+		Partida origem = partidaSemGuerraDoEvento();
 		origem.definirRecompensa("J1", Nacao.INGLATERRA, 2);
 		assertEquals(2, origem.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
 		assertTrue(origem.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
@@ -129,7 +129,7 @@ class MovimentoTest {
 		assertTrue(voltouOrigem.aplicado(), "porto de origem é exceção à proibição");
 		assertEquals(PosicaoNavio.emPorto("Z01", "P01"), origem.posicaoNavio("J1"));
 
-		Partida partida = FixtureFase06.partida();
+		Partida partida = partidaSemGuerraDoEvento();
 		partida.definirRecompensa("J1", Nacao.ESPANHA, 2);
 		assertTrue(partida.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
 		assertTrue(partida.aplicarComando("J1", 2, mover("Z02", "")).aplicado());
@@ -139,7 +139,7 @@ class MovimentoTest {
 		assertEquals(PosicaoNavio.noMar("Z02"), partida.posicaoNavio("J1"));
 		assertEquals(1, partida.acoesRestantes());
 
-		Partida comExcecao = FixtureFase06.partida();
+		Partida comExcecao = partidaSemGuerraDoEvento();
 		comExcecao.definirRecompensa("J1", Nacao.ESPANHA, 1);
 		comExcecao.definirGanchos(new GanchosPartida() {
 			@Override
@@ -321,5 +321,12 @@ class MovimentoTest {
 		// confirmando que a retomada não repetiu a rolagem já registrada
 		assertThrows(IllegalStateException.class,
 				() -> partida.aplicarComando("J2", 2, comando(Partida.ACAO_RASTREAR)));
+	}
+
+	private static Partida partidaSemGuerraDoEvento() {
+		Partida partida = FixtureFase06.partida();
+		partida.rodada();
+		partida.encerrarGuerra(Nacao.ESPANHA, Nacao.INGLATERRA);
+		return partida;
 	}
 }

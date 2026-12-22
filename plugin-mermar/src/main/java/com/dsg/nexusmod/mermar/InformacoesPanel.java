@@ -1,7 +1,9 @@
 package com.dsg.nexusmod.mermar;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -10,20 +12,26 @@ import java.awt.RenderingHints;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JToolTip;
 import javax.swing.UIManager;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonNull;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.Carta;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
  * Painel de informações da partida: indicadores públicos (jogador ativo,
@@ -35,14 +43,26 @@ final class InformacoesPanel extends JPanel {
 
 	private static final long serialVersionUID = 1L;
 
+	private static final int ALTURA_LINHA_MESA = 24;
+
+	private final Catalogo catalogo;
 	private final JLabel titulo = new JLabel("Informações da partida");
 	private final JTextArea indicadoresArea = criarArea(4);
+	private final JTextArea mesaTopoArea = criarArea(1);
+	private final JPanel missoesPainel = new JPanel();
 	private final JTextArea mesaArea = criarArea(6);
 	private final JTextArea testesArea = criarArea(4);
 	private final JTextArea historicoArea = criarArea(5);
 	private final JTextArea mensagensArea = criarArea(3);
+	private CardSecao secaoMesa;
+	private List<String> nomesMissoes = List.of();
 
 	InformacoesPanel() {
+		this(Catalogo.carregar());
+	}
+
+	InformacoesPanel(Catalogo catalogo) {
+		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
@@ -54,7 +74,7 @@ final class InformacoesPanel extends JPanel {
 		add(titulo);
 		add(Box.createVerticalStrut(10));
 		adicionarSecao("Indicadores", indicadoresArea);
-		adicionarSecao("Mesa (pública)", mesaArea);
+		adicionarSecaoMesa();
 		adicionarSecao("Testes de perícia", testesArea);
 		adicionarSecao("Histórico público", historicoArea);
 		adicionarSecao("Mensagens privadas", mensagensArea);
@@ -63,8 +83,67 @@ final class InformacoesPanel extends JPanel {
 	}
 
 	private void adicionarSecao(String tituloSecao, JTextArea area) {
-		add(criarSecao(tituloSecao, area));
+		JScrollPane rolagem = criarRolagem(area, Math.max(72, area.getRows() * ALTURA_LINHA_MESA + 8));
+		CardSecao secao = novaSecao(tituloSecao);
+		secao.add(rolagem);
+		secao.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+				58 + Math.max(72, area.getRows() * ALTURA_LINHA_MESA + 8)));
+		add(secao);
 		add(Box.createVerticalStrut(8));
+	}
+
+	private void adicionarSecaoMesa() {
+		missoesPainel.setLayout(new BoxLayout(missoesPainel, BoxLayout.Y_AXIS));
+		missoesPainel.setOpaque(false);
+		missoesPainel.setAlignmentX(Component.LEFT_ALIGNMENT);
+		missoesPainel.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 2));
+
+		JPanel conteudo = new JPanel();
+		conteudo.setLayout(new BoxLayout(conteudo, BoxLayout.Y_AXIS));
+		conteudo.setOpaque(false);
+		conteudo.setAlignmentX(Component.LEFT_ALIGNMENT);
+		conteudo.add(criarRolagem(mesaTopoArea, ALTURA_LINHA_MESA + 8));
+		conteudo.add(missoesPainel);
+		conteudo.add(criarRolagem(mesaArea, mesaArea.getRows() * ALTURA_LINHA_MESA + 8));
+
+		secaoMesa = novaSecao("Mesa (pública)");
+		secaoMesa.add(conteudo);
+		ajustarAlturaSecaoMesa();
+		add(secaoMesa);
+		add(Box.createVerticalStrut(8));
+	}
+
+	private CardSecao novaSecao(String tituloSecao) {
+		CardSecao secao = new CardSecao();
+		secao.setAlignmentX(Component.LEFT_ALIGNMENT);
+		JLabel tituloSessao = new JLabel(tituloSecao.toUpperCase(Locale.ROOT));
+		tituloSessao.setFont(tituloSessao.getFont().deriveFont(Font.BOLD, 11f));
+		tituloSessao.setForeground(PaletaInfo.atual().acento());
+		tituloSessao.setAlignmentX(Component.LEFT_ALIGNMENT);
+		secao.add(tituloSessao);
+		secao.add(Box.createVerticalStrut(6));
+		return secao;
+	}
+
+	private static JScrollPane criarRolagem(JTextArea area, int alturaConteudo) {
+		JScrollPane rolagem = new JScrollPane(area);
+		rolagem.setBorder(null);
+		rolagem.setOpaque(false);
+		rolagem.getViewport().setOpaque(false);
+		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		rolagem.setAlignmentX(Component.LEFT_ALIGNMENT);
+		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, alturaConteudo));
+		return rolagem;
+	}
+
+	private void ajustarAlturaSecaoMesa() {
+		if (secaoMesa == null) {
+			return;
+		}
+		int alturaTopo = ALTURA_LINHA_MESA + 8;
+		int alturaMissoes = Math.max(24, missoesPainel.getPreferredSize().height);
+		int alturaResto = mesaArea.getRows() * ALTURA_LINHA_MESA + 8;
+		secaoMesa.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58 + alturaTopo + alturaMissoes + alturaResto));
 	}
 
 	private static JTextArea criarArea(int linhas) {
@@ -77,28 +156,6 @@ final class InformacoesPanel extends JPanel {
 		area.setFont(area.getFont().deriveFont(area.getFont().getSize2D()));
 		area.setForeground(PaletaInfo.atual().texto());
 		return area;
-	}
-
-	private JPanel criarSecao(String tituloSecao, JTextArea area) {
-		CardSecao secao = new CardSecao();
-		secao.setAlignmentX(Component.LEFT_ALIGNMENT);
-		JLabel tituloSessao = new JLabel(tituloSecao.toUpperCase(java.util.Locale.ROOT));
-		tituloSessao.setFont(tituloSessao.getFont().deriveFont(Font.BOLD, 11f));
-		tituloSessao.setForeground(PaletaInfo.atual().acento());
-		tituloSessao.setAlignmentX(Component.LEFT_ALIGNMENT);
-		secao.add(tituloSessao);
-		secao.add(Box.createVerticalStrut(6));
-		JScrollPane rolagem = new JScrollPane(area);
-		rolagem.setBorder(null);
-		rolagem.setOpaque(false);
-		rolagem.getViewport().setOpaque(false);
-		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-		rolagem.setAlignmentX(Component.LEFT_ALIGNMENT);
-		int alturaConteudo = Math.max(72, area.getRows() * 24 + 8);
-		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, alturaConteudo));
-		secao.add(rolagem);
-		secao.setMaximumSize(new Dimension(Integer.MAX_VALUE, alturaConteudo + 58));
-		return secao;
 	}
 
 	private static final class CardSecao extends JPanel {
@@ -176,7 +233,9 @@ final class InformacoesPanel extends JPanel {
 
 	void limpar() {
 		indicadoresArea.setText("Sem partida iniciada.");
-		mesaArea.setText("Aguardando estado público da mesa.");
+		mesaTopoArea.setText("Aguardando estado público da mesa.");
+		mesaArea.setText("");
+		renderizarMissoes(List.of());
 		testesArea.setText("Sem testes de perícia registrados.");
 		historicoArea.setText("Sem ações públicas registradas.");
 		mensagensArea.setText("Sem mensagens privadas.");
@@ -187,7 +246,18 @@ final class InformacoesPanel extends JPanel {
 	}
 
 	String textoMesa() {
-		return mesaArea.getText();
+		StringBuilder texto = new StringBuilder(mesaTopoArea.getText());
+		texto.append("\nMissões expostas: ")
+				.append(nomesMissoes.isEmpty() ? "nenhuma" : String.join(", ", nomesMissoes));
+		String resto = mesaArea.getText();
+		if (resto != null && !resto.isBlank()) {
+			texto.append("\n").append(resto);
+		}
+		return texto.toString();
+	}
+
+	List<String> nomesMissoesExpostas() {
+		return nomesMissoes;
 	}
 
 	String textoHistorico() {
@@ -225,8 +295,14 @@ final class InformacoesPanel extends JPanel {
 			if (!efeitoCodigo.isBlank()) {
 				texto.append(" [").append(efeitoCodigo).append("]");
 				if (!evento.getBoolean("efeitoConfirmado").orElse(false)) {
-					texto.append(" (efeito bloqueado)");
+					texto.append(evento.getBoolean("placeholder").orElse(false)
+							? " (efeito provisório aplicado)"
+							: " (efeito não confirmado)");
 				}
+			}
+			String detalheEvento = detalheResolucaoEvento(publica, evento.getString("id").orElse(""));
+			if (!detalheEvento.isBlank()) {
+				texto.append("\n  → ").append(detalheEvento);
 			}
 		}
 		String motivoEncerramento = publica.getString("motivoEncerramento").orElse("");
@@ -299,33 +375,27 @@ final class InformacoesPanel extends JPanel {
 		if (mesa.isEmpty() && payloadCompleto != null) {
 			mesa = payloadCompleto.getObject("tabuleiro").orElse(mesa);
 		}
-		StringBuilder texto = new StringBuilder();
+		StringBuilder topo = new StringBuilder();
 		boolean mapaPlaceholder = mesa.getBoolean("mapaPlaceholder").orElse(false);
 		if (mapaPlaceholder) {
-			texto.append(mesa.getString("avisoMapa").orElse("MAPA PLACEHOLDER — mapa oficial pendente"))
+			topo.append(mesa.getString("avisoMapa").orElse("MAPA PLACEHOLDER — mapa oficial pendente"))
 					.append("\n");
 		}
 		int zonas = mesa.getArray("zonas").map(JsonArray::size).orElse(0);
 		int portos = mesa.getArray("portos").map(JsonArray::size).orElse(0);
-		texto.append("Zonas: ").append(zonas).append(" | Portos: ").append(portos);
+		topo.append("Zonas: ").append(zonas).append(" | Portos: ").append(portos);
+		mesaTopoArea.setText(topo.toString());
 
-		List<String> missoes = new ArrayList<>();
-		mesa.getArray("missoesReveladas").ifPresent(array -> {
-			for (JsonValue valor : array.values()) {
-				if (valor instanceof JsonObject missao) {
-					missoes.add(missao.getString("id").orElse("?"));
-				}
-			}
-		});
-		texto.append("\nMissões expostas: ").append(missoes.isEmpty() ? "nenhuma" : String.join(", ", missoes));
+		atualizarMissoesExpostas(mesa);
 
+		StringBuilder texto = new StringBuilder();
 		JsonObject gloria = mesa.getObject("trilhaGloria")
 				.flatMap(trilha -> trilha.getObject("valores"))
 				.orElse(null);
 		if (gloria == null) {
 			gloria = mesa.getObject("gloriaPublica").orElse(JsonObject.empty());
 		}
-		texto.append("\nGlória pública: ").append(mapaValores(gloria));
+		texto.append("Glória pública: ").append(mapaValores(gloria));
 
 		JsonObject recompensas = mesa.getObject("trilhaRecompensas")
 				.flatMap(trilha -> trilha.getObject("porJogador"))
@@ -375,6 +445,184 @@ final class InformacoesPanel extends JPanel {
 		mesaArea.setText(texto.toString());
 	}
 
+	private void atualizarMissoesExpostas(JsonObject mesa) {
+		List<MissaoExposta> missoes = new ArrayList<>();
+		mesa.getArray("missoesReveladas").ifPresent(array -> {
+			for (JsonValue valor : array.values()) {
+				if (valor instanceof JsonObject missao) {
+					String id = missao.getString("id").orElse("");
+					JsonObject detalhes = missao.getObject("detalhes").orElse(JsonObject.empty());
+					Carta carta = buscarCarta(id);
+					CartasCatalogo.Dados dados = carta == null ? null : CartasCatalogo.dadoDeCarta(catalogo, carta);
+					String nome = dados != null && !dados.titulo().isBlank() ? dados.titulo()
+							: detalhes.getString("nome").filter(texto -> !texto.isBlank())
+									.orElse(id.isBlank() ? "?" : id);
+					String local = detalhes.getString("local").orElse("");
+					if (local.isBlank() && carta != null) {
+						local = carta.detalhes().local();
+					}
+					missoes.add(new MissaoExposta(id, nome, nomeZonaDoLocal(local, mesa), dados));
+				}
+			}
+		});
+		renderizarMissoes(missoes);
+	}
+
+	private void renderizarMissoes(List<MissaoExposta> missoes) {
+		nomesMissoes = missoes.stream().map(MissaoExposta::rotulo).toList();
+		missoesPainel.removeAll();
+		JLabel rotulo = new JLabel("Missões expostas:");
+		rotulo.setFont(rotulo.getFont().deriveFont(Font.BOLD, rotulo.getFont().getSize2D() - 1f));
+		rotulo.setForeground(PaletaInfo.atual().texto());
+		rotulo.setAlignmentX(Component.LEFT_ALIGNMENT);
+		missoesPainel.add(rotulo);
+		if (missoes.isEmpty()) {
+			JLabel nenhuma = new JLabel("nenhuma");
+			nenhuma.setForeground(PaletaInfo.atual().texto());
+			nenhuma.setAlignmentX(Component.LEFT_ALIGNMENT);
+			nenhuma.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+			missoesPainel.add(nenhuma);
+		} else {
+			for (MissaoExposta missao : missoes) {
+				JLabel item = criarRotuloMissao(missao);
+				item.setAlignmentX(Component.LEFT_ALIGNMENT);
+				item.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+				missoesPainel.add(item);
+			}
+		}
+		missoesPainel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+				Math.max(24, missoesPainel.getPreferredSize().height)));
+		missoesPainel.revalidate();
+		missoesPainel.repaint();
+		ajustarAlturaSecaoMesa();
+	}
+
+	private JLabel criarRotuloMissao(MissaoExposta missao) {
+		RotuloMissao rotulo = new RotuloMissao(missao.dados());
+		rotulo.setText("<html><u>" + escaparHtml(missao.rotulo()) + "</u></html>");
+		rotulo.setFont(rotulo.getFont().deriveFont(Font.BOLD));
+		rotulo.setForeground(PaletaInfo.atual().acento());
+		rotulo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		rotulo.setToolTipText(missao.id().isBlank() ? missao.rotulo()
+				: missao.rotulo() + " (" + missao.id() + ")");
+		return rotulo;
+	}
+
+	private Carta buscarCarta(String id) {
+		if (catalogo == null || id == null || id.isBlank()) {
+			return null;
+		}
+		for (Carta carta : catalogo.cartas()) {
+			if (carta.id().equalsIgnoreCase(id.trim())) {
+				return carta;
+			}
+		}
+		return null;
+	}
+
+	private String nomeZonaDoLocal(String local, JsonObject mesa) {
+		if (local == null || local.isBlank()) {
+			return "";
+		}
+		String zonaId = "";
+		for (JsonValue valor : mesa.getArray("portos").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject porto && local.equalsIgnoreCase(porto.getString("id").orElse(""))) {
+				zonaId = porto.getString("zona").orElse("");
+				String nomeZona = nomeDaZona(mesa, zonaId);
+				if (!nomeZona.isBlank()) {
+					return nomeZona;
+				}
+				break;
+			}
+		}
+		if (catalogo != null && catalogo.mapa() != null) {
+			ZonaMapa zona = catalogo.mapa().portosPorId().get(local);
+			if (zona != null && !zona.nome().isBlank()) {
+				return zona.nome();
+			}
+			ZonaMapa zonaDireta = catalogo.mapa().zona(local).orElse(null);
+			if (zonaDireta != null && !zonaDireta.nome().isBlank()) {
+				return zonaDireta.nome();
+			}
+		}
+		return zonaId;
+	}
+
+	private String nomeDaZona(JsonObject mesa, String zonaId) {
+		if (zonaId == null || zonaId.isBlank()) {
+			return "";
+		}
+		for (JsonValue valor : mesa.getArray("zonas").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject zona && zonaId.equalsIgnoreCase(zona.getString("id").orElse(""))) {
+				return zona.getString("nome").orElse("");
+			}
+		}
+		if (catalogo != null && catalogo.mapa() != null) {
+			ZonaMapa zona = catalogo.mapa().zona(zonaId).orElse(null);
+			if (zona != null) {
+				return zona.nome();
+			}
+		}
+		return "";
+	}
+
+	private static String escaparHtml(String texto) {
+		return texto == null ? "" : texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
+	private record MissaoExposta(String id, String nome, String zonaNome, CartasCatalogo.Dados dados) {
+
+		String rotulo() {
+			return zonaNome == null || zonaNome.isBlank() ? nome : nome + " (" + zonaNome + ")";
+		}
+	}
+
+	private static final class RotuloMissao extends JLabel {
+
+		private static final long serialVersionUID = 1L;
+
+		private final transient CartasCatalogo.Dados dados;
+
+		RotuloMissao(CartasCatalogo.Dados dados) {
+			this.dados = dados;
+		}
+
+		@Override
+		public JToolTip createToolTip() {
+			if (dados == null) {
+				return super.createToolTip();
+			}
+			JComponent cartao = CartasCatalogoPanel.criarCartaoCarta(dados);
+			cartao.setToolTipText(null);
+			return new TooltipCarta(cartao);
+		}
+	}
+
+	private static final class TooltipCarta extends JToolTip {
+
+		private static final long serialVersionUID = 1L;
+
+		private final JComponent conteudo;
+
+		TooltipCarta(JComponent conteudo) {
+			this.conteudo = conteudo;
+			setLayout(new BorderLayout());
+			setBorder(BorderFactory.createEmptyBorder());
+			setOpaque(false);
+			add(conteudo, BorderLayout.CENTER);
+		}
+
+		@Override
+		public void setTipText(String tipText) {
+			// A pré-visualização da carta substitui a dica textual padrão.
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			return conteudo.getPreferredSize();
+		}
+	}
+
 	private void atualizarTestes(JsonObject publica) {
 		JsonArray testes = publica.getArray("testesPericia").orElse(JsonArray.empty());
 		List<String> linhas = new ArrayList<>();
@@ -395,6 +643,21 @@ final class InformacoesPanel extends JPanel {
 			}
 		}
 		testesArea.setText(linhas.isEmpty() ? "Sem testes de perícia registrados." : String.join("\n", linhas));
+	}
+
+	private static String detalheResolucaoEvento(JsonObject publica, String eventoId) {
+		if (eventoId == null || eventoId.isBlank()) {
+			return "";
+		}
+		JsonArray resolucoes = publica.getArray("eventosResolvidos").orElse(JsonArray.empty());
+		String detalhe = "";
+		for (JsonValue valor : resolucoes.values()) {
+			if (valor instanceof JsonObject resolucao
+					&& eventoId.equals(resolucao.getString("evento").orElse(""))) {
+				detalhe = resolucao.getString("detalhe").orElse("");
+			}
+		}
+		return detalhe;
 	}
 
 	private void atualizarHistorico(JsonObject publica, JsonObject payloadCompleto) {

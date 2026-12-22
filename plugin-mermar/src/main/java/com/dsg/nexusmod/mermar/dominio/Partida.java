@@ -3910,7 +3910,7 @@ public final class Partida {
 
 	private List<String> ativarNpcsDoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento) {
 		List<String> resultado = new ArrayList<>();
-		if (evento == null || !evento.confirmado()) {
+		if (evento == null) {
 			return resultado;
 		}
 		for (AtivacaoNpc ativacao : evento.ativacoes()) {
@@ -3936,27 +3936,30 @@ public final class Partida {
 			return;
 		}
 		List<String> ativacoesRegistradas = ativacoes == null ? List.of() : List.copyOf(ativacoes);
-		if (evento.placeholder()) {
-			eventosDaRodada.add(evento);
-			resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(), false,
-					true, false, false,
-					"Carta de evento " + evento.id() + " em placeholder/não confirmada; efeito bloqueado",
-					ativacoesRegistradas));
-			return;
-		}
 		if (!eventosDaRodada.contains(evento)) {
 			eventosDaRodada.add(evento);
 		}
+		if (!evento.efeitoProvisorioAplicavel()) {
+			resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(),
+					evento.confirmado(), true, false, evento.manter(),
+					"Carta de evento " + evento.id() + " sem dados estruturados para efeito provisório; bloqueado",
+					ativacoesRegistradas));
+			return;
+		}
 		ResultadoEfeito efeito = aplicarEfeitoEvento(evento, aninhado);
-		resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(), true,
-				efeito.placeholderBloqueado(), efeito.aplicado(), evento.manter(), efeito.detalhe(),
-				ativacoesRegistradas));
+		resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(),
+				evento.confirmado(), efeito.placeholderBloqueado(), efeito.aplicado(), evento.manter(),
+				efeito.detalhe(), ativacoesRegistradas));
 	}
 
 	private ResultadoEfeito aplicarEfeitoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
 		String codigo = evento.efeitoCodigo();
 		if (evento.entradaNpc().isPresent() || EfeitoCarta.NPC_ENTRADA.equals(codigo)) {
 			return aplicarEntradaNpcEvento(evento);
+		}
+		if (codigo == null || codigo.isBlank()) {
+			return new ResultadoEfeito(false, true,
+					"Evento " + evento.id() + " sem código de efeito estruturado");
 		}
 		return switch (codigo) {
 			case EfeitoCarta.GUERRA_E_PAZ -> aplicarGuerraEPaz(evento);
@@ -3968,7 +3971,7 @@ public final class Partida {
 			case EfeitoCarta.PRAGA -> aplicarPraga(evento);
 			case EfeitoCarta.TEMPESTADE -> aplicarTempestade(evento);
 			default -> new ResultadoEfeito(false, false,
-					"Efeito confirmado não implementado nesta fase: " + codigo);
+					"Efeito de evento não implementado nesta fase: " + codigo);
 		};
 	}
 
@@ -4099,10 +4102,6 @@ public final class Partida {
 					"Carta de NPC " + evento.id() + " sem dados de entrada confirmados");
 		}
 		EntradaNpc entrada = entradaOpt.get();
-		if (entrada.placeholder()) {
-			return new ResultadoEfeito(false, true,
-					"Carta de NPC " + evento.id() + " em placeholder; entrada bloqueada");
-		}
 		if (entrada.zonaId().isBlank()) {
 			return new ResultadoEfeito(false, false,
 					"Carta de NPC " + evento.id() + " sem zona de entrada");
@@ -4134,9 +4133,6 @@ public final class Partida {
 			return;
 		}
 		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosVigentes()) {
-			if (!evento.confirmado()) {
-				continue;
-			}
 			if (EfeitoCarta.ATAQUE_SAN_JUAN.equals(evento.efeitoCodigo())) {
 				String portoId = portoDoEvento(evento);
 				Porto porto = tabuleiro == null || portoId == null ? null : tabuleiro.porto(portoId);
@@ -4167,7 +4163,7 @@ public final class Partida {
 	private int intensidadeTempestadeAtual() {
 		int maior = 0;
 		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosVigentes()) {
-			if (evento.confirmado() && EfeitoCarta.TEMPESTADE.equals(evento.efeitoCodigo())) {
+			if (EfeitoCarta.TEMPESTADE.equals(evento.efeitoCodigo())) {
 				maior = Math.max(maior, evento.parametroInteiro("intensidade", 0));
 			}
 		}
@@ -4214,7 +4210,7 @@ public final class Partida {
 			processarEntradaNpc(agendada.entrada());
 		}
 		for (com.dsg.nexusmod.mermar.dominio.Evento evento : eventosDaRodada) {
-			if (evento.confirmado() && evento.manter()) {
+			if (evento.manter()) {
 				boolean existente = eventosAtivos.stream().anyMatch(ativo -> ativo.id().equals(evento.id()));
 				if (!existente) {
 					eventosAtivos.add(evento);
@@ -6724,7 +6720,7 @@ public final class Partida {
 					"Nacionalidade do perdão é obrigatória");
 		}
 		com.dsg.nexusmod.mermar.dominio.Evento clemencia = eventosVigentes().stream()
-				.filter(evento -> evento.confirmado() && EfeitoCarta.CLEMENCIA.equals(evento.efeitoCodigo()))
+				.filter(evento -> EfeitoCarta.CLEMENCIA.equals(evento.efeitoCodigo()))
 				.findFirst().orElse(null);
 		if (clemencia == null) {
 			throw new RegraJogoException(RegraJogoException.EVENTO_INVALIDO,

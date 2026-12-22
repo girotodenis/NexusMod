@@ -85,7 +85,7 @@ final class AcoesPanel extends JPanel {
 	private final JLabel turnoLabel = new JLabel("Aguardando início da partida.");
 	private final JTabbedPane abasPrincipais = new JTabbedPane();
 	private final JTabbedPane abas = new JTabbedPane();
-	private final InformacoesPanel informacoesPanel = new InformacoesPanel();
+	private final InformacoesPanel informacoesPanel;
 	private final CardLayout areaLayout = new CardLayout();
 	private final JPanel areaInferior = new JPanel(areaLayout) {
 
@@ -202,6 +202,7 @@ final class AcoesPanel extends JPanel {
 	AcoesPanel(Enviador enviador, Catalogo catalogo) {
 		this.enviador = enviador;
 		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
+		this.informacoesPanel = new InformacoesPanel(this.catalogo);
 		this.cartasJogador = new CartasJogadorPanel(this.catalogo, this::enviarEscolhaNavio);
 		setLayout(new BorderLayout(4, 4));
 		setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));

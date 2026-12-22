@@ -87,7 +87,7 @@ final class DetalheItemZona {
 		return switch (item.tipo()) {
 		case NAVIO -> navio(item, catalogo);
 		case NPC -> npc(item, catalogo);
-		case EVENTO, MODIFICACAO -> carta(item, catalogo);
+		case EVENTO, MODIFICACAO, MISSAO -> carta(item, catalogo);
 		case MERCADOR -> mercador(item, catalogo);
 		case DEMANDA -> demanda(item, catalogo);
 		};
@@ -184,7 +184,11 @@ final class DetalheItemZona {
 		JsonObject dados = item.dados();
 		Carta carta = buscarCarta(catalogo, dados.getString("id").orElse(""));
 		CartasCatalogo.Dados dadosCarta = carta == null ? null : CartasCatalogo.dadoDeCarta(catalogo, carta);
-		String tipoRotulo = item.tipo() == ItensZona.Tipo.EVENTO ? "Carta de evento" : "Carta de modificação";
+		String tipoRotulo = switch (item.tipo()) {
+			case EVENTO -> "Carta de evento";
+			case MISSAO -> "Carta de missão";
+			default -> "Carta de modificação";
+		};
 
 		if (item.oculto()) {
 			List<String> linhas = new ArrayList<>();

@@ -21,7 +21,7 @@ import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 final class ItensZona {
 
 	enum Tipo {
-		NAVIO, NPC, MERCADOR, DEMANDA, MODIFICACAO, EVENTO
+		NAVIO, NPC, MERCADOR, DEMANDA, MODIFICACAO, MISSAO, EVENTO
 	}
 
 	record Item(Tipo tipo, String id, String titulo, String subtitulo, String zona, boolean oculto,
@@ -53,6 +53,7 @@ final class ItensZona {
 		coletarNpcs(visaoPublica, mesa, zonaId, itens);
 		coletarMercador(visaoPublica, mesa, zonaId, itens);
 		coletarPorto(visaoPublica, mesa, zonaId, catalogo, itens);
+		coletarMissoes(visaoPublica, mesa, zonaId, catalogo, itens);
 		coletarEvento(visaoPublica, mesa, zonaId, catalogo, itens);
 		return List.copyOf(itens);
 	}
@@ -218,6 +219,62 @@ final class ItensZona {
 				.build();
 		itens.add(new Item(Tipo.MODIFICACAO, "modificacao:" + portoId, titulo,
 				"Carta de modificação · " + portoNome, zonaId, oculta, true, 2, dados));
+	}
+
+	private static void coletarMissoes(JsonObject visaoPublica, JsonObject mesa, String zonaId, Catalogo catalogo,
+			List<Item> itens) {
+		for (JsonValue valor : array(visaoPublica, mesa, "missoesReveladas").values()) {
+			if (!(valor instanceof JsonObject missao)) {
+				continue;
+			}
+			String id = missao.getString("id").orElse("");
+			JsonObject detalhes = missao.getObject("detalhes").orElse(JsonObject.empty());
+			Carta carta = buscarCarta(catalogo, id);
+			String local = detalhes.getString("local").filter(texto -> !texto.isBlank())
+					.or(() -> carta == null ? Optional.empty() : Optional.ofNullable(carta.detalhes().local()))
+					.orElse("");
+			if (local.isBlank() || !localPertenceAZona(local, zonaId, visaoPublica, mesa, catalogo)) {
+				continue;
+			}
+			CartasCatalogo.Dados dadosCarta = carta == null ? null : CartasCatalogo.dadoDeCarta(catalogo, carta);
+			String nome = dadosCarta != null && !dadosCarta.titulo().isBlank() ? dadosCarta.titulo()
+					: detalhes.getString("nome").filter(texto -> !texto.isBlank())
+							.orElse(id.isBlank() ? "Carta de missão" : id);
+			String nomeLocal = nomeLocal(local, visaoPublica, mesa, catalogo);
+			String subtitulo = "Carta de missão" + (nomeLocal.isBlank() ? "" : " · " + nomeLocal);
+			JsonObject dados = copiar(missao)
+					.put("zona", zonaId)
+					.put("nome", nome)
+					.put("local", local)
+					.build();
+			itens.add(new Item(Tipo.MISSAO, "missao:" + (id.isBlank() ? zonaId : id), nome, subtitulo, zonaId,
+					false, true, 2, dados));
+		}
+	}
+
+	private static String nomeLocal(String local, JsonObject visaoPublica, JsonObject mesa, Catalogo catalogo) {
+		for (JsonValue valor : array(visaoPublica, mesa, "portos").values()) {
+			if (valor instanceof JsonObject porto && local.equalsIgnoreCase(porto.getString("id").orElse(""))) {
+				String nomePorto = porto.getString("nome").orElse("");
+				if (!nomePorto.isBlank()) {
+					return nomePorto;
+				}
+			}
+		}
+		if (catalogo != null && catalogo.mapa() != null) {
+			ZonaMapa porto = catalogo.mapa().portosPorId().get(local);
+			if (porto != null) {
+				String nomePorto = porto.porto().isBlank() ? porto.nome() : porto.porto();
+				if (!nomePorto.isBlank()) {
+					return nomePorto;
+				}
+			}
+			ZonaMapa zona = catalogo.mapa().zona(local).orElse(null);
+			if (zona != null && !zona.nome().isBlank()) {
+				return zona.nome();
+			}
+		}
+		return local;
 	}
 
 	private static void coletarEvento(JsonObject visaoPublica, JsonObject mesa, String zonaId, Catalogo catalogo,
