@@ -202,6 +202,10 @@ class CatalogoSessao04Test {
 
 		assertEquals(25, rumores.size());
 		rumores.forEach(CatalogoSessao04Test::exigirPlaceholderBloqueado);
+		assertEquals(21, rumores.stream().filter(carta -> new Rumor(carta).efeitoProvisorioAplicavel()).count(),
+				"21 rumores possuem local, ação, perícia e efeito estruturado para investigação provisória");
+		assertTrue(new Rumor(carta(catalogo, TipoCarta.RUMOR, "CARTA-RUMOR-08")).efeitoProvisorioAplicavel());
+		assertFalse(new Rumor(carta(catalogo, TipoCarta.RUMOR, "CARTA-RUMOR-20")).efeitoProvisorioAplicavel());
 
 		Carta covarde = carta(catalogo, TipoCarta.RUMOR, "CARTA-RUMOR-01");
 		assertEquals("O covarde", covarde.detalhes().nome());

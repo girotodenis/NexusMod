@@ -1031,12 +1031,13 @@ final class CartasJogadorPanel extends JPanel {
 					.orElseGet(() -> fonte.getArray("cartasGloria").orElse(JsonArray.empty()));
 			JsonObject missao = objeto(fonte, "missao");
 			JsonObject rumor = objeto(fonte, "rumor");
+			JsonObject resolucaoRumor = objeto(fonte, "resolucaoRumor");
 			int limite = publica.getNumber("limiteMaoGloria").map(BigDecimal::intValue).orElse(4);
 
 			abas.setTitleAt(0, "Carga " + cargas.size());
 			abas.setTitleAt(1, "Cartas de glória " + cartas.size());
 			abas.setTitleAt(2, "Missão " + (missao == null ? 0 : 1));
-			abas.setTitleAt(3, "Rumor " + (rumor == null ? 0 : 1));
+			abas.setTitleAt(3, "Rumor " + (rumor == null && resolucaoRumor == null ? 0 : 1));
 
 			List<PainelLista.ItemLista> itensCarga = new ArrayList<>();
 			for (JsonValue valor : cargas.values()) {
@@ -1067,11 +1068,19 @@ final class CartasJogadorPanel extends JPanel {
 				painelMissao.detalhe(tituloCarta(missao), missao.getString("texto").orElse(""));
 			}
 
-			if (rumor == null) {
+			if (rumor != null) {
+				String descricao = rumor.getString("texto").orElse("");
+				if (rumor.getBoolean("dadosProvisorios").orElse(false)) {
+					descricao += "\nEfeito provisório aplicável";
+				}
+				painelRumor.detalhe(tituloCarta(rumor), descricao);
+			} else if (resolucaoRumor != null) {
+				String rumorId = resolucaoRumor.getString("rumorId").orElse("");
+				String titulo = "Rumor resolvido" + (rumorId.isBlank() ? "" : " — " + rumorId);
+				painelRumor.detalhe(titulo, resolucaoRumor.getString("detalhe").orElse(""));
+			} else {
 				painelRumor.vazio("Nenhum rumor em mãos",
 						"Rumores descobertos aparecerão aqui, em sua área privada.");
-			} else {
-				painelRumor.detalhe(tituloCarta(rumor), rumor.getString("texto").orElse(""));
 			}
 			revalidate();
 		}

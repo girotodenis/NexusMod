@@ -1,7 +1,7 @@
 # Plano de resolução de conteúdo placeholder
 
 > **Status:** planejamento e implementação incremental por família. Bases
-> provisórias já implementadas em Eventos/NPCs, Carga e Missão (tipos
+> provisórias já implementadas em Eventos/NPCs, Carga, Missão e Rumor (tipos
 > liberados descritos no plano); as demais famílias seguem planejadas.
 >
 > **Relacionado:** [plano de pendências](../plano-implementacao-pendencias/README.md)
@@ -37,7 +37,7 @@ marcado como placeholder em regras jogáveis, preservando:
 | [01-eventos-npcs.md](01-eventos-npcs.md) | Eventos/NPCs | 34 | Sim | Base provisória já implementada |
 | [02-carga.md](02-carga.md) | Carga | 64 | Sim (saque, fuga, impactos) | Base provisória implementada |
 | [03-missao.md](03-missao.md) | Missão | 25 | Parcial/estruturado | Base provisória implementada |
-| [04-rumor.md](04-rumor.md) | Rumor | 25 | Parcial/estruturado | Planejado |
+| [04-rumor.md](04-rumor.md) | Rumor | 25 | Parcial/estruturado | Base provisória implementada |
 | [05-gloria.md](05-gloria.md) | Glória | 70 | Sim (efeito, janelas, especialistas) | Planejado |
 | [06-capitao.md](06-capitao.md) | Capitão | 16 | Atributos + habilidade estruturada | Planejado |
 | [07-navio.md](07-navio.md) | Navio | 20 | Sim (atributos de tipos) | Planejado |

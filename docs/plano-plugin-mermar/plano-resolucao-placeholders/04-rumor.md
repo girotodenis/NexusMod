@@ -1,5 +1,14 @@
 # 04 — Rumor
 
+> **Status:** base provisória implementada (Fases A e B parciais). As 25
+> cartas continuam `data-placeholder="true"` e sem efeito confirmado; a
+> investigação aceita rumores com dados estruturados mínimos e aplica os
+> efeitos `O_COVARDE`, `POSTO_COMERCIAL_HOLANDES`, `LAS_TRES_TORRES`,
+> `PERDIDO_NO_MAR`, `CASAMENTO`, `ABANDONADO`, `VISITA_AO_MARQUES` e
+> `GRANDE_SUPRIMENTO`. Códigos ainda não implementados retornam
+> `EFEITO_NAO_IMPLEMENTADO` antes de rolar; carta sem ação/local/perícia ou sem
+> metadados mínimos do efeito continua em `EFEITO_PLACEHOLDER`.
+
 ## Objetivo
 
 Permitir obter, investigar e resolver os 25 rumores do catálogo oficial aplicando
@@ -26,6 +35,67 @@ os efeitos individuais e opções já descritos nos metadados.
   Ele **não** aplica os códigos de efeito/opções individuais nem combates.
 - Testes: `RumorTest`, `CatalogoSessao04Test`, `RastreioMercanteTest` (fluxos
   relacionados).
+
+## Decisões provisórias aplicadas
+
+- **Prontidão:** `Rumor.efeitoProvisorioAplicavel()`/`motivoPlaceholder()`
+  exigem código de efeito, ação, local e perícia; para efeitos implementados,
+  também os metadados mínimos (`opcao-1`/`opcao-2` em `O_COVARDE` e
+  `LAS_TRES_TORRES`, `recompensa-ouro` + `recompensa-carga` em
+  `POSTO_COMERCIAL_HOLANDES`, `recompensa-ouro` em `PERDIDO_NO_MAR`,
+  `bonus-ouro` em `CASAMENTO` e `custo-por-carta` em `GRANDE_SUPRIMENTO`).
+  21 das 25 cartas oficiais ficam com metadados provisórios; R19/R20/R21/R25
+  permanecem bloqueados por ausência de ação/local (e/ou perícia).
+- **Validação antes da rolagem:** `validarRumorInvestigavel` aplica
+  `EFEITO_PLACEHOLDER` para dados insuficientes e `EFEITO_NAO_IMPLEMENTADO`
+  para código fora do resolvedor antes de executar o teste, sem consumir ação,
+  ouro ou efeitos pela metade.
+- **Fluxo comum:** `resolverInvestigacaoRumor` mantém teste, revelação,
+  descarte/manutenção, ouro fixo (`recompensa-ouro`), glória e mensagens
+  genéricas; o efeito individual roda apenas no sucesso, em
+  `aplicarEfeitoRumor` (`ResultadoEfeitoRumor`), sem repetir rolagens.
+- **O covarde (`O_COVARDE`, Fase B):** escolha privada via `JanelaSuspensao`
+  com as opções transcritas (`opcao-1`/`opcao-2`). Opção 1 concede 5 ouros e
+  até 4 cargas do baralho; opção 2 concede 10 ouros adicionais e duas
+  recompensas inglesas.
+- **Posto comercial holandês (`POSTO_COMERCIAL_HOLANDES`, Fase A):** concede os
+  10 ouros fixos, repara gratuitamente os locais do navio exceto tripulação,
+  entrega até 5 cargas do baralho e adiciona uma recompensa holandesa.
+- **Las Tres Torres (`LAS_TRES_TORRES`, Fase B):** abre escolha entre 15 ouros
+  + recompensa espanhola ou 5 ouros + um novo rumor secreto; a segunda opção
+  só é oferecida sem recompensa espanhola (verificação antes da escolha). Sem
+  escolha disponível, a opção 1 é aplicada diretamente.
+- **Perdido no mar (`PERDIDO_NO_MAR`, Fase A):** concede os 10 ouros fixos e
+  zera todas as recompensas holandesas existentes.
+- **Casamento (`CASAMENTO`, Fase A):** registra bônus de venda no turno por
+  carta vendida em Nassau (`bonus-ouro`), exceto a mercadoria `excecao`
+  (`madeira`); o bônus é aplicado em `executarVendaPorto` e expira no fim do
+  turno.
+- **Abandonado (`ABANDONADO`, Fase A):** a carta permanece visível; em Havana,
+  recrutamento e obtenção de rumores são gratuitos, dispensam teste e a entrada
+  no porto ignora restrições por recompensa/guerra.
+- **Visita ao marquês (`VISITA_AO_MARQUES`, Fase A):** mantido visível; em
+  portos franceses dispensa o teste de Influência para reivindicar missão e
+  obter rumor, preservando os custos.
+- **Grande suprimento (`GRANDE_SUPRIMENTO`, Fase A):** registra no turno a
+  compra em St. Maarten por `custo-por-carta` (1 ouro) por carta, aplicada em
+  `executarCompraPorto` e expirada no fim do turno.
+- **Genérico de fixture:** `RUMOR_PADRAO` e `RUMOR_TESTE` seguem aceitos sem
+  efeito individual, preservando os testes existentes.
+- **Bloqueios/códigos restantes:** os demais códigos (`ILHA_DO_TESOURO`,
+  `O_NAVIO_DE_ESCRAVOS`, `MUITAS_BRUXAS`, `NOBRES_ESPANHOIS`, `CORES_FALSAS`,
+  `NAVIOS_BARATOS_E_REPAROS`, `ALAN_MACCALL`, `CAVERNAS_COSTEIRAS`,
+  `MILHARES_DE_PRODUTOS`, `O_ESTOQUE_PIRATA`, `FILHA_TAGARELA`,
+  `DONALDO_DOZE_BOLSOS`, `UM_EMPREGADOR_DESESPERADO`, `TESOURO_INDIANO`,
+  `A_DAMA_DE_BRANCO` e `NAVIO_FANTASMA`) retornam `EFEITO_NAO_IMPLEMENTADO`
+  quando possuem dados estruturais e `EFEITO_PLACEHOLDER` quando faltam
+  ação/local/perícia; efeitos de combate, especialista e reativos ficam para as
+  fases seguintes.
+- **Estado e UI:** `Rumor.paraJson()` expõe `dadosProvisorios`,
+  `motivoPlaceholder` e `opcoes`; cada investigação registra `ResolucaoRumor`
+  na visão privada (`recursos.resolucaoRumor`) e em mensagem privada. O
+  `CartasJogadorPanel` exibe o rumor em mãos ou a última resolução; a visão
+  pública não recebe carta, opção ou detalhe de efeito antes da revelação.
 
 ## Escopo
 

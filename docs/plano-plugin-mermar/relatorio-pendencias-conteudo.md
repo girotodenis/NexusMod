@@ -37,7 +37,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Eventos | 34 | 34 (`CARTA-EVENTO-01..16` e `CARTA-NPC-01..18`, placeholder) | Transcrição provisória de `eventos.md` (16 eventos com ativações ordenadas, momento e parâmetros como intensidade 1–5, 4 fichas e San Juan `P08`; 18 NPCs com capitão, embarcação, zona e atributos); efeitos, tempos, pilha/retorno, N05/N09 e direitos pendentes. |
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
-| Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`. |
+| Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`; efeitos provisórios de R01, R05, R06, R08, R11, R15, R16 e R17 aplicados pelos metadados, com as demais pendências mantidas. |
 | Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); saque, fuga e impactos aplicados provisoriamente no ataque mercante; direitos, confirmação e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
@@ -305,8 +305,16 @@ duplicar a família.
   glória e carta e descarta ou mantém visível conforme metadado, revelando a
   carta somente quando o metadado exigir. O limite normal é um rumor por
   jogador, com escolha explícita de qual manter; o rejeitado volta ao baralho
-  e é embaralhado. O conteúdo individual dos 25 rumores permanece pendente e
-  não foi automatizado sem confirmação.
+  e é embaralhado. Rumor com dados estruturados provisórios pode ser
+  investigado mesmo com o selo placeholder do catálogo: `O_COVARDE`,
+  `POSTO_COMERCIAL_HOLANDES`, `LAS_TRES_TORRES`, `PERDIDO_NO_MAR`,
+  `CASAMENTO`, `ABANDONADO`, `VISITA_AO_MARQUES` e `GRANDE_SUPRIMENTO` aplicam
+  os efeitos individuais e opções transcritas (ouro, cargas, recompensas por
+  nação, reparos, bônus de venda, suprimento, gratuidade e dispensa de testes
+  em portos indicados). Cartas sem ação/local/perícia ou sem metadados mínimos
+  retornam `EFEITO_PLACEHOLDER`; os demais códigos retornam
+  `EFEITO_NAO_IMPLEMENTADO` antes da rolagem, sem consumir efeitos pela metade.
+  Catálogo segue `data-placeholder="true"` e sem efeito confirmado.
 - **Glória:** as seis realizações gerais da seção 9.3 estão centralizadas em
   `MotivoGloria` e registradas com causa, jogador, total público e se houve
   carta. O limite de mão 4 foi aplicado: ao receber a quinta carta, uma decisão
@@ -326,9 +334,10 @@ duplicar a família.
   desistência/sem ouro permanece disponível; o conteúdo individual de cada
   especialista continua pendente de confirmação.
 - **Bloqueios mantidos:** distribuição oficial das cartas de especialista,
-  efeitos individuais das 54 cartas de glória, 25 missões e 25 rumores,
-  gatilhos/janelas reativas, limites especiais (ex.: Navio fantasma) e
-  conteúdo autorizado para nomes/textos continuam pendentes de conferência.
+  efeitos individuais restantes das 54 cartas de glória, 25 missões e 25
+  rumores (combate, especialista e efeitos reativos), gatilhos/janelas
+  reativas, limites especiais (ex.: Navio fantasma) e conteúdo autorizado para
+  nomes/textos continuam pendentes de conferência.
 
 ## Rastreio, mercantes, recompensas e prêmios (fase 09)
 

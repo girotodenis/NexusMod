@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonNull;
@@ -287,6 +288,27 @@ public final class Partida {
 	private record ResultadoEfeito(boolean aplicado, boolean placeholderBloqueado, String detalhe) {
 	}
 
+	private record EfeitoRumorAtivo(Rumor rumor, int turno) {
+	}
+
+	private record ResultadoEfeitoRumor(boolean escolhaPendente, String detalhe) {
+	}
+
+	public record ResolucaoRumor(String rumorId, String efeitoCodigo, boolean verdadeiro,
+			boolean cartaRevelada, String detalhe, boolean escolhaPendente) {
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("rumorId", rumorId)
+					.put("efeitoCodigo", efeitoCodigo)
+					.put("verdadeiro", verdadeiro)
+					.put("cartaRevelada", cartaRevelada)
+					.put("detalhe", detalhe)
+					.put("escolhaPendente", escolhaPendente)
+					.build();
+		}
+	}
+
 	/** Impacto de combate já resolvido, preservado para auditoria e reconexão. */
 	public record ImpactoCombate(int ordem, String origemId, String alvoId, FaceDado faceLocalizacao,
 			LocalImpacto localRolado, LocalImpacto localFinal, boolean escolhaDoAlvo, boolean redirecionadoCasco,
@@ -400,6 +422,8 @@ public final class Partida {
 	private final List<Missao> missoes = new ArrayList<>();
 	private final Map<String, Rumor> rumorSecretoPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<Rumor>> rumoresVisiveisPorJogador = new LinkedHashMap<>();
+	private final Map<String, List<EfeitoRumorAtivo>> efeitosRumorTurnoPorJogador = new LinkedHashMap<>();
+	private final Map<String, ResolucaoRumor> resolucaoRumorPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<Especialista>> especialistasPorJogador = new LinkedHashMap<>();
 	private final List<RegistroGloria> registrosGloria = new ArrayList<>();
 	private final Map<Nacao, Set<Nacao>> guerras = new EnumMap<>(Nacao.class);
@@ -803,11 +827,13 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_BLOQUEADO,
 						"Entrada bloqueada no porto " + porto.nome() + ": efeito de Praga ativo");
 			}
-			if (tabuleiro.recompensa(jogadorId, porto.nacao()) > 0 && !portoPermitido(jogadorId, porto)) {
+			boolean entradaSemprePermitida = portoEhDoEfeitoVisivel(jogadorId, EfeitoCarta.ABANDONADO, porto.id());
+			if (!entradaSemprePermitida && tabuleiro.recompensa(jogadorId, porto.nacao()) > 0
+					&& !portoPermitido(jogadorId, porto)) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_PROIBIDO,
 						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): recompensa ativa");
 			}
-			if (guerraProibePorto(jogadorId, porto)) {
+			if (!entradaSemprePermitida && guerraProibePorto(jogadorId, porto)) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_PROIBIDO,
 						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): nação em guerra");
 			}
@@ -1791,7 +1817,9 @@ public final class Partida {
 					"Não são permitidas novas vendas neste turno após a troca de demanda");
 		}
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_VENDER);
-		if (acaoPortoAtual.possuiAtividade()) {
+		EfeitoRumorAtivo casamento = efeitoRumorAtivo(jogadorId, EfeitoCarta.CASAMENTO);
+		boolean aplicaCasamento = casamento != null && portoId.equals(portoDoLocal(casamento.rumor().local()));
+		if (acaoPortoAtual.possuiAtividade() && !aplicaCasamento) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.VENDA_NAO_PRIMEIRA,
 					"A venda, quando realizada, deve ser a primeira atividade da ação de porto");
 		}
@@ -1819,6 +1847,9 @@ public final class Partida {
 			vendidas.add(carga);
 		}
 		String mercadoriaDemanda = mercadoriaDaFicha(tabuleiro.demandaDe(portoId));
+		int bonusCasamento = aplicaCasamento ? casamento.rumor().parametroInteiro("bonus-ouro", 0) : 0;
+		String excecaoCasamento = aplicaCasamento ? casamento.rumor().metadado("excecao") : "";
+		int bonusRumorTotal = 0;
 		int emDemanda = 0;
 		int total = 0;
 		List<JsonValue> detalhesVenda = new ArrayList<>();
@@ -1826,6 +1857,10 @@ public final class Partida {
 			boolean casaDemanda = !mercadoriaDemanda.isEmpty()
 					&& mercadoriaDemanda.equalsIgnoreCase(carga.mercadoria());
 			int preco = casaDemanda ? 6 : 3;
+			int bonusCarga = bonusCasamento > 0
+					&& !mercadoriaIsenta(carga.mercadoria(), excecaoCasamento) ? bonusCasamento : 0;
+			preco += bonusCarga;
+			bonusRumorTotal += bonusCarga;
 			if (casaDemanda) {
 				emDemanda++;
 			}
@@ -1834,6 +1869,7 @@ public final class Partida {
 					.put("id", carga.id())
 					.put("mercadoria", carga.mercadoria())
 					.put("preco", BigDecimal.valueOf(preco))
+					.put("bonusRumor", BigDecimal.valueOf(bonusCarga))
 					.put("emDemanda", casaDemanda)
 					.build());
 		}
@@ -1871,12 +1907,16 @@ public final class Partida {
 				.put("cargasVendidas", JsonArray.of(detalhesVenda.toArray(JsonValue[]::new)))
 				.put("totalOuros", BigDecimal.valueOf(total))
 				.put("cartasEmDemanda", BigDecimal.valueOf(emDemanda))
+				.put("bonusRumor", BigDecimal.valueOf(bonusRumorTotal))
 				.put("gloriaGanha", gloriaGanha)
 				.put("demandaTrocada", demandaTrocada)
 				.put("ouro", BigDecimal.valueOf(ouroDepois))
 				.build());
 		String detalhe = "Vendeu " + vendidas.size() + " carga(s) no porto " + portoId + " (" + total
 				+ " ouros)";
+		if (bonusRumorTotal > 0) {
+			detalhe += " — bônus de casamento: +" + bonusRumorTotal + " ouros";
+		}
 		if (gloriaGanha) {
 			detalhe += " — glória +1 e carta de glória (venda em demanda)";
 		}
@@ -1939,12 +1979,18 @@ public final class Partida {
 		for (AcaoPorto.ItemOferta item : escolhidos) {
 			quantidadeCompra.merge(item.mercadoria(), 1, Integer::sum);
 		}
+		EfeitoRumorAtivo grandeSuprimento = efeitoRumorAtivo(jogadorId, EfeitoCarta.GRANDE_SUPRIMENTO);
+		boolean aplicaGrandeSuprimento = grandeSuprimento != null
+				&& portoId.equals(portoDoLocal(grandeSuprimento.rumor().local()));
+		int custoGrandeSuprimento = aplicaGrandeSuprimento
+				? grandeSuprimento.rumor().parametroInteiro("custo-por-carta", 1) : 0;
 		int total = 0;
 		List<JsonValue> detalhesCompra = new ArrayList<>();
 		for (AcaoPorto.ItemOferta item : escolhidos) {
 			int qtdOferta = quantidadeOferta.getOrDefault(item.mercadoria(), 0);
 			int qtdCompra = quantidadeCompra.getOrDefault(item.mercadoria(), 0);
-			int preco = interpretacaoPreco.precoUnitario(qtdOferta, qtdCompra);
+			int preco = aplicaGrandeSuprimento ? custoGrandeSuprimento
+					: interpretacaoPreco.precoUnitario(qtdOferta, qtdCompra);
 			total += preco;
 			detalhesCompra.add(JsonObject.builder()
 					.put("id", item.id())
@@ -2361,18 +2407,26 @@ public final class Partida {
 								+ faltantes);
 			}
 		}
-		Capitao capitao = preparacao.capitao(jogadorId);
-		int valorPericia = capitao == null ? 0 : capitao.valor(Pericia.LIDERANCA);
-		List<TestePericia.Modificador> modificadores = ganchos.modificadoresTeste(this, jogadorId,
-				Pericia.LIDERANCA, AcaoPorto.ATIVIDADE_RECRUTAR);
-		String idTeste = "T" + (proximoTesteId++);
-		TestePericia teste = TestePericia.executar(idTeste, jogadorId, Pericia.LIDERANCA, valorPericia,
-				modificadores, TestePericia.Criterio.SUCESSO, AcaoPorto.ATIVIDADE_RECRUTAR, dado);
-		testesPericia.add(teste);
+		boolean abandonado = portoEhDoEfeitoVisivel(jogadorId, EfeitoCarta.ABANDONADO, posicao.portoId());
+		TestePericia teste = null;
+		boolean sucesso;
+		if (abandonado) {
+			sucesso = true;
+		} else {
+			Capitao capitao = preparacao.capitao(jogadorId);
+			int valorPericia = capitao == null ? 0 : capitao.valor(Pericia.LIDERANCA);
+			List<TestePericia.Modificador> modificadores = ganchos.modificadoresTeste(this, jogadorId,
+					Pericia.LIDERANCA, AcaoPorto.ATIVIDADE_RECRUTAR);
+			String idTeste = "T" + (proximoTesteId++);
+			teste = TestePericia.executar(idTeste, jogadorId, Pericia.LIDERANCA, valorPericia,
+					modificadores, TestePericia.Criterio.SUCESSO, AcaoPorto.ATIVIDADE_RECRUTAR, dado);
+			testesPericia.add(teste);
+			sucesso = teste.sucesso();
+		}
 		int contratados = 0;
 		int custo = 0;
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
-		if (teste.sucesso()) {
+		if (sucesso) {
 			contratados = faltantes;
 			if (contratados > 0) {
 				definirTripulacaoAtual(jogadorId, capacidade);
@@ -2390,19 +2444,25 @@ public final class Partida {
 		int ouroDepois = ouroDe(jogadorId);
 		int tripulacaoDepois = tripulacaoAtualDe(jogadorId);
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RECRUTAR);
-		JsonObject extra = extraPorto(JsonObject.builder()
+		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
-				.put("teste", teste.paraJson())
-				.put("sucesso", teste.sucesso())
+				.put("sucesso", sucesso)
 				.put("contratados", BigDecimal.valueOf(contratados))
 				.put("solicitados", BigDecimal.valueOf(solicitados))
 				.put("custo", BigDecimal.valueOf(custo))
 				.put("capacidade", BigDecimal.valueOf(capacidade))
 				.put("tripulacaoAtual", BigDecimal.valueOf(tripulacaoDepois))
-				.put("ouro", BigDecimal.valueOf(ouroDepois))
-				.build());
-		String detalhe = "Recrutar em " + posicao.portoId() + ": LIDERANCA "
-				+ (teste.sucesso() ? "SUCESSO" : "FALHA") + "; contratados " + contratados;
+				.put("ouro", BigDecimal.valueOf(ouroDepois));
+		if (teste != null) {
+			extraBuilder.put("teste", teste.paraJson());
+		}
+		if (abandonado) {
+			extraBuilder.put("efeitoRumor", EfeitoCarta.ABANDONADO);
+		}
+		JsonObject extra = extraPorto(extraBuilder.build());
+		String detalhe = "Recrutar em " + posicao.portoId() + ": "
+				+ (abandonado ? "ABANDONADO (sem teste)" : "LIDERANCA " + (sucesso ? "SUCESSO" : "FALHA"))
+				+ "; contratados " + contratados;
 		if (custo > 0) {
 			detalhe += " (" + custo + " ouros)";
 		}
@@ -2803,7 +2863,8 @@ public final class Partida {
 		return new Carta(id, tipo, Carta.TEXTO_PENDENTE, false, true);
 	}
 
-	private record ResultadoInvestigacao(boolean verdadeiro, String detalhePublico, boolean cartaRevelada) {
+	private record ResultadoInvestigacao(boolean verdadeiro, String detalhePublico, boolean cartaRevelada,
+			String efeitoCodigo, String efeitoDetalhe, boolean escolhaPendente) {
 	}
 
 	private void sincronizarMissoes() {
@@ -2919,8 +2980,11 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MISSAO_TENTATIVA_MESMO_TURNO,
 					"Nova tentativa para a missão " + missaoId + " exige o próximo turno e outra ação de porto");
 		}
+		boolean visitaMarques = missao.requisito() == Pericia.INFLUENCIA
+				&& portoEhFrances(posicao.portoId())
+				&& possuiEfeitoRumorVisivel(jogadorId, EfeitoCarta.VISITA_AO_MARQUES);
 		TestePericia teste = null;
-		if (missao.requisito() != null) {
+		if (missao.requisito() != null && !visitaMarques) {
 			teste = executarTestePericia(jogadorId, missao.requisito(), AcaoPorto.ATIVIDADE_MISSAO);
 			if (!teste.sucesso()) {
 				missao.registrarFalha(jogadorId, turnoDoJogador);
@@ -2946,6 +3010,9 @@ public final class Partida {
 				.put("sucesso", true);
 		if (teste != null) {
 			extraBuilder.put("teste", teste.paraJson());
+		}
+		if (visitaMarques) {
+			extraBuilder.put("efeitoRumor", EfeitoCarta.VISITA_AO_MARQUES);
 		}
 		if (atual == null) {
 			atribuirMissaoEExporNova(jogadorId, missao);
@@ -3150,26 +3217,46 @@ public final class Partida {
 					"Operação de rumor desconhecida: " + operacao);
 		}
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RUMOR);
+		boolean abandonado = portoEhDoEfeitoVisivel(jogadorId, EfeitoCarta.ABANDONADO, posicao.portoId());
+		boolean visitaMarques = portoEhFrances(posicao.portoId())
+				&& possuiEfeitoRumorVisivel(jogadorId, EfeitoCarta.VISITA_AO_MARQUES);
+		int custo = abandonado ? 0 : CUSTO_RUMOR;
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
-		if (disponivel < CUSTO_RUMOR) {
+		if (disponivel < custo) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
-					"Ouro insuficiente para obter rumor: custo " + CUSTO_RUMOR + ", disponível " + disponivel);
+					"Ouro insuficiente para obter rumor: custo " + custo + ", disponível " + disponivel);
 		}
 		if (preparacao == null || preparacao.cartasRestantes(TipoCarta.RUMOR) == 0) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.CONTEUDO_INSUFICIENTE,
 					"Baralho de rumores esgotado");
 		}
-		debitarOuroNoPorto(jogadorId, CUSTO_RUMOR);
-		TestePericia teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, AcaoPorto.ATIVIDADE_RUMOR);
+		if (custo > 0) {
+			debitarOuroNoPorto(jogadorId, custo);
+		}
+		TestePericia teste = null;
+		boolean sucesso;
+		if (abandonado || visitaMarques) {
+			sucesso = true;
+		} else {
+			teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, AcaoPorto.ATIVIDADE_RUMOR);
+			sucesso = teste.sucesso();
+		}
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RUMOR);
 		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", "OBTER")
-				.put("sucesso", teste.sucesso())
-				.put("teste", teste.paraJson())
+				.put("sucesso", sucesso)
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
-		if (!teste.sucesso()) {
-			registrarMensagemPrivada(jogadorId, "Tentativa de obter rumor falhou (" + CUSTO_RUMOR
+		if (teste != null) {
+			extraBuilder.put("teste", teste.paraJson());
+		}
+		if (abandonado) {
+			extraBuilder.put("efeitoRumor", EfeitoCarta.ABANDONADO);
+		} else if (visitaMarques) {
+			extraBuilder.put("efeitoRumor", EfeitoCarta.VISITA_AO_MARQUES);
+		}
+		if (!sucesso) {
+			registrarMensagemPrivada(jogadorId, "Tentativa de obter rumor falhou (" + custo
 					+ " ouros pagos)");
 			return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
 		}
@@ -3227,14 +3314,15 @@ public final class Partida {
 		TestePericia teste = executarTestePericia(jogadorId, rumor.pericia(),
 				AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR);
 		ResultadoInvestigacao resolucao = resolverInvestigacaoRumor(jogadorId, rumor, teste);
-		JsonObject extra = extraPorto(JsonObject.builder()
+		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR)
 				.put("operacao", "INVESTIGAR")
 				.put("sucesso", resolucao.verdadeiro())
 				.put("teste", teste.paraJson())
 				.put("cartaRevelada", resolucao.cartaRevelada())
-				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)))
-				.build());
+				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+		preencherResolucaoRumor(extraBuilder, resolucao);
+		JsonObject extra = extraPorto(extraBuilder.build());
 		return new ResultadoAcao(resolucao.detalhePublico(), extra, false);
 	}
 
@@ -3259,27 +3347,56 @@ public final class Partida {
 		TestePericia teste = executarTestePericia(jogadorId, rumor.pericia(), AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR);
 		turnoAtual.consumirAcao();
 		ResultadoInvestigacao resolucao = resolverInvestigacaoRumor(jogadorId, rumor, teste);
-		JsonObject extra = JsonObject.builder()
+		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR)
 				.put("operacao", "INVESTIGAR")
 				.put("sucesso", resolucao.verdadeiro())
 				.put("teste", teste.paraJson())
 				.put("cartaRevelada", resolucao.cartaRevelada())
-				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)))
-				.build();
+				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+		preencherResolucaoRumor(extraBuilder, resolucao);
+		JsonObject extra = extraBuilder.build();
 		return new ResultadoAcao(resolucao.detalhePublico(), extra, false);
+	}
+
+	private static void preencherResolucaoRumor(JsonObject.Builder builder, ResultadoInvestigacao resolucao) {
+		if (!resolucao.efeitoCodigo().isBlank()) {
+			builder.put("efeitoCodigo", resolucao.efeitoCodigo());
+		}
+		if (!resolucao.efeitoDetalhe().isBlank()) {
+			builder.put("efeitoDetalhe", resolucao.efeitoDetalhe());
+		}
+		if (resolucao.escolhaPendente()) {
+			builder.put("escolhaPendente", true);
+		}
 	}
 
 	private void validarRumorInvestigavel(String jogadorId, long sequencia, Rumor rumor,
 			TipoAcaoRumor acaoEsperada) {
-		if (rumor.placeholder() || !rumor.efeitoConfirmado() || rumor.acao() == null || rumor.pericia() == null) {
+		if (!rumor.efeitoProvisorioAplicavel()) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
-					"Rumor " + rumor.id() + " está em placeholder ou efeito não confirmado");
+					"Rumor " + rumor.id() + " sem dados estruturados para jogar (placeholder): "
+							+ rumor.motivoPlaceholder());
+		}
+		if (!efeitoRumorImplementado(rumor.efeitoCodigo())) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_NAO_IMPLEMENTADO,
+					"Efeito de rumor não implementado nesta fase: " + rumor.efeitoCodigo()
+							+ " (" + rumor.id() + ")");
 		}
 		if (rumor.acao() != acaoEsperada) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RUMOR_ACAO_INVALIDA,
 					"Rumor " + rumor.id() + " exige a ação " + rumor.acao().name());
 		}
+	}
+
+	private static boolean efeitoRumorImplementado(String codigo) {
+		return switch (codigo == null ? "" : codigo) {
+			case EfeitoCarta.RUMOR_PADRAO, EfeitoCarta.RUMOR_TESTE, EfeitoCarta.O_COVARDE,
+					EfeitoCarta.POSTO_COMERCIAL_HOLANDES, EfeitoCarta.LAS_TRES_TORRES,
+					EfeitoCarta.PERDIDO_NO_MAR, EfeitoCarta.CASAMENTO, EfeitoCarta.ABANDONADO,
+					EfeitoCarta.VISITA_AO_MARQUES, EfeitoCarta.GRANDE_SUPRIMENTO -> true;
+			default -> false;
+		};
 	}
 
 	private ResultadoInvestigacao resolverInvestigacaoRumor(String jogadorId, Rumor rumor, TestePericia teste) {
@@ -3293,7 +3410,8 @@ public final class Partida {
 					"Rumor " + rumor.id() + " investigado: FALSO; carta descartada");
 			String detalhe = revelar ? "Rumor falso revelado e descartado: " + rumor.id()
 					: "Rumor investigado: falso e descartado (carta não revelada)";
-			return new ResultadoInvestigacao(false, detalhe, revelar);
+			registrarResolucaoRumor(jogadorId, rumor, false, revelar, detalhe, false);
+			return new ResultadoInvestigacao(false, detalhe, revelar, rumor.efeitoCodigo(), "", false);
 		}
 		int ouroRecebido = rumor.recompensaOuro();
 		if (ouroRecebido > 0) {
@@ -3309,10 +3427,270 @@ public final class Partida {
 			}
 			registrarMensagemPrivada(jogadorId, "Rumor " + rumor.id() + " verdadeiro; resolvido");
 		}
+		ResultadoEfeitoRumor efeito = aplicarEfeitoRumor(jogadorId, rumor);
 		concederGloriaPublica(jogadorId, MotivoGloria.RUMOR_VERDADEIRO);
 		String detalhe = revelar ? "Rumor verdadeiro resolvido: " + rumor.id()
 				: "Rumor verdadeiro resolvido (carta não revelada)";
-		return new ResultadoInvestigacao(true, detalhe, revelar);
+		String detalhePrivado = efeito.detalhe().isBlank() ? detalhe : detalhe + " — " + efeito.detalhe();
+		registrarResolucaoRumor(jogadorId, rumor, true, revelar, detalhePrivado, efeito.escolhaPendente());
+		return new ResultadoInvestigacao(true, detalhe, revelar, rumor.efeitoCodigo(),
+				efeito.detalhe(), efeito.escolhaPendente());
+	}
+
+	private ResultadoEfeitoRumor aplicarEfeitoRumor(String jogadorId, Rumor rumor) {
+		String codigo = rumor.efeitoCodigo();
+		if (codigo == null || codigo.isBlank()) {
+			return new ResultadoEfeitoRumor(false, "");
+		}
+		return switch (codigo) {
+			case EfeitoCarta.RUMOR_PADRAO, EfeitoCarta.RUMOR_TESTE -> new ResultadoEfeitoRumor(false, "");
+			case EfeitoCarta.O_COVARDE -> {
+				String opcao1 = rumor.metadado("opcao-1");
+				String opcao2 = rumor.metadado("opcao-2");
+				yield abrirEscolhaRumor(jogadorId, rumor,
+						"Rumor " + rumor.id() + " (O covarde): escolher efeito",
+						List.of(opcao1, opcao2),
+						opcao -> aplicarOoCovarde(jogadorId, rumor, opcao));
+			}
+			case EfeitoCarta.POSTO_COMERCIAL_HOLANDES -> aplicarPostoComercialHolandes(jogadorId, rumor);
+			case EfeitoCarta.LAS_TRES_TORRES -> aplicarLasTresTorres(jogadorId, rumor);
+			case EfeitoCarta.PERDIDO_NO_MAR -> aplicarPerdidoNoMar(jogadorId, rumor);
+			case EfeitoCarta.CASAMENTO -> aplicarCasamento(jogadorId, rumor);
+			case EfeitoCarta.ABANDONADO -> new ResultadoEfeitoRumor(false,
+					"Abandonado: em Havana, recrutamento e obtenção de rumores são gratuitos e dispensam "
+							+ "Influência; entrada sempre permitida");
+			case EfeitoCarta.VISITA_AO_MARQUES -> new ResultadoEfeitoRumor(false,
+					"Visita ao marquês: em portos franceses, reivindicar missões e obter rumores dispensam "
+							+ "Influência");
+			case EfeitoCarta.GRANDE_SUPRIMENTO -> aplicarGrandeSuprimento(jogadorId, rumor);
+			default -> new ResultadoEfeitoRumor(false, "");
+		};
+	}
+
+	private ResultadoEfeitoRumor abrirEscolhaRumor(String jogadorId, Rumor rumor, String descricao,
+			List<String> opcoes, Function<String, String> continuacao) {
+		String idDecisao = "RUMOR_EFEITO_" + (proximoIdDecisao++);
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId, descricao, opcoes, opcao -> {
+			String detalhe = continuacao.apply(opcao);
+			atualizarResolucaoRumor(jogadorId, rumor, detalhe);
+		}), this::avancarTurnoSeSemAcoes);
+		return new ResultadoEfeitoRumor(true, "Escolha pendente: " + descricao);
+	}
+
+	private String aplicarOoCovarde(String jogadorId, Rumor rumor, String opcao) {
+		String opcao1 = rumor.metadado("opcao-1");
+		if (opcao.equals(opcao1)) {
+			concederOuroRumor(jogadorId, 5);
+			int cargas = concederCargasDoBaralho(jogadorId, 4);
+			return "O covarde: opção 1 (5 ouros e " + cargas + " carga(s))";
+		}
+		concederOuroRumor(jogadorId, 10);
+		int antes = recompensaDe(jogadorId, Nacao.INGLATERRA);
+		int depois = definirRecompensaRumor(jogadorId, Nacao.INGLATERRA, antes + 2);
+		return "O covarde: opção 2 (10 ouros adicionais e recompensa INGLATERRA nível " + depois + ")";
+	}
+
+	private ResultadoEfeitoRumor aplicarLasTresTorres(String jogadorId, Rumor rumor) {
+		String opcao1 = rumor.metadado("opcao-1");
+		String opcao2 = rumor.metadado("opcao-2");
+		if (recompensaDe(jogadorId, Nacao.ESPANHA) > 0) {
+			String detalhe = aplicarLasTresTorresOpcao1(jogadorId);
+			return new ResultadoEfeitoRumor(false, detalhe);
+		}
+		return abrirEscolhaRumor(jogadorId, rumor,
+				"Rumor " + rumor.id() + " (Las Tres Torres): escolher efeito",
+				List.of(opcao1, opcao2),
+				opcao -> opcao.equals(opcao1) ? aplicarLasTresTorresOpcao1(jogadorId)
+						: aplicarLasTresTorresOpcao2(jogadorId));
+	}
+
+	private String aplicarLasTresTorresOpcao1(String jogadorId) {
+		concederOuroRumor(jogadorId, 15);
+		int antes = recompensaDe(jogadorId, Nacao.ESPANHA);
+		int depois = definirRecompensaRumor(jogadorId, Nacao.ESPANHA, antes + 1);
+		return "Las Tres Torres: opção 1 (15 ouros e recompensa ESPANHA nível " + depois + ")";
+	}
+
+	private String aplicarLasTresTorresOpcao2(String jogadorId) {
+		concederOuroRumor(jogadorId, 5);
+		Rumor novo = null;
+		if (preparacao != null && rumorSecretoPorJogador.get(jogadorId) == null) {
+			Optional<Carta> carta = preparacao.comprarCarta(TipoCarta.RUMOR);
+			if (carta.isPresent()) {
+				novo = new Rumor(carta.get());
+				rumorSecretoPorJogador.put(jogadorId, novo);
+				registrarMensagemPrivada(jogadorId, "Rumor obtido em segredo: " + novo.id());
+			}
+		}
+		return "Las Tres Torres: opção 2 (5 ouros"
+				+ (novo == null ? "; sem rumor disponível no baralho" : " e rumor obtido em segredo") + ")";
+	}
+
+	private ResultadoEfeitoRumor aplicarPostoComercialHolandes(String jogadorId, Rumor rumor) {
+		int reparos = 0;
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (local == LocalImpacto.TRIPULACAO) {
+				continue;
+			}
+			int dano = danoDe(jogadorId, local);
+			if (dano > 0) {
+				definirDano(jogadorId, local, 0);
+				reparos += dano;
+			}
+		}
+		int cargasPedidas = rumor.parametroInteiro("recompensa-carga", 0);
+		int cargasRecebidas = concederCargasDoBaralho(jogadorId, cargasPedidas);
+		int antes = recompensaDe(jogadorId, Nacao.HOLANDA);
+		int depois = definirRecompensaRumor(jogadorId, Nacao.HOLANDA, antes + 1);
+		return new ResultadoEfeitoRumor(false, "Posto comercial holandês: " + rumor.recompensaOuro()
+				+ " ouros; reparos gratuitos (" + reparos + " ponto(s)); cargas recebidas "
+				+ cargasRecebidas + "/" + cargasPedidas + "; recompensa HOLANDA nível " + depois);
+	}
+
+	private ResultadoEfeitoRumor aplicarPerdidoNoMar(String jogadorId, Rumor rumor) {
+		int antes = recompensaDe(jogadorId, Nacao.HOLANDA);
+		if (antes > 0) {
+			definirRecompensaRumor(jogadorId, Nacao.HOLANDA, 0);
+		}
+		return new ResultadoEfeitoRumor(false, "Perdido no mar: " + rumor.recompensaOuro()
+				+ " ouros; recompensas HOLANDA removidas (eram " + antes + ")");
+	}
+
+	private ResultadoEfeitoRumor aplicarCasamento(String jogadorId, Rumor rumor) {
+		registrarEfeitoRumorTurno(jogadorId, rumor);
+		int bonus = rumor.parametroInteiro("bonus-ouro", 0);
+		String excecao = rumor.metadado("excecao");
+		return new ResultadoEfeitoRumor(false, "Casamento: bônus de " + bonus + " ouro(s) por carta vendida "
+				+ "neste turno em " + portoDoLocal(rumor.local())
+				+ (excecao.isEmpty() ? "" : " (exceto " + excecao + ")"));
+	}
+
+	private ResultadoEfeitoRumor aplicarGrandeSuprimento(String jogadorId, Rumor rumor) {
+		registrarEfeitoRumorTurno(jogadorId, rumor);
+		return new ResultadoEfeitoRumor(false, "Grande suprimento: compras neste turno em "
+				+ portoDoLocal(rumor.local()) + " por "
+				+ rumor.parametroInteiro("custo-por-carta", 1) + " ouro(s) por carta");
+	}
+
+	private void concederOuroRumor(String jogadorId, int valor) {
+		if (valor > 0) {
+			definirOuro(jogadorId, ouroDe(jogadorId) + valor);
+		}
+	}
+
+	private int concederCargasDoBaralho(String jogadorId, int quantidade) {
+		if (preparacao == null || quantidade <= 0) {
+			return 0;
+		}
+		List<Carga> cargas = cargaDe(jogadorId);
+		int adicionadas = 0;
+		for (int i = 0; i < quantidade; i++) {
+			Optional<Carta> carta = preparacao.comprarCartaCarga();
+			if (carta.isEmpty()) {
+				break;
+			}
+			cargas.add(new Carga(carta.get().id(), mercadoriaDaCargaId(carta.get().id())));
+			adicionadas++;
+		}
+		if (adicionadas > 0) {
+			definirCarga(jogadorId, cargas);
+		}
+		return adicionadas;
+	}
+
+	private int recompensaDe(String jogadorId, Nacao nacao) {
+		return tabuleiro == null ? 0 : tabuleiro.recompensa(jogadorId, nacao);
+	}
+
+	private int definirRecompensaRumor(String jogadorId, Nacao nacao, int nivel) {
+		if (tabuleiro == null) {
+			return recompensaDe(jogadorId, nacao);
+		}
+		int alvo = Math.max(0, Math.min(LIMITE_RECOMPENSA_POR_NACAO, nivel));
+		tabuleiro.definirRecompensa(jogadorId, nacao, alvo);
+		versao++;
+		return alvo;
+	}
+
+	private void registrarEfeitoRumorTurno(String jogadorId, Rumor rumor) {
+		int turno = turnosJogados.getOrDefault(jogadorId, 0);
+		efeitosRumorTurnoPorJogador.computeIfAbsent(jogadorId, chave -> new ArrayList<>())
+				.add(new EfeitoRumorAtivo(rumor, turno));
+	}
+
+	private EfeitoRumorAtivo efeitoRumorAtivo(String jogadorId, String codigo) {
+		int turno = turnosJogados.getOrDefault(jogadorId, 0);
+		return efeitosRumorTurnoPorJogador.getOrDefault(jogadorId, List.of()).stream()
+				.filter(ativo -> ativo.turno() == turno && codigo.equals(ativo.rumor().efeitoCodigo()))
+				.findFirst().orElse(null);
+	}
+
+	private boolean possuiEfeitoRumorVisivel(String jogadorId, String codigo) {
+		return rumoresVisiveisPorJogador.getOrDefault(jogadorId, List.of()).stream()
+				.anyMatch(rumor -> codigo.equals(rumor.efeitoCodigo()));
+	}
+
+	private boolean portoEhDoEfeitoVisivel(String jogadorId, String codigo, String portoId) {
+		return portoId != null && rumoresVisiveisPorJogador.getOrDefault(jogadorId, List.of()).stream()
+				.filter(rumor -> codigo.equals(rumor.efeitoCodigo()))
+				.anyMatch(rumor -> portoId.equals(portoDoLocal(rumor.local())));
+	}
+
+	private boolean portoEhFrances(String portoId) {
+		Porto porto = tabuleiro == null ? null : tabuleiro.porto(portoId);
+		return porto != null && porto.nacao() == Nacao.FRANCA;
+	}
+
+	private String portoDoLocal(String local) {
+		if (local == null) {
+			return "";
+		}
+		String valor = local.trim();
+		if (valor.isEmpty()) {
+			return "";
+		}
+		if (valor.startsWith("P")) {
+			return valor;
+		}
+		if (tabuleiro != null) {
+			Porto porto = tabuleiro.portoDaZona(valor);
+			if (porto != null) {
+				return porto.id();
+			}
+		}
+		if (preparacao != null && preparacao.catalogo() != null && preparacao.catalogo().mapa() != null) {
+			ZonaMapa zona = preparacao.catalogo().mapa().porId().get(valor);
+			if (zona != null && zona.possuiPorto()) {
+				return preparacao.catalogo().mapa().portoIdPorNome(zona.porto()).orElse("");
+			}
+		}
+		return "";
+	}
+
+	private static boolean mercadoriaIsenta(String mercadoria, String excecao) {
+		if (excecao == null || excecao.isBlank()) {
+			return false;
+		}
+		String valor = mercadoria == null ? "" : mercadoria.trim();
+		return valor.equalsIgnoreCase(excecao.trim());
+	}
+
+	private void registrarResolucaoRumor(String jogadorId, Rumor rumor, boolean verdadeiro,
+			boolean revelar, String detalhe, boolean escolhaPendente) {
+		resolucaoRumorPorJogador.put(jogadorId, new ResolucaoRumor(rumor.id(), rumor.efeitoCodigo(),
+				verdadeiro, revelar, detalhe, escolhaPendente));
+	}
+
+	private void atualizarResolucaoRumor(String jogadorId, Rumor rumor, String detalhe) {
+		ResolucaoRumor atual = resolucaoRumorPorJogador.get(jogadorId);
+		boolean verdadeiro = atual == null || atual.verdadeiro();
+		boolean revelar = atual == null
+				? rumor.revelarAoInvestigar() || rumor.manterVisivelAposInvestigar()
+				: atual.cartaRevelada();
+		String texto = "Rumor " + rumor.id() + " resolvido: " + detalhe;
+		resolucaoRumorPorJogador.put(jogadorId, new ResolucaoRumor(rumor.id(), rumor.efeitoCodigo(),
+				verdadeiro, revelar, texto, false));
+		registrarMensagemPrivada(jogadorId, "Rumor " + rumor.id() + " efeito: " + detalhe);
 	}
 
 	private ResultadoAcao executarEspecialistaPorto(String jogadorId, long sequencia, JsonObject comando,
@@ -3500,6 +3878,9 @@ public final class Partida {
 				aplicarFimDeTurno(encerrandoId);
 			}
 			turnoAtual.encerrar();
+			if (encerrandoId != null) {
+				efeitosRumorTurnoPorJogador.remove(encerrandoId);
+			}
 		}
 		if (encerrada || rodadaAtual == null) {
 			turnoAtual = null;
@@ -3928,6 +4309,10 @@ public final class Partida {
 		if (!visiveis.isEmpty()) {
 			valores.put("rumoresVisiveis", JsonArray.of(visiveis.stream().map(Rumor::paraJson)
 					.toArray(JsonValue[]::new)));
+		}
+		ResolucaoRumor resolucaoRumor = resolucaoRumorPorJogador.get(jogadorId);
+		if (resolucaoRumor != null) {
+			valores.put("resolucaoRumor", resolucaoRumor.paraJson());
 		}
 		if (!valores.containsKey("tripulacaoAtual")) {
 			JsonValue tripulacao = valores.get("tripulacao");

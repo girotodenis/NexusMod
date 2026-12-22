@@ -2,12 +2,17 @@ package com.dsg.nexusmod.mermar.dominio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 
 class RumorTest {
 
@@ -181,5 +186,242 @@ class RumorTest {
 		assertFalse(publica.contains("RUMOR-02"), "rumor sem revelação obrigatória não aparece na visão pública");
 		assertFalse(publica.contains("Rumor de mar"), "texto do rumor não vaza na visão pública");
 		assertEquals(1, partida.acoesRestantes(), "investigar por Rastrear consome a ação");
+	}
+
+	private static final class AleatoriedadeNeutra implements Aleatoriedade {
+
+		@Override
+		public <T> void embaralhar(List<T> lista) {
+		}
+
+		@Override
+		public int proximoInt(int limite) {
+			return 0;
+		}
+	}
+
+	private static Partida partidaOficial() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.CARAVELA);
+		preparacao.escolherNavio("J2", TipoNavio.ESCUNA);
+		return new Partida("M-RUMOR", List.of("J1", "J2"), preparacao,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+	}
+
+	private static void descartarRumoresAte(Partida partida, int quantidade) {
+		for (int i = 0; i < quantidade; i++) {
+			assertTrue(partida.preparacao().comprarCarta(TipoCarta.RUMOR).isPresent());
+		}
+	}
+
+	private static JsonObject investigarNoMar() {
+		return JsonObject.builder()
+				.put("acao", Partida.ACAO_RASTREAR)
+				.put("investigarRumor", true)
+				.build();
+	}
+
+	private static void resolverDecisao(Partida partida, String opcao) {
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao, "esperava decisão pendente");
+		assertTrue(enviar(partida, decisao.jogadorId(), JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisao.id())
+				.put("opcao", opcao)
+				.build()).aplicado());
+	}
+
+	@Test
+	void rumorOficialPerdidoNoMarAplicaOuroERemoveRecompensaHolandesa() {
+		Partida partida = partidaOficial();
+		descartarRumoresAte(partida, 7);
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		Rumor rumor = partida.rumorDe("J1").orElseThrow();
+		assertEquals("CARTA-RUMOR-08", rumor.id());
+		assertTrue(rumor.placeholder(), "catálogo segue placeholder");
+		assertTrue(rumor.efeitoProvisorioAplicavel());
+		partida.definirRecompensa("J1", Nacao.HOLANDA, 3);
+		partida.registrarMovimento("J1", "Z12", "");
+		int ouroAntes = partida.ouro("J1");
+
+		Partida.ResultadoComando investigou = enviar(partida, "J1", investigarNoMar());
+		assertTrue(investigou.aplicado());
+		assertTrue(investigou.resultado().getBoolean("sucesso").orElse(false));
+		assertEquals(EfeitoCarta.PERDIDO_NO_MAR, investigou.resultado().getString("efeitoCodigo").orElse(""));
+		assertTrue(investigou.resultado().getString("efeitoDetalhe").orElse("").contains("10 ouros"));
+		assertEquals(ouroAntes + 10, partida.ouro("J1"));
+		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.HOLANDA));
+		assertEquals(1, partida.gloriaPublica("J1"));
+		assertTrue(partida.rumorDe("J1").isEmpty());
+		assertEquals(1, partida.preparacao().rumoresNoDescarte(),
+				"R08 não possui manter-visível e vai ao descarte");
+		String privada = partida.visaoPrivadaPara("J1").paraJson().toString();
+		assertTrue(privada.contains(EfeitoCarta.PERDIDO_NO_MAR));
+		assertTrue(privada.contains("10 ouros"));
+		String publica = partida.visaoPublicaPara("J2").paraJson().toString();
+		assertFalse(publica.contains("CARTA-RUMOR-08"));
+		assertFalse(publica.contains(EfeitoCarta.PERDIDO_NO_MAR));
+		assertFalse(publica.contains("recompensas HOLANDA removidas"));
+	}
+
+	@Test
+	void rumorOficialPostoComercialHolandesAplicaOuroCargasERecompensa() {
+		Partida partida = partidaOficial();
+		descartarRumoresAte(partida, 4);
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		Rumor rumor = partida.rumorDe("J1").orElseThrow();
+		assertEquals("CARTA-RUMOR-05", rumor.id());
+		partida.registrarMovimento("J1", "Z13", "");
+		int ouroAntes = partida.ouro("J1");
+
+		Partida.ResultadoComando investigou = enviar(partida, "J1", investigarNoMar());
+		assertTrue(investigou.aplicado());
+		assertTrue(investigou.resultado().getBoolean("sucesso").orElse(false));
+		assertEquals(EfeitoCarta.POSTO_COMERCIAL_HOLANDES,
+				investigou.resultado().getString("efeitoCodigo").orElse(""));
+		assertEquals(ouroAntes + 10, partida.ouro("J1"));
+		assertEquals(5, partida.carga("J1").size(), "cinco cartas de carga do metadado recompensa-carga");
+		assertEquals(1, partida.tabuleiro().recompensa("J1", Nacao.HOLANDA));
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString()
+				.contains("Posto comercial holandês"));
+	}
+
+	@Test
+	void rumorOficialLasTresTorresAbreEscolhaEAplicaOpcaoSelecionada() {
+		Partida partida = partidaOficial();
+		descartarRumoresAte(partida, 5);
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		Rumor rumor = partida.rumorDe("J1").orElseThrow();
+		assertEquals("CARTA-RUMOR-06", rumor.id());
+		partida.registrarMovimento("J1", "Z16", "");
+		int ouroAntes = partida.ouro("J1");
+
+		Partida.ResultadoComando investigou = enviar(partida, "J1", investigarNoMar());
+		assertTrue(investigou.aplicado());
+		assertTrue(investigou.resultado().getBoolean("escolhaPendente").orElse(false));
+		assertNotNull(partida.decisaoPendente());
+		assertEquals(List.of("15-ouros+recompensa-espanhola", "rumor+5-ouros"),
+				partida.decisaoPendente().opcoes());
+
+		resolverDecisao(partida, "15-ouros+recompensa-espanhola");
+		assertEquals(ouroAntes + 15, partida.ouro("J1"));
+		assertEquals(1, partida.tabuleiro().recompensa("J1", Nacao.ESPANHA));
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString()
+				.contains("Las Tres Torres: opção 1"));
+		assertFalse(partida.visaoPublicaPara("J2").paraJson().toString()
+				.contains("Las Tres Torres"));
+	}
+
+	@Test
+	void rumorOficialComMetadadoAusenteOuEfeitoNaoImplementadoFicaBloqueado() {
+		Partida semAcaoLocal = partidaOficial();
+		descartarRumoresAte(semAcaoLocal, 19);
+		assertTrue(enviar(semAcaoLocal, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals("CARTA-RUMOR-20", semAcaoLocal.rumorDe("J1").orElseThrow().id());
+		RegraJogoException placeholder = recusar(semAcaoLocal, "J1", investigarNoMar());
+		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, placeholder.codigo());
+		assertTrue(placeholder.getMessage().contains("ação"));
+
+		Partida naoImplementado = partidaOficial();
+		descartarRumoresAte(naoImplementado, 1);
+		assertTrue(enviar(naoImplementado, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals("CARTA-RUMOR-02", naoImplementado.rumorDe("J1").orElseThrow().id());
+		naoImplementado.registrarMovimento("J1", "Z09", "");
+		RegraJogoException efeito = recusar(naoImplementado, "J1", investigarNoMar());
+		assertEquals(RegraJogoException.EFEITO_NAO_IMPLEMENTADO, efeito.codigo());
+		assertTrue(efeito.getMessage().contains(EfeitoCarta.ILHA_DO_TESOURO));
+	}
+
+	@Test
+	void rumorAbandonadoMantidoVisivelDeixaObterRumorGratuitoEmHavana() {
+		Partida partida = partidaOficial();
+		descartarRumoresAte(partida, 14);
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals("CARTA-RUMOR-15", partida.rumorDe("J1").orElseThrow().id());
+		partida.registrarMovimento("J1", "Z02", "");
+		assertTrue(enviar(partida, "J1", investigarNoMar()).aplicado());
+		assertEquals(1, partida.rumoresVisiveisDe("J1").size());
+		partida.registrarMovimento("J1", "Z02", "P02");
+		avancarParaProximoTurnoDeJ1(partida);
+		int ouroAntes = partida.ouro("J1");
+		int testesAntes = partida.testesPericia().size();
+
+		Partida.ResultadoComando obteve = enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR));
+		assertTrue(obteve.aplicado());
+		assertTrue(obteve.resultado().getBoolean("sucesso").orElse(false));
+		assertEquals(EfeitoCarta.ABANDONADO, obteve.resultado().getString("efeitoRumor").orElse(""));
+		assertEquals(ouroAntes, partida.ouro("J1"), "obtenção gratuita em Havana");
+		assertEquals(testesAntes, partida.testesPericia().size(), "dispensa teste de Influência");
+		assertTrue(partida.rumorDe("J1").isPresent());
+	}
+
+	@Test
+	void rumorOficialCasamentoAplicaBonusNaVendaDoTurnoEmNassau() {
+		Partida partida = partidaOficial();
+		descartarRumoresAte(partida, 10);
+		partida.registrarMovimento("J1", "Z01", "P01");
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals("CARTA-RUMOR-11", partida.rumorDe("J1").orElseThrow().id());
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR)).aplicado());
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("Casamento"));
+
+		Partida.ResultadoComando consulta = enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.build());
+		String idCarga = null;
+		for (JsonValue valor : consulta.resultado().getArray("oferta").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject item
+					&& !"MADEIRA".equalsIgnoreCase(item.getString("mercadoria").orElse(""))) {
+				idCarga = item.getString("id").orElse("");
+				break;
+			}
+		}
+		assertNotNull(idCarga, "precisa de carga não isenta na oferta");
+		assertTrue(enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("cargas", JsonArray.ofStrings(List.of(idCarga)))
+				.build()).aplicado());
+
+		Partida.ResultadoComando venda = enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_VENDER)
+				.put("cargas", JsonArray.ofStrings(List.of(idCarga)))
+				.build());
+		assertTrue(venda.aplicado());
+		assertEquals(2, venda.resultado().getNumber("bonusRumor").orElseThrow().intValue());
+	}
+
+	@Test
+	void rumorOficialGrandeSuprimentoCobraUmOuroPorCartaNoTurno() {
+		Partida partida = partidaOficial();
+		descartarRumoresAte(partida, 16);
+		partida.registrarMovimento("J1", "Z13", "P13");
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
+		assertEquals("CARTA-RUMOR-17", partida.rumorDe("J1").orElseThrow().id());
+		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR)).aplicado());
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("Grande suprimento"));
+
+		Partida.ResultadoComando consulta = enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.build());
+		String idCarga = "";
+		for (JsonValue valor : consulta.resultado().getArray("oferta").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject item) {
+				idCarga = item.getString("id").orElse("");
+				break;
+			}
+		}
+		assertFalse(idCarga.isBlank(), "oferta de compra deve ter uma carta");
+		int ouroAntes = partida.ouro("J1");
+		assertTrue(enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("cargas", JsonArray.ofStrings(List.of(idCarga)))
+				.build()).aplicado());
+		assertEquals(ouroAntes - 1, partida.ouro("J1"), "custo-por-carta do Grande suprimento");
 	}
 }
