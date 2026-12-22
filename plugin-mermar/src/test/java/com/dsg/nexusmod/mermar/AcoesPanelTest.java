@@ -654,6 +654,7 @@ class AcoesPanelTest {
 										.put("tripulacao", BigDecimal.valueOf(2))
 										.put("canhoes", BigDecimal.valueOf(1))
 										.put("manobrabilidade", BigDecimal.valueOf(4))
+										.put("placeholder", true)
 										.build())
 								.put("locaisImpacto", JsonObject.builder()
 										.put("casco", BigDecimal.valueOf(2))
@@ -725,6 +726,8 @@ class AcoesPanelTest {
 		assertTrue(embarcacao.contains("Manobrabilidade 4"));
 		assertTrue(embarcacao.contains("Ouro a bordo 10"));
 		assertTrue(embarcacao.contains("Sem danos"));
+		assertFalse(embarcacao.toLowerCase().contains("miniatura"),
+				"miniatura ausente não é exibida como se existisse");
 
 		var abasABordo = painel.cartasJogador().abasABordo();
 		assertEquals(4, abasABordo.getTabCount());

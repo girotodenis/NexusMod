@@ -33,7 +33,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Família | Quantidade oficial (manual p. 2) | Itens placeholder gerados | Situação / bloqueio |
 | --- | ---: | ---: | --- |
 | Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); 9 habilidades com metadados suficientes aplicadas provisoriamente pelos parâmetros, 7 habilidades ambíguas (`confirmacao-pendente`) bloqueadas e conferência/direitos pendentes. No perfil provisório explícito de teste, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
-| Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
+| Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md` aplicados provisoriamente como fonte única via `Catalogo`/`NaviosIniciais`; miniaturas não preenchidas; correspondência com o jogo base e direitos pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-01..16` e `CARTA-NPC-01..18`, placeholder) | Transcrição provisória de `eventos.md` (16 eventos com ativações ordenadas, momento e parâmetros como intensidade 1–5, 4 fichas e San Juan `P08`; 18 NPCs com capitão, embarcação, zona e atributos); efeitos, tempos, pilha/retorno, N05/N09 e direitos pendentes. |
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas e `confirmacao-pendente`); efeitos provisórios `NAVEGAR_PERFEITAMENTE`, `PERDOAR`, `MALANDRAGEM` e `ATIVIDADE_NAVAL` aplicados pelos metadados, especialistas contratáveis com dados estruturados e demais efeitos/ambiguidades pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
@@ -246,13 +246,20 @@ duplicar a família.
   `ARMA_ESPECIAL` funciona provisoriamente como tipo (permitida uma por id),
   com compra a 3 ouros, venda a 1 ouro e retirada/devolução ao baralho.
 - **Navios:** a tabela 8.3 do estaleiro (escuna/caravela 10/5; fragata/galeão
-  35/10; Man-o-War não comprável nem vendável) está aplicada. Os atributos de
-  fragata, galeão e Man-o-War vêm de `navios.md` via
-  `NaviosIniciais.criarDoTipo` e continuam marcados como placeholder. A venda
-  ajusta +1 por modificação e −1 por ponto de dano (excluindo tripulação) e a
-  compra de outro navio vende/abandona o anterior na mesma operação; a
-  tripulação transferida é limitada à capacidade do novo navio. Confirmar a
-  regra para excedente de tripulação e eventuais exceções de valor.
+  35/10; Man-o-War não comprável nem vendável) está aplicada. Os atributos dos
+  cinco tipos vêm de `navios.md` via `Catalogo.navioPorTipo` e
+  `NaviosIniciais.criarDoTipo`, continuam marcados como placeholder e são a
+  fonte única das operações de partida (preparação, compra, captura, sucessão e
+  modificações). `Navio.atributosProvisoriosAplicaveis()` formaliza o contrato
+  de atributos completos (1..5); `Catalogo` recusa itens explícitos
+  incompletos/desconhecidos; `TipoModificacao.aplicar` satura em
+  `VALOR_MAXIMO` e preserva id, tipo, placeholder e miniaturas. A venda ajusta
+  +1 por modificação e −1 por ponto de dano (excluindo tripulação) e a compra
+  de outro navio vende/abandona o anterior na mesma operação; a tripulação
+  transferida é limitada à capacidade do novo navio. `MAN_O_WAR` continua não
+  comprável, mas é obtível por captura. Miniaturas seguem nulas e não são
+  inferidas. Confirmar a regra para excedente de tripulação, correspondência
+  individual das 20 cartas e eventuais exceções de valor.
 - **Carga e demanda:** a compra consulta 6 cartas em segredo (3 no turno
   subsequente do mesmo jogador no mesmo porto), descarta e substitui cartas da
   mercadoria em demanda na oferta, e só revela oferta e preços na visão
@@ -1006,9 +1013,12 @@ confirmados continuam bloqueados.
   [navios.md](plano-jogo/navios.md), ainda placeholder. O metadado opcional
   `<miniaturas>` não é preenchido (4 cartas por tipo não provam 4 miniaturas).
 - `Catalogo.navioPorTipo` e `NaviosIniciais.criar/criarDoTipo(..., Catalogo)`
-  fazem a preparação e o estaleiro consumirem os atributos do catálogo sem
-  duplicar valores; os valores fixos permanecem só como referência do
-  fallback de NPC e da tabela 8.3.
+  fazem a preparação, o estaleiro, a captura e a sucessão consumirem os
+  atributos do catálogo sem duplicar valores; os valores fixos permanecem só
+  como referência do fallback de NPC e da tabela 8.3. Os itens explícitos são
+  validados no carregamento (`atributosProvisoriosAplicaveis`) e os testes
+  cobrem os cinco tipos, a saturação de modificações, a preservação de flags e
+  a UI dos cartões de Barcos.
 - **Bloqueios mantidos:** correspondência das 20 cartas com o jogo base,
   miniaturas e direitos (CM-14).
 

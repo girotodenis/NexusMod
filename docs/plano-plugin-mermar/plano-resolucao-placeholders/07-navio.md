@@ -1,5 +1,11 @@
 # 07 — Navio
 
+> **Status:** base provisória formalizada. Os 20 itens de `navios.xml` continuam
+> `data-placeholder="true"` e sem miniaturas, mas os atributos dos cinco tipos
+> são a fonte única aplicável em partida via `Catalogo.navioPorTipo` e
+> `NaviosIniciais`. A correspondência individual das 4 cartas por tipo,
+> miniaturas e direitos (CM-03/CM-14) seguem pendentes de confirmação.
+
 ## Objetivo
 
 Formalizar o uso provisório das 20 embarcações cujos atributos já foram
@@ -18,6 +24,35 @@ confirmação (miniaturas, correspondência individual das cartas e direitos).
   o limite de 5 modificações e `Navio.VALOR_MAXIMO` já são respeitados.
 - Não há bloqueio de partida por `navio.placeholder()`; a pendência é de
   confirmação/miniaturas e da relação individual das 4 cartas por tipo.
+- `Navio.atributosProvisoriosAplicaveis()` declara o contrato de que atributos
+  completos (1..`VALOR_MAXIMO`) são provisórios, porém aplicáveis.
+- `Catalogo.carregarNavios` recusa item explícito com tipo desconhecido ou
+  atributo incompleto, e `NaviosIniciais.criarDoTipo(..., Catalogo)` deriva os
+  navios do modelo catalogado preservando `placeholder` e `miniaturas`.
+
+## Decisões provisórias aplicadas
+
+- **Contrato de atributos:** `Navio.atributosProvisoriosAplicaveis()` exige
+  tipo conhecido e os cinco atributos entre 1 e `VALOR_MAXIMO`; o selo
+  `placeholder` não muda. `Catalogo` valida os itens explícitos no carregamento
+  e `NaviosIniciais` revalida o modelo antes de criar a embarcação.
+- **Fonte única:** preparação, compra no estaleiro, captura e sucessão derivam
+  dos atributos de `Catalogo.navioPorTipo`; o fallback fixo de `NaviosIniciais`
+  continua apenas para NPCs/testes sem catálogo e é verificado contra os cinco
+  tipos de `navios.md`.
+- **Operações:** compra, captura e sucessão preservam `placeholder` e
+  `miniaturas` (nulas) do modelo; `TipoModificacao.aplicar` incrementa apenas o
+  atributo da ficha, satura em `VALOR_MAXIMO` e preserva id, tipo, flags e
+  miniaturas. `MAN_O_WAR` continua não comprável no estaleiro e pode ser obtido
+  por captura de NPC naval.
+- **UI:** os cartões de **Barcos** mantêm o selo PROVISÓRIO e exibem miniaturas
+  como “não informadas”; a tela Jogo mostra os cinco atributos do navio atual
+  sem exibir miniaturas.
+- **Testes:** `NaviosIniciaisTest` cobre os cinco tipos, locais de impacto,
+  escolha inicial e validação do catálogo; `EstaleiroTest` cobre a tabela 8.4
+  com saturação e preservação de flags; `SaqueSucessaoTest` cobre captura
+  (inclusive `MAN_O_WAR`) e sucessão; `CartasCatalogoPanelTest` e
+  `AcoesPanelTest` cobrem a UI.
 
 ## Escopo
 
@@ -102,3 +137,11 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "chore(plugin-mermar): formalizar uso provisório dos navios"`.
+
+> **Registro da execução:** os testes da família e `NaviosIniciaisTest`,
+> `CartasCatalogoPanelTest` e `AcoesPanelTest` passaram. Na suíte completa
+> (`447` testes), restaram somente as 2 falhas pré-existentes não relacionadas
+> de coordenadas do mapa
+> (`CatalogoMetadadosTest.carregaMapaConferidoDaFonteEstruturadaCom17ZonasESimetriaValida`
+> e `TabuleiroTest.mapaDeProducaoMontaTopologiaOficialComNomesEVizinhosDaPlanilha`,
+> esperado 408 vs 370).

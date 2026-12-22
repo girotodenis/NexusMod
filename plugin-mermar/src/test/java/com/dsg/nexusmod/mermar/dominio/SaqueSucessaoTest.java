@@ -3,6 +3,7 @@ package com.dsg.nexusmod.mermar.dominio;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -237,6 +238,10 @@ class SaqueSucessaoTest {
 		enviar(partida, "J2", passar());
 		assertEquals(TipoNavio.CARAVELA, partida.preparacao().navio("J1").tipo(),
 				"o navio definido na sucessão substitui a escolha inicial anterior");
+		assertTrue(partida.preparacao().navio("J1").placeholder(),
+				"navio da sucessão deriva do catálogo provisório");
+		assertNull(partida.preparacao().navio("J1").miniaturas());
+		assertEquals(4, partida.preparacao().navio("J1").carga());
 		RegraJogoException semPendencia = assertThrows(RegraJogoException.class,
 				() -> partida.definirNavioSucessao("J1", TipoNavio.ESCUNA));
 		assertEquals(RegraJogoException.SUCESSAO_INVALIDA, semPendencia.codigo());
@@ -317,6 +322,15 @@ class SaqueSucessaoTest {
 		assertEquals(TipoNavio.CARAVELA, partida.preparacao().navio("J1").tipo());
 		assertEquals("NAVIO-J1", partida.preparacao().navio("J1").id(),
 				"a captura substitui o navio do vencedor, sem dois navios");
+		assertTrue(partida.preparacao().navio("J1").placeholder(),
+				"captura preserva o selo placeholder do navio capturado");
+		assertNull(partida.preparacao().navio("J1").miniaturas(),
+				"captura não inventa miniaturas");
+		assertEquals(3, partida.preparacao().navio("J1").rigidez());
+		assertEquals(4, partida.preparacao().navio("J1").carga());
+		assertEquals(1, partida.preparacao().navio("J1").tripulacao());
+		assertEquals(1, partida.preparacao().navio("J1").canhoes());
+		assertEquals(2, partida.preparacao().navio("J1").manobrabilidade());
 		assertEquals(1, partida.preparacao().naviosPorJogador().values().stream()
 				.filter(navio -> navio.id().equals("NAVIO-J1")).count());
 		assertTrue(partida.modificacoes("J1").isEmpty(),
@@ -355,6 +369,33 @@ class SaqueSucessaoTest {
 		assertEquals(TipoNavio.FRAGATA, partida.preparacao().navio("J1").tipo());
 		assertEquals(2, partida.carga("J1").size());
 		assertTrue(partida.npcPorId("NPC-NAV").isEmpty(), "NPC derrotado é removido");
+	}
+
+	@Test
+	void manOWarNaoCompravelPodeSerObtidoPorCapturaDeNpcNaval() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		partida.inserirNpc(new Npc("NPC-MOW", "Capitão Naval", CategoriaNpc.NAVAL, Nacao.ESPANHA,
+				TipoNavio.MAN_O_WAR, new Pericias(2, 2, 2, 0), "Z01", false));
+
+		partida.iniciarCombateTripulacao("J1", "NPC-MOW", 1, 1);
+
+		Saque.Oportunidade oportunidade = partida.saquePendente("J1").orElseThrow();
+		assertTrue(oportunidade.podeCapturarNavio());
+		assertEquals(TipoNavio.MAN_O_WAR, oportunidade.navio().tipo());
+		assertTrue(oportunidade.navio().placeholder());
+
+		Saque.Resultado resultado = partida.aplicarSaque("J1", new Saque.Escolha(0,
+				List.of(), List.of(), false, List.of(), List.of(), true));
+		assertTrue(resultado.navioCapturado());
+		Navio navio = partida.preparacao().navio("J1");
+		assertEquals(TipoNavio.MAN_O_WAR, navio.tipo());
+		assertEquals(5, navio.rigidez());
+		assertEquals(3, navio.carga());
+		assertEquals(5, navio.tripulacao());
+		assertEquals(5, navio.canhoes());
+		assertEquals(2, navio.manobrabilidade());
+		assertTrue(navio.placeholder());
+		assertNull(navio.miniaturas());
 	}
 
 	@Test

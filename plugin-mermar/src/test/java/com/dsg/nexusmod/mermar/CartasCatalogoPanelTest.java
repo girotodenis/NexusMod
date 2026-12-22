@@ -173,6 +173,8 @@ class CartasCatalogoPanelTest {
 		assertEquals("10 ouros", valor(escuna.atributos(), "Compra"));
 		assertEquals("5 ouros", valor(escuna.atributos(), "Venda"));
 		assertEquals("não informadas", valor(escuna.atributos(), "Miniaturas"));
+		assertTrue(escuna.placeholder(), "selo provisório mantido nos cartões de Barcos");
+		assertTrue(galeao.placeholder(), "selo provisório mantido nos cartões de Barcos");
 
 		assertEquals("Galeão", galeao.titulo());
 		assertNotNull(galeao.destaques());

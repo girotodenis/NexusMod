@@ -31,6 +31,16 @@ public record Navio(String id, TipoNavio tipo, int rigidez, int carga, int tripu
 		this(id, tipo, rigidez, carga, tripulacao, canhoes, manobrabilidade, placeholder, null);
 	}
 
+	/**
+	 * Indica se os atributos transcritos formam um perfil completo (1 a
+	 * {@link #VALOR_MAXIMO}) que pode ser usado provisoriamente em partida, mesmo
+	 * com o selo placeholder do catálogo. O selo de conferência não é alterado.
+	 */
+	public boolean atributosProvisoriosAplicaveis() {
+		return tipo != TipoNavio.DESCONHECIDO && rigidez > 0 && carga > 0 && tripulacao > 0 && canhoes > 0
+				&& manobrabilidade > 0;
+	}
+
 	/** Valor inicial do local de impacto derivado dos atributos do navio. */
 	public int valorInicial(LocalImpacto local) {
 		Objects.requireNonNull(local, "local de impacto é obrigatório");

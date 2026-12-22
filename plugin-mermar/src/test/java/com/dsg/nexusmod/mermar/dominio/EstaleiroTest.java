@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -108,6 +109,9 @@ class EstaleiroTest {
 		assertTrue(compra.aplicado());
 		assertEquals(TipoNavio.FRAGATA, partida.preparacao().navio("J1").tipo());
 		assertEquals(3, partida.preparacao().navio("J1").tripulacao());
+		assertTrue(partida.preparacao().navio("J1").placeholder(),
+				"embarcação comprada mantém o selo placeholder do catálogo");
+		assertNull(partida.preparacao().navio("J1").miniaturas());
 		assertEquals(2, partida.tripulacaoAtual("J1"), "tripulação transferida respeitando a capacidade");
 		assertEquals(20, partida.ouro("J1"), "35 de compra − 5 de venda da escuna = 30 líquidos");
 		assertEquals(35, compra.resultado().getNumber("valorCompra").orElseThrow().intValue());
@@ -330,6 +334,35 @@ class EstaleiroTest {
 		for (TipoModificacao tipo : TipoModificacao.values()) {
 			assertFalse(tipo.rotulo().isBlank());
 			assertFalse(tipo.efeito().isBlank());
+		}
+	}
+
+	@Test
+	void modificacoesPreservamPlaceholderEMiniaturasComSaturacaoNoMaximo() {
+		Navio base = new Navio("N-MOD", TipoNavio.FRAGATA, 4, 4, 4, 4, 4, true, 2);
+		Map<TipoModificacao, int[]> esperados = Map.of(
+				TipoModificacao.DORMITORIOS_EXTRAS, new int[] { 4, 4, 5, 4, 4 },
+				TipoModificacao.VELAS_E_AMARRACOES_AVANCADAS, new int[] { 4, 4, 4, 4, 5 },
+				TipoModificacao.PORAO_ESTENDIDO, new int[] { 4, 5, 4, 4, 4 },
+				TipoModificacao.ABERTURA_PARA_CANHAO_EXTRA, new int[] { 4, 4, 4, 5, 4 });
+		for (Map.Entry<TipoModificacao, int[]> entrada : esperados.entrySet()) {
+			Navio aplicado = entrada.getKey().aplicar(base);
+			assertEquals("N-MOD", aplicado.id());
+			assertEquals(TipoNavio.FRAGATA, aplicado.tipo());
+			assertTrue(aplicado.placeholder(), "placeholder preservado: " + entrada.getKey());
+			assertEquals(Integer.valueOf(2), aplicado.miniaturas(), "miniaturas preservadas");
+			int[] valores = entrada.getValue();
+			assertEquals(valores[0], aplicado.rigidez());
+			assertEquals(valores[1], aplicado.carga());
+			assertEquals(valores[2], aplicado.tripulacao());
+			assertEquals(valores[3], aplicado.canhoes());
+			assertEquals(valores[4], aplicado.manobrabilidade());
+		}
+
+		Navio noMaximo = new Navio("N-MAX", TipoNavio.GALEAO, 5, 5, 5, 5, 5, true, 1);
+		for (TipoModificacao tipo : esperados.keySet()) {
+			Navio aplicado = tipo.aplicar(noMaximo);
+			assertEquals(noMaximo, aplicado, "saturação em VALOR_MAXIMO preserva o navio: " + tipo);
 		}
 	}
 

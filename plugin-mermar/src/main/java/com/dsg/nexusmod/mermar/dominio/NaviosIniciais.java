@@ -48,6 +48,10 @@ public final class NaviosIniciais {
 		Navio modelo = catalogo.navioPorTipo(tipo)
 				.orElseThrow(() -> new IllegalArgumentException(
 						"Embarcação sem atributos no catálogo: " + tipo.rotulo()));
+		if (!modelo.atributosProvisoriosAplicaveis()) {
+			throw new IllegalStateException("Embarcação do catálogo sem atributos provisórios completos: "
+					+ modelo.id());
+		}
 		return new Navio(id, tipo, modelo.rigidez(), modelo.carga(), modelo.tripulacao(), modelo.canhoes(),
 				modelo.manobrabilidade(), modelo.placeholder(), modelo.miniaturas());
 	}

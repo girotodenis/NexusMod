@@ -437,9 +437,14 @@ public final class Catalogo {
 			String textoMiniaturas = textoFilhoOpcional(item, "miniaturas");
 			Integer miniaturas = textoMiniaturas.isEmpty() ? null
 					: interpretarInteiro(textoMiniaturas, "miniaturas em " + id);
-			itens.add(new Navio(id, TipoNavio.valueOf(textoFilho(item, "tipo")), inteiroFilho(item, "rigidez"),
+			Navio navio = new Navio(id, TipoNavio.valueOf(textoFilho(item, "tipo")), inteiroFilho(item, "rigidez"),
 					inteiroFilho(item, "carga"), inteiroFilho(item, "tripulacao"), inteiroFilho(item, "canhoes"),
-					inteiroFilho(item, "manobrabilidade"), placeholder, miniaturas));
+					inteiroFilho(item, "manobrabilidade"), placeholder, miniaturas);
+			if (!navio.atributosProvisoriosAplicaveis()) {
+				throw new IllegalStateException("Embarcação " + id
+						+ " possui tipo desconhecido ou atributos provisórios incompletos");
+			}
+			itens.add(navio);
 		}
 		validarQuantidade("EMBARCACAO", itens.size(), quantidadeOficial);
 		int sequencia = itens.size() + 1;
