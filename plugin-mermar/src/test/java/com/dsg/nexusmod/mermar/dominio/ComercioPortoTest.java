@@ -189,6 +189,10 @@ class ComercioPortoTest {
 		assertTrue(partida.tabuleiro().demandaRevelada("P01"), "nova demanda entra virada para cima (pública)");
 		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(demandaNova),
 				"nova ficha de demanda é pública na visão de todos");
+		String mercadoriaNova = partida.preparacao().catalogo().mercadoriaDaFicha(demandaNova).orElse("");
+		assertFalse(mercadoriaNova.isBlank(), "ficha reposta mantém a mercadoria estruturada");
+		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(mercadoriaNova),
+				"mercadoria da nova demanda é pública");
 
 		RegraJogoException bloqueada = recusar(partida, "J1", vender("CARGA-05"));
 		assertEquals(RegraJogoException.VENDAS_BLOQUEADAS, bloqueada.codigo());

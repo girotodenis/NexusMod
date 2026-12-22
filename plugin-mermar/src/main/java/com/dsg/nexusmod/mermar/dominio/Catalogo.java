@@ -98,7 +98,9 @@ public final class Catalogo {
 
 		Map<TipoFicha, Integer> quantidadesFichas = new EnumMap<>(TipoFicha.class);
 		Map<String, String> mercadoriaPorFicha = new HashMap<>();
-		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas, mercadoriaPorFicha);
+		Set<String> mercadoriasConhecidas = Set.copyOf(mercadoriaPorCarta.values());
+		List<Ficha> fichas = carregarFichas(raiz(classLoader, ARQUIVO_FICHAS), quantidadesFichas,
+				mercadoriaPorFicha, mercadoriasConhecidas);
 
 		Catalogo catalogo = new Catalogo(quantidadeOficialCapitaes, quantidadeOficialNavios, capitaes, navios, cartas,
 				fichas, quantidadesCartas, quantidadesFichas, mercadoriaPorCarta, modificacaoPorCarta,
@@ -726,7 +728,7 @@ public final class Catalogo {
 	}
 
 	private static List<Ficha> carregarFichas(Element raiz, Map<TipoFicha, Integer> quantidades,
-			Map<String, String> mercadoriaPorFicha) {
+			Map<String, String> mercadoriaPorFicha, Set<String> mercadoriasConhecidas) {
 		List<Ficha> todas = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
 		for (Element familia : filhos(raiz, "familia")) {
@@ -768,9 +770,33 @@ public final class Catalogo {
 				itens.add(Ficha.placeholder(id, tipo));
 				logarPlaceholderGerado("FICHA/" + tipo, id);
 			}
+			if (tipo == TipoFicha.DEMANDA) {
+				validarDemandas(itens, mercadoriaPorFicha, mercadoriasConhecidas);
+			}
 			todas.addAll(itens);
 		}
 		return todas;
+	}
+
+	/**
+	 * Fichas de DEMANDA usam a mercadoria classificada no catálogo de cargas
+	 * como dado estruturado aplicável, mesmo permanecendo placeholder até a
+	 * conferência oficial. Quando o catálogo ainda não classificou nenhuma
+	 * carga, exige apenas a mercadoria preenchida.
+	 */
+	private static void validarDemandas(List<Ficha> demandas, Map<String, String> mercadoriaPorFicha,
+			Set<String> mercadoriasConhecidas) {
+		for (Ficha ficha : demandas) {
+			String mercadoria = mercadoriaPorFicha.get(ficha.id());
+			if (mercadoria == null || mercadoria.isBlank()) {
+				throw new IllegalStateException("Ficha de demanda sem mercadoria em " + ARQUIVO_FICHAS + ": "
+						+ ficha.id());
+			}
+			if (!mercadoriasConhecidas.isEmpty() && !mercadoriasConhecidas.contains(mercadoria)) {
+				throw new IllegalStateException("Mercadoria desconhecida na ficha de demanda " + ficha.id()
+						+ ": " + mercadoria);
+			}
+		}
 	}
 
 	private static Element raiz(ClassLoader classLoader, String arquivo) {

@@ -123,6 +123,36 @@ class PreparacaoTest {
 	}
 
 	@Test
+	void distribuiVinteEQuatroDemandasEntreDezesseisPortosEOitoDaReservaParaQualquerJogadores() {
+		Catalogo catalogo = Catalogo.carregar();
+		for (int quantidadeJogadores = 2; quantidadeJogadores <= 5; quantidadeJogadores++) {
+			List<String> jogadores = new java.util.ArrayList<>();
+			for (int i = 1; i <= quantidadeJogadores; i++) {
+				jogadores.add("J" + i);
+			}
+			Preparacao preparacao = new Preparacao(catalogo, jogadores, new AleatoriedadeFixa(0, false));
+
+			assertEquals(16, preparacao.portos().size());
+			assertEquals(16, preparacao.demandaPorPorto().size());
+			assertEquals(8, preparacao.demandasReserva().size());
+			assertEquals(List.copyOf(preparacao.portos()), List.copyOf(preparacao.demandaPorPorto().keySet()));
+
+			Set<String> ids = new HashSet<>();
+			coletarIds(preparacao.demandaPorPorto().values().stream().map(Ficha::id).toList(), ids);
+			coletarIds(preparacao.demandasReserva().stream().map(Ficha::id).toList(), ids);
+			assertEquals(24, ids.size());
+
+			List<Ficha> todas = new java.util.ArrayList<>(preparacao.demandaPorPorto().values());
+			todas.addAll(preparacao.demandasReserva());
+			for (Ficha ficha : todas) {
+				assertTrue(ficha.placeholder(), "demanda segue placeholder: " + ficha.id());
+				assertTrue(catalogo.mercadoriaDaFicha(ficha.id()).isPresent(),
+						"demanda com mercadoria estruturada: " + ficha.id());
+			}
+		}
+	}
+
+	@Test
 	void escolhaSecretaRevelaSimultaneamenteEAplicaRecursosIniciais() {
 		AleatoriedadeFixa aleatoriedade = new AleatoriedadeFixa(1, false);
 		Preparacao preparacao = preparacao(List.of("J1", "J2"), aleatoriedade);

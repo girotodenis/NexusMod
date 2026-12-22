@@ -1,5 +1,11 @@
 # 10 — Ficha de demanda
 
+> **Status:** base provisória implementada. As 24 fichas de `fichas.xml`
+> continuam `data-placeholder="true"`, mas cada uma tem mercadoria estruturada
+> validada contra as mercadorias classificadas nas cartas de carga; a
+> distribuição 24 = 16 portos + 8 reserva, a venda em demanda, a reposição
+> pública e o evento Praga são exercitados com essas fichas.
+
 ## Objetivo
 
 Formalizar o uso das 24 fichas de demanda provisórias já classificadas por
@@ -106,3 +112,22 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "chore(plugin-mermar): formalizar fichas de demanda provisórias"`.
+
+> **Registro da execução:** o `Catalogo` passou a validar que toda ficha de
+> `DEMANDA` tem `<mercadoria>` preenchida e, quando o catálogo de cargas já
+> classificou mercadorias, que ela existe nesse conjunto; fichas sem mercadoria
+> ou com mercadoria desconhecida são recusadas no carregamento. `Ficha` e
+> `Tabuleiro` documentam que `placeholder=true` é estado de conferência e a
+> mercadoria é dado estruturado aplicável. A distribuição preserva 24 fichas
+> entre os 16 portos e 8 na reserva para 2–5 jogadores; a reposição pública, a
+> venda em demanda (com mercadoria da ficha) e a Praga por id/mercadoria seguem
+> funcionando sem depender de `placeholder=false`. A UI do painel de demandas
+> mantém o selo provisório e o detalhe de zona informa a conferência pendente;
+> a regra digital permanece com tokens públicos. Fixtures de fase que não
+> traziam mercadoria nas demandas foram alinhadas ao contrato. Testes da família
+> (`PreparacaoTest`, `ComercioPortoTest`, `CatalogoSessao03Test`,
+> `DemandasPanelTest`) passaram; a suíte do plugin rodou 463 testes com apenas
+> as 2 falhas pré-existentes de coordenadas do mapa
+> (`CatalogoMetadadosTest`/`TabuleiroTest`). Fica registrada como pendência
+> (DR-04) a ausência de reembaralhamento do descarte de demandas quando a
+> reserva esgota.

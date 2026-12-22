@@ -16,6 +16,8 @@ import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Preparacao;
+import com.dsg.nexusmod.mermar.dominio.Tabuleiro;
 
 class DemandasPanelTest {
 
@@ -138,6 +140,43 @@ class DemandasPanelTest {
 		assertTrue(caribe.partidaAtiva());
 		assertFalse(caribe.possuiPorto());
 		assertFalse(caribe.temDemanda());
+	}
+
+	@Test
+	void demandasPublicasDaPartidaRealSaoTodasVigentesESemMarcaOculta() {
+		Catalogo catalogo = Catalogo.carregar();
+		Preparacao preparacao = new Preparacao(catalogo, List.of("J1", "J2"),
+				new FixtureMapaOficial.AleatoriedadeNeutra());
+		Tabuleiro tabuleiro = new Tabuleiro(preparacao);
+		JsonObject publica = JsonObject.builder()
+				.put("estado", "EM_ANDAMENTO")
+				.put("tabuleiro", tabuleiro.visaoPublicaJson())
+				.build();
+		JsonObject payload = JsonObject.builder()
+				.put("estado", "EM_ANDAMENTO")
+				.put("visaoPublica", publica)
+				.build();
+		DemandasPanel painel = new DemandasPanel(catalogo);
+
+		painel.atualizar(payload);
+
+		assertTrue(painel.textoResumo().contains("16 demandas vigentes"));
+		assertFalse(painel.textoResumo().contains("oculta"), "tokens públicos não exibem demanda oculta");
+		long visiveis = painel.idsZonas().stream().map(painel::linha)
+				.filter(DemandasPanel.DemandaZona::demandaVisivel).count();
+		assertEquals(16, visiveis);
+		for (String zonaId : painel.idsZonas()) {
+			DemandasPanel.DemandaZona linha = painel.linha(zonaId);
+			if (!linha.possuiPorto()) {
+				continue;
+			}
+			assertTrue(linha.temDemanda(), "porto com demanda vigente: " + zonaId);
+			assertTrue(linha.revelada(), "demanda pública: " + zonaId);
+			assertFalse(linha.oculta(), "demanda pública não é ocultada: " + zonaId);
+			assertTrue(linha.placeholder(), "ficha provisória sinalizada: " + zonaId);
+			assertFalse(linha.mercadoria().isBlank(), "mercadoria estruturada exposta: " + zonaId);
+			assertFalse(linha.demandaNome().isBlank(), "nome da mercadoria exibido: " + zonaId);
+		}
 	}
 
 	@Test

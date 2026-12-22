@@ -4,14 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +27,20 @@ class CatalogoSessao03Test {
 			@Override
 			public InputStream getResourceAsStream(String name) {
 				if ("mermar/catalogos/navios.xml".equals(name)) {
+					return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+				}
+				return super.getResourceAsStream(name);
+			}
+		};
+		return Catalogo.carregar(custom);
+	}
+
+	private static Catalogo catalogoComFichas(String xml) {
+		ClassLoader base = CatalogoSessao03Test.class.getClassLoader();
+		ClassLoader custom = new ClassLoader(base) {
+			@Override
+			public InputStream getResourceAsStream(String name) {
+				if ("mermar/catalogos/fichas.xml".equals(name)) {
 					return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
 				}
 				return super.getResourceAsStream(name);
@@ -204,15 +221,54 @@ class CatalogoSessao03Test {
 
 		List<Ficha> demandas = catalogo.fichas(TipoFicha.DEMANDA);
 		assertEquals(24, demandas.size());
+		Set<String> mercadoriasCarga = new HashSet<>();
+		for (Carta carga : cargas) {
+			catalogo.mercadoriaDaCarta(carga.id()).ifPresent(mercadoriasCarga::add);
+		}
 		Map<String, Integer> contagemDemandas = new java.util.LinkedHashMap<>();
 		for (Ficha ficha : demandas) {
 			assertTrue(ficha.placeholder(), "ficha de demanda segue placeholder: " + ficha.id());
+			assertFalse(ficha.descricao().isBlank(), "demanda sem descrição provisória: " + ficha.id());
 			String mercadoria = catalogo.mercadoriaDaFicha(ficha.id()).orElse("");
 			assertFalse(mercadoria.isBlank(), "demanda sem mercadoria classificada: " + ficha.id());
+			assertTrue(mercadoriasCarga.contains(mercadoria),
+					"mercadoria da demanda deve existir no catálogo de cargas: " + ficha.id() + "=" + mercadoria);
 			contagemDemandas.merge(mercadoria, 1, Integer::sum);
 		}
 		assertEquals(Map.of("COMIDA", 3, "ESPECIARIAS", 3, "TECIDOS", 3, "RUM", 3,
 				"TABACO", 3, "CACAU", 3, "MADEIRA", 3, "ACUCAR", 3), contagemDemandas);
+	}
+
+	@Test
+	void recusaFichaDeDemandaSemMercadoriaOuComMercadoriaDesconhecida() {
+		String semMercadoria = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-demanda-invalida">
+					<familia tipo="DEMANDA" quantidade-oficial="1" data-placeholder="true">
+						<item id="FICHA-DEMANDA-X" data-placeholder="true">
+							<descricao>Demanda sem mercadoria</descricao>
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erroSemMercadoria = assertThrows(IllegalStateException.class,
+				() -> catalogoComFichas(semMercadoria));
+		assertTrue(erroSemMercadoria.getMessage().contains("sem mercadoria"));
+
+		String desconhecida = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-demanda-invalida">
+					<familia tipo="DEMANDA" quantidade-oficial="1" data-placeholder="true">
+						<item id="FICHA-DEMANDA-Y" data-placeholder="true">
+							<descricao>Demanda com mercadoria desconhecida</descricao>
+							<mercadoria>CAFE</mercadoria>
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erroDesconhecida = assertThrows(IllegalStateException.class,
+				() -> catalogoComFichas(desconhecida));
+		assertTrue(erroDesconhecida.getMessage().contains("Mercadoria desconhecida"));
 	}
 
 	@Test

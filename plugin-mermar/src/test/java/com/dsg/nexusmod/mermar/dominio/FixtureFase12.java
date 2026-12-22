@@ -199,6 +199,7 @@ final class FixtureFase12 {
 			sb.append("\t<item id=\"FICHA-DEMANDA-").append(String.format("%02d", i))
 					.append("\" data-placeholder=\"true\">\n");
 			sb.append("\t\t<descricao>[fixture] Demanda ").append(i).append("</descricao>\n");
+			sb.append("\t\t<mercadoria>ACUCAR</mercadoria>\n");
 			sb.append("\t</item>\n");
 		}
 		sb.append("</familia>\n");

@@ -253,6 +253,9 @@ final class DetalheItemZona {
 		String mercadoria = item.dados().getString("mercadoria").orElse("");
 		linhas.add("Mercadoria: " + (mercadoria.isBlank() ? "—" : TokensCarga.nome(mercadoria)));
 		linhas.add("Estado: " + (item.oculto() ? "Virada para baixo (oculta)" : "Pública"));
+		if (item.dados().getBoolean("placeholder").orElse(false)) {
+			linhas.add("Conferência: ficha de demanda em placeholder (conteúdo provisório)");
+		}
 		return new Detalhe("Token de demanda", item.titulo(), item.subtitulo(), Imagem.NENHUMA, null,
 				List.of(new Secao("Token de demanda", linhas)));
 	}

@@ -403,7 +403,7 @@ final class DemandasPanel extends JPanel implements Scrollable {
 			}
 			if (visivel && dado.placeholder()) {
 				textos.add(Box.createVerticalStrut(4));
-				JLabel selo = new JLabel("PROVISÓRIO (placeholder)");
+				JLabel selo = new JLabel("PROVISÓRIO — mercadoria em conferência");
 				selo.setFont(fonteComEspacamento(Font.BOLD, 8f, 0.06f));
 				selo.setForeground(SELO);
 				selo.setAlignmentX(Component.LEFT_ALIGNMENT);

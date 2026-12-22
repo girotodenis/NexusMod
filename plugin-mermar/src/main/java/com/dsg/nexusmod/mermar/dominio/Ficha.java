@@ -4,7 +4,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Ficha do jogo base, com descrição ainda não conferida quando placeholder. */
+/**
+ * Ficha do jogo base. {@code placeholder=true} indica apenas que o texto ainda
+ * depende de conferência oficial; dados estruturados como a mercadoria de uma
+ * ficha de {@link TipoFicha#DEMANDA} (consultada em
+ * {@link Catalogo#mercadoriaDaFicha(String)}) continuam aplicáveis.
+ */
 public record Ficha(String id, TipoFicha tipo, String descricao, boolean placeholder, Nacao nacionalidade,
 		String posicao, Integer valor, Map<String, String> metadados) {
 

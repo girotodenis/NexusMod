@@ -41,7 +41,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); saque, fuga e impactos aplicados provisoriamente no ataque mercante; direitos, confirmação e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-01..12`, placeholder) | 4 cópias provisórias de cada tipo de §13.3 (Ganchos, Tiros de corrente, Tiros de estilhaços) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso em combate provisórios; distribuição individual, confirmação e direitos pendentes. |
-| Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria (3 cópias de cada uma das 8 mercadorias de carga, alinhada aos tokens de `carga.jpeg`); direitos e conferência oficial pendentes. |
+| Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria validada contra o catálogo de cargas (3 cópias de cada uma das 8 mercadorias, alinhada aos tokens de `carga.jpeg`); distribuição 16+8, venda/reposição e Praga exercitados sem depender de `placeholder=false`; direitos e conferência oficial pendentes. |
 | Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-PLACEHOLDER-01..17`) | Sem inventário de nacionalidade, efeitos/valores, distribuição ou ícones (CM-12/IM-17); seguem placeholder e bloqueadas. |
 | Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-PLACEHOLDER-01..20`) | Trilhas e valores não conferidos. |
 
@@ -757,7 +757,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-08 | Carga (64) | `divergente` | Inventário integral de `carga.md` transcrito em `cartas.xml` (mercadoria, saque 1..5, fuga/impacto), ainda placeholder; metadados aplicados provisoriamente no ataque mercante. | Confirmação oficial dos valores, alinhamento das mercadorias às fichas de demanda (CM-11) e direitos. |
 | CM-09 | Modificações (16) | `divergente` | 16 cartas transcritas provisoriamente (2 cópias de cada um dos 8 tipos da tabela 8.4) com `<modificacao>`, parâmetros e pendências; incrementos, Puas e Casco reforçado aplicados provisoriamente. | Confirmação do teste/restrições de Canhões giratórios e Armas de longo alcance, exceções locais, classificação individual e direitos. |
 | CM-10 | Armas especiais (12) | `divergente` | 12 cartas transcritas provisoriamente (4 cópias hipotéticas de cada tipo de §13.3) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso provisórios em combate aplicados. | Distribuição 4/4/4, detalhes individuais e direitos não confirmados. |
-| CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória (3 × 8 mercadorias) e demandas sempre públicas no `plugin-mermar`. | Valores, posições/distribuição oficiais e direitos. |
+| CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória validada contra o catálogo de cargas (3 × 8 mercadorias), distribuição 16+8 e demandas sempre públicas no `plugin-mermar`; venda em demanda, reposição e Praga cobertas com tokens placeholder. | Valores, posições/distribuição oficiais, reembaralhamento do descarte em DR-04 e direitos. |
 | CM-12 | Fichas de mercador (17) | `ausente` | Somente a quantidade oficial (17) está registrada. | Nacionalidades, efeitos e distribuição não conferidos; direitos. |
 | CM-13 | Fichas de recompensa (20) | `ausente` | Somente a quantidade oficial (20) está registrada; trilha em placeholder. | Trilhas, valores e posições não conferidos; direitos. |
 
@@ -1071,10 +1071,17 @@ confirmados continuam bloqueados.
   `ARMA_INVALIDA`. Os efeitos dos três tipos são aplicados em combate e a
   conversão falha→sucesso do ataque mercante permanece. A distribuição 4/4/4,
   os detalhes individuais e os direitos seguem pendentes.
-- **CM-11:** as 24 fichas de demanda seguem `data-placeholder="true"`, mas
-  receberam `<mercadoria>` provisória (3 cópias de cada uma das 8 mercadorias
-  de carga) para exibir token/nome e casar venda em demanda; os tokens de
-  demanda passam a ser sempre públicos no `plugin-mermar`.
+- **CM-11:** as 24 fichas de demanda seguem `data-placeholder="true"`, com
+  `<mercadoria>` provisória validada no carregamento contra as mercadorias
+  classificadas nas cartas de carga (3 cópias de cada uma das 8 mercadorias);
+  ficha sem mercadoria ou com mercadoria desconhecida é recusada pelo
+  `Catalogo`. A mercadoria segue como dado estruturado aplicável enquanto o
+  placeholder indica conferência do texto. Distribuição 24 = 16 portos + 8
+  reserva, reposição pública, venda em demanda pela mercadoria da ficha e Praga
+  por id/mercadoria não dependem de `placeholder=false`; os tokens de demanda
+  são sempre públicos no `plugin-mermar`. O painel de demandas mantém o selo
+  provisório e o detalhe de zona registra a conferência pendente. O
+  reembaralhamento do descarte de demandas segue pendente em DR-04.
 
 ### IM-05..IM-11 — Comércio, portos e navios
 

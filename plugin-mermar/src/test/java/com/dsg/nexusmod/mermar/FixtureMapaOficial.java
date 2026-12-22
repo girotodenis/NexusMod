@@ -147,7 +147,7 @@ public final class FixtureMapaOficial {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<catalogo data-placeholder=\"true\" fonte=\"fixture-teste-sessao02\">\n");
-		familiaFichaVazia(sb, "DEMANDA", 24);
+		familiaDemandas(sb, 24);
 		List<Nacao> nacoes = List.of(Nacao.INGLATERRA, Nacao.FRANCA, Nacao.ESPANHA, Nacao.HOLANDA);
 		sb.append("\t<familia tipo=\"MERCADOR\" quantidade-oficial=\"17\" data-placeholder=\"false\">\n");
 		for (int i = 1; i <= 17; i++) {
@@ -180,6 +180,22 @@ public final class FixtureMapaOficial {
 	private static void familiaFichaVazia(StringBuilder sb, String tipo, int quantidade) {
 		sb.append("\t<familia tipo=\"").append(tipo).append("\" quantidade-oficial=\"").append(quantidade)
 				.append("\" data-placeholder=\"true\" />\n");
+	}
+
+	private static void familiaDemandas(StringBuilder sb, int quantidade) {
+		List<String> mercadorias = List.of("ACUCAR", "RUM", "COMIDA", "ESPECIARIAS",
+				"TECIDOS", "TABACO", "CACAU", "MADEIRA");
+		sb.append("\t<familia tipo=\"DEMANDA\" quantidade-oficial=\"").append(quantidade)
+				.append("\" data-placeholder=\"true\">\n");
+		for (int i = 1; i <= quantidade; i++) {
+			String mercadoria = mercadorias.get((i - 1) % mercadorias.size());
+			sb.append("\t\t<item id=\"FICHA-DEMANDA-S02-").append(String.format("%02d", i))
+					.append("\" data-placeholder=\"true\" fonte=\"fixture-teste-sessao02\">\n");
+			sb.append("\t\t\t<descricao>[fixture] Demanda de ").append(mercadoria).append("</descricao>\n");
+			sb.append("\t\t\t<mercadoria>").append(mercadoria).append("</mercadoria>\n");
+			sb.append("\t\t</item>\n");
+		}
+		sb.append("\t</familia>\n");
 	}
 
 	private static String capitaesXml(String portoOrigem) {

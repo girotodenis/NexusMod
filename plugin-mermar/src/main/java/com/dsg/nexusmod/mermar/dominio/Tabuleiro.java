@@ -471,6 +471,10 @@ public final class Tabuleiro {
 		return builder.build();
 	}
 
+	/**
+	 * A mercadoria classificada no catálogo é o dado estruturado aplicável da
+	 * demanda; o selo placeholder diz respeito apenas à conferência do texto.
+	 */
 	private String mercadoriaDaDemanda(Ficha ficha) {
 		return ficha == null ? "" : catalogo.mercadoriaDaFicha(ficha.id()).orElse("");
 	}
