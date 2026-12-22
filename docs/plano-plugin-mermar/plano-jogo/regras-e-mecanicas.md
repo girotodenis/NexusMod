@@ -153,7 +153,7 @@ Uma ação principal de porto permite realizar atividades portuárias. Cada ativ
 
 - Selecionar cargas para venda. O preço normal é 3 ouros por carta.
 - A mercadoria correspondente à demanda do porto vale 6 ouros por carta.
-- Após vender a mercadoria em demanda, substituir aleatoriamente a ficha de demanda por uma da reserva; não efetuar novas vendas nesse turno depois da troca.
+- Após vender a mercadoria em demanda, substituir aleatoriamente a ficha de demanda por uma da reserva; não efetuar novas vendas nesse turno depois da troca. Na versão digital do `plugin-mermar`, toda ficha de demanda reposta entra sempre virada para cima (pública).
 - Vender pelo menos três cartas da mercadoria demandada na mesma venda rende um ponto de glória e uma carta de glória.
 - As cargas vendidas vão para o descarte apropriado.
 
@@ -163,7 +163,7 @@ Uma ação principal de porto permite realizar atividades portuárias. Cada ativ
 2. A oferta de um tipo tem preço unitário de 3 ouros com uma carta, 2 com duas e 1 com três ou mais. **A base exata da contagem tem divergência de tradução; veja seção 19.**
 3. Escolher as cartas, pagar e guardar as compradas; descartar as demais.
 4. Ao comprar no mesmo porto em turnos consecutivos, consultar somente três cartas no turno subsequente.
-5. A carga pode exceder temporariamente a capacidade enquanto o jogador estiver no porto; é necessário ajustá-la ao sair.
+5. A carga pode exceder temporariamente a capacidade enquanto o jogador estiver no porto; é necessário ajustá-la ao sair. Na versão digital do `plugin-mermar`, a compra no porto não ultrapassa a capacidade disponível do navio; excedentes vindos de outras fontes continuam sendo descartados ao sair.
 6. Quando o baralho de carga acabar, embaralhar o descarte disponível para formar um novo baralho.
 
 O procedimento físico de mostrar cartas a outro jogador para conferir preço serve à verificação; a versão digital deve validar a compra sem revelar informações que o adversário não tenha direito de receber.

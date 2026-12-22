@@ -24,6 +24,7 @@ import java.io.InputStream;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -66,6 +67,12 @@ public class TabuleiroPanel extends JPanel {
 	private static final int IMAGEM_ALTURA = 1024;
 	private static final String RECURSO_ARTE = "mermar/arte/arte_tabuleiro.jpeg";
 	private static final double TRANSPARENCIA_PADRAO = 0.75;
+	// Dimensões máximas do sprite do navio em múltiplos da escala s. Com centros
+	// separados por 2,4s a sobreposição de duas caixas fica abaixo de 20% da
+	// área combinada.
+	private static final double LARGURA_MAXIMA_SPRITE = 3.0;
+	private static final double ALTURA_MAXIMA_SPRITE = 2.5;
+	private static final double DISTANCIA_MINIMA_NAVIOS = 2.4;
 	private static final Logger LOG = LoggerFactory.getLogger(TabuleiroPanel.class);
 
 	// Ponto no mapa (normalizado 0..1) e marcador do porto alinhados à imagem
@@ -755,26 +762,38 @@ public class TabuleiroPanel extends JPanel {
 		g2.drawString(texto, x, y);
 	}
 
-	private record NavioTela(int indice, NavioRender navio, double px, double py, double s, boolean posicionado) {
+	record NavioTela(int indice, NavioRender navio, double px, double py, double s, boolean posicionado) {
+	}
+
+	private record BaseNavioTela(int indice, NavioRender navio, String zona, double x, double y, boolean emPorto,
+			boolean posicionado) {
 	}
 
 	record PosicaoNavioProprio(double x, double y, double raio) {
 	}
 
-	private List<NavioTela> calcularNaviosTela(int largura, int altura) {
+	private static double raioDistribuicaoNavios(double s, int quantidade) {
+		if (quantidade <= 1) {
+			return 0;
+		}
+		double seno = Math.sin(Math.PI / quantidade);
+		return (s * DISTANCIA_MINIMA_NAVIOS) / (2.0 * seno);
+	}
+
+	List<NavioTela> calcularNaviosTela(int largura, int altura) {
 		if (naviosRender.isEmpty()) {
 			return List.of();
 		}
 		double base = Math.min(largura, altura);
 		double s = Math.max(8, base * 0.026);
 		AreaImagem imagem = areaImagem(largura, altura);
-		int pendentes = 0;
-		List<NavioTela> resultado = new ArrayList<>(naviosRender.size());
+		List<BaseNavioTela> bases = new ArrayList<>(naviosRender.size());
 		for (int i = 0; i < naviosRender.size(); i++) {
 			NavioRender navio = naviosRender.get(i);
-			double px;
-			double py;
 			boolean emPorto = !"MAR".equalsIgnoreCase(navio.local());
+			String chaveZona = "";
+			double bx = 0;
+			double by = 0;
 			boolean posicionado = false;
 			if (emPorto) {
 				PortoRender porto = portosRender.stream()
@@ -789,35 +808,83 @@ public class TabuleiroPanel extends JPanel {
 				}
 				if (layout != null) {
 					double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
-					px = imagem.px(alvo[0]) + (i - (naviosRender.size() - 1) / 2.0) * s * 0.9;
-					py = imagem.py(alvo[1]) - s * 1.8;
+					bx = imagem.px(alvo[0]);
+					by = imagem.py(alvo[1]) - s * 1.8;
+					chaveZona = !zonaId.isBlank() ? zonaId : layout.id();
 					posicionado = true;
-				} else {
-					px = 0;
-					py = 0;
 				}
 			} else {
 				int indiceZona = indiceDaZona(navio.zona());
 				ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
 				LayoutZona layout = posicaoZona(zonaRender, indiceZona);
 				if (layout != null) {
-					double angulo = (Math.PI * 2 * i) / Math.max(1, naviosRender.size());
-					px = imagem.px(layout.x()) + Math.cos(angulo) * s * 1.2;
-					py = imagem.py(layout.y()) + Math.sin(angulo) * s * 1.2;
+					bx = imagem.px(layout.x());
+					by = imagem.py(layout.y());
+					chaveZona = !navio.zona().isBlank() ? navio.zona() : layout.id();
 					posicionado = true;
-				} else {
-					px = 0;
-					py = 0;
 				}
 			}
-			if (!posicionado) {
+			bases.add(new BaseNavioTela(i, navio, chaveZona, bx, by, emPorto, posicionado));
+		}
+
+		double[] pxPorIndice = new double[bases.size()];
+		double[] pyPorIndice = new double[bases.size()];
+		Map<String, List<BaseNavioTela>> porZona = new LinkedHashMap<>();
+		for (BaseNavioTela baseNavio : bases) {
+			if (!baseNavio.posicionado()) {
+				continue;
+			}
+			porZona.computeIfAbsent(chaveDe(baseNavio), ignorada -> new ArrayList<>()).add(baseNavio);
+		}
+		for (List<BaseNavioTela> grupo : porZona.values()) {
+			int quantidade = grupo.size();
+			double ancoraX = 0;
+			double ancoraY = 0;
+			for (BaseNavioTela baseNavio : grupo) {
+				ancoraX += baseNavio.x();
+				ancoraY += baseNavio.y();
+			}
+			ancoraX /= quantidade;
+			ancoraY /= quantidade;
+			if (quantidade == 1) {
+				BaseNavioTela unico = grupo.get(0);
+				pxPorIndice[unico.indice()] = ancoraX + (unico.emPorto() ? 0 : s * 1.2);
+				pyPorIndice[unico.indice()] = ancoraY;
+				continue;
+			}
+			double raio = raioDistribuicaoNavios(s, quantidade);
+			for (int k = 0; k < quantidade; k++) {
+				BaseNavioTela baseNavio = grupo.get(k);
+				double angulo = (Math.PI * 2 * k) / quantidade;
+				pxPorIndice[baseNavio.indice()] = ancoraX + Math.cos(angulo) * raio;
+				pyPorIndice[baseNavio.indice()] = ancoraY + Math.sin(angulo) * raio;
+			}
+		}
+
+		List<NavioTela> resultado = new ArrayList<>(naviosRender.size());
+		int pendentes = 0;
+		for (BaseNavioTela baseNavio : bases) {
+			int i = baseNavio.indice();
+			double px = 0;
+			double py = 0;
+			boolean posicionado = baseNavio.posicionado();
+			if (posicionado) {
+				px = pxPorIndice[i];
+				py = pyPorIndice[i];
+			} else {
 				px = 44 + pendentes * s * 4.5;
 				py = altura - 38;
 				pendentes++;
 			}
-			resultado.add(new NavioTela(i, navio, px, py, s, posicionado));
+			resultado.add(new NavioTela(i, baseNavio.navio(), px, py, s, posicionado));
 		}
 		return List.copyOf(resultado);
+	}
+
+	private static String chaveDe(BaseNavioTela baseNavio) {
+		return baseNavio.zona() == null || baseNavio.zona().isBlank()
+				? "indice:" + baseNavio.indice()
+				: baseNavio.zona().trim().toUpperCase(Locale.ROOT);
 	}
 
 	private void desenharNavios(Graphics2D g2, int largura, int altura, List<NavioTela> naviosTela) {
@@ -1019,8 +1086,8 @@ public class TabuleiroPanel extends JPanel {
 			}
 			if (sprite != null) {
 				tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-				double larguraMax = s * 3.0;
-				double alturaMax = s * 2.5;
+				double larguraMax = s * LARGURA_MAXIMA_SPRITE;
+				double alturaMax = s * ALTURA_MAXIMA_SPRITE;
 				double escala = Math.min(larguraMax / sprite.getWidth(), alturaMax / sprite.getHeight());
 				int largura = (int) Math.round(sprite.getWidth() * escala);
 				int altura = (int) Math.round(sprite.getHeight() * escala);
@@ -1168,8 +1235,8 @@ public class TabuleiroPanel extends JPanel {
 			BufferedImage sprite = ArtesMermar.navio(2, "Escuna");
 			if (sprite != null) {
 				tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-				double larguraMax = s * 3.0;
-				double alturaMax = s * 2.5;
+				double larguraMax = s * LARGURA_MAXIMA_SPRITE;
+				double alturaMax = s * ALTURA_MAXIMA_SPRITE;
 				double escala = Math.min(larguraMax / sprite.getWidth(), alturaMax / sprite.getHeight());
 				int larguraSprite = (int) Math.round(sprite.getWidth() * escala);
 				int alturaSprite = (int) Math.round(sprite.getHeight() * escala);

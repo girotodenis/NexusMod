@@ -202,7 +202,8 @@ dependem deles.
 
 - **Fonte:** relatório §07.
 - **Estado:** compra consulta 6 cartas secretas (3 no turno seguinte no mesmo
-  porto), substitui cartas em demanda, revela só ao comprador; venda em demanda
+  porto), substitui cartas em demanda, revela só ao comprador e não pode
+  ultrapassar a capacidade disponível do navio; venda em demanda
   troca ficha pela reserva e bloqueia novas vendas no turno; reserva esgotada
   deixa porto sem demanda (regra pendente); cargas vendidas/não compradas vão
   ao descarte e embaralham quando acaba.
@@ -295,12 +296,13 @@ seguiram bloqueados. O detalhamento está no
   fazem preparação e estaleiro consumirem o catálogo; o fallback fixo ficou
   restrito a NPC/testes e coberto pelos testes.
 
-### CM-08 — Carga (inventário parcial)
+### CM-08 — Carga (inventário completo)
 
-- [carga.md](../plano-jogo/carga.md) trouxe 17 de 64 cartas
-  (`mercadoria - valor de saque - ícone`); foram incorporadas como
-  `CARTA-CARGA-01..17` placeholder com mercadoria, `saque-ouro` e fuga/impacto.
-  As 47 restantes são placeholders gerados (`CARTA-CARGA-PLACEHOLDER-18..64`).
+- [carga.md](../plano-jogo/carga.md) traz as 64 cartas
+  (`mercadoria - valor de saque - ícone`); todas foram incorporadas como
+  `CARTA-CARGA-01..64` placeholder com mercadoria (`COMIDA`, `ESPECIARIAS`,
+  `TECIDOS`, `RUM`, `TABACO`, `CACAU`, `MADEIRA`, `ACUCAR`), `saque-ouro` e
+  fuga/impacto (`casto` transcrito como casco).
 - Ataque mercante continua bloqueado (`EFEITO_PLACEHOLDER`) para carga não
   confirmada; classificação alinhada às fichas de demanda segue pendente (CM-11).
 

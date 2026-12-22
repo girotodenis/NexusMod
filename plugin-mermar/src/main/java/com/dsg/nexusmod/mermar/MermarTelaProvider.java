@@ -34,6 +34,14 @@ public class MermarTelaProvider implements ScreenProvider {
 						.order(10)
 						.iconDescription("FileChooser.detailsViewIcon")
 						.factory(this::criarTelaController)
+						.build(),
+				ScreenDefinition.builder()
+						.id("mermar.capitaes")
+						.title("Capitães")
+						.group("Mermar")
+						.order(15)
+						.iconDescription("FileChooser.listViewIcon")
+						.factory(this::criarCapitaesController)
 						.build());
 	}
 
@@ -43,6 +51,10 @@ public class MermarTelaProvider implements ScreenProvider {
 
 	private MermarTelaController criarTelaController() {
 		return new MermarTelaController(estadoAtual());
+	}
+
+	private MermarCapitaesController criarCapitaesController() {
+		return new MermarCapitaesController(estadoAtual());
 	}
 
 	private MermarEstadoJogo estadoAtual() {

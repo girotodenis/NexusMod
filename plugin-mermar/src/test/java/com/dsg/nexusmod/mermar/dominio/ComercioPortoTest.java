@@ -120,6 +120,21 @@ class ComercioPortoTest {
 	}
 
 	@Test
+	void reposicaoDaDemandaEntraSempreViradaParaCimaMesmoComPoliticaOculta() {
+		Partida partida = FixtureFase07.partida();
+		partida.definirPoliticaRevelacaoPorto(PoliticaRevelacaoPorto.MANTER_DEMANDA_OCULTA_ATE_VENDA);
+		definir(partida, "J1", List.of("CARGA-01"), 10);
+		assertTrue(enviar(partida, "J1", abrirPorto()).aplicado());
+		assertFalse(partida.tabuleiro().demandaRevelada("P01"));
+
+		assertTrue(enviar(partida, "J1", vender("CARGA-01")).aplicado());
+		String demandaNova = partida.tabuleiro().demandaDe("P01").id();
+		assertTrue(partida.tabuleiro().demandaRevelada("P01"), "ficha reposta sempre virada para cima");
+		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(demandaNova),
+				"ficha reposta é pública na visão de todos");
+	}
+
+	@Test
 	void vendaNormalPagaTresPorCartaENaoGeraGloria() {
 		Partida partida = FixtureFase07.partida();
 		definir(partida, "J1", List.of("CARGA-05", "CARGA-06"), null);
@@ -168,9 +183,9 @@ class ComercioPortoTest {
 		assertFalse(demandaAntiga.equals(demandaNova), "ficha de demanda deve ser substituída pela reserva");
 		assertEquals(reservaAntes - 1, partida.preparacao().demandasReserva().size());
 		assertEquals(1, partida.preparacao().demandasNoDescarte());
-		assertFalse(partida.tabuleiro().demandaRevelada("P01"), "nova demanda começa virada para baixo");
-		assertFalse(partida.visaoPublicaPara("J2").paraJson().toString().contains(demandaNova),
-				"nova ficha de demanda não vaza na visão pública");
+		assertTrue(partida.tabuleiro().demandaRevelada("P01"), "nova demanda entra virada para cima (pública)");
+		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(demandaNova),
+				"nova ficha de demanda é pública na visão de todos");
 
 		RegraJogoException bloqueada = recusar(partida, "J1", vender("CARGA-05"));
 		assertEquals(RegraJogoException.VENDAS_BLOQUEADAS, bloqueada.codigo());
@@ -297,7 +312,12 @@ class ComercioPortoTest {
 				"COMPRA: 2 cartas × 2 ouros");
 		assertEquals(96, compra.ouro("J1"));
 
-		Partida tres = FixtureFase07.partida();
+		Preparacao preparacaoTres = new Preparacao(FixtureFase07.catalogoTeste(), List.of("J1", "J2"),
+				new FixtureFase07.AleatoriedadeNeutra());
+		preparacaoTres.escolherNavio("J1", TipoNavio.CARAVELA);
+		preparacaoTres.escolherNavio("J2", TipoNavio.ESCUNA);
+		Partida tres = new Partida("M-07", List.of("J1", "J2"), preparacaoTres,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
 		tres.definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra.COMPRA);
 		definir(tres, "J1", List.of(), 100);
 		assertTrue(enviar(tres, "J1", abrirCompra()).aplicado());
@@ -348,12 +368,34 @@ class ComercioPortoTest {
 	}
 
 	@Test
-	void cargaPodeExcederCapacidadeNoPortoEMEDescartadaAoSairParaOMar() {
+	void compraNaoPodeExcederCapacidadeDeCargaDoNavio() {
 		Partida partida = FixtureFase07.partida();
 		definir(partida, "J1", List.of(), 100);
 		assertTrue(enviar(partida, "J1", abrirCompra()).aplicado());
-		assertTrue(enviar(partida, "J1", selecionarCompra("CARGA-05", "CARGA-06", "CARGA-07")).aplicado());
-		assertEquals(3, partida.carga("J1").size(), "carga pode exceder a capacidade de 2 no porto");
+
+		RegraJogoException excedeu = recusar(partida, "J1",
+				selecionarCompra("CARGA-05", "CARGA-06", "CARGA-07"));
+		assertEquals(RegraJogoException.COMPRA_INVALIDA, excedeu.codigo());
+		assertEquals(100, partida.ouro("J1"), "compra recusada não cobra ouro");
+		assertTrue(partida.carga("J1").isEmpty(), "compra recusada não embarca carga");
+		assertTrue(partida.acaoPortoAtual().compraEmAndamento(),
+				"consulta permanece aberta para nova escolha dentro da capacidade");
+
+		assertTrue(enviar(partida, "J1", selecionarCompra("CARGA-05", "CARGA-06")).aplicado());
+		assertEquals(2, partida.carga("J1").size(), "compra respeita a capacidade de 2 da escuna");
+
+		Partida cheia = FixtureFase07.partida();
+		definir(cheia, "J1", List.of("CARGA-05", "CARGA-06"), 100);
+		assertTrue(enviar(cheia, "J1", abrirCompra()).aplicado());
+		RegraJogoException semEspaco = recusar(cheia, "J1", selecionarCompra("CARGA-07"));
+		assertEquals(RegraJogoException.COMPRA_INVALIDA, semEspaco.codigo(),
+				"mesmo uma carta extra é recusada com o porão cheio");
+	}
+
+	@Test
+	void cargaExcedenteAoSairDoPortoContinuaSendoDescartada() {
+		Partida partida = FixtureFase07.partida();
+		definir(partida, "J1", List.of("CARGA-05", "CARGA-06", "CARGA-07"), 100);
 
 		Partida.ResultadoComando saida = enviar(partida, "J1", mover("Z01", ""));
 		assertTrue(saida.aplicado());

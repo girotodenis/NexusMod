@@ -63,7 +63,11 @@ final class PainelAcaoPortoModal extends JPanel {
 		void enviar(JsonObject comando) throws IOException;
 	}
 
-	private record Opcao(String id, String rotulo) {
+	private record Opcao(String id, String rotulo, String mercadoria) implements TokensCarga.ItemCarga {
+
+		Opcao(String id, String rotulo) {
+			this(id, rotulo, "");
+		}
 
 		@Override
 		public String toString() {
@@ -145,6 +149,8 @@ final class PainelAcaoPortoModal extends JPanel {
 
 		ofertaList.setName("ofertaListModal");
 		cargoList.setName("cargoListModal");
+		ofertaList.setCellRenderer(TokensCarga.criarRenderer());
+		cargoList.setCellRenderer(TokensCarga.criarRenderer());
 		servicoCombo.setName("servicoComboModal");
 		navioCombo.setName("navioComboModal");
 		localCombo.setName("localComboModal");
@@ -429,7 +435,8 @@ final class PainelAcaoPortoModal extends JPanel {
 				String id = carga.getString("id").orElse("");
 				String mercadoria = carga.getString("mercadoria").orElse("");
 				if (!id.isBlank()) {
-					cargoModel.addElement(new Opcao(id, id + (mercadoria.isBlank() ? "" : " (" + mercadoria + ")")));
+					String rotulo = mercadoria.isBlank() ? id : TokensCarga.nome(mercadoria);
+					cargoModel.addElement(new Opcao(id, rotulo, mercadoria));
 				}
 			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
 				cargoModel.addElement(new Opcao(texto.value(), texto.value()));
@@ -466,8 +473,8 @@ final class PainelAcaoPortoModal extends JPanel {
 					String mercadoria = item.getString("mercadoria").orElse("");
 					int quantidade = item.getNumber("quantidadeNaOferta").map(BigDecimal::intValue).orElse(1);
 					if (!id.isBlank()) {
-						ofertaModel.addElement(new Opcao(id,
-								id + " (" + (mercadoria.isBlank() ? "?" : mercadoria) + " ×" + quantidade + ")"));
+						String nome = mercadoria.isBlank() ? "Carga ?" : TokensCarga.nome(mercadoria);
+						ofertaModel.addElement(new Opcao(id, nome + " ×" + quantidade, mercadoria));
 					}
 				}
 			}

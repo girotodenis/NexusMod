@@ -22,10 +22,10 @@ import com.dsg.nexusmod.mermar.dominio.Capitao;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 
 /**
- * Recorta retratos e embarcações das folhas de arte do plugin
- * ({@code capitaes.jpeg} e {@code barcos.jpeg}). Os recortes são cacheados por
- * posição da grade; se a arte não estiver disponível, os chamadores usam seus
- * desenhos vetoriais de reserva.
+ * Recorta retratos, embarcações e tokens de carga das folhas de arte do plugin
+ * ({@code capitaes.jpeg}, {@code barcos.jpeg} e {@code carga.jpeg}). Os recortes
+ * são cacheados por posição da grade; se a arte não estiver disponível, os
+ * chamadores usam seus desenhos vetoriais de reserva.
  */
 final class ArtesMermar {
 
@@ -33,6 +33,7 @@ final class ArtesMermar {
 
 	private static final String RECURSO_CAPITAES = "mermar/arte/capitaes.jpeg";
 	private static final String RECURSO_BARCOS = "mermar/arte/barcos.jpeg";
+	private static final String RECURSO_CARGA = "mermar/arte/carga.jpeg";
 
 	// capitaes.jpeg: grade 4x4; colunas por nação (Inglaterra/Pirata, Espanha,
 	// França, Holanda) e linhas por ordem dos capitães da mesma nação.
@@ -51,17 +52,26 @@ final class ArtesMermar {
 	private static final int[] BARCOS_Y1 = { 352, 596, 840, 1083 };
 	private static final int COMPONENTE_MINIMO = 40;
 
+	// carga.jpeg: grade 4x3 de tokens de demanda nas três primeiras linhas
+	// (Cacau, Algodão, Tabaco, Açúcar / Rum, Madeira, Especiarias, Tecido).
+	private static final int[] CARGA_TOKENS_X = { 35, 237, 440, 642 };
+	private static final int[] CARGA_TOKENS_Y = { 129, 330, 530 };
+	private static final int CARGA_TOKEN_LADO = 187;
+
 	/** Cores das embarcações na ordem das linhas de {@code barcos.jpeg}. */
 	private static final Color[] CORES_BARCOS = {
 			new Color(0xE27D7D), new Color(0x6FC3DF), new Color(0xE0B45C), new Color(0x7DD99A) };
 
 	private static final Map<String, BufferedImage> CACHE_RETRATOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_NAVIOS = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_TOKENS_CARGA = new ConcurrentHashMap<>();
 
 	private static volatile BufferedImage folhaCapitaes;
 	private static volatile boolean folhaCapitaesCarregada;
 	private static volatile BufferedImage folhaBarcos;
 	private static volatile boolean folhaBarcosCarregada;
+	private static volatile BufferedImage folhaCarga;
+	private static volatile boolean folhaCargaCarregada;
 
 	private ArtesMermar() {
 	}
@@ -125,6 +135,44 @@ final class ArtesMermar {
 		int coluna = colunaNacionalidade(nacionalidade);
 		int linha = Math.floorMod(numeroId(id) - 1, CAP_CENTROS_Y.length);
 		return new int[] { linha, coluna };
+	}
+
+	/** Retorna o token da mercadoria recortado de {@code carga.jpeg}, ou {@code null}. */
+	static BufferedImage tokenCarga(String mercadoria) {
+		int[] posicao = posicaoTokenCarga(mercadoria);
+		return posicao == null ? null : tokenCarga(posicao[0], posicao[1]);
+	}
+
+	static BufferedImage tokenCarga(int linha, int coluna) {
+		int linhaEfetiva = Math.floorMod(linha, CARGA_TOKENS_Y.length);
+		int colunaEfetiva = Math.floorMod(coluna, CARGA_TOKENS_X.length);
+		String chave = linhaEfetiva + ":" + colunaEfetiva;
+		BufferedImage cache = CACHE_TOKENS_CARGA.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaCarga();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage token = recortarTokenCarga(folha, linhaEfetiva, colunaEfetiva);
+		CACHE_TOKENS_CARGA.put(chave, token);
+		return token;
+	}
+
+	static int[] posicaoTokenCarga(String mercadoria) {
+		String chave = normalizar(mercadoria);
+		return switch (chave) {
+			case "cacau" -> new int[] { 0, 0 };
+			case "algodao" -> new int[] { 0, 1 };
+			case "tabaco" -> new int[] { 0, 2 };
+			case "acucar" -> new int[] { 0, 3 };
+			case "rum", "run" -> new int[] { 1, 0 };
+			case "madeira" -> new int[] { 1, 1 };
+			case "especiarias" -> new int[] { 1, 2 };
+			case "tecido", "tecidos" -> new int[] { 1, 3 };
+			default -> null;
+		};
 	}
 
 	/** Retorna o sprite do navio (linha de cor e coluna de tipo) ou {@code null}. */
@@ -348,6 +396,39 @@ final class ArtesMermar {
 			folhaBarcosCarregada = true;
 		}
 		return folhaBarcos;
+	}
+
+	private static BufferedImage obterFolhaCarga() {
+		if (!folhaCargaCarregada) {
+			folhaCarga = carregarFolha(RECURSO_CARGA);
+			folhaCargaCarregada = true;
+		}
+		return folhaCarga;
+	}
+
+	private static BufferedImage recortarTokenCarga(BufferedImage folha, int linha, int coluna) {
+		int x0 = CARGA_TOKENS_X[coluna];
+		int y0 = CARGA_TOKENS_Y[linha];
+		int lado = CARGA_TOKEN_LADO;
+		double raio = lado / 2.0;
+		BufferedImage token = new BufferedImage(lado, lado, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < lado; y++) {
+			for (int x = 0; x < lado; x++) {
+				double dx = x + 0.5 - raio;
+				double dy = y + 0.5 - raio;
+				double distancia = Math.sqrt(dx * dx + dy * dy);
+				if (distancia > raio - 0.5) {
+					continue;
+				}
+				double alpha = distancia <= raio - 1.5 ? 255.0 : Math.max(0, (raio - 0.5 - distancia) * 255.0);
+				int a = (int) Math.round(Math.min(255, alpha));
+				int px = Math.max(0, Math.min(folha.getWidth() - 1, x0 + x));
+				int py = Math.max(0, Math.min(folha.getHeight() - 1, y0 + y));
+				int rgb = folha.getRGB(px, py) & 0xFFFFFF;
+				token.setRGB(x, y, (a << 24) | rgb);
+			}
+		}
+		return token;
 	}
 
 	private static BufferedImage carregarFolha(String recurso) {

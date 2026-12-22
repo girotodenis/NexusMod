@@ -15,8 +15,10 @@ import java.util.function.Predicate;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
 
 import org.junit.jupiter.api.Test;
 
@@ -114,6 +116,7 @@ class AcoesPanelTest {
 	}
 
 	@Test
+	@SuppressWarnings({ "unchecked", "rawtypes" })
 	void controlesDeTurnoPortoEConsultaDeCompraEnviamComandosCorretos() {
 		Partida partida = partidaRevelada();
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
@@ -152,6 +155,12 @@ class AcoesPanelTest {
 		JList<?> ofertaList = achar(painel, JList.class, "ofertaList");
 		assertNotNull(ofertaList);
 		assertTrue(ofertaList.getModel().getSize() > 0, "consulta secreta deve preencher a oferta privada");
+		ListCellRenderer rendererOferta = ofertaList.getCellRenderer();
+		Component celulaOferta = rendererOferta.getListCellRendererComponent(ofertaList,
+				ofertaList.getModel().getElementAt(0), 0, false, false);
+		assertTrue(celulaOferta instanceof JLabel);
+		assertFalse(((JLabel) celulaOferta).getText().isBlank());
+		assertNotNull(((JLabel) celulaOferta).getIcon(), "oferta deve exibir o token da carga");
 		ofertaList.setSelectedIndex(0);
 		JButton comprar = achar(painel, JButton.class, "Comprar selecionadas");
 		assertNotNull(comprar);
@@ -493,18 +502,17 @@ class AcoesPanelTest {
 	}
 
 	@Test
-	void abasIncluemBarcoNaOrdemTurnoPortoDecisaoSaqueBarco() {
+	void abasIncluemTurnoPortoDecisaoESaque() {
 		AcoesPanel painel = new AcoesPanel(comando -> { });
-		assertEquals(5, painel.abas().getTabCount());
+		assertEquals(4, painel.abas().getTabCount());
 		assertEquals("Turno", painel.abas().getTitleAt(0));
 		assertEquals("Porto", painel.abas().getTitleAt(1));
 		assertEquals("Decisão", painel.abas().getTitleAt(2));
 		assertEquals("Saque", painel.abas().getTitleAt(3));
-		assertEquals("Barco", painel.abas().getTitleAt(4));
 	}
 
 	@Test
-	void abaBarcoHabilitaEscolhaPendenteEEnviaComandoEscolherNavio() {
+	void escolhaDeNavioFicaNoCardSuaEmbarcacaoEEnviaComandoEscolherNavio() {
 		JsonObject payloadPendente = JsonObject.builder()
 				.put("visaoPublica", JsonObject.builder()
 						.put("estado", "EM_ANDAMENTO")
@@ -528,18 +536,37 @@ class AcoesPanelTest {
 		AcoesPanel painel = new AcoesPanel(enviados::add);
 
 		painel.atualizar(payloadPendente);
-		JButton escolherEscuna = achar(painel, JButton.class, "Escolher Escuna");
-		JButton escolherCaravela = achar(painel, JButton.class, "Escolher Caravela");
-		assertNotNull(escolherEscuna);
-		assertNotNull(escolherCaravela);
-		assertTrue(escolherEscuna.isEnabled());
-		assertTrue(escolherCaravela.isEnabled());
-		assertTrue(painel.textoBarco().contains("pendente"));
+		assertTrue(painel.cartasJogador().escolhaNavioVisivel());
+		JButton escuna = achar(painel, JButton.class, "Escuna");
+		JButton caravela = achar(painel, JButton.class, "Caravela");
+		assertNotNull(escuna, "botão token da Escuna no card Sua embarcação");
+		assertNotNull(caravela, "botão token da Caravela no card Sua embarcação");
+		assertTrue(escuna.isEnabled());
+		assertTrue(caravela.isEnabled());
 
-		escolherCaravela.doClick();
+		caravela.doClick();
 		JsonObject comando = aguardarComando(enviados,
 				enviado -> Preparacao.ACAO_ESCOLHER_NAVIO.equals(enviado.getString("acao").orElse("")));
 		assertEquals(TipoNavio.CARAVELA.name(), comando.getString("navio").orElse(""));
+
+		JsonObject payloadRegistrado = JsonObject.builder()
+				.put("visaoPublica", payloadPendente.getObject("visaoPublica").orElseThrow())
+				.put("visaoPrivada", payloadPendente.getObject("visaoPrivada").orElseThrow())
+				.put("preparacao", JsonObject.builder()
+						.put("publica", JsonObject.builder().put("revelada", false)
+								.putStrings("aguardandoEscolha", List.of("J2")).build())
+						.put("privada", JsonObject.builder()
+								.put("navio", JsonObject.builder().put("tipoRotulo", "Caravela").build())
+								.build())
+						.build())
+				.build();
+		painel.atualizar(payloadRegistrado);
+		assertFalse(painel.cartasJogador().escolhaNavioVisivel(),
+				"após a escolha os botões-token somem");
+		assertFalse(escuna.isEnabled());
+		assertFalse(caravela.isEnabled());
+		assertTrue(painel.cartasJogador().textoEmbarcacao().contains("Caravela"));
+		assertTrue(painel.cartasJogador().textoEmbarcacao().contains("Escolha registrada"));
 
 		JsonObject payloadRevelado = JsonObject.builder()
 				.put("visaoPublica", payloadPendente.getObject("visaoPublica").orElseThrow())
@@ -555,9 +582,10 @@ class AcoesPanelTest {
 						.build())
 				.build();
 		painel.atualizar(payloadRevelado);
-		assertFalse(escolherEscuna.isEnabled());
-		assertFalse(escolherCaravela.isEnabled());
-		assertTrue(painel.textoBarco().contains("revelada"));
+		assertFalse(painel.cartasJogador().escolhaNavioVisivel());
+		assertFalse(escuna.isEnabled());
+		assertFalse(caravela.isEnabled());
+		assertTrue(painel.cartasJogador().textoEmbarcacao().contains("Caravela"));
 	}
 
 	private static JsonObject payloadCartasJogador(int danoCasco, int tripulacaoAtual, boolean comMissao,
@@ -658,6 +686,8 @@ class AcoesPanelTest {
 		assertTrue(capitao.contains("Influência 2"));
 		assertTrue(capitao.contains("Glória pública 0/10"));
 		assertTrue(capitao.contains("Ouro enterrado 0 · privado"));
+		assertTrue(capitao.contains("Pirataria: Não pirata"));
+		assertTrue(capitao.contains("Caçado por: nenhuma nação"));
 
 		String embarcacao = painel.cartasJogador().textoEmbarcacao();
 		assertTrue(embarcacao.contains("Escuna"));
@@ -679,6 +709,40 @@ class AcoesPanelTest {
 		String rumor = painel.cartasJogador().textoAbaABordo(3);
 		assertTrue(rumor.contains("Nenhum rumor em mãos"));
 		assertTrue(rumor.contains("Rumores descobertos aparecerão aqui, em sua área privada."));
+		String carga = painel.cartasJogador().textoAbaABordo(0);
+		assertTrue(carga.contains("Açúcar"));
+		assertTrue(carga.contains("Rum"));
+	}
+
+	@Test
+	void cartaoDoCapitaoExibePirataENacoesQueOCacam() {
+		JsonObject payload = comRecompensasPublicas(payloadCartasJogador(0, 2, false, false), "J1",
+				"ESPANHA=2", "INGLATERRA=1");
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payload);
+
+		String capitao = painel.cartasJogador().textoCapitao();
+		assertTrue(capitao.contains("Pirataria: Pirata"));
+		assertTrue(capitao.contains("Caçado por: Espanha (nível 2), Inglaterra (nível 1)"));
+	}
+
+	private static JsonObject comRecompensasPublicas(JsonObject payload, String jogadorId, String... linhas) {
+		JsonObject base = payload.getObject("visaoPublica").orElse(JsonObject.empty());
+		JsonObject.Builder publica = JsonObject.builder();
+		for (String chave : base.keys()) {
+			publica.put(chave, base.get(chave));
+		}
+		publica.put("trilhaRecompensas", JsonObject.builder()
+				.put("porJogador", JsonObject.builder()
+						.putStrings(jogadorId, List.of(linhas))
+						.build())
+				.build());
+		JsonObject.Builder total = JsonObject.builder();
+		for (String chave : payload.keys()) {
+			total.put(chave, payload.get(chave));
+		}
+		total.put("visaoPublica", publica.build());
+		return total.build();
 	}
 
 	@Test
@@ -696,5 +760,97 @@ class AcoesPanelTest {
 		assertEquals("Rumor 1", abasABordo.getTitleAt(3));
 		assertTrue(painel.cartasJogador().textoAbaABordo(2).contains("Entrega em Nassau"));
 		assertTrue(painel.cartasJogador().textoAbaABordo(3).contains("Mapa do tesouro em Port Royal."));
+	}
+
+	private static JsonObject payloadZona(JsonObject demanda, JsonObject modificacao, boolean demandaUsada) {
+		JsonObject.Builder privada = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("recursos", JsonObject.builder().put("ouro", BigDecimal.TEN).build());
+		if (demandaUsada) {
+			privada.put("porto", JsonObject.builder()
+					.put("porto", "P02")
+					.put("vendasBloqueadas", true)
+					.putStrings("atividadesUtilizadas", List.of("VENDER"))
+					.build());
+		}
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.put("posicoes", JsonObject.builder()
+								.put("J1", JsonObject.builder()
+										.put("zona", "Z02").put("porto", "P02").put("local", "PORTO").build())
+								.build())
+						.put("zonas", JsonArray.of(JsonObject.builder()
+								.put("id", "Z02").put("nome", "Havana").put("possuiPorto", true)
+								.put("nacionalidade", "ESPANHA")
+								.put("efeitoLocal", "Não-piratas podem vender mercadorias em demanda por 7 ouros.")
+								.put("efeitoConfirmado", true)
+								.build()))
+						.put("portos", JsonArray.of(JsonObject.builder()
+								.put("id", "P02").put("nome", "Havana").put("zona", "Z02")
+								.put("demanda", demanda)
+								.put("modificacao", modificacao)
+								.build()))
+						.build())
+				.put("visaoPrivada", privada.build())
+				.build();
+	}
+
+	@Test
+	void cartaoZonaExibeHabilidadeDemandaEModificacaoPublica() {
+		JsonObject demanda = JsonObject.builder()
+				.put("revelada", true).put("viradaParaBaixo", false)
+				.put("id", "FICHA-DEMANDA-01").put("descricao", "Demanda de Açúcar")
+				.build();
+		JsonObject modificacao = JsonObject.builder()
+				.put("revelada", true).put("viradaParaBaixo", false)
+				.put("rotulo", "Casco reforçado").put("efeito", "Pode absorver um impacto")
+				.build();
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadZona(demanda, modificacao, false));
+
+		String zona = painel.cartasJogador().textoZona();
+		assertTrue(zona.contains("Havana"));
+		assertTrue(zona.contains("no porto P02"));
+		assertTrue(zona.contains("Não-piratas podem vender mercadorias em demanda por 7 ouros."));
+		assertTrue(zona.contains("Disponível: Demanda de Açúcar"));
+		assertTrue(zona.contains("Pública: Casco reforçado"));
+	}
+
+	@Test
+	void cartaoZonaExibeDemandaModificacaoOcultasUsadasEAusentes() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		JsonObject oculta = JsonObject.builder().put("revelada", false).put("viradaParaBaixo", true).build();
+		painel.atualizar(payloadZona(oculta, oculta, false));
+		String zonaOculta = painel.cartasJogador().textoZona();
+		assertTrue(zonaOculta.contains("Demanda: Presente, virada para baixo (oculta)."));
+		assertTrue(zonaOculta.contains("Modificação à venda: Oculta, virada para baixo."));
+
+		JsonObject vazia = JsonObject.builder().put("revelada", true).put("viradaParaBaixo", false).build();
+		painel.atualizar(payloadZona(vazia, vazia, false));
+		String zonaVazia = painel.cartasJogador().textoZona();
+		assertTrue(zonaVazia.contains("Sem demanda disponível"));
+		assertTrue(zonaVazia.contains("Nenhuma modificação disponível para venda."));
+
+		painel.atualizar(payloadZona(oculta, oculta, true));
+		assertTrue(painel.cartasJogador().textoZona().contains("Já usada neste turno"));
+	}
+
+	@Test
+	void zonaSubstituiAbasDeAcoesPorPadraoEPermiteAbrirPainelDeAcoes() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadZona(JsonObject.builder().put("revelada", false).build(),
+				JsonObject.builder().put("revelada", false).build(), false));
+		assertTrue(painel.zonaVisivel(), "card da zona é exibido onde ficavam as abas");
+		JButton abrir = achar(painel, JButton.class, "Abrir ações da partida");
+		assertNotNull(abrir);
+		abrir.doClick();
+		assertFalse(painel.zonaVisivel());
+		JButton voltar = achar(painel, JButton.class, "← Zona atual");
+		assertNotNull(voltar);
+		voltar.doClick();
+		assertTrue(painel.zonaVisivel());
 	}
 }

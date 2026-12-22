@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
+import javax.swing.Icon;
+
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonObject;
@@ -64,6 +66,38 @@ class ArtesMermarTest {
 		assertTrue(galeaoVermelho.getWidth() > escunaVermelha.getWidth(),
 				"Galeão deve ser maior que Escuna no recorte");
 		assertNull(ArtesMermar.navio(0, "Man-o-War"));
+	}
+
+	@Test
+	void tokenDeCargaRecortaCirculoDaFolhaDeArte() {
+		assertArrayEquals(new int[] { 0, 3 }, ArtesMermar.posicaoTokenCarga("AÇÚCAR"));
+		assertArrayEquals(new int[] { 1, 3 }, ArtesMermar.posicaoTokenCarga("Tecidos"));
+		assertArrayEquals(new int[] { 1, 0 }, ArtesMermar.posicaoTokenCarga("run"));
+		assertNull(ArtesMermar.posicaoTokenCarga("COMIDA"));
+
+		BufferedImage acucar = ArtesMermar.tokenCarga("ACUCAR");
+		BufferedImage rum = ArtesMermar.tokenCarga("RUM");
+		assertNotNull(acucar);
+		assertNotNull(rum);
+		assertEquals(187, acucar.getWidth());
+		assertEquals(187, acucar.getHeight());
+		assertEquals(0, acucar.getRGB(0, 0) >>> 24, "canto do token deve ser transparente");
+		assertTrue((acucar.getRGB(93, 93) >>> 24) > 0, "centro do token deve ser opaco");
+		assertTrue(diferentes(acucar, rum), "mercadorias distintas devem gerar tokens distintos");
+		assertNull(ArtesMermar.tokenCarga("COMIDA"));
+	}
+
+	@Test
+	void nomeEIcioneDaCargaUsamTokenOuReserva() {
+		assertEquals("Açúcar", TokensCarga.nome("ACUCAR"));
+		assertEquals("Tecidos", TokensCarga.nome("TECIDOS"));
+		assertEquals("Rum", TokensCarga.nome("Rum"));
+		assertNotNull(TokensCarga.icone("ACUCAR", 22));
+		assertEquals(22, TokensCarga.icone("ACUCAR", 22).getIconWidth());
+		assertNotNull(TokensCarga.icone("COMIDA", 22), "mercadoria sem token usa selo de reserva");
+		Icon desconhecida = TokensCarga.icone("", 22);
+		assertNotNull(desconhecida, "carga sem mercadoria conhecida ainda exibe selo de reserva");
+		assertEquals(22, desconhecida.getIconWidth());
 	}
 
 	@Test

@@ -139,14 +139,14 @@ class CatalogoSessao03Test {
 	}
 
 	@Test
-	void cargaParcialDeCargaMdMantemSessentaEQuatroCartasEBlockEfeitos() {
+	void cargaDeCargaMdMantemSessentaEQuatroCartasEBlockEfeitos() {
 		Catalogo catalogo = Catalogo.carregar();
 		List<Carta> cargas = catalogo.cartas(TipoCarta.CARGA);
 		assertEquals(64, cargas.size());
 
 		long explicitas = cargas.stream().filter(carta -> !carta.id().contains("PLACEHOLDER")).count();
-		assertEquals(17, explicitas, "carga.md traz 17 cartas do inventário parcial");
-		assertEquals(47, cargas.size() - explicitas);
+		assertEquals(64, explicitas, "carga.md traz as 64 cartas do inventário");
+		assertEquals(0, cargas.size() - explicitas);
 
 		Carta comidaFuga = cargas.get(0);
 		assertEquals("CARTA-CARGA-01", comidaFuga.id());
@@ -173,11 +173,31 @@ class CatalogoSessao03Test {
 		assertEquals(1, tecidos.detalhes().saqueOuro());
 		assertEquals(1, tecidos.detalhes().impacto(LocalImpacto.MASTROS));
 
+		Carta tecidosCasco = cargas.get(18);
+		assertEquals("CARTA-CARGA-19", tecidosCasco.id());
+		assertEquals("TECIDOS", catalogo.mercadoriaDaCarta(tecidosCasco.id()).orElse(""));
+		assertEquals(3, tecidosCasco.detalhes().saqueOuro());
+		assertEquals(1, tecidosCasco.detalhes().impacto(LocalImpacto.CASCO));
+
+		Carta rum = cargas.get(24);
+		assertEquals("CARTA-CARGA-25", rum.id());
+		assertEquals("RUM", catalogo.mercadoriaDaCarta(rum.id()).orElse(""));
+		assertEquals(1, rum.detalhes().saqueOuro());
+		assertEquals(1, rum.detalhes().impacto(LocalImpacto.CASCO));
+
+		Carta acucarCanhoes = cargas.get(56);
+		assertEquals("CARTA-CARGA-57", acucarCanhoes.id());
+		assertEquals("ACUCAR", catalogo.mercadoriaDaCarta(acucarCanhoes.id()).orElse(""));
+		assertEquals(1, acucarCanhoes.detalhes().saqueOuro());
+		assertEquals(1, acucarCanhoes.detalhes().impacto(LocalImpacto.CANHOES));
+
 		for (Carta carta : cargas) {
 			assertTrue(carta.placeholder(), "carta de carga segue placeholder");
 			assertFalse(carta.efeitoResolvido());
 			assertFalse(carta.detalhes().possuiEfeitoConfirmado(),
 					"carga sem confirmação continua bloqueada para ataque mercante");
+			assertTrue(catalogo.mercadoriaDaCarta(carta.id()).isPresent(),
+					"toda carga do inventário tem mercadoria classificada: " + carta.id());
 		}
 
 		List<Ficha> demandas = catalogo.fichas(TipoFicha.DEMANDA);

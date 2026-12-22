@@ -541,11 +541,11 @@ public final class Tabuleiro {
 		return modificacoesReveladas.contains(portoId);
 	}
 
-	/** Troca a ficha de demanda do porto; a nova ficha começa virada para baixo. */
+	/** Troca a ficha de demanda do porto; a ficha reposta entra sempre virada para cima (pública). */
 	public synchronized void substituirDemanda(String portoId, Ficha novaDemanda) {
 		Porto porto = exigirPorto(portoId);
 		substituirPorto(porto, porto.comDemanda(novaDemanda));
-		demandasReveladas.remove(portoId);
+		demandasReveladas.add(portoId);
 	}
 
 	private void substituirPorto(Porto antigo, Porto novo) {

@@ -13,7 +13,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.ListCellRenderer;
 
 import org.junit.jupiter.api.Test;
 
@@ -74,9 +76,13 @@ class PainelAcaoPortoModalTest {
 					.put("compraEmAndamento", false)
 					.put("vendasBloqueadas", false)
 					.put("atividadesUtilizadas", JsonArray.empty())
-					.put("oferta", JsonArray.of(JsonObject.builder()
-							.put("id", "OFERTA-1").put("mercadoria", "Açúcar")
-							.put("quantidadeNaOferta", BigDecimal.ONE).build()))
+					.put("oferta", JsonArray.of(
+							JsonObject.builder()
+									.put("id", "OFERTA-1").put("mercadoria", "Açúcar")
+									.put("quantidadeNaOferta", BigDecimal.ONE).build(),
+							JsonObject.builder()
+									.put("id", "OFERTA-2").put("mercadoria", "")
+									.put("quantidadeNaOferta", BigDecimal.valueOf(4)).build()))
 					.build());
 		}
 		return JsonObject.builder()
@@ -140,6 +146,7 @@ class PainelAcaoPortoModalTest {
 	}
 
 	@Test
+	@SuppressWarnings({ "unchecked", "rawtypes" })
 	void venderSelecionaCargaEEnviaComandoVender() {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
 		PainelAcaoPortoModal painel = new PainelAcaoPortoModal(Catalogo.carregar(), enviados::add,
@@ -150,6 +157,12 @@ class PainelAcaoPortoModalTest {
 		assertNotNull(cargoList);
 		assertEquals(1, cargoList.getModel().getSize());
 		cargoList.setSelectedIndex(0);
+		ListCellRenderer rendererCarga = cargoList.getCellRenderer();
+		Component celulaCarga = rendererCarga.getListCellRendererComponent(cargoList,
+				cargoList.getModel().getElementAt(0), 0, false, false);
+		assertTrue(celulaCarga instanceof JLabel);
+		assertTrue(((JLabel) celulaCarga).getText().contains("Rum"));
+		assertNotNull(((JLabel) celulaCarga).getIcon(), "carga deve exibir o token da mercadoria");
 		JButton vender = achar(painel, JButton.class, "Vender selecionadas");
 		assertNotNull(vender);
 		assertTrue(vender.isEnabled());
@@ -161,6 +174,7 @@ class PainelAcaoPortoModalTest {
 	}
 
 	@Test
+	@SuppressWarnings({ "unchecked", "rawtypes" })
 	void comprarConsultaOfertaEDepoisEnviaCargasSelecionadas() {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
 		PainelAcaoPortoModal painel = new PainelAcaoPortoModal(Catalogo.carregar(), enviados::add,
@@ -182,8 +196,20 @@ class PainelAcaoPortoModalTest {
 		painel.atualizar(payloadPorto(true, "J1"));
 		JList<?> ofertaList = achar(painel, JList.class, "ofertaListModal");
 		assertNotNull(ofertaList);
-		assertEquals(1, ofertaList.getModel().getSize());
+		assertEquals(2, ofertaList.getModel().getSize());
 		assertTrue(comprar.isEnabled());
+		ListCellRenderer rendererOferta = ofertaList.getCellRenderer();
+		Component celulaOferta = rendererOferta.getListCellRendererComponent(ofertaList,
+				ofertaList.getModel().getElementAt(0), 0, false, false);
+		assertTrue(celulaOferta instanceof JLabel);
+		assertTrue(((JLabel) celulaOferta).getText().contains("Açúcar"));
+		assertNotNull(((JLabel) celulaOferta).getIcon(), "oferta deve exibir o token da mercadoria");
+		Component celulaSemMercadoria = rendererOferta.getListCellRendererComponent(ofertaList,
+				ofertaList.getModel().getElementAt(1), 1, false, false);
+		assertTrue(celulaSemMercadoria instanceof JLabel);
+		assertTrue(((JLabel) celulaSemMercadoria).getText().contains("Carga ?"));
+		assertNotNull(((JLabel) celulaSemMercadoria).getIcon(),
+				"carga sem mercadoria conhecida ainda exibe o token de reserva");
 		ofertaList.setSelectedIndex(0);
 		comprar.doClick();
 		JsonObject compra = aguardarComando(enviados,

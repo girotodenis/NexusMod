@@ -3,6 +3,7 @@ package com.dsg.nexusmod.mermar;
 import java.awt.BorderLayout;
 
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.json.JsonObject;
@@ -38,7 +39,12 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 	MermarAcoesController(MermarEstadoJogo estado, AcoesPanel acoesPanel) {
 		this.estado = estado;
 		this.acoesPanel = acoesPanel;
-		panel.add(acoesPanel, BorderLayout.CENTER);
+		JScrollPane rolagem = new JScrollPane(acoesPanel);
+		rolagem.setBorder(null);
+		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		rolagem.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+		rolagem.getVerticalScrollBar().setUnitIncrement(16);
+		panel.add(rolagem, BorderLayout.CENTER);
 	}
 
 	@Override

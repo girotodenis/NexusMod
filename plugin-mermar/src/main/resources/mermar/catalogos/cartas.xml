@@ -4,8 +4,8 @@
   As quantidades oficiais vêm do manual (p. 2). Nenhum texto ou efeito real foi
   incorporado como conferido; cada família contém um exemplo placeholder e o
   Catalogo gera os itens faltantes como placeholders identificados.
-  Sessão 03: a família CARGA recebeu o inventário parcial de carga.md (17 de
-  64 cartas) ainda marcado como placeholder; MODIFICACAO (CM-09) e
+  Sessão 03: a família CARGA recebeu o inventário de carga.md (64 de 64
+  cartas) ainda marcado como placeholder; MODIFICACAO (CM-09) e
   ARMA_ESPECIAL (CM-10) permanecem sem classificação confirmada.
   Sessão 04: GLORIA (70), MISSAO (25) e RUMOR (25) foram transcritas de
   gloria.md, missoes.md e rumores.md como placeholders com metadados não
@@ -1442,115 +1442,396 @@
 	</familia>
 	<familia tipo="CARGA" quantidade-oficial="64" data-placeholder="true">
 		<!--
-		  CM-08: inventário PARCIAL recebido em docs/plano-plugin-mermar/plano-jogo/carga.md
-		  (17 de 64 cartas; restante gerado como placeholder identificado). Cada linha
-		  da fonte traz mercadoria - valor de saque (1..5) - ícone (fuga ou local de
-		  impacto). O valor de saque é o "Plunder Value" da carta; o ícone de fuga
-		  soma 1 e o ícone de impacto causa 1 ponto no local indicado. Como o
-		  inventário está incompleto e a conferência/direitos seguem pendentes,
-		  todos os itens permanecem data-placeholder="true" e detalhes placeholder.
+		  CM-08: inventário das 64 cartas transcrito de docs/plano-plugin-mermar/plano-jogo/carga.md.
+		  Cada linha traz mercadoria - valor de saque (1..5) - ícone (fuga ou local de impacto).
+		  O valor de saque é o "Plunder Value" da carta; o ícone de fuga soma 1 e o ícone de
+		  impacto causa 1 ponto no local indicado. A grafia "casto" da fonte foi transcrita como
+		  impacto em casco. Direitos e confirmação individual seguem pendentes, então todos os
+		  itens permanecem data-placeholder="true" e detalhes placeholder.
 		-->
-		<item id="CARTA-CARGA-01" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-01" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 1; fuga</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="1" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-02" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-02" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 2; fuga</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="2" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-03" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-03" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 3; impacto em mastros</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" impacto-mastros="1" />
 		</item>
-		<item id="CARTA-CARGA-04" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-04" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 3; fuga</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-05" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-05" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 3; impacto em mastros</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" impacto-mastros="1" />
 		</item>
-		<item id="CARTA-CARGA-06" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-06" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 3; impacto em tripulação</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
 		</item>
-		<item id="CARTA-CARGA-07" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-07" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 4; fuga</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="4" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-08" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-08" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de comida — saque 5; fuga</texto>
 			<mercadoria>COMIDA</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="5" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-09" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-09" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 1; impacto em tripulação</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="1" impacto-tripulacao="1" />
 		</item>
-		<item id="CARTA-CARGA-10" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-10" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 2; impacto em mastros</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="2" impacto-mastros="1" />
 		</item>
-		<item id="CARTA-CARGA-11" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-11" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 3; impacto em tripulação</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
 		</item>
-		<item id="CARTA-CARGA-12" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-12" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 3; impacto em tripulação</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
 		</item>
-		<item id="CARTA-CARGA-13" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-13" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 3; fuga</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-14" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-14" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 3; fuga</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-15" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-15" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 4; impacto em casco</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="4" impacto-casco="1" />
 		</item>
-		<item id="CARTA-CARGA-16" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-16" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de especiarias — saque 5; fuga</texto>
 			<mercadoria>ESPECIARIAS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="5" fuga="1" />
 		</item>
-		<item id="CARTA-CARGA-17" data-placeholder="true" fonte="carga.md (inventário parcial provisório)">
+		<item id="CARTA-CARGA-17" data-placeholder="true" fonte="carga.md">
 			<texto>[placeholder] Carga de tecidos — saque 1; impacto em mastros</texto>
 			<mercadoria>TECIDOS</mercadoria>
 			<efeito-resolvido>false</efeito-resolvido>
 			<detalhes placeholder="true" saque-ouro="1" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-18" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 2; fuga</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-19" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 3; impacto em casco</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-20" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 3; impacto em casco</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-21" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 3; fuga</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-22" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 3; fuga</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-23" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 4; fuga</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-24" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tecidos — saque 5; impacto em canhões</texto>
+			<mercadoria>TECIDOS</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" impacto-canhoes="1" />
+		</item>
+		<item id="CARTA-CARGA-25" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 1; impacto em casco</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-26" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 2; impacto em carga</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" impacto-carga="1" />
+		</item>
+		<item id="CARTA-CARGA-27" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 3; fuga</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-28" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 3; fuga</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-29" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 3; impacto em canhões</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-canhoes="1" />
+		</item>
+		<item id="CARTA-CARGA-30" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 3; impacto em carga</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-carga="1" />
+		</item>
+		<item id="CARTA-CARGA-31" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 4; impacto em canhões</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" impacto-canhoes="1" />
+		</item>
+		<item id="CARTA-CARGA-32" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de rum — saque 5; fuga</texto>
+			<mercadoria>RUM</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-33" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 1; fuga</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-34" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 2; impacto em canhões</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" impacto-canhoes="1" />
+		</item>
+		<item id="CARTA-CARGA-35" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 3; impacto em carga</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-carga="1" />
+		</item>
+		<item id="CARTA-CARGA-36" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 3; fuga</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-37" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 3; fuga</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-38" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 3; fuga</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-39" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 4; fuga</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-40" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de tabaco — saque 5; impacto em mastros</texto>
+			<mercadoria>TABACO</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-41" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 1; fuga</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-42" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 2; fuga</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-43" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 3; impacto em mastros</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-44" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 3; impacto em casco</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-45" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 3; impacto em tripulação</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-tripulacao="1" />
+		</item>
+		<item id="CARTA-CARGA-46" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 3; fuga</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-47" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 4; fuga</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-48" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de cacau — saque 5; impacto em carga</texto>
+			<mercadoria>CACAU</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" impacto-carga="1" />
+		</item>
+		<item id="CARTA-CARGA-49" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 1; fuga</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-50" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 2; fuga</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-51" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 3; fuga</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-52" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 3; fuga</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-53" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 3; impacto em canhões</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-canhoes="1" />
+		</item>
+		<item id="CARTA-CARGA-54" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 3; impacto em carga</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-carga="1" />
+		</item>
+		<item id="CARTA-CARGA-55" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 4; impacto em carga</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" impacto-carga="1" />
+		</item>
+		<item id="CARTA-CARGA-56" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de madeira — saque 5; impacto em casco</texto>
+			<mercadoria>MADEIRA</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-57" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 1; impacto em canhões</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="1" impacto-canhoes="1" />
+		</item>
+		<item id="CARTA-CARGA-58" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 2; impacto em tripulação</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="2" impacto-tripulacao="1" />
+		</item>
+		<item id="CARTA-CARGA-59" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 3; fuga</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-60" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 3; fuga</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-61" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 3; impacto em casco</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" impacto-casco="1" />
+		</item>
+		<item id="CARTA-CARGA-62" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 3; fuga</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="3" fuga="1" />
+		</item>
+		<item id="CARTA-CARGA-63" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 4; impacto em mastros</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="4" impacto-mastros="1" />
+		</item>
+		<item id="CARTA-CARGA-64" data-placeholder="true" fonte="carga.md">
+			<texto>[placeholder] Carga de açúcar — saque 5; fuga</texto>
+			<mercadoria>ACUCAR</mercadoria>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" saque-ouro="5" fuga="1" />
 		</item>
 	</familia>
 	<familia tipo="MODIFICACAO" quantidade-oficial="16" data-placeholder="true">

@@ -38,7 +38,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
 | Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`. |
-| Carga | 64 | 17 (`CARTA-CARGA-01..17`, placeholder) + 47 (`CARTA-CARGA-PLACEHOLDER-18..64`) | Inventário parcial de `carga.md` (17 cartas: mercadoria, saque 1..5, ícone fuga/impacto); 47 cartas ainda ausentes, direitos e classificação alinhada às fichas de demanda pendentes. |
+| Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); direitos e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-PLACEHOLDER-01..24`) | Valores e distribuição não conferidos. |
@@ -962,19 +962,19 @@ confirmados continuam bloqueados.
 - **Bloqueios mantidos:** correspondência das 20 cartas com o jogo base,
   miniaturas e direitos (CM-14).
 
-### CM-08 — Cartas de carga (inventário parcial)
+### CM-08 — Cartas de carga (inventário completo)
 
-- [carga.md](plano-jogo/carga.md) trouxe 17 das 64 cartas (`mercadoria - valor
-  de saque 1..5 - ícone`). As 17 foram transcritas como `CARTA-CARGA-01..17`
-  placeholder, com mercadoria (`COMIDA`, `ESPECIARIAS`, `TECIDOS`), `saque-ouro`
-  e o ícone correspondente (fuga soma 1; impacto em casco/mastros/tripulação
-  vale 1). As 47 cartas restantes continuam geradas como
-  `CARTA-CARGA-PLACEHOLDER-18..64`.
+- [carga.md](plano-jogo/carga.md) traz as 64 cartas (`mercadoria - valor de
+  saque 1..5 - ícone`), todas transcritas como `CARTA-CARGA-01..64` placeholder,
+  com mercadoria (`COMIDA`, `ESPECIARIAS`, `TECIDOS`, `RUM`, `TABACO`, `CACAU`,
+  `MADEIRA`, `ACUCAR`), `saque-ouro` e o ícone correspondente (fuga soma 1;
+  impacto em casco/mastros/carga/tripulação/canhões vale 1). A grafia `casto`
+  da fonte foi transcrita como impacto em casco.
 - Todas seguem `data-placeholder="true"` e `detalhes placeholder="true"`; o
   ataque mercante continua bloqueado com `EFEITO_PLACEHOLDER` para qualquer
   carta não confirmada.
-- **Bloqueios mantidos:** inventário integral das 64 cartas, alinhamento das
-  mercadorias às fichas de demanda (CM-11) e direitos (CM-14).
+- **Bloqueios mantidos:** alinhamento das mercadorias às fichas de demanda
+  (CM-11) e direitos (CM-14).
 
 ### CM-09, CM-10 e CM-11 — Modificações, armas e demandas
 
@@ -993,7 +993,8 @@ confirmados continuam bloqueados.
 - **IM-05/IM-06/IM-10/IM-11:** decisões continuam bloqueadas na S00; os padrões
   atuais (`PoliticaRevelacaoPorto`, `PoliticaDescarteCarga`, `PoliticaTrocaNavio`,
   `PoliticaTripulantesPerdidos`) e os testes das hipóteses foram preservados.
-- **IM-07:** classificação de carga ficou parcial (17 cartas); regra de
+- **IM-07:** classificação de carga completa (64 cartas de `carga.md`); a compra
+  no porto não pode ultrapassar a capacidade disponível do navio; regra de
   esgotamento da reserva de demanda segue a implementação existente (porto sem
   demanda), ainda sujeita a DR-04; testes de comércio com fixture continuam
   verdes.

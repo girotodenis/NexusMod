@@ -237,11 +237,12 @@ class CatalogoMetadadosTest {
 		assertTrue(modificacaoPlaceholder.placeholder());
 		assertTrue(real.tipoModificacaoDaCarta(modificacaoPlaceholder.id()).isEmpty(),
 				"modificação sem classificação confirmada continua sujeita a MODIFICACAO_PENDENTE");
-		Carta cargaSemClassificacao = real.cartas(TipoCarta.CARGA).stream()
-				.filter(carta -> carta.id().contains("PLACEHOLDER")).findFirst().orElseThrow();
-		assertFalse(real.mercadoriaDaCarta(cargaSemClassificacao.id()).isPresent(),
-				"carga fora do inventário parcial permanece sem classificação");
-		assertFalse(cargaSemClassificacao.detalhes().possuiEfeitoConfirmado());
+		Carta cargaClassificada = real.cartas(TipoCarta.CARGA).get(63);
+		assertEquals("CARTA-CARGA-64", cargaClassificada.id());
+		assertTrue(real.mercadoriaDaCarta(cargaClassificada.id()).isPresent(),
+				"inventário completo de carga.md classifica as 64 cartas");
+		assertTrue(cargaClassificada.placeholder());
+		assertFalse(cargaClassificada.detalhes().possuiEfeitoConfirmado());
 	}
 
 	@Test
