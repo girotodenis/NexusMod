@@ -97,3 +97,21 @@ metadados transcritos, implementando os tipos de conclusão ainda ausentes.
   dedicado e mensagem de erro clara para os ainda não implementados.
 - Missão sem dados estruturados continua retornando `EFEITO_PLACEHOLDER`.
 - `MissaoTest` existente permanece verde.
+
+## Validação e commit local
+
+Após concluir a implementação:
+
+1. Rodar os testes específicos da família:
+   `mvn -pl plugin-mermar -Dtest=MissaoTest,CatalogoSessao04Test,PreparacaoTest test`
+2. Rodar a suíte do plugin:
+   `mvn -pl plugin-mermar test`
+   - registrar falhas pré-existentes não relacionadas (por exemplo, divergências
+     conhecidas de coordenadas do mapa) sem tentar corrigi-las neste trabalho;
+   - não considerar a família concluída se houver falha nova causada pela
+     mudança.
+3. Revisar `git status` e o diff para garantir que somente os arquivos desta
+   família foram adicionados, sem misturar alterações não relacionadas.
+4. Com os testes passando, fazer o commit local:
+   `git add <arquivos da família>` e
+   `git commit -m "feat(plugin-mermar): aplicar efeitos provisórios de missão"`.

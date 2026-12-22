@@ -85,3 +85,21 @@ oficiais.
   previstas.
 - Carta sem dados estruturados continua bloqueada com `EFEITO_PLACEHOLDER`.
 - Nenhum teste de comércio/saque existente regride.
+
+## Validação e commit local
+
+Após concluir a implementação:
+
+1. Rodar os testes específicos da família:
+   `mvn -pl plugin-mermar -Dtest=RastreioMercanteTest,ComercioPortoTest,SaqueSucessaoTest,CatalogoSessao03Test test`
+2. Rodar a suíte do plugin:
+   `mvn -pl plugin-mermar test`
+   - registrar falhas pré-existentes não relacionadas (por exemplo, divergências
+     conhecidas de coordenadas do mapa) sem tentar corrigi-las neste trabalho;
+   - não considerar a família concluída se houver falha nova causada pela
+     mudança.
+3. Revisar `git status` e o diff para garantir que somente os arquivos desta
+   família foram adicionados, sem misturar alterações não relacionadas.
+4. Com os testes passando, fazer o commit local:
+   `git add <arquivos da família>` e
+   `git commit -m "feat(plugin-mermar): aplicar efeitos provisórios de carga"`.

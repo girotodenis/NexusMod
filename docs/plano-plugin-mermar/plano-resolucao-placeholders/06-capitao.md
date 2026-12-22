@@ -95,3 +95,21 @@ ambiguidade registrada.
 - As 9 habilidades sem ambiguidade têm efeito aplicado e testes.
 - As 7 pendentes continuam explicitamente bloqueadas sem inventar efeito.
 - Preparação, sucessão e partidas existentes não regridem.
+
+## Validação e commit local
+
+Após concluir a implementação:
+
+1. Rodar os testes específicos da família:
+   `mvn -pl plugin-mermar -Dtest=CatalogoSessao03Test,PreparacaoTest,CombateRegrasTest test`
+2. Rodar a suíte do plugin:
+   `mvn -pl plugin-mermar test`
+   - registrar falhas pré-existentes não relacionadas (por exemplo, divergências
+     conhecidas de coordenadas do mapa) sem tentar corrigi-las neste trabalho;
+   - não considerar a família concluída se houver falha nova causada pela
+     mudança.
+3. Revisar `git status` e o diff para garantir que somente os arquivos desta
+   família foram adicionados, sem misturar alterações não relacionadas.
+4. Com os testes passando, fazer o commit local:
+   `git add <arquivos da família>` e
+   `git commit -m "feat(plugin-mermar): aplicar habilidades provisórias de capitão"`.

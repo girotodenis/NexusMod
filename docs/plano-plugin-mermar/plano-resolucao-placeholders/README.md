@@ -60,6 +60,22 @@ marcado como placeholder em regras jogáveis, preservando:
 6. **Arte dos NPCs no mapa** (`13-arte-npc-mapa.md`): pode ser feita em paralelo
    à transcrição, pois depende da visão pública `npcs` já existente.
 
+## Validação e commit local
+
+Ao concluir cada família:
+
+1. rodar os testes específicos indicados no plano da família;
+2. rodar `mvn -pl plugin-mermar test` e registrar no relatório qualquer falha
+   pré-existente não relacionada;
+3. revisar `git status`/diff para não misturar trabalhos de famílias diferentes;
+4. com os testes verdes, criar um commit local somente com os arquivos da
+   família, usando uma mensagem no padrão
+   `feat(plugin-mermar): <resumo da família>` (ou `chore` quando for apenas
+   estruturação/documentação de catálogo).
+
+Cada plano individual repete os testes sugeridos e a mensagem de commit
+recomendada.
+
 ## Convenções de teste
 
 - Testes de domínio devem preferir fixtures determinísticas existentes

@@ -86,3 +86,21 @@ venda e uso em combate conforme os três tipos já modelados.
   registradas.
 - Compra/venda/uso funcionam nos testes determinísticos.
 - Arma sem classificação continua rejeitada com código explícito.
+
+## Validação e commit local
+
+Após concluir a implementação:
+
+1. Rodar os testes específicos da família:
+   `mvn -pl plugin-mermar -Dtest=EstaleiroTest,CombateNavalTest,CombateRegrasTest,CatalogoSessao03Test test`
+2. Rodar a suíte do plugin:
+   `mvn -pl plugin-mermar test`
+   - registrar falhas pré-existentes não relacionadas (por exemplo, divergências
+     conhecidas de coordenadas do mapa) sem tentar corrigi-las neste trabalho;
+   - não considerar a família concluída se houver falha nova causada pela
+     mudança.
+3. Revisar `git status` e o diff para garantir que somente os arquivos desta
+   família foram adicionados, sem misturar alterações não relacionadas.
+4. Com os testes passando, fazer o commit local:
+   `git add <arquivos da família>` e
+   `git commit -m "feat(plugin-mermar): estruturar e aplicar armas especiais provisórias"`.

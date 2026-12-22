@@ -84,3 +84,21 @@ de recompensa já implementada.
 - `Tabuleiro` deixa de marcar a trilha como placeholder quando todas as fichas
   tiverem dados mínimos.
 - Testes de recompensa, perdão e portos proibidos permanecem verdes.
+
+## Validação e commit local
+
+Após concluir a implementação:
+
+1. Rodar os testes específicos da família:
+   `mvn -pl plugin-mermar -Dtest=RecompensaPremioTest,CatalogoSessao05Test,TabuleiroTest,MovimentoTest,EventoNpcTest test`
+2. Rodar a suíte do plugin:
+   `mvn -pl plugin-mermar test`
+   - registrar falhas pré-existentes não relacionadas (por exemplo, divergências
+     conhecidas de coordenadas do mapa) sem tentar corrigi-las neste trabalho;
+   - não considerar a família concluída se houver falha nova causada pela
+     mudança.
+3. Revisar `git status` e o diff para garantir que somente os arquivos desta
+   família foram adicionados, sem misturar alterações não relacionadas.
+4. Com os testes passando, fazer o commit local:
+   `git add <arquivos da família>` e
+   `git commit -m "feat(plugin-mermar): estruturar fichas de recompensa provisórias"`.

@@ -84,3 +84,21 @@ confirmação (miniaturas, correspondência individual das cartas e direitos).
   fixos duplicados.
 - `placeholder` do navio é preservado em derivados e refletido na UI.
 - Nenhuma regressão em compra, captura, sucessão ou modificações.
+
+## Validação e commit local
+
+Após concluir a implementação:
+
+1. Rodar os testes específicos da família:
+   `mvn -pl plugin-mermar -Dtest=CatalogoSessao03Test,EstaleiroTest,CombateNavalTest,SaqueSucessaoTest test`
+2. Rodar a suíte do plugin:
+   `mvn -pl plugin-mermar test`
+   - registrar falhas pré-existentes não relacionadas (por exemplo, divergências
+     conhecidas de coordenadas do mapa) sem tentar corrigi-las neste trabalho;
+   - não considerar a família concluída se houver falha nova causada pela
+     mudança.
+3. Revisar `git status` e o diff para garantir que somente os arquivos desta
+   família foram adicionados, sem misturar alterações não relacionadas.
+4. Com os testes passando, fazer o commit local:
+   `git add <arquivos da família>` e
+   `git commit -m "chore(plugin-mermar): formalizar uso provisório dos navios"`.
