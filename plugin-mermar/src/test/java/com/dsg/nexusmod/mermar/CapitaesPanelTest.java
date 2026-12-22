@@ -205,6 +205,17 @@ class CapitaesPanelTest {
 	}
 
 	@Test
+	void cartoesDistinguemHabilidadeProvisoriaDePendente() {
+		Catalogo catalogo = Catalogo.carregar();
+		CapitaesPanel painel = new CapitaesPanel(catalogo);
+
+		assertEquals("Provisória aplicada", painel.statusHabilidadeDoCapitao("CAP-01"));
+		assertEquals("Provisória aplicada", painel.statusHabilidadeDoCapitao("CAP-14"));
+		assertEquals("Pendente", painel.statusHabilidadeDoCapitao("CAP-07"));
+		assertEquals("Pendente", painel.statusHabilidadeDoCapitao("CAP-16"));
+	}
+
+	@Test
 	void pintaOsCartoesEmJogoEEsmaecidosSemErro() {
 		Catalogo catalogo = Catalogo.carregar();
 		CapitaesPanel painel = new CapitaesPanel(catalogo);

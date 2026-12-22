@@ -32,7 +32,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 
 | Família | Quantidade oficial (manual p. 2) | Itens placeholder gerados | Situação / bloqueio |
 | --- | ---: | ---: | --- |
-| Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório explícito de teste, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
+| Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); 9 habilidades com metadados suficientes aplicadas provisoriamente pelos parâmetros, 7 habilidades ambíguas (`confirmacao-pendente`) bloqueadas e conferência/direitos pendentes. No perfil provisório explícito de teste, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
 | Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-01..16` e `CARTA-NPC-01..18`, placeholder) | Transcrição provisória de `eventos.md` (16 eventos com ativações ordenadas, momento e parâmetros como intensidade 1–5, 4 fichas e San Juan `P08`; 18 NPCs com capitão, embarcação, zona e atributos); efeitos, tempos, pilha/retorno, N05/N09 e direitos pendentes. |
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas e `confirmacao-pendente`); efeitos provisórios `NAVEGAR_PERFEITAMENTE`, `PERDOAR`, `MALANDRAGEM` e `ATIVIDADE_NAVAL` aplicados pelos metadados, especialistas contratáveis com dados estruturados e demais efeitos/ambiguidades pendentes. |
@@ -340,11 +340,23 @@ duplicar a família.
   fim do turno, exceto G63 com pendência impressa; comissário de bordo é imune
   a `MALANDRAGEM`), e o restante aguarda confirmação e ganchos de combate. O
   destino da carta em caso de desistência/sem ouro permanece disponível.
+- **Habilidades de capitão:** `HabilidadeCapitao.EfeitoProvisorio` registra os
+  9 códigos com parâmetros obrigatórios (`CAP-01`, `CAP-02`, `CAP-03`, `CAP-04`,
+  `CAP-05`, `CAP-06`, `CAP-10`, `CAP-11` e `CAP-14`), aplicados mesmo com o selo
+  placeholder: modificação por 1 ouro, carga adicional + munições iniciais,
+  reparo gratuito em porto inglês, ouro enterrado em portos adicionais, dado
+  extra de Navegação contra não piratas (incluindo ataque mercante), troca do
+  local de impacto recebido e evitação de impacto pirata (uma vez por batalha,
+  com decisões privadas), duas cartas de glória iniciais sem limite de mão e
+  imunidade a tempestades. As 7 habilidades com `confirmacao-pendente`
+  continuam bloqueadas; o catálogo segue `confirmado="false"` e
+  `bloqueada()==true`. `CapitaesPanel`, `CartasJogadorPanel` e
+  `InformacoesPanel` distinguem `Provisória aplicada` de `pendente`.
 - **Bloqueios mantidos:** distribuição oficial das cartas de especialista,
   efeitos individuais restantes das 54 cartas de glória, 25 missões e 25
   rumores (combate, especialista e efeitos reativos), gatilhos/janelas
-  reativas, limites especiais (ex.: Navio fantasma) e conteúdo autorizado para
-  nomes/textos continuam pendentes de conferência.
+  reativas, limites especiais (ex.: Navio fantasma), 7 habilidades de capitão
+  e conteúdo autorizado para nomes/textos continuam pendentes de conferência.
 
 ## Rastreio, mercantes, recompensas e prêmios (fase 09)
 
@@ -462,9 +474,9 @@ duplicar a família.
   - `TEMPESTADE`: intensidade vem do parâmetro confirmado; capitão no mar no
     início do turno tem uma ação a menos e, ao terminar o turno fora de porto,
     sofre a intensidade menos os sucessos de Navegação em impactos sorteados
-    uniformemente entre os quatro locais. Imunidades dependem da família 06
-    (`CAP-14` `IGNORAR_TEMPESTADES`); a localização aleatória oficial segue
-    pendente.
+    uniformemente entre os quatro locais. `CAP-14` (`IGNORAR_TEMPESTADES`)
+    ignora a redução de ação e os impactos pela habilidade provisória de
+    capitão; a localização aleatória oficial segue pendente.
 - **NPCs:** `Npc` é limitado a um naval por nação e a uma escuna e uma fragata
   piratas; entradas/substituições empilham o capitão anterior (`pilhaNpc`) e o
   retorno após derrota usa a zona preservada como padrão provisório. Cartas de
@@ -975,10 +987,13 @@ confirmados continuam bloqueados.
   zona/porto; ausente/`DESCONHECIDA` permanece `DESCONHECIDA` quando o porto não
   tem nacionalidade.
 - As 16 habilidades foram modeladas em `HabilidadeCapitao` (`codigo` +
-  `<parametro>` + `confirmado="false"`), sem texto livre executável e sem
-  gancho de efeito; as 7 habilidades ambíguas (Sikuma, Gaspar de Rivera,
-  Frederico de Silva, Alexandre Villon, Nicolas Jaurés, Percival Whitewood e
-  Thomas Nelson) trazem o parâmetro `confirmacao-pendente`.
+  `<parametro>` + `confirmado="false"`), sem texto livre executável; as 7
+  habilidades ambíguas (Sikuma, Gaspar de Rivera, Frederico de Silva, Alexandre
+  Villon, Nicolas Jaurés, Percival Whitewood e Thomas Nelson) trazem o
+  parâmetro `confirmacao-pendente` e seguem bloqueadas. As 9 restantes têm
+  efeito provisório registrado em `EfeitoProvisorio` e são aplicadas pela
+  `Partida`/`Preparacao` conforme os parâmetros (ver bullet “Habilidades de
+  capitão” na seção da fase 08).
 - `Catalogo.carregarProvisorio()` preserva as perícias provisórias de
   `capitaes.md` e só aplica 2/2/2/2 a capitães placeholder ainda sem perícias.
 - **Bloqueios mantidos:** conferência visual/autorizada, direitos (CM-14) e

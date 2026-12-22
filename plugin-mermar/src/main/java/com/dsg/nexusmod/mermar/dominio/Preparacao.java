@@ -345,11 +345,16 @@ public final class Preparacao {
 			TipoNavio tipo = escolhas.get(jogador);
 			navios.put(jogador, NaviosIniciais.criar("NAVIO-" + jogador, tipo, catalogo));
 			List<Carta> deckGloria = baralhosCartas.get(TipoCarta.GLORIA);
-			if (deckGloria.isEmpty()) {
+			int quantidadeGloria = quantidadeCartasGloriaIniciais(capitaes.get(jogador));
+			if (deckGloria.size() < quantidadeGloria) {
 				throw new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
 						"Conteúdo insuficiente de cartas de glória para distribuir na preparação");
 			}
-			cartasGloria.put(jogador, new ArrayList<>(List.of(deckGloria.remove(0))));
+			List<Carta> iniciais = new ArrayList<>(quantidadeGloria);
+			for (int i = 0; i < quantidadeGloria; i++) {
+				iniciais.add(deckGloria.remove(0));
+			}
+			cartasGloria.put(jogador, iniciais);
 			ouro.put(jogador, OURO_INICIAL);
 		}
 		int indicePrimeiro = aleatoriedade.proximoInt(jogadores.size());
@@ -522,7 +527,7 @@ public final class Preparacao {
 	}
 
 	private JsonObject capitaoJson(Capitao capitao) {
-		return JsonObject.builder()
+		JsonObject.Builder builder = JsonObject.builder()
 				.put("id", capitao.id())
 				.put("nome", capitao.nome())
 				.put("nacionalidade", capitao.nacionalidade().name())
@@ -534,8 +539,11 @@ public final class Preparacao {
 						.put("influencia", BigDecimal.valueOf(capitao.pericias().influencia()))
 						.build())
 				.put("habilidadeEspecial", capitao.habilidadeEspecial())
-				.put("placeholder", capitao.placeholder())
-				.build();
+				.put("placeholder", capitao.placeholder());
+		if (capitao.habilidade() != null) {
+			builder.put("habilidade", capitao.habilidade().paraJson());
+		}
+		return builder.build();
 	}
 
 	private JsonObject navioJson(Navio navio, PosicaoInicial posicao) {
@@ -903,6 +911,40 @@ public final class Preparacao {
 		Objects.requireNonNull(carta, "carta de glória é obrigatória");
 		List<Carta> mao = cartasGloria.computeIfAbsent(jogadorId, chave -> new ArrayList<>());
 		mao.add(carta);
+	}
+
+	/**
+	 * Distribui as cartas de glória iniciais do capitão atual (duas quando a
+	 * habilidade {@code DUAS_CARTAS_GLORIA_SEM_LIMITE_MAO} se aplica). Usado na
+	 * revelação e na sucessão.
+	 */
+	public synchronized List<Carta> adicionarCartasGloriaIniciais(String jogadorId) {
+		validarJogador(jogadorId);
+		int quantidade = quantidadeCartasGloriaIniciais(capitaes.get(jogadorId));
+		List<Carta> adicionadas = new ArrayList<>(quantidade);
+		for (int i = 0; i < quantidade; i++) {
+			Optional<Carta> carta = comprarCarta(TipoCarta.GLORIA);
+			if (carta.isEmpty()) {
+				break;
+			}
+			adicionadas.add(carta.get());
+		}
+		if (!adicionadas.isEmpty()) {
+			cartasGloria.computeIfAbsent(jogadorId, chave -> new ArrayList<>()).addAll(adicionadas);
+		}
+		return List.copyOf(adicionadas);
+	}
+
+	public static int quantidadeCartasGloriaIniciais(Capitao capitao) {
+		if (capitao == null || capitao.habilidade() == null) {
+			return 1;
+		}
+		HabilidadeCapitao habilidade = capitao.habilidade();
+		if (!habilidade.efeitoProvisorioAplicavel()
+				|| !HabilidadeCapitao.DUAS_CARTAS_GLORIA_SEM_LIMITE_MAO.equals(habilidade.codigo())) {
+			return 1;
+		}
+		return Math.max(1, habilidade.parametroInteiro("cartasGloriaIniciais", 2));
 	}
 
 	/** Remove todas as cartas de glória da mão, devolvendo-as para descarte ou saque. */

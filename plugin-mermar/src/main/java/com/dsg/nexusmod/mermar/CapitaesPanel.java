@@ -41,6 +41,7 @@ import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Capitao;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.HabilidadeCapitao;
 import com.dsg.nexusmod.mermar.dominio.Nacao;
 import com.dsg.nexusmod.mermar.dominio.Pericias;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
@@ -380,6 +381,11 @@ final class CapitaesPanel extends JPanel implements Scrollable {
 		return cartao == null ? "" : cartao.cacadoPor;
 	}
 
+	String statusHabilidadeDoCapitao(String capitaoId) {
+		CardCapitao cartao = cartoes.get(capitaoId);
+		return cartao == null ? "" : cartao.statusHabilidade;
+	}
+
 	String textoResumo() {
 		return resumoLabel.getText();
 	}
@@ -425,6 +431,7 @@ final class CapitaesPanel extends JPanel implements Scrollable {
 		private String nomeJogador;
 		private String situacaoPirata = "";
 		private String cacadoPor = "";
+		private String statusHabilidade = "";
 
 		CardCapitao(Catalogo catalogo, Capitao capitao) {
 			this.capitaoId = capitao.id();
@@ -491,6 +498,21 @@ final class CapitaesPanel extends JPanel implements Scrollable {
 					p.texto());
 			habilidade.setAlignmentX(Component.LEFT_ALIGNMENT);
 			caixa.add(habilidade);
+			HabilidadeCapitao habilidadeCapitao = capitao.habilidade();
+			if (habilidadeCapitao != null) {
+				boolean aplicavel = habilidadeCapitao.efeitoProvisorioAplicavel();
+				statusHabilidade = aplicavel ? "Provisória aplicada" : "Pendente";
+				JLabel statusLabel = new JLabel(statusHabilidade);
+				statusLabel.setFont(fonteBase(Font.BOLD, 9.5f));
+				statusLabel.setForeground(aplicavel ? p.ouro() : p.suave());
+				statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+				String motivo = habilidadeCapitao.motivoPlaceholder();
+				if (!motivo.isEmpty()) {
+					statusLabel.setToolTipText(motivo);
+				}
+				caixa.add(Box.createVerticalStrut(2));
+				caixa.add(statusLabel);
+			}
 			corpo.add(caixa);
 			add(corpo, BorderLayout.CENTER);
 		}

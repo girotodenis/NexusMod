@@ -305,6 +305,22 @@ final class InformacoesPanel extends JPanel {
 				texto.append("\n  → ").append(detalheEvento);
 			}
 		}
+		JsonObject capitaoPrivado = privada.getObject("recursos")
+				.flatMap(recursos -> recursos.getObject("capitao"))
+				.orElse(null);
+		if (capitaoPrivado != null) {
+			JsonObject habilidade = capitaoPrivado.getObject("habilidade").orElse(null);
+			if (habilidade != null) {
+				String codigo = habilidade.getString("codigo").orElse("");
+				boolean aplicavel = habilidade.getBoolean("provisoriaAplicavel").orElse(false);
+				texto.append("\nHabilidade do capitão: ").append(codigo.isBlank() ? "—" : codigo)
+						.append(aplicavel ? " (provisória aplicada)" : " (pendente)");
+				String motivo = habilidade.getString("motivoPlaceholder").orElse("");
+				if (!aplicavel && !motivo.isBlank()) {
+					texto.append(" — ").append(motivo);
+				}
+			}
+		}
 		String motivoEncerramento = publica.getString("motivoEncerramento").orElse("");
 		if (!motivoEncerramento.isBlank()) {
 			texto.append("\nEncerrada: ").append(motivoEncerramento);

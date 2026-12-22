@@ -107,6 +107,46 @@ class InformacoesPanelTest {
 	}
 
 	@Test
+	void indicadoresExibemHabilidadeProvisoriaOuPendenteDoCapitao() {
+		Partida partida = partidaRevelada();
+		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();
+
+		JsonObject aplicavel = JsonObject.builder()
+				.put("recursos", JsonObject.builder()
+						.put("capitao", JsonObject.builder()
+								.put("habilidade", JsonObject.builder()
+										.put("codigo", "MODIFICACOES_POR_UM_OURO")
+										.put("provisoriaAplicavel", true)
+										.put("status", "PROVISORIA_APLICADA")
+										.build())
+								.build())
+						.build())
+				.build();
+		InformacoesPanel painelAplicavel = new InformacoesPanel();
+		painelAplicavel.atualizar(publica, aplicavel, null);
+		assertTrue(painelAplicavel.textoIndicadores()
+				.contains("Habilidade do capitão: MODIFICACOES_POR_UM_OURO (provisória aplicada)"));
+
+		JsonObject pendente = JsonObject.builder()
+				.put("recursos", JsonObject.builder()
+						.put("capitao", JsonObject.builder()
+								.put("habilidade", JsonObject.builder()
+										.put("codigo", "CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL")
+										.put("provisoriaAplicavel", false)
+										.put("status", "PENDENTE")
+										.put("motivoPlaceholder", "confirmação pendente: condicao-ausencia-recompensas")
+										.build())
+								.build())
+						.build())
+				.build();
+		InformacoesPanel painelPendente = new InformacoesPanel();
+		painelPendente.atualizar(publica, pendente, null);
+		String indicadores = painelPendente.textoIndicadores();
+		assertTrue(indicadores.contains("Habilidade do capitão: CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL (pendente)"));
+		assertTrue(indicadores.contains("confirmação pendente"));
+	}
+
+	@Test
 	void missoesExpostasExibemNomeDaCartaComZonaEDicaNoTamanhoCorreto() {
 		Partida partida = partidaRevelada();
 		Catalogo catalogo = Catalogo.carregar();

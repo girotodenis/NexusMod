@@ -308,6 +308,10 @@ final class CartasJogadorPanel extends JPanel {
 			nome = capitao.getString("nome").orElse("?");
 			origem = nomePorto(publica, catalogo, capitao.getString("portoOrigem").orElse(""));
 			habilidade = capitao.getString("habilidadeEspecial").orElse("");
+			String statusHabilidade = statusHabilidadeCapitao(capitao);
+			if (!statusHabilidade.isBlank()) {
+				habilidade = habilidade + " [" + statusHabilidade + "]";
+			}
 			habilidadeTexto.definir(habilidade, fonteBase(Font.PLAIN, 10f), p.texto());
 			nomeLabel.setText(nome);
 			origemLabel.setText("Porto de origem · " + origem);
@@ -1762,6 +1766,15 @@ final class CartasJogadorPanel extends JPanel {
 	private static void desenharCentrado(Graphics2D g2, String texto, int centroX, int baseY) {
 		FontMetrics fm = g2.getFontMetrics();
 		g2.drawString(texto, centroX - fm.stringWidth(texto) / 2, baseY);
+	}
+
+	private static String statusHabilidadeCapitao(JsonObject capitao) {
+		JsonObject habilidade = capitao == null ? null : capitao.getObject("habilidade").orElse(null);
+		if (habilidade == null) {
+			return "";
+		}
+		boolean aplicavel = habilidade.getBoolean("provisoriaAplicavel").orElse(false);
+		return aplicavel ? "provisória aplicada" : "pendente";
 	}
 
 	private static JsonObject objeto(JsonObject pai, String chave) {
