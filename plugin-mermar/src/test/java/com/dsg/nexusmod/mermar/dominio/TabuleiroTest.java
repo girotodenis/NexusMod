@@ -205,7 +205,7 @@ class TabuleiroTest {
 	}
 
 	@Test
-	void visaoPublicaMantemDemandasEModificacoesOcultasAteRevelacao() {
+	void visaoPublicaExibeDemandasSemprePublicasEModificacoesOcultasAteRevelacao() {
 		Preparacao preparacao = preparacao();
 		Tabuleiro tabuleiro = new Tabuleiro(preparacao);
 		Ficha demandaP01 = preparacao.demandaPorPorto().get("P01");
@@ -229,23 +229,19 @@ class TabuleiroTest {
 
 		JsonObject p01 = porto(mesa, "P01");
 		JsonObject p02 = porto(mesa, "P02");
-		assertTrue(p01.getObject("demanda").flatMap(d -> d.getBoolean("viradaParaBaixo")).orElse(false));
-		assertFalse(p01.getObject("demanda").flatMap(d -> d.getString("id")).isPresent());
+		assertFalse(p01.getObject("demanda").flatMap(d -> d.getBoolean("viradaParaBaixo")).orElse(true));
+		assertTrue(p01.getObject("demanda").flatMap(d -> d.getBoolean("revelada")).orElse(false));
+		assertEquals(demandaP01.id(), p01.getObject("demanda").flatMap(d -> d.getString("id")).orElse(""));
+		assertEquals(preparacao.catalogo().mercadoriaDaFicha(demandaP01.id()).orElse(""),
+				p01.getObject("demanda").flatMap(d -> d.getString("mercadoria")).orElse(""));
+		assertEquals(demandaP02.id(), p02.getObject("demanda").flatMap(d -> d.getString("id")).orElse(""));
 		assertFalse(p01.getObject("modificacao").flatMap(m -> m.getString("id")).isPresent());
-		assertFalse(mesa.toString().contains(demandaP01.id()));
-		assertFalse(mesa.toString().contains(demandaP02.id()));
 		assertFalse(mesa.toString().contains(modificacaoP01.id()));
 		assertFalse(mesa.toString().contains(modificacaoP02.id()));
 
 		assertEquals(demandaP01, tabuleiro.revelarDemanda("P01"));
-		JsonObject mesaComDemanda = tabuleiro.visaoPublicaJson();
-		JsonObject p01Revelado = porto(mesaComDemanda, "P01");
-		assertEquals(demandaP01.id(), p01Revelado.getObject("demanda")
-				.flatMap(d -> d.getString("id")).orElse(""));
-		assertFalse(p01Revelado.getObject("demanda")
-				.flatMap(d -> d.getBoolean("viradaParaBaixo")).orElse(true));
-		assertFalse(p01Revelado.getObject("modificacao").flatMap(m -> m.getString("id")).isPresent());
-		assertFalse(mesaComDemanda.toString().contains(demandaP02.id()));
+		assertFalse(porto(tabuleiro.visaoPublicaJson(), "P01").getObject("modificacao")
+				.flatMap(m -> m.getString("id")).isPresent());
 
 		assertEquals(modificacaoP01, tabuleiro.revelarModificacao("P01"));
 		JsonObject mesaComModificacao = tabuleiro.visaoPublicaJson();

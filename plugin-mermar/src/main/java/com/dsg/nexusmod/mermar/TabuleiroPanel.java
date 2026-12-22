@@ -457,6 +457,11 @@ public class TabuleiroPanel extends JPanel {
 					JsonObject modificacao = porto.getObject("modificacao").orElse(JsonObject.empty());
 					boolean demandaRevelada = demanda.getBoolean("revelada").orElse(false);
 					boolean modificacaoRevelada = modificacao.getBoolean("revelada").orElse(false);
+					String demandaMercadoria = demanda.getString("mercadoria").orElse("");
+					String demandaTexto = demandaRevelada
+							? (demandaMercadoria.isBlank() ? demanda.getString("id").orElse("?")
+									: TokensCarga.nome(demandaMercadoria))
+							: "?";
 					novosPortos.add(new PortoRender(
 							porto.getString("id").orElse(""),
 							porto.getString("nome").orElse(""),
@@ -465,7 +470,7 @@ public class TabuleiroPanel extends JPanel {
 									.orElse("DESCONHECIDA"),
 							porto.getBoolean("placeholder").orElse(mapaPlaceholder),
 							demandaRevelada,
-							demandaRevelada ? demanda.getString("id").orElse("?") : "?",
+							demandaTexto,
 							modificacaoRevelada,
 							modificacaoRevelada ? modificacao.getString("id").orElse("?") : "?"));
 				}

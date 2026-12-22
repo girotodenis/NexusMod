@@ -174,9 +174,10 @@ class TabuleiroRedeTest {
 			String publicaTexto = publicaHost.toString();
 			for (String segredo : List.of("SEGREDO_ANFITRIAO", "SEGREDO_CONVIDADO", "CARGA_ANFITRIAO",
 					"MISSAO_CONVIDADO", "MENSAGEM_SO_ANFITRIAO", "MENSAGEM_SO_CONVIDADO", "54321",
-					demandaP02, modificacaoP02)) {
+					modificacaoP02)) {
 				assertFalse(publicaTexto.contains(segredo), "visão pública vazou: " + segredo);
 			}
+			assertTrue(publicaTexto.contains(demandaP02), "demanda é sempre pública");
 			assertEquals(17, publicaHost.getArray("zonas").map(JsonArray::size).orElse(0));
 			assertEquals(16, publicaHost.getArray("portos").map(JsonArray::size).orElse(0));
 			assertFalse(publicaHost.getBoolean("mapaPlaceholder").orElse(true));

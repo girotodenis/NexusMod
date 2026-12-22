@@ -65,6 +65,8 @@ final class ArtesMermar {
 	private static final Map<String, BufferedImage> CACHE_RETRATOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_NAVIOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_TOKENS_CARGA = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_ARTES_CARTA = new ConcurrentHashMap<>();
+	private static final java.util.Set<String> ARTES_CARTA_TENTADAS = ConcurrentHashMap.newKeySet();
 
 	private static volatile BufferedImage folhaCapitaes;
 	private static volatile boolean folhaCapitaesCarregada;
@@ -135,6 +137,26 @@ final class ArtesMermar {
 		int coluna = colunaNacionalidade(nacionalidade);
 		int linha = Math.floorMod(numeroId(id) - 1, CAP_CENTROS_Y.length);
 		return new int[] { linha, coluna };
+	}
+
+	/**
+	 * Retorna a ilustração de topo de uma carta do catálogo ({@code evento},
+	 * {@code gloria}, {@code carga}, {@code missao}, {@code rumor} ou
+	 * {@code barcos}), carregada de {@code cartas_<chave>.jpeg}, ou {@code null}.
+	 */
+	static BufferedImage arteCarta(String chave) {
+		String normalizada = normalizar(chave);
+		if (normalizada.isEmpty()) {
+			return null;
+		}
+		if (!ARTES_CARTA_TENTADAS.add(normalizada)) {
+			return CACHE_ARTES_CARTA.get(normalizada);
+		}
+		BufferedImage imagem = carregarFolha("mermar/arte/cartas_" + normalizada + ".jpeg");
+		if (imagem != null) {
+			CACHE_ARTES_CARTA.put(normalizada, imagem);
+		}
+		return imagem;
 	}
 
 	/** Retorna o token da mercadoria recortado de {@code carga.jpeg}, ou {@code null}. */

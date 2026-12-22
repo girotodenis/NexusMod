@@ -80,7 +80,8 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
 1. Abra o NexusMod e use o grupo **Mermar** no menu lateral: **Sala de rede
    local** para criar/entrar em uma sala, **Jogo** para o tabuleiro e as ações
    da partida e **Capitães** para consultar os cartões de todos os capitães do
-   catálogo.
+   catálogo; **Eventos**, **Glória**, **Carga**, **Missões**, **Rumores** e
+   **Barcos** abrem os catálogos visuais de cartas e embarcações.
 2. **Anfitrião** (na tela **Sala de rede local**): informe o nome da sala, o
    nome do anfitrião e a porta (padrão `45213`) e clique em **Criar sala e
    aguardar**. A tela exibe os endereços IPv4 locais e a porta a compartilhar.
@@ -124,7 +125,7 @@ Observações de operação:
 
 ## O que a tela atual faz (e o que não faz)
 
-O plugin Mermar possui três telas no grupo `Mermar`:
+O plugin Mermar possui nove telas no grupo `Mermar`:
 
 - **Sala de rede local** (`mermar.sala`): criação/entrada de sala, lista de
   participantes, prontidão, validação de início, reconexão, saída e resumo
@@ -135,6 +136,22 @@ O plugin Mermar possui três telas no grupo `Mermar`:
   especial). Quando há partida ativa, os cartões dos capitães em jogo aparecem
   primeiro e mostram o nome do jogador; os demais ficam esmaecidos. Na
   preparação secreta, só o capitão do próprio jogador é destacado;
+- **Eventos** (`mermar.eventos`), **Glória** (`mermar.gloria`), **Carga**
+  (`mermar.carga`), **Missões** (`mermar.missoes`), **Rumores**
+  (`mermar.rumores`) e **Barcos** (`mermar.barcos`): catálogos visuais em
+  cartões ilustrados de tamanho fixo (290×480 px) distribuídos em quantas
+  colunas couberem na largura da tela (3 ou 4 cartões por linha em janelas
+  usuais), no layout de referência
+  `docs/plano-plugin-mermar/arte/cartas.png`, com ilustração no topo, medalhão
+  da família, moldura dourada e pergaminho com o texto; abaixo ficam os
+  destaques numéricos e os atributos estruturados do catálogo (por exemplo
+  efeito, momento, ativações, NPC e perícias em **Eventos**; especialista,
+  local e janelas em **Glória**; local, conclusão, perícia e recompensa em
+  **Missões**; local, ação, perícia e opções em **Rumores**; mercadoria, saque,
+  fuga e impactos em **Carga**; rigidez, carga, tripulação, canhões, manobra e
+  preços em **Barcos**). Cartas placeholder exibem o selo **PROVISÓRIO** com o
+  texto sem o prefixo técnico `[placeholder]` e as pendências de conferência no
+  tooltip do cartão;
 - **Jogo** (`mermar.jogo`):
   - tabuleiro Java2D sobre a arte `mermar/arte/arte_tabuleiro.jpeg`, com as 17
     zonas e 16 portos do mapa conferido (`mapa.xml`), nomes das zonas, adjacências
@@ -273,6 +290,11 @@ base.
   embarcações do tabuleiro e do cartão **Sua embarcação** de
   `mermar/arte/barcos.jpeg`; as demais famílias do catálogo continuam em
   placeholder.
+- As ilustrações de topo das telas de catálogo
+  (`mermar/arte/cartas_evento.jpeg`, `cartas_gloria.jpeg`, `cartas_carga.jpeg`,
+  `cartas_missao.jpeg`, `cartas_rumor.jpeg` e `cartas_barcos.jpeg`) foram
+  criadas para a interface do plugin no mesmo estilo do layout de referência,
+  sem copiar arte oficial do jogo base.
 - Fixtures determinísticas existem somente em `src/test` e são marcadas como
   conteúdo de teste (`fixture-teste-*`), sem valor de regra oficial.
 - Não há licença que autorize distribuir conteúdo do jogo base; qualquer
@@ -308,6 +330,11 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   capitães, destaque e ordenação dos capitães em jogo com nome do jogador,
   esmaecimento dos demais, preparação secreta, partida encerrada e listener
   do estado da partida/sala;
+- `CartasCatalogoPanelTest`, `MermarTelaProviderTest` e `ArtesMermarTest` —
+  itens de menu e cartões das telas **Eventos**, **Glória**, **Carga**,
+  **Missões**, **Rumores** e **Barcos** (contagem, título, texto sem prefixo
+  técnico, destaques, atributos, selo provisório, pintura headless) e as seis
+  ilustrações de topo;
 - `MermarSalaControllerTest`, `MermarAcoesControllerTest`,
   `MermarInformacoesControllerTest`, `MermarPainelProviderTest`,
   `MermarRodapeProviderTest` e `MermarTelaControllerTest` — tela dedicada da

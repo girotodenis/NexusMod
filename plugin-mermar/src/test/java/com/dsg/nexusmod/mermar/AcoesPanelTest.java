@@ -803,6 +803,7 @@ class AcoesPanelTest {
 		JsonObject demanda = JsonObject.builder()
 				.put("revelada", true).put("viradaParaBaixo", false)
 				.put("id", "FICHA-DEMANDA-01").put("descricao", "Demanda de Açúcar")
+				.put("mercadoria", "ACUCAR")
 				.build();
 		JsonObject modificacao = JsonObject.builder()
 				.put("revelada", true).put("viradaParaBaixo", false)
@@ -815,7 +816,7 @@ class AcoesPanelTest {
 		assertTrue(zona.contains("Havana"));
 		assertTrue(zona.contains("no porto P02"));
 		assertTrue(zona.contains("Não-piratas podem vender mercadorias em demanda por 7 ouros."));
-		assertTrue(zona.contains("Disponível: Demanda de Açúcar"));
+		assertTrue(zona.contains("Disponível: Açúcar"));
 		assertTrue(zona.contains("Pública: Casco reforçado"));
 	}
 

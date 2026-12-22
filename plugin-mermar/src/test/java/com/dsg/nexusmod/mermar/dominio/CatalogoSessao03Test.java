@@ -202,8 +202,15 @@ class CatalogoSessao03Test {
 
 		List<Ficha> demandas = catalogo.fichas(TipoFicha.DEMANDA);
 		assertEquals(24, demandas.size());
-		assertTrue(demandas.stream().allMatch(Ficha::placeholder));
-		assertTrue(demandas.stream().allMatch(ficha -> catalogo.mercadoriaDaFicha(ficha.id()).isEmpty()));
+		Map<String, Integer> contagemDemandas = new java.util.LinkedHashMap<>();
+		for (Ficha ficha : demandas) {
+			assertTrue(ficha.placeholder(), "ficha de demanda segue placeholder: " + ficha.id());
+			String mercadoria = catalogo.mercadoriaDaFicha(ficha.id()).orElse("");
+			assertFalse(mercadoria.isBlank(), "demanda sem mercadoria classificada: " + ficha.id());
+			contagemDemandas.merge(mercadoria, 1, Integer::sum);
+		}
+		assertEquals(Map.of("COMIDA", 3, "ESPECIARIAS", 3, "TECIDOS", 3, "RUM", 3,
+				"TABACO", 3, "CACAU", 3, "MADEIRA", 3, "ACUCAR", 3), contagemDemandas);
 	}
 
 	@Test

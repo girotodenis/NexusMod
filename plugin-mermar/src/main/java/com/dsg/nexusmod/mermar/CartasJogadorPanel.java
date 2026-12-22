@@ -654,6 +654,7 @@ final class CartasJogadorPanel extends JPanel {
 		private final JLabel nomeLabel = new JLabel("Aguardando zona");
 		private final JLabel localLabel = new JLabel("Posição do navio · —");
 		private final TextoQuebrado habTexto = new TextoQuebrado();
+		private final JLabel demandaIcone = new JLabel();
 		private final TextoQuebrado demandaTexto = new TextoQuebrado();
 		private final TextoQuebrado modificacaoTexto = new TextoQuebrado();
 
@@ -723,7 +724,12 @@ final class CartasJogadorPanel extends JPanel {
 			tituloDemanda.setFont(fonteBase(Font.BOLD, 10f));
 			tituloDemanda.setForeground(p.ouro());
 			tituloDemanda.setAlignmentX(Component.LEFT_ALIGNMENT);
-			caixa.add(tituloDemanda);
+			JPanel cabecalhoDemanda = painelEsticavelX();
+			cabecalhoDemanda.add(tituloDemanda);
+			cabecalhoDemanda.add(Box.createHorizontalStrut(6));
+			demandaIcone.setVisible(false);
+			cabecalhoDemanda.add(demandaIcone);
+			caixa.add(cabecalhoDemanda);
 			caixa.add(Box.createVerticalStrut(1));
 			demandaTexto.setAlignmentX(Component.LEFT_ALIGNMENT);
 			caixa.add(demandaTexto);
@@ -750,6 +756,8 @@ final class CartasJogadorPanel extends JPanel {
 			cabecalho.definirDireita("Sem posição");
 			icone.definir("");
 			habTexto.definir(habilidade, fonteBase(Font.PLAIN, 10f), p.suave());
+			demandaIcone.setIcon(null);
+			demandaIcone.setVisible(false);
 			demandaTexto.definir(demanda, fonteBase(Font.PLAIN, 10f), p.suave());
 			modificacaoTexto.definir(modificacao, fonteBase(Font.PLAIN, 10f), p.suave());
 		}
@@ -803,6 +811,9 @@ final class CartasJogadorPanel extends JPanel {
 			habTexto.definir(habilidade, fonteBase(Font.PLAIN, 10f), p.texto());
 			demanda = textoDemanda(privada, portoJson, portoId, possuiPorto);
 			modificacao = textoModificacao(portoJson, possuiPorto);
+			Icon iconeDemanda = iconeDemanda(portoJson);
+			demandaIcone.setIcon(iconeDemanda);
+			demandaIcone.setVisible(iconeDemanda != null);
 			demandaTexto.definir(demanda, fonteBase(Font.PLAIN, 10f), p.texto());
 			modificacaoTexto.definir(modificacao, fonteBase(Font.PLAIN, 10f), p.texto());
 			revalidate();
@@ -816,22 +827,40 @@ final class CartasJogadorPanel extends JPanel {
 			String idPorto = portoJson.getString("id").orElse(portoId);
 			JsonObject demandaJson = portoJson.getObject("demanda").orElse(JsonObject.empty());
 			boolean revelada = demandaJson.getBoolean("revelada").orElse(false);
+			String mercadoria = demandaJson.getString("mercadoria").orElse("");
+			String nomeDemanda = mercadoria.isBlank() ? "" : TokensCarga.nome(mercadoria);
 			if (demandaUsadaNesteTurno(privada, idPorto)) {
+				if (revelada && !nomeDemanda.isBlank()) {
+					return "Já usada neste turno; a próxima demanda é " + nomeDemanda + ".";
+				}
 				return "Já usada neste turno; a próxima demanda está "
 						+ (revelada ? "revelada." : "virada para baixo.");
 			}
 			if (revelada) {
+				if (!nomeDemanda.isBlank()) {
+					return "Disponível: " + nomeDemanda;
+				}
 				String descricao = demandaJson.getString("descricao").orElse("");
 				String id = demandaJson.getString("id").orElse("");
 				if (descricao.isBlank() && id.isBlank()) {
 					return "Sem demanda disponível (já usada ou reserva vazia).";
 				}
 				String texto = descricao.isBlank() ? id : descricao;
-				boolean placeholder = demandaJson.getBoolean("placeholder").orElse(false)
-						&& !texto.toLowerCase(Locale.ROOT).contains("placeholder");
-				return "Disponível: " + texto + (placeholder ? " [placeholder]" : "");
+				return "Disponível: " + texto;
 			}
 			return "Presente, virada para baixo (oculta).";
+		}
+
+		private Icon iconeDemanda(JsonObject portoJson) {
+			if (portoJson == null) {
+				return null;
+			}
+			JsonObject demandaJson = portoJson.getObject("demanda").orElse(JsonObject.empty());
+			if (!demandaJson.getBoolean("revelada").orElse(false)) {
+				return null;
+			}
+			String mercadoria = demandaJson.getString("mercadoria").orElse("");
+			return mercadoria.isBlank() ? null : TokensCarga.icone(mercadoria, 18);
 		}
 
 		private String textoModificacao(JsonObject portoJson, boolean possuiPorto) {

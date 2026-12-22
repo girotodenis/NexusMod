@@ -104,6 +104,7 @@ class ComercioPortoTest {
 	void politicaDeRevelacaoDoPortoMantemPadraoEIsolaHipoteseAlternativa() {
 		Partida padrao = FixtureFase07.partida();
 		assertEquals(PoliticaRevelacaoPorto.PADRAO, padrao.politicaRevelacaoPorto());
+		assertTrue(padrao.tabuleiro().demandaRevelada("P01"), "demanda é pública desde o início");
 		assertTrue(enviar(padrao, "J1", abrirPorto()).aplicado());
 		assertTrue(padrao.tabuleiro().demandaRevelada("P01"));
 		assertTrue(padrao.tabuleiro().modificacaoRevelada("P01"));
@@ -111,12 +112,12 @@ class ComercioPortoTest {
 		Partida oculta = FixtureFase07.partida();
 		oculta.definirPoliticaRevelacaoPorto(PoliticaRevelacaoPorto.MANTER_DEMANDA_OCULTA_ATE_VENDA);
 		assertTrue(enviar(oculta, "J1", abrirPorto()).aplicado());
-		assertFalse(oculta.tabuleiro().demandaRevelada("P01"));
+		assertTrue(oculta.tabuleiro().demandaRevelada("P01"),
+				"regra do plugin-mermar mantém a demanda pública mesmo na hipótese alternativa");
 		assertTrue(oculta.tabuleiro().modificacaoRevelada("P01"));
 		definir(oculta, "J1", List.of("CARGA-05"), 10);
 		assertTrue(enviar(oculta, "J1", vender("CARGA-05")).aplicado());
-		assertTrue(oculta.tabuleiro().demandaRevelada("P01"),
-				"na hipótese alternativa a demanda seria revelada apenas na venda");
+		assertTrue(oculta.tabuleiro().demandaRevelada("P01"));
 	}
 
 	@Test
@@ -124,11 +125,13 @@ class ComercioPortoTest {
 		Partida partida = FixtureFase07.partida();
 		partida.definirPoliticaRevelacaoPorto(PoliticaRevelacaoPorto.MANTER_DEMANDA_OCULTA_ATE_VENDA);
 		definir(partida, "J1", List.of("CARGA-01"), 10);
+		assertTrue(partida.tabuleiro().demandaRevelada("P01"), "demanda é pública desde o início");
+		String demandaAntiga = partida.tabuleiro().demandaDe("P01").id();
 		assertTrue(enviar(partida, "J1", abrirPorto()).aplicado());
-		assertFalse(partida.tabuleiro().demandaRevelada("P01"));
 
 		assertTrue(enviar(partida, "J1", vender("CARGA-01")).aplicado());
 		String demandaNova = partida.tabuleiro().demandaDe("P01").id();
+		assertFalse(demandaAntiga.equals(demandaNova), "ficha de demanda deve ser substituída");
 		assertTrue(partida.tabuleiro().demandaRevelada("P01"), "ficha reposta sempre virada para cima");
 		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(demandaNova),
 				"ficha reposta é pública na visão de todos");
@@ -244,7 +247,7 @@ class ComercioPortoTest {
 		JsonObject publicaJ1 = partida.visaoPublicaPara("J1").paraJson();
 		JsonObject publicaJ2 = partida.visaoPublicaPara("J2").paraJson();
 		assertEquals(publicaJ1, publicaJ2, "visão pública idêntica para todos");
-		for (String segredo : List.of("CARGA-05", "CARGA-06", "RUM", "CAFE", "CACAU")) {
+		for (String segredo : List.of("CARGA-05", "CARGA-06", "CARGA-07", "CARGA-08", "CARGA-09", "CARGA-10")) {
 			assertFalse(publicaJ1.toString().contains(segredo), "visão pública vazou oferta: " + segredo);
 		}
 		JsonObject privadaJ1 = partida.visaoPrivadaPara("J1").paraJson();

@@ -50,6 +50,7 @@ public final class Tabuleiro {
 	private final Map<String, Map<Nacao, Integer>> recompensasPorJogador;
 	private final Map<String, Integer> reservas;
 	private final boolean placeholder;
+	private final Catalogo catalogo;
 	private final MapaCatalogo mapaCatalogo;
 	private final List<Ficha> fichasRecompensa;
 	private final boolean trilhaRecompensasPlaceholder;
@@ -138,6 +139,7 @@ public final class Tabuleiro {
 
 		this.zonas = List.copyOf(zonasConstruidas);
 		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
+		this.catalogo = preparacao.catalogo();
 		this.mapaCatalogo = catalogoMapa;
 		if (mapaOficial) {
 			configurarDirecoesOficiais();
@@ -146,6 +148,8 @@ public final class Tabuleiro {
 		}
 		this.portoPorId = mapaPortos;
 		this.portoPorZona = mapaPortosPorZona;
+		// Regra do plugin-mermar: os tokens de demanda são sempre públicos.
+		this.demandasReveladas.addAll(mapaPortos.keySet());
 		this.mercadorPorZona = new LinkedHashMap<>(preparacao.mercadorPorZona());
 		this.aleatoriedade = preparacao.aleatoriedade();
 		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
@@ -356,7 +360,8 @@ public final class Tabuleiro {
 					.put("nacionalidade", porto.nacao().name())
 					.put("nacao", porto.nacao().name())
 					.put("placeholder", porto.placeholder())
-					.put("demanda", fichaOcultaOuRevelada(porto.demanda(), demandaRevelada))
+					.put("demanda", fichaOcultaOuRevelada(porto.demanda(), demandaRevelada,
+							mercadoriaDaDemanda(porto.demanda())))
 					.put("modificacao", modificacaoOcultaOuRevelada(porto, modificacaoRevelada));
 			portosJson.add(portoJson.build());
 		}
@@ -466,7 +471,11 @@ public final class Tabuleiro {
 		return builder.build();
 	}
 
-	private static JsonObject fichaOcultaOuRevelada(Ficha ficha, boolean revelada) {
+	private String mercadoriaDaDemanda(Ficha ficha) {
+		return ficha == null ? "" : catalogo.mercadoriaDaFicha(ficha.id()).orElse("");
+	}
+
+	private static JsonObject fichaOcultaOuRevelada(Ficha ficha, boolean revelada, String mercadoria) {
 		JsonObject.Builder builder = JsonObject.builder()
 				.put("viradaParaBaixo", !revelada)
 				.put("revelada", revelada);
@@ -474,6 +483,7 @@ public final class Tabuleiro {
 			builder.put("id", ficha.id())
 					.put("tipo", ficha.tipo().name())
 					.put("descricao", ficha.descricao())
+					.put("mercadoria", mercadoria == null ? "" : mercadoria)
 					.put("placeholder", ficha.placeholder());
 		}
 		return builder.build();

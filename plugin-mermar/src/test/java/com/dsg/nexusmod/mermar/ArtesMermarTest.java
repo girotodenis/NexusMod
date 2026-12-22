@@ -113,6 +113,18 @@ class ArtesMermarTest {
 	}
 
 	@Test
+	void arteDeCartaCarregaAsSeisIlustracoesDoCatalogo() {
+		for (String chave : List.of("evento", "gloria", "carga", "missao", "rumor", "barcos")) {
+			BufferedImage imagem = ArtesMermar.arteCarta(chave);
+			assertNotNull(imagem, "arte da família " + chave);
+			assertEquals(512, imagem.getWidth());
+			assertEquals(512, imagem.getHeight());
+		}
+		assertNull(ArtesMermar.arteCarta("inexistente"));
+		assertNull(ArtesMermar.arteCarta(""));
+	}
+
+	@Test
 	void colunaDoNavioAceitaRotuloOuTipo() {
 		assertEquals(0, ArtesMermar.colunaNavio("Escuna"));
 		assertEquals(0, ArtesMermar.colunaNavio("ESCUNA"));

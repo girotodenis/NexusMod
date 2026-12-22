@@ -100,7 +100,7 @@ Cada dado tem seis faces equiprováveis: números de 1 a 4 e duas faces de suces
 ### 5.1 Mesa
 
 1. Embaralhar os baralhos apropriados; cartas de embarcação ficam disponíveis separadamente.
-2. Distribuir aleatoriamente uma ficha de demanda e uma modificação virada para baixo junto a cada porto. As demandas restantes ficam na reserva.
+2. Distribuir aleatoriamente uma ficha de demanda e uma modificação virada para baixo junto a cada porto. As demandas restantes ficam na reserva. Na versão digital do `plugin-mermar`, os tokens de demanda são sempre públicos (virados para cima), tanto na distribuição inicial quanto na reposição.
 3. Colocar uma ficha de mercador virada para baixo em cada uma das 17 zonas marítimas, inclusive a zona sem porto.
 4. Revelar duas missões e colocá-las nos locais indicados.
 5. Iniciar em zero a glória pública de todos e manter as demais reservas preparadas.
@@ -153,7 +153,7 @@ Uma ação principal de porto permite realizar atividades portuárias. Cada ativ
 
 - Selecionar cargas para venda. O preço normal é 3 ouros por carta.
 - A mercadoria correspondente à demanda do porto vale 6 ouros por carta.
-- Após vender a mercadoria em demanda, substituir aleatoriamente a ficha de demanda por uma da reserva; não efetuar novas vendas nesse turno depois da troca. Na versão digital do `plugin-mermar`, toda ficha de demanda reposta entra sempre virada para cima (pública).
+- Após vender a mercadoria em demanda, substituir aleatoriamente a ficha de demanda por uma da reserva; não efetuar novas vendas nesse turno depois da troca. Na versão digital do `plugin-mermar`, os tokens de demanda são sempre públicos (virados para cima), inclusive os repostos.
 - Vender pelo menos três cartas da mercadoria demandada na mesma venda rende um ponto de glória e uma carta de glória.
 - As cargas vendidas vão para o descarte apropriado.
 

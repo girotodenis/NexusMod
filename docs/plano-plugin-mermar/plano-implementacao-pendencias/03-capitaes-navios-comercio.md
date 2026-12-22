@@ -166,9 +166,12 @@ dependem deles.
 
 - **Fonte:** relatório §Catálogos (linha Fichas de demanda), §07 (mercadorias de
   carga e demanda).
-- **Estado atual:** 24 placeholders; `fichas.xml` sem `<mercadoria>`; nenhuma
-  demanda casa com carga; preço normal 3 prevalece.
-- **Bloqueio/decisão:** valores/posições e mercadorias das 24 fichas; direitos.
+- **Estado atual:** 24 fichas `FICHA-DEMANDA-01..24` ainda placeholder, com
+  `<mercadoria>` provisória (3 cópias de cada uma das 8 mercadorias de carga,
+  alinhada aos tokens de `carga.jpeg`); demandas sempre públicas no
+  `plugin-mermar`; venda em demanda já casa mercadoria.
+- **Bloqueio/decisão:** valores/posições oficiais e confirmação das mercadorias
+  das 24 fichas; direitos.
 - **Plano de implementação:**
   1. Inventariar as 24 fichas (mercadoria, valor, posição/distribuição) e
      preencher `<item>` com `<mercadoria>` e `fonte` após conferência.
@@ -308,9 +311,9 @@ seguiram bloqueados. O detalhamento está no
 
 ### CM-09, CM-10, CM-11 e IM-05..IM-11
 
-- **CM-09/CM-11:** modificações (16) e demandas (24) continuam placeholder sem
-  classificação confirmada; `MODIFICACAO_PENDENTE` e preço normal de 3 ouros
-  preservados.
+- **CM-09/CM-11:** modificações (16) continuam placeholder sem classificação
+  confirmada (`MODIFICACAO_PENDENTE`); demandas (24) têm mercadoria provisória
+  para exibir token/nome e casar demanda, ainda sem confirmação oficial.
 - **CM-10/IM-09:** `ArmasEspeciais.classificar` prioriza `arma-tipo` do catálogo
   e o estaleiro compara o tipo classificado (com id provisório como fallback)
   para o limite de uma arma por tipo; nomes/efeitos individuais seguem pendentes.
