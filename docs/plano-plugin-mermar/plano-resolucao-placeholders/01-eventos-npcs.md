@@ -1,8 +1,8 @@
 # 01 — Eventos e NPCs
 
-> **Status:** base provisória já implementada. Este arquivo documenta o estado
-> atual e o que ainda depende de confirmação de regra, não uma nova
-> implementação.
+> **Status:** base provisória implementada com decisões provisórias
+> documentadas abaixo. Este arquivo registra o estado atual e o que ainda
+> depende de confirmação de regra; nenhuma carta deixou de ser placeholder.
 
 ## Estado atual
 
@@ -25,21 +25,53 @@
   `ResolucaoEvento`.
 - `InformacoesPanel` exibe o evento e o detalhe da última resolução provisória.
 
-## Não implementado / decisões abertas
+## Decisões provisórias aplicadas
 
-- Confirmar regras individuais marcadas em `confirmacao-pendente`:
-  - **Clemência:** pagamento com zero recompensas, limite de cartas e
-    interações;
-  - **Muito quieto:** eventos aninhados, empate entre tempestades, deck
-    esgotado entre compras;
-  - **Praga:** duração, tratamento das fichas e porto bloqueado com tripulação
-    destruída;
-  - **Tempestade:** imunidades, condição “no mar” e locais aleatórios oficiais;
-  - **Ataque em San Juan:** duração do controle e recompensas;
-  - **NPCs:** pilha, retorno após derrota e regra de rastreio elevado por
-    recompensa;
-  - **Guerra e paz:** navios ausentes/capturados, mudança de controle de porto
-    e efeitos concorrentes.
+- **Clemência:** durante o próprio turno, enquanto a carta está ativa, cada
+  capitão pode pagar 5 ouros por um único perdão por carta. A nação escolhida
+  precisa ter **no máximo uma** recompensa do capitão (incluindo zero, que não
+  altera a trilha); com duas ou mais o perdão é recusado. O pagamento consome o
+  uso mesmo quando não há recompensa a remover.
+- **Muito quieto:** compra e resolve os dois eventos seguintes na ordem. Um
+  `MUITO_QUIETO` comprado por outro `MUITO_QUIETO` resolve recursivamente suas
+  próprias compras até o baralho esgotar. Se as duas cartas forem tempestades
+  de intensidades diferentes, somente a maior aplica o efeito; em empate as
+  duas são aplicadas (a intensidade efetiva continua sendo o máximo). Se o
+  baralho esgotar entre as compras, resolve o que foi possível comprar e
+  registra o esgotamento, sem inventar carta.
+- **Praga:** duração até o fim da rodada; as fichas de demanda sorteadas saem
+  da reserva durante o efeito e retornam embaralhadas para a reserva quando o
+  evento é descartado. Capitão em porto bloqueado com tripulação já destruída
+  não reduz abaixo de zero e registra o impacto sem efeito adicional.
+- **Tempestade:** a condição “no mar” é avaliada no início do turno para a
+  perda de ação e no fim do turno para os impactos fora de porto; os impactos
+  são sorteados uniformemente entre os quatro locais, desviando para o casco
+  quando o local sorteado já está destruído. Sucessos de Navegação reduzem um
+  impacto cada. Imunidades dependem da família 06 (`CAP-14`
+  `IGNORAR_TEMPESTADES`).
+- **Ataque em San Juan:** o controle do porto sorteado dura até o fim da
+  rodada e então é restaurado; capitães no porto são deslocados para o mar no
+  início do próprio turno e podem retornar no mesmo turno. Capitães já no mar
+  e NPCs não são alterados.
+- **NPCs:** a pilha preserva a zona anterior para retorno após derrota; o NPC
+  naval usa no rastreio o maior valor entre Rastrear e a recompensa do alvo
+  pela nação. A guerra sincroniza a embarcação do naval ativo e também das
+  entradas preservadas na pilha; novas entradas navais em guerra seguem como
+  Man-o-War.
+- **Guerra e paz:** sem guerra sorteia duas nações e converte os navais ativos
+  e da pilha; com guerra encerra todos os pares existentes e reverte os navais.
+  A carta não altera o controle dos portos, que mantêm a nacionalidade atual.
+
+## Decisões ainda abertas
+
+- **Clemência:** interação com outros perdões de cartas (famílias 05/06).
+- **Tempestade:** imunidades específicas dependem da contribuição da família
+  06 (`CAP-14`), e os locais oficiais de impacto continuam em confirmação.
+- **Ataque em San Juan:** recompensas e efeitos oficiais sobre NPCs e capitães
+  já no mar seguem sem regra própria.
+- **NPCs:** momento oficial de retorno após derrota e pilha definitiva.
+- **Guerra e paz:** navios ausentes/capturados e efeitos concorrentes além dos
+  pares de guerra atuais.
 - UI do catálogo deve continuar exibindo o selo provisório e as pendências de
   conferência, sem transformar placeholder em conteúdo confirmado.
 

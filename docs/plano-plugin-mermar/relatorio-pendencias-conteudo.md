@@ -406,40 +406,46 @@ duplicar a família.
   em `eventosAtivos` quando o metadado `manter` estiver presente.
 - **Eventos implementados (com regras provisórias onde a fonte está pendente):**
   - `GUERRA_E_PAZ`: sem guerra sorteia duas das quatro nações e declara guerra,
-    convertendo fragatas navais das envolvidas em Man-o-Wars; com guerra
-    encerra os pares existentes e reverte as embarcações. Capitães de nação em
-    guerra não entram em porto inimigo. Tratamento de navios ausentes,
-    capturados e mudanças de controle de porto seguem pendentes.
-  - `CLEMENCIA`: durante a rodada cada capitão pode pagar 5 ouros por uma única
-    nação, exigindo exatamente uma recompensa daquela nação (`pagarPerdao`).
-    Momento exato, condição para zero recompensa e interação com outros
-    perdões seguem pendentes.
+    convertendo fragatas navais das envolvidas em Man-o-Wars (ativas e
+    preservadas na pilha); com guerra encerra os pares existentes e reverte as
+    embarcações. Capitães de nação em guerra não entram em porto inimigo. A
+    carta não altera o controle dos portos. Navios ausentes/capturados e
+    efeitos concorrentes além dos pares atuais seguem pendentes.
+  - `CLEMENCIA`: durante a rodada cada capitão pode pagar 5 ouros por um único
+    perdão por carta, aceitando uma nação com no máximo uma recompensa
+    (incluindo zero, que não altera a trilha). A interação com outros perdões
+    de cartas segue pendente.
   - `ATAQUE_SAN_JUAN`: sorteia uma nação diferente da Espanha, altera o porto
     indicado no metadado e desloca capitães presentes para o mar no início do
     turno; o controle é restaurado ao fim da rodada por padrão provisório.
-    Duração oficial e efeitos sobre quem já está no mar/NPCs continuam
+    Recompensas e efeitos oficiais sobre quem já está no mar/NPCs continuam
     pendentes.
-  - `MUITO_QUIETO`: compra e resolve dois eventos adicionais; quando ambos são
-    tempestade, apenas a de maior intensidade é aplicada. Aninhamento de outro
-    `MUITO_QUIETO`, empate de tempestades iguais e esgotamento do baralho entre
-    as compras permanecem bloqueados.
+  - `MUITO_QUIETO`: compra e resolve dois eventos adicionais, inclusive quando
+    um deles é outro `MUITO_QUIETO` (recursivo até esgotar o baralho). Quando
+    ambos são tempestade, apenas a de maior intensidade é aplicada; em empate
+    as duas são aplicadas (intensidade efetiva é o máximo). Se o baralho
+    esgotar entre as compras, resolve o que foi comprado e registra o
+    esgotamento.
   - `FORTE_NO_CRIME`: aumenta em 1 as recompensas inglesa e holandesa já
     existentes, respeitando o máximo 5 de cada trilha.
   - `PRAGA`: sorteia quatro fichas da reserva de demanda; portos cuja demanda
-    corresponde à ficha ou à mesma mercadoria ficam bloqueados e capitães
-    presentes recebem impacto em tripulação no início do turno. A duração e o
-    tratamento oficial das fichas sorteadas seguem pendentes.
+    corresponde à ficha ou à mesma mercadoria ficam bloqueados durante a
+    rodada e capitães presentes recebem impacto em tripulação no início do
+    turno (sem reduzir abaixo de zero se a tripulação já estiver destruída).
+    As fichas sorteadas retornam embaralhadas à reserva ao fim do efeito.
   - `TEMPESTADE`: intensidade vem do parâmetro confirmado; capitão no mar no
     início do turno tem uma ação a menos e, ao terminar o turno fora de porto,
-    sofre a intensidade menos os sucessos de Navegação em impactos de locais
-    sorteados. Momento de avaliação de "no mar", localização aleatória oficial
-    e habilidades que ignoram tempestade continuam pendentes.
+    sofre a intensidade menos os sucessos de Navegação em impactos sorteados
+    uniformemente entre os quatro locais. Imunidades dependem da família 06
+    (`CAP-14` `IGNORAR_TEMPESTADES`); a localização aleatória oficial segue
+    pendente.
 - **NPCs:** `Npc` é limitado a um naval por nação e a uma escuna e uma fragata
   piratas; entradas/substituições empilham o capitão anterior (`pilhaNpc`) e o
   retorno após derrota usa a zona preservada como padrão provisório. Cartas de
   NPC agendam a entrada para o fim da rodada indicada (padrão: rodada atual);
-  naval entra como Man-o-War quando a nação está em guerra. A pilha e o
-  momento oficial de retorno após derrota ainda exigem confirmação.
+  naval entra como Man-o-War quando a nação está em guerra, e mudanças de
+  guerra atualizam também a embarcação das entradas na pilha. O momento oficial
+  de retorno após derrota ainda exige confirmação.
 - **Perseguição e rastreio:** `alvosEmPrioridade` compara dados reais sem
   divulgar ouro/carga no anúncio público. Naval usa recompensa da própria
   nação, recompensas de outras nações e guerra; pirata prioriza não piratas por
@@ -713,7 +719,7 @@ em [regras-e-mecanicas.md §19.1](plano-jogo/regras-e-mecanicas.md).
 
 | Baralho/fonte | Comportamento atual | O que falta decidir |
 |---|---|---|
-| Evento | Sem carta no início da rodada encerra imediatamente com `SEM_CARTA_EVENTO`. `MUITO_QUIETO` com menos de 2 cartas não aplica o efeito e registra “Baralho de eventos insuficiente...”; `MUITO_QUIETO` aninhado também não aplica efeito. | Tratamento oficial quando o baralho acaba durante `MUITO_QUIETO`/eventos encadeados e confirmação dos demais casos. |
+| Evento | Sem carta no início da rodada encerra imediatamente com `SEM_CARTA_EVENTO`. `MUITO_QUIETO` sem cartas não aplica o efeito; com uma carta restante resolve apenas essa compra e registra o esgotamento; `MUITO_QUIETO` aninhado também é resolvido recursivamente. | Tratamento oficial quando o baralho acaba durante `MUITO_QUIETO`/eventos encadeados e confirmação dos demais casos. |
 | Carga | Baralho vazio reembaralha o descarte (`Preparacao.comprarCartaCarga`); se ambos vazios, a oferta de compra pode ficar parcial e ataques/operações que exigem carga falham com `CONTEUDO_INSUFICIENTE`. | Regra quando baralho e descarte estão vazios; escolha manual de descarte excedente (IM-06). |
 | Glória | Cada glória registra o ponto público; a carta só é entregue se houver carta no baralho (`concederGloriaPublica`); descarte de glória não é reembaralhado. | Regra de reposição/esgotamento do baralho de glória e do descarte. |
 | Missão | Reivindicar missão revela a próxima do baralho (`revelarMissaoDoBaralho`); com baralho vazio não há nova missão exposta. | Regra de baralho de missões esgotado e conflitos entre missões/cartas. |

@@ -803,6 +803,16 @@ public final class Preparacao {
 		return List.copyOf(retiradas);
 	}
 
+	/** Devolve fichas de demanda sorteadas por evento à reserva, embaralhando-a. */
+	public synchronized void devolverFichasDemandaReserva(List<Ficha> fichas) {
+		if (fichas == null || fichas.isEmpty()) {
+			return;
+		}
+		List<Ficha> reserva = baralhosFichas.computeIfAbsent(TipoFicha.DEMANDA, chave -> new ArrayList<>());
+		reserva.addAll(fichas);
+		aleatoriedade.embaralhar(reserva);
+	}
+
 	/** Devolve uma carta ao baralho do tipo informado e embaralha o baralho. */
 	public synchronized void devolverCartaEmbaralhada(TipoCarta tipo, Carta carta) {
 		Objects.requireNonNull(tipo, "tipo de carta é obrigatório");

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -140,6 +141,30 @@ class EventoNpcTest {
 		assertFalse(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
 		assertEquals(TipoNavio.FRAGATA, partida.npcPorId("NPC-ES").orElseThrow().embarcacao());
 		assertEquals(TipoNavio.FRAGATA, partida.npcPorId("NPC-EN").orElseThrow().embarcacao());
+	}
+
+	@Test
+	void guerraAtualizaEmbarcacoesNavaisTambemNaPilhaDeNpcs() {
+		String evento = FixtureFase10.evento("EV-GUERRA", EfeitoCarta.GUERRA_E_PAZ, "", "");
+		Partida partida = FixtureFase10.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1), evento,
+				FixtureFase10.evento("EV-GUERRA2", EfeitoCarta.GUERRA_E_PAZ, "", ""));
+		partida.inserirNpc(naval("NPC-ES-1", Nacao.ESPANHA, "Z01"));
+		partida.inserirNpc(naval("NPC-ES-2", Nacao.ESPANHA, "Z02"));
+
+		partida.rodada();
+
+		assertTrue(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
+		assertEquals(TipoNavio.MAN_O_WAR, partida.npcPorChave("NAVAL:ESPANHA").orElseThrow().embarcacao());
+		assertEquals(1, partida.pilhaNpc("NAVAL:ESPANHA").size());
+		assertEquals(TipoNavio.MAN_O_WAR, partida.pilhaNpc("NAVAL:ESPANHA").get(0).embarcacao(),
+				"guerra também converte o naval preservado na pilha");
+
+		assertTrue(partida.aplicarComando("J1", 1, passar()).aplicado());
+		assertTrue(partida.aplicarComando("J2", 1, passar()).aplicado());
+		assertEquals(2, partida.rodada());
+		assertFalse(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
+		assertEquals(TipoNavio.FRAGATA, partida.npcPorChave("NAVAL:ESPANHA").orElseThrow().embarcacao());
+		assertEquals(TipoNavio.FRAGATA, partida.pilhaNpc("NAVAL:ESPANHA").get(0).embarcacao());
 	}
 
 	@Test
@@ -448,12 +473,15 @@ class EventoNpcTest {
 		String praga = FixtureFase10.evento("EV-PRAGA", EfeitoCarta.PRAGA,
 				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("fichas", "4"));
 		Partida partida = FixtureFase10.partida(praga);
+		int reservaAntes = partida.preparacao().demandasReserva().size();
 
 		partida.rodada();
 
 		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
 		assertTrue(resolucao.aplicado());
 		assertTrue(partida.eventoAtual().orElseThrow().confirmado());
+		assertEquals(reservaAntes - 4, partida.preparacao().demandasReserva().size(),
+				"fichas sorteadas ficam fora da reserva durante o efeito");
 		assertEquals(1, partida.dano("J1", LocalImpacto.TRIPULACAO),
 				"capitão já no porto bloqueado recebe impacto em tripulação no início do turno");
 		assertFalse(partida.visaoPublicaPara("J1").paraJson().toString().contains("FICHA-DEMANDA-17"));
@@ -462,6 +490,27 @@ class EventoNpcTest {
 		RegraJogoException bloqueio = assertThrows(RegraJogoException.class,
 				() -> partida.aplicarComando("J1", 2, mover("Z01", "P01")));
 		assertEquals(RegraJogoException.PORTO_BLOQUEADO, bloqueio.codigo());
+
+		assertTrue(partida.aplicarComando("J1", 3, passar()).aplicado());
+		assertTrue(partida.aplicarComando("J2", 1, passar()).aplicado());
+		assertEquals(2, partida.rodada());
+		assertEquals(reservaAntes, partida.preparacao().demandasReserva().size(),
+				"fichas sorteadas retornam à reserva ao fim do efeito");
+	}
+
+	@Test
+	void pragaComTripulacaoJaDestruidaNaoReduzAbaixoDeZero() {
+		String praga = FixtureFase10.evento("EV-PRAGA", EfeitoCarta.PRAGA,
+				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("fichas", "4"));
+		Partida partida = FixtureFase10.partida(praga);
+		partida.definirEstadoPrivado("J1",
+				JsonObject.builder().put("tripulacaoAtual", BigDecimal.ZERO).build());
+
+		partida.rodada();
+
+		assertEquals(0, partida.tripulacaoAtual("J1"));
+		assertTrue(eventosComAcao(partida, "EVENTO").stream()
+				.anyMatch(evento -> evento.detalhePublico().contains("tripulação já destruída")));
 	}
 
 	@Test
@@ -474,11 +523,6 @@ class EventoNpcTest {
 
 		partida.rodada();
 
-		RegraJogoException semRecompensa = assertThrows(RegraJogoException.class,
-				() -> partida.pagarPerdao("J1", Nacao.HOLANDA));
-		assertEquals(RegraJogoException.RECOMPENSA_INVALIDA, semRecompensa.codigo(),
-				"zero recompensas segue bloqueado como condição pendente de Clemência");
-
 		partida.pagarPerdao("J1", Nacao.INGLATERRA);
 		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
 		assertEquals(5, partida.ouro("J1"), "perdão custa 5 ouros");
@@ -490,6 +534,16 @@ class EventoNpcTest {
 		RegraJogoException doisNiveis = assertThrows(RegraJogoException.class,
 				() -> partida.pagarPerdao("J2", Nacao.FRANCA));
 		assertEquals(RegraJogoException.RECOMPENSA_INVALIDA, doisNiveis.codigo());
+
+		Partida semRecompensa = FixtureFase10.partida(clemencia);
+		semRecompensa.rodada();
+		semRecompensa.pagarPerdao("J1", Nacao.HOLANDA);
+		assertEquals(0, semRecompensa.tabuleiro().recompensa("J1", Nacao.HOLANDA),
+				"zero recompensas é aceito pela regra 'no máximo uma' e não altera a trilha");
+		assertEquals(5, semRecompensa.ouro("J1"), "perdão custa 5 ouros mesmo sem recompensa");
+		RegraJogoException repetidoSemRecompensa = assertThrows(RegraJogoException.class,
+				() -> semRecompensa.pagarPerdao("J1", Nacao.HOLANDA));
+		assertEquals(RegraJogoException.EVENTO_INVALIDO, repetidoSemRecompensa.codigo());
 	}
 
 	@Test
@@ -545,7 +599,7 @@ class EventoNpcTest {
 	}
 
 	@Test
-	void muitoQuietoAninhadoFicaBloqueadoSemInventarRegra() {
+	void muitoQuietoAninhadoCompraEResolveNovosEventos() {
 		String muitoQuieto = FixtureFase10.evento("EV-QUIETO", EfeitoCarta.MUITO_QUIETO, "", "");
 		String aninhado = FixtureFase10.evento("EV-ANINHADO", EfeitoCarta.MUITO_QUIETO, "", "");
 		String tempestade = FixtureFase10.evento("EV-T1", EfeitoCarta.TEMPESTADE,
@@ -556,12 +610,58 @@ class EventoNpcTest {
 		partida.rodada();
 
 		List<Partida.ResolucaoEvento> resolucoes = partida.resolucoesEvento();
-		Partida.ResolucaoEvento resolucaoAninhada = resolucoes.stream()
-				.filter(resolucao -> "EV-ANINHADO".equals(resolucao.eventoId())).findFirst().orElseThrow();
-		assertFalse(resolucaoAninhada.aplicado());
-		assertTrue(resolucaoAninhada.detalhe().contains("aninhado"));
-		assertTrue(resolucoes.stream().anyMatch(resolucao -> "EV-T1".equals(resolucao.eventoId())
-				&& resolucao.aplicado()));
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-ANINHADO".equals(r.eventoId()) && r.aplicado()));
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-T1".equals(r.eventoId()) && r.aplicado()));
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-NEUTRO".equals(r.eventoId()) && r.aplicado()),
+				"Muito quieto aninhado compra e resolve os dois eventos seguintes");
+		assertEquals(29, partida.preparacao().cartasRestantes(TipoCarta.EVENTO),
+				"evento principal + dois comprados por cada Muito quieto");
+	}
+
+	@Test
+	void muitoQuietoResolvePrimeiroEventoQuandoBaralhoEsgotaEntreCompras() {
+		String muitoQuieto = FixtureFase10.evento("EV-QUIETO", EfeitoCarta.MUITO_QUIETO, "", "");
+		String tempestade = FixtureFase10.evento("EV-T1", EfeitoCarta.TEMPESTADE,
+				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("intensidade", "1"));
+		List<String> cartas = new ArrayList<>();
+		for (int i = 1; i <= 32; i++) {
+			cartas.add("<item id=\"EV-PH-" + i
+					+ "\" data-placeholder=\"true\"><texto>[fixture] placeholder</texto></item>");
+		}
+		cartas.add(muitoQuieto);
+		cartas.add(tempestade);
+		Preparacao preparacao = FixtureFase10.preparacaoRevelada(List.of("J1", "J2"),
+				cartas.toArray(String[]::new));
+		while (preparacao.cartasRestantes(TipoCarta.EVENTO) > 2) {
+			preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow();
+		}
+		Partida partida = new Partida("M-10", List.of("J1", "J2"), preparacao,
+				Dado.comResultadosFixos(FaceDado.UM, FaceDado.DOIS, FaceDado.TRES));
+
+		partida.rodada();
+
+		List<Partida.ResolucaoEvento> resolucoes = partida.resolucoesEvento();
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-QUIETO".equals(r.eventoId()) && r.aplicado()
+				&& r.detalhe().contains("esgotado")));
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-T1".equals(r.eventoId()) && r.aplicado()));
+		assertEquals(0, preparacao.cartasRestantes(TipoCarta.EVENTO));
+	}
+
+	@Test
+	void muitoQuietoAplicaAmbasTempestadesDeMesmaIntensidade() {
+		String muitoQuieto = FixtureFase10.evento("EV-QUIETO", EfeitoCarta.MUITO_QUIETO, "", "");
+		String tempestadeA = FixtureFase10.evento("EV-T2A", EfeitoCarta.TEMPESTADE,
+				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("intensidade", "2"));
+		String tempestadeB = FixtureFase10.evento("EV-T2B", EfeitoCarta.TEMPESTADE,
+				"momento=\"DURANTE_TURNOS\"", FixtureFase10.parametro("intensidade", "2"));
+		Partida partida = FixtureFase10.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1),
+				muitoQuieto, tempestadeA, tempestadeB, FixtureFase10.EVENTO_NEUTRO);
+
+		partida.rodada();
+
+		List<Partida.ResolucaoEvento> resolucoes = partida.resolucoesEvento();
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-T2A".equals(r.eventoId()) && r.aplicado()));
+		assertTrue(resolucoes.stream().anyMatch(r -> "EV-T2B".equals(r.eventoId()) && r.aplicado()));
 	}
 
 	@Test

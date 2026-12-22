@@ -412,7 +412,7 @@ public final class Partida {
 	private final List<EncontroNpc> encontrosNpc = new ArrayList<>();
 	private final List<EncontroNpcPendente> encontrosNpcPendentes = new ArrayList<>();
 	private final Map<String, ControleNpc> controlesNpc = new LinkedHashMap<>();
-	private final Map<String, List<String>> demandasPragaPorEvento = new LinkedHashMap<>();
+	private final Map<String, List<Ficha>> demandasPragaPorEvento = new LinkedHashMap<>();
 	private final Map<String, Nacao> nacaoPortoAnteriorEvento = new LinkedHashMap<>();
 	private final Set<String> perdoesUsados = new LinkedHashSet<>();
 	private Aleatoriedade aleatoriedadeExplicita;
@@ -853,18 +853,18 @@ public final class Partida {
 			if (!EfeitoCarta.PRAGA.equals(evento.efeitoCodigo())) {
 				continue;
 			}
-			List<String> demandas = demandasPragaPorEvento.get(evento.id());
+			List<Ficha> demandas = demandasPragaPorEvento.get(evento.id());
 			if (demandas == null || demandas.isEmpty()) {
 				continue;
 			}
-			if (demandas.contains(porto.demanda().id())) {
+			if (demandas.stream().anyMatch(ficha -> ficha.id().equals(porto.demanda().id()))) {
 				return true;
 			}
 			String mercadoriaPorto = preparacao == null ? ""
 					: preparacao.catalogo().mercadoriaDaFicha(porto.demanda().id()).orElse("");
 			if (!mercadoriaPorto.isEmpty()) {
-				for (String demanda : demandas) {
-					String mercadoriaDemanda = preparacao.catalogo().mercadoriaDaFicha(demanda).orElse("");
+				for (Ficha demanda : demandas) {
+					String mercadoriaDemanda = preparacao.catalogo().mercadoriaDaFicha(demanda.id()).orElse("");
 					if (mercadoriaPorto.equals(mercadoriaDemanda)) {
 						return true;
 					}
@@ -3926,12 +3926,7 @@ public final class Partida {
 		return resultado;
 	}
 
-	private void resolverEventoDaRodada(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
-		resolverEventoDaRodada(evento, aninhado, List.of());
-	}
-
-	private void resolverEventoDaRodada(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado,
-			List<String> ativacoes) {
+	private void resolverEventoDaRodada(com.dsg.nexusmod.mermar.dominio.Evento evento, List<String> ativacoes) {
 		if (evento == null) {
 			return;
 		}
@@ -3946,13 +3941,13 @@ public final class Partida {
 					ativacoesRegistradas));
 			return;
 		}
-		ResultadoEfeito efeito = aplicarEfeitoEvento(evento, aninhado);
+		ResultadoEfeito efeito = aplicarEfeitoEvento(evento);
 		resolucoesEvento.add(new ResolucaoEvento(evento.id(), evento.efeitoCodigo(), evento.momento(),
 				evento.confirmado(), efeito.placeholderBloqueado(), efeito.aplicado(), evento.manter(),
 				efeito.detalhe(), ativacoesRegistradas));
 	}
 
-	private ResultadoEfeito aplicarEfeitoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
+	private ResultadoEfeito aplicarEfeitoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento) {
 		String codigo = evento.efeitoCodigo();
 		if (evento.entradaNpc().isPresent() || EfeitoCarta.NPC_ENTRADA.equals(codigo)) {
 			return aplicarEntradaNpcEvento(evento);
@@ -3964,9 +3959,9 @@ public final class Partida {
 		return switch (codigo) {
 			case EfeitoCarta.GUERRA_E_PAZ -> aplicarGuerraEPaz(evento);
 			case EfeitoCarta.CLEMENCIA -> new ResultadoEfeito(true, false,
-					"Perdão disponível no próximo turno de cada capitão (custo 5 ouros, recompensa máxima 1)");
+					"Perdão disponível no próximo turno de cada capitão (custo 5 ouros, no máximo 1 recompensa)");
 			case EfeitoCarta.ATAQUE_SAN_JUAN -> aplicarAtaqueSanJuan(evento);
-			case EfeitoCarta.MUITO_QUIETO -> aplicarMuitoQuieto(evento, aninhado);
+			case EfeitoCarta.MUITO_QUIETO -> aplicarMuitoQuieto(evento);
 			case EfeitoCarta.FORTE_NO_CRIME -> aplicarForteNoCrime(evento);
 			case EfeitoCarta.PRAGA -> aplicarPraga(evento);
 			case EfeitoCarta.TEMPESTADE -> aplicarTempestade(evento);
@@ -4019,35 +4014,50 @@ public final class Partida {
 				"Porto " + portoId + " passa a " + escolhida.name() + " até o fim do efeito");
 	}
 
-	private ResultadoEfeito aplicarMuitoQuieto(com.dsg.nexusmod.mermar.dominio.Evento evento, boolean aninhado) {
-		if (aninhado) {
-			return new ResultadoEfeito(false, false, "Evento Muito quieto aninhado permanece bloqueado (pendência)");
+	private ResultadoEfeito aplicarMuitoQuieto(com.dsg.nexusmod.mermar.dominio.Evento evento) {
+		if (preparacao == null) {
+			return new ResultadoEfeito(false, false, "Muito quieto sem preparação para comprar eventos");
 		}
-		if (preparacao == null || preparacao.cartasRestantes(TipoCarta.EVENTO) < 2) {
+		int disponiveis = preparacao.cartasRestantes(TipoCarta.EVENTO);
+		if (disponiveis <= 0) {
 			return new ResultadoEfeito(false, false,
-					"Baralho de eventos insuficiente para comprar os dois eventos de Muito quieto");
+					"Baralho de eventos esgotado para comprar os eventos de Muito quieto");
 		}
-		com.dsg.nexusmod.mermar.dominio.Evento primeiro = new com.dsg.nexusmod.mermar.dominio.Evento(preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow());
-		com.dsg.nexusmod.mermar.dominio.Evento segundo = new com.dsg.nexusmod.mermar.dominio.Evento(preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow());
+		com.dsg.nexusmod.mermar.dominio.Evento primeiro = new com.dsg.nexusmod.mermar.dominio.Evento(
+				preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow());
 		List<String> ativacoesPrimeiro = ativarNpcsDoEvento(primeiro);
+		if (disponiveis < 2) {
+			resolverEventoDaRodada(primeiro, ativacoesPrimeiro);
+			return new ResultadoEfeito(true, false,
+					"Baralho de eventos esgotado após a primeira compra; apenas um evento resolvido");
+		}
+		com.dsg.nexusmod.mermar.dominio.Evento segundo = new com.dsg.nexusmod.mermar.dominio.Evento(
+				preparacao.comprarCarta(TipoCarta.EVENTO).orElseThrow());
 		List<String> ativacoesSegundo = ativarNpcsDoEvento(segundo);
 		boolean ambosTempestade = EfeitoCarta.TEMPESTADE.equals(primeiro.efeitoCodigo())
 				&& EfeitoCarta.TEMPESTADE.equals(segundo.efeitoCodigo());
 		if (ambosTempestade) {
 			int i1 = primeiro.parametroInteiro("intensidade", 0);
 			int i2 = segundo.parametroInteiro("intensidade", 0);
-			com.dsg.nexusmod.mermar.dominio.Evento maior = i1 >= i2 ? primeiro : segundo;
-			com.dsg.nexusmod.mermar.dominio.Evento menor = i1 >= i2 ? segundo : primeiro;
-			List<String> ativacoesMaior = i1 >= i2 ? ativacoesPrimeiro : ativacoesSegundo;
-			resolverEventoDaRodada(maior, true, ativacoesMaior);
-			eventosDaRodada.add(menor);
-			resolucoesEvento.add(new ResolucaoEvento(menor.id(), menor.efeitoCodigo(), menor.momento(), false,
-					false, false, false, "Tempestade de menor intensidade ignorada (Muito quieto)", List.of()));
+			if (i1 != i2) {
+				com.dsg.nexusmod.mermar.dominio.Evento maior = i1 > i2 ? primeiro : segundo;
+				com.dsg.nexusmod.mermar.dominio.Evento menor = i1 > i2 ? segundo : primeiro;
+				List<String> ativacoesMaior = i1 > i2 ? ativacoesPrimeiro : ativacoesSegundo;
+				resolverEventoDaRodada(maior, ativacoesMaior);
+				eventosDaRodada.add(menor);
+				resolucoesEvento.add(new ResolucaoEvento(menor.id(), menor.efeitoCodigo(), menor.momento(),
+						menor.confirmado(), false, false, menor.manter(),
+						"Tempestade de menor intensidade ignorada (Muito quieto)", List.of()));
+				return new ResultadoEfeito(true, false,
+						"Dois eventos comprados e resolvidos; apenas a tempestade de maior intensidade aplicada");
+			}
+			resolverEventoDaRodada(primeiro, ativacoesPrimeiro);
+			resolverEventoDaRodada(segundo, ativacoesSegundo);
 			return new ResultadoEfeito(true, false,
-					"Dois eventos comprados e resolvidos; apenas a tempestade de maior intensidade aplicada");
+					"Dois eventos comprados e resolvidos; tempestades de mesma intensidade aplicadas");
 		}
-		resolverEventoDaRodada(primeiro, true, ativacoesPrimeiro);
-		resolverEventoDaRodada(segundo, true, ativacoesSegundo);
+		resolverEventoDaRodada(primeiro, ativacoesPrimeiro);
+		resolverEventoDaRodada(segundo, ativacoesSegundo);
 		return new ResultadoEfeito(true, false, "Dois eventos comprados e resolvidos");
 	}
 
@@ -4079,10 +4089,10 @@ public final class Partida {
 		if (fichas.size() < quantidade) {
 			return new ResultadoEfeito(false, false, "Fichas de demanda insuficientes para Praga");
 		}
-		List<String> ids = fichas.stream().map(Ficha::id).toList();
-		demandasPragaPorEvento.put(evento.id(), ids);
+		demandasPragaPorEvento.put(evento.id(), List.copyOf(fichas));
 		return new ResultadoEfeito(true, false,
-				"Praga: " + ids.size() + " fichas de demanda sorteadas; portos correspondentes inacessíveis");
+				"Praga: " + fichas.size()
+						+ " fichas de demanda sorteadas; portos correspondentes inacessíveis até o fim da rodada");
 	}
 
 	private ResultadoEfeito aplicarTempestade(com.dsg.nexusmod.mermar.dominio.Evento evento) {
@@ -4147,9 +4157,15 @@ public final class Partida {
 			}
 			if (EfeitoCarta.PRAGA.equals(evento.efeitoCodigo()) && posicao.emPorto()
 					&& portaBloqueadaPorPraga(posicao.portoId())) {
-				aplicarUmPontoDanoTripulacaoJogador(jogadorId);
-				registrarEventoPublico(jogadorId, "EVENTO",
-						"Praga: impacto em tripulação no porto " + posicao.portoId());
+				if (tripulacaoAtualDe(jogadorId) <= 0) {
+					registrarEventoPublico(jogadorId, "EVENTO",
+							"Praga: tripulação já destruída no porto bloqueado " + posicao.portoId()
+									+ "; impacto sem redução adicional");
+				} else {
+					aplicarUmPontoDanoTripulacaoJogador(jogadorId);
+					registrarEventoPublico(jogadorId, "EVENTO",
+							"Praga: impacto em tripulação no porto " + posicao.portoId());
+				}
 			}
 		}
 		int intensidade = intensidadeTempestadeAtual();
@@ -4219,7 +4235,10 @@ public final class Partida {
 				if (preparacao != null) {
 					preparacao.descartarCartaEvento(evento.carta());
 				}
-				demandasPragaPorEvento.remove(evento.id());
+				List<Ficha> fichasPraga = demandasPragaPorEvento.remove(evento.id());
+				if (fichasPraga != null && !fichasPraga.isEmpty() && preparacao != null) {
+					preparacao.devolverFichasDemandaReserva(fichasPraga);
+				}
 				Nacao anterior = nacaoPortoAnteriorEvento.remove(evento.id());
 				if (anterior != null && tabuleiro != null) {
 					String portoId = portoDoEvento(evento);
@@ -6736,16 +6755,18 @@ public final class Partida {
 					"Perdão desta carta já utilizado por " + jogadorId);
 		}
 		int nivel = tabuleiro == null ? 0 : tabuleiro.recompensa(jogadorId, nacao);
-		if (nivel < 1 || nivel > 1) {
+		if (nivel > 1) {
 			throw new RegraJogoException(RegraJogoException.RECOMPENSA_INVALIDA,
-					"Perdão exige exatamente uma recompensa da nação escolhida");
+					"Perdão exige no máximo uma recompensa da nação escolhida");
 		}
 		if (saldoDisponivelNoPorto(jogadorId) < 5) {
 			throw new RegraJogoException(RegraJogoException.OURO_INSUFICIENTE,
 					"Perdão exige 5 ouros");
 		}
 		debitarOuroNoPorto(jogadorId, 5);
-		removerRecompensa(jogadorId, nacao, 1);
+		if (nivel > 0) {
+			removerRecompensa(jogadorId, nacao, 1);
+		}
 		perdoesUsados.add(chaveUso);
 		registrarEventoPublico(jogadorId, "PERDAO",
 				"Perdão obtido da nação " + nacao.name() + " por 5 ouros");
@@ -6779,7 +6800,7 @@ public final class Partida {
 		List<String> ativacoes = ativarNpcsDoEvento(eventoRodada);
 		ganchos.ativarNpcs(this, numero, cartaEvento);
 		nova.registrarEtapa(Rodada.Etapa.ATIVAR_NPCS, String.join(",", ativacoes));
-		resolverEventoDaRodada(eventoRodada, false, ativacoes);
+		resolverEventoDaRodada(eventoRodada, ativacoes);
 		Optional<JanelaSuspensao> suspensao = ganchos.resolverEvento(this, numero, cartaEvento);
 		if (suspensao.isPresent()) {
 			abrirJanelaSuspensao(suspensao.get(), () -> concluirRodadaEIniciarTurnos(nova, cartaEvento));
@@ -7378,11 +7399,20 @@ public final class Partida {
 
 	private void atualizarEmbarcacoesNavaisPorGuerra() {
 		for (Npc npc : npcsAtivos.values()) {
-			if (npc.categoria() != CategoriaNpc.NAVAL) {
-				continue;
-			}
-			npc.definirEmbarcacao(nacaoEmGuerra(npc.nacao()) ? TipoNavio.MAN_O_WAR : TipoNavio.FRAGATA);
+			atualizarEmbarcacaoNpcNaval(npc);
 		}
+		for (Deque<Npc> pilha : pilhasNpc.values()) {
+			for (Npc npc : pilha) {
+				atualizarEmbarcacaoNpcNaval(npc);
+			}
+		}
+	}
+
+	private void atualizarEmbarcacaoNpcNaval(Npc npc) {
+		if (npc == null || npc.categoria() != CategoriaNpc.NAVAL) {
+			return;
+		}
+		npc.definirEmbarcacao(nacaoEmGuerra(npc.nacao()) ? TipoNavio.MAN_O_WAR : TipoNavio.FRAGATA);
 	}
 
 	public synchronized List<MensagemPrivada> mensagensPrivadas() {
