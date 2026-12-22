@@ -2,10 +2,12 @@ package com.dsg.nexusmod.mermar.dominio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,41 @@ class GloriaEspecialistaTest {
 	private static Carta cartaGloria(Catalogo catalogo, String id) {
 		return catalogo.cartas(TipoCarta.GLORIA).stream().filter(carta -> carta.id().equals(id)).findFirst()
 				.orElseThrow();
+	}
+
+	private static final class AleatoriedadeNeutra implements Aleatoriedade {
+
+		@Override
+		public <T> void embaralhar(List<T> lista) {
+		}
+
+		@Override
+		public int proximoInt(int limite) {
+			return 0;
+		}
+	}
+
+	private static Partida partidaOficial() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.CARAVELA);
+		preparacao.escolherNavio("J2", TipoNavio.ESCUNA);
+		return new Partida("M-GLORIA", List.of("J1", "J2"), preparacao,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+	}
+
+	private static Carta cartaOficial(String id) {
+		return cartaGloria(Catalogo.carregar(), id);
+	}
+
+	private static void resolverDecisao(Partida partida, String opcao) {
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertTrue(decisao != null, "esperava decisão pendente");
+		assertTrue(enviar(partida, decisao.jogadorId(), JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisao.id())
+				.put("opcao", opcao)
+				.build()).aplicado());
 	}
 
 	@Test
@@ -119,17 +156,210 @@ class GloriaEspecialistaTest {
 	}
 
 	@Test
-	void efeitoNaoConfirmadoFicaBloqueadoEIdentificado() {
+	void efeitoNaoImplementadoFicaBloqueadoEIdentificado() {
 		Partida partida = FixtureFase08.partida();
 		Carta placeholder = cartaGloria(partida.preparacao().catalogo(), "GLORIA-11");
 		partida.preparacao().adicionarCartaGloria("J1", placeholder);
+		int acoesAntes = partida.acoesRestantes();
 		RegraJogoException bloqueada = recusar(partida, "J1", usarCarta("GLORIA-11"));
-		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, bloqueada.codigo());
+		assertEquals(RegraJogoException.EFEITO_NAO_IMPLEMENTADO, bloqueada.codigo());
 		assertTrue(bloqueada.getMessage().contains("GLORIA-11"));
-		assertTrue(bloqueada.getMessage().contains("placeholder"));
-		assertEquals(2, partida.preparacao().cartasGloria("J1").size());
+		assertTrue(bloqueada.getMessage().contains("EFEITO_NAO_CONFIRMADO"));
+		assertEquals(2, partida.preparacao().cartasGloria("J1").size(), "carta não foi consumida");
+		assertEquals(acoesAntes, partida.acoesRestantes(), "ação não foi consumida");
 		RegraJogoException naoPossuida = recusar(partida, "J1", usarCarta("GLORIA-02"));
 		assertEquals(RegraJogoException.CARTA_NAO_POSSIDA, naoPossuida.codigo());
+
+		Carta semMetadados = Carta.placeholder("GLORIA-SEM-METADADOS", TipoCarta.GLORIA);
+		partida.preparacao().adicionarCartaGloria("J1", semMetadados);
+		RegraJogoException semDados = recusar(partida, "J1", usarCarta("GLORIA-SEM-METADADOS"));
+		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, semDados.codigo());
+		assertTrue(semDados.getMessage().contains("placeholder"));
+		assertTrue(semDados.getMessage().contains("efeito não transcrito"));
+	}
+
+	@Test
+	void cartaOficialProvisoriaNavegarPerfeitamenteFuncionaNaJanelaPermitida() {
+		Partida partida = partidaOficial();
+		Carta navegar = cartaOficial("CARTA-GLORIA-24");
+		assertTrue(navegar.placeholder(), "catálogo oficial segue placeholder");
+		assertFalse(navegar.detalhes().possuiEfeitoConfirmado());
+		Gloria gloria = new Gloria(navegar);
+		assertTrue(gloria.efeitoProvisorioAplicavel());
+		assertTrue(gloria.podeSerUsadaEm(ContextoUso.FORA_COMBATE));
+		partida.preparacao().adicionarCartaGloria("J1", navegar);
+		int acoesAntes = partida.acoesRestantes();
+		int maoAntes = partida.preparacao().cartasGloria("J1").size();
+
+		Partida.ResultadoComando usou = enviar(partida, "J1", usarCarta("CARTA-GLORIA-24"));
+		assertTrue(usou.aplicado());
+		assertEquals(EfeitoCarta.NAVEGAR_PERFEITAMENTE, usou.resultado().getString("efeito").orElse(""));
+		int adicionais = usou.resultado().getNumber("acoesAdicionais").orElseThrow().intValue();
+		assertTrue(adicionais >= 1);
+		assertEquals(acoesAntes + adicionais, partida.acoesRestantes());
+		assertEquals(maoAntes - 1, partida.preparacao().cartasGloria("J1").size());
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("resolucaoGloria"));
+		assertFalse(partida.visaoPrivadaPara("J2").paraJson().toString().contains("CARTA-GLORIA-24"));
+	}
+
+	@Test
+	void efeitoOficialNaoImplementadoNaoConsomeCartaNemAcao() {
+		Partida partida = partidaOficial();
+		partida.definirContextoUso(ContextoUso.COMBATE_NAVAL);
+		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-12"));
+		int maoAntes = partida.preparacao().cartasGloria("J1").size();
+		int acoesAntes = partida.acoesRestantes();
+
+		RegraJogoException erro = recusar(partida, "J1", usarCarta("CARTA-GLORIA-12"));
+		assertEquals(RegraJogoException.EFEITO_NAO_IMPLEMENTADO, erro.codigo());
+		assertTrue(erro.getMessage().contains("CARTA-GLORIA-12"));
+		assertTrue(erro.getMessage().contains(EfeitoCarta.NEBLINA));
+		assertEquals(maoAntes, partida.preparacao().cartasGloria("J1").size());
+		assertEquals(acoesAntes, partida.acoesRestantes());
+	}
+
+	@Test
+	void cartaOficialSemJanelaFicaEmPlaceholderAteTranscricao() {
+		Partida partida = partidaOficial();
+		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-01"));
+		RegraJogoException erro = recusar(partida, "J1", usarCarta("CARTA-GLORIA-01"));
+		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, erro.codigo());
+		assertTrue(erro.getMessage().contains("janelas"));
+	}
+
+	@Test
+	void especialistaOficialComLocalETipoEstruturadosPodeSerContratado() {
+		Partida partida = partidaOficial();
+		ZonaMapa caracas = partida.preparacao().catalogo().mapa().portosPorId().get("P11");
+		partida.registrarMovimento("J1", caracas.id(), "P11");
+
+		Partida.ResultadoComando contratou = enviar(partida, "J1", especialista("CARTA-GLORIA-55"));
+		assertTrue(contratou.aplicado());
+		assertTrue(contratou.resultado().getBoolean("contratado").orElse(false));
+		List<Especialista> especialistas = partida.especialistasDe("J1");
+		assertEquals(1, especialistas.size());
+		Especialista contratado = especialistas.get(0);
+		assertEquals("CARTA-GLORIA-55", contratado.id());
+		assertEquals(TipoEspecialista.COMISSARIO_DE_BORDO, contratado.tipo());
+		assertEquals("P11", contratado.portoContratacao());
+		assertTrue(contratado.placeholder(), "catálogo oficial segue placeholder");
+		assertTrue(contratado.efeitoProvisorioAplicavel());
+		assertTrue(contratado.paraJson().getBoolean("dadosProvisorios").orElse(false));
+		RegraJogoException efeito = assertThrows(RegraJogoException.class, contratado::exigirEfeitoConfirmado);
+		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, efeito.codigo());
+	}
+
+	@Test
+	void perdoarOficialRemoveRecompensasPeloOuroDisponivelEAbreEscolhaComDuasNacoes() {
+		Partida partida = partidaOficial();
+		partida.adicionarRecompensa("J1", Nacao.ESPANHA, 2, "TESTE");
+		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-22"));
+		int ouroAntes = partida.ouro("J1");
+		Partida.ResultadoComando usou = enviar(partida, "J1", usarCarta("CARTA-GLORIA-22"));
+		assertTrue(usou.aplicado());
+		assertEquals(EfeitoCarta.PERDOAR, usou.resultado().getString("efeito").orElse(""));
+		assertEquals(2, usou.resultado().getNumber("niveisRemovidos").orElseThrow().intValue());
+		assertEquals(ouroAntes - 6, partida.ouro("J1"));
+		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.ESPANHA));
+
+		Partida escolha = partidaOficial();
+		escolha.adicionarRecompensa("J1", Nacao.ESPANHA, 1, "TESTE");
+		escolha.adicionarRecompensa("J1", Nacao.INGLATERRA, 1, "TESTE");
+		escolha.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-26"));
+		int ouroEscolha = escolha.ouro("J1");
+		Partida.ResultadoComando pendente = enviar(escolha, "J1", usarCarta("CARTA-GLORIA-26"));
+		assertTrue(pendente.resultado().getBoolean("escolhaPendente").orElse(false));
+		assertTrue(escolha.decisaoPendente().opcoes().contains("ESPANHA"));
+		assertTrue(escolha.decisaoPendente().opcoes().contains("INGLATERRA"));
+		resolverDecisao(escolha, "INGLATERRA");
+		assertEquals(0, escolha.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
+		assertEquals(1, escolha.tabuleiro().recompensa("J1", Nacao.ESPANHA));
+		assertEquals(ouroEscolha - 3, escolha.ouro("J1"));
+	}
+
+	@Test
+	void malandragemOficialRoubaCincoOurosNoPortoERespeitaComissario() {
+		Partida partida = partidaOficial();
+		ZonaMapa p01 = partida.preparacao().catalogo().mapa().portosPorId().get("P01");
+		partida.registrarMovimento("J1", p01.id(), "P01");
+		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-23"));
+		int ouroJ1 = partida.ouro("J1");
+		int ouroJ2 = partida.ouro("J2");
+		Partida.ResultadoComando usou = enviar(partida, "J1", usarCarta("CARTA-GLORIA-23"));
+		assertTrue(usou.aplicado());
+		assertEquals(EfeitoCarta.MALANDRAGEM, usou.resultado().getString("efeito").orElse(""));
+		assertEquals(ouroJ1 + 5, partida.ouro("J1"));
+		assertEquals(ouroJ2 - 5, partida.ouro("J2"));
+
+		Partida imunidade = partidaOficial();
+		ZonaMapa p11 = imunidade.preparacao().catalogo().mapa().portosPorId().get("P11");
+		imunidade.registrarMovimento("J2", p11.id(), "P11");
+		enviar(imunidade, "J1", passar());
+		assertEquals("J2", imunidade.jogadorAtivo());
+		assertTrue(enviar(imunidade, "J2", especialista("CARTA-GLORIA-55")).aplicado());
+		enviar(imunidade, "J2", passar());
+		assertEquals("J1", imunidade.jogadorAtivo());
+		imunidade.registrarMovimento("J1", p01.id(), "P01");
+		imunidade.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-23"));
+		int maoAntes = imunidade.preparacao().cartasGloria("J1").size();
+		int ouroAntes = imunidade.ouro("J1");
+		RegraJogoException semAlvo = recusar(imunidade, "J1", usarCarta("CARTA-GLORIA-23"));
+		assertEquals(RegraJogoException.ALVO_INVALIDO, semAlvo.codigo());
+		assertTrue(semAlvo.getMessage().contains("comissário"));
+		assertEquals(maoAntes, imunidade.preparacao().cartasGloria("J1").size());
+		assertEquals(ouroAntes, imunidade.ouro("J1"));
+	}
+
+	@Test
+	void atividadeNavalOficialPagaCincoOurosGastaAcaoEMoveNpc() {
+		Partida partida = partidaOficial();
+		partida.visaoPrivadaPara("J1");
+		partida.inserirNpc(new Npc("N-GLORIA", "Capitão Teste", CategoriaNpc.NAVAL, Nacao.INGLATERRA,
+				TipoNavio.FRAGATA, new Pericias(2, 2, 2, 2), "Z01", true));
+		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-50"));
+		int ouroAntes = partida.ouro("J1");
+		int acoesAntes = partida.acoesRestantes();
+		int descarteAntes = partida.preparacao().cartasGloriaNoDescarte();
+
+		Partida.ResultadoComando usou = enviar(partida, "J1", usarCarta("CARTA-GLORIA-50"));
+		assertTrue(usou.aplicado());
+		assertEquals(EfeitoCarta.ATIVIDADE_NAVAL, usou.resultado().getString("efeito").orElse(""));
+		if (partida.decisaoPendente() != null) {
+			List<String> opcoes = partida.decisaoPendente().opcoes();
+			String escolha = opcoes.stream().filter(opcao -> opcao.startsWith("N-GLORIA->"))
+					.findFirst().orElseThrow();
+			resolverDecisao(partida, escolha);
+		}
+		Npc movido = partida.npcPorId("N-GLORIA").orElseThrow();
+		assertNotEquals("Z01", movido.zonaId());
+		assertEquals(ouroAntes - 5, partida.ouro("J1"));
+		assertEquals(acoesAntes - 1, partida.acoesRestantes());
+		assertEquals(descarteAntes + 1, partida.preparacao().cartasGloriaNoDescarte());
+	}
+
+	@Test
+	void carpinteiroProvisorioReparaUmImpactoNoFimDoTurno() {
+		Partida partida = FixtureFase08.partida();
+		assertTrue(enviar(partida, "J1", especialista("GLORIA-08")).aplicado());
+		assertEquals(1, partida.especialistasDe("J1").size());
+		JsonObject dados = partida.visaoPrivadaPara("J1").paraJson().getObject("dados").orElseThrow();
+		JsonObject.Builder novo = JsonObject.builder();
+		for (String chave : dados.keys()) {
+			if (!"danos".equals(chave)) {
+				novo.put(chave, dados.get(chave));
+			}
+		}
+		novo.put("danos", JsonObject.builder()
+				.put("casco", BigDecimal.ONE)
+				.put("carga", BigDecimal.ZERO)
+				.put("mastros", BigDecimal.ZERO)
+				.put("tripulacao", BigDecimal.ZERO)
+				.put("canhoes", BigDecimal.ZERO)
+				.build());
+		partida.definirEstadoPrivado("J1", novo.build());
+		assertEquals(1, partida.dano("J1", LocalImpacto.CASCO));
+		enviar(partida, "J1", passar());
+		assertEquals(0, partida.dano("J1", LocalImpacto.CASCO));
 	}
 
 	@Test

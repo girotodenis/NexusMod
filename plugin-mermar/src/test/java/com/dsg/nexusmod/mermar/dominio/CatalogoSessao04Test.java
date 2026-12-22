@@ -58,6 +58,8 @@ class CatalogoSessao04Test {
 		assertEquals(EfeitoCarta.NAVEGAR_PERFEITAMENTE, navegar.detalhes().efeito().codigo());
 		assertFalse(navegar.detalhes().possuiEfeitoConfirmado(),
 				"o catálogo oficial não declara o efeito confirmado; a fixture continua sendo a única confirmada");
+		assertTrue(navegar.detalhes().janelaPermitida(ContextoUso.FORA_COMBATE));
+		assertTrue(new Gloria(navegar).efeitoProvisorioAplicavel());
 
 		Gloria gloria = new Gloria(neblina);
 		assertTrue(gloria.placeholder());
@@ -89,6 +91,8 @@ class CatalogoSessao04Test {
 			assertEquals(detalhes.local(), contratado.portoContratacao());
 			assertTrue(contratado.placeholder());
 			assertFalse(contratado.efeitoConfirmado());
+			assertTrue(contratado.efeitoProvisorioAplicavel(),
+					"tipo, local e efeito estruturados permitem contratação provisória");
 			RegraJogoException bloqueio = assertThrows(RegraJogoException.class,
 					contratado::exigirEfeitoConfirmado);
 			assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, bloqueio.codigo());

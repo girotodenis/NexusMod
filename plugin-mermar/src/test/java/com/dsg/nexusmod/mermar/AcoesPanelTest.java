@@ -788,6 +788,71 @@ class AcoesPanelTest {
 		assertTrue(painel.cartasJogador().textoAbaABordo(3).contains("Mapa do tesouro em Port Royal."));
 	}
 
+	@Test
+	void cartasDeGloriaDistinguemEfeitoProvisorioDeBloqueadoEExibemUltimaResolucao() {
+		JsonArray cartas = JsonArray.of(
+				JsonObject.builder().put("id", "CARTA-GLORIA-24")
+						.put("texto", "Navegar perfeitamente")
+						.put("placeholder", true)
+						.put("dadosProvisorios", true)
+						.put("efeitoImplementado", true)
+						.build(),
+				JsonObject.builder().put("id", "CARTA-GLORIA-12")
+						.put("texto", "Neblina")
+						.put("placeholder", true)
+						.put("dadosProvisorios", true)
+						.put("efeitoImplementado", false)
+						.build(),
+				JsonObject.builder().put("id", "CARTA-GLORIA-01")
+						.put("texto", "Aprendiz adepto")
+						.put("placeholder", true)
+						.put("dadosProvisorios", false)
+						.put("motivoPlaceholder", "janelas de uso não transcritas")
+						.build());
+		JsonObject resolucao = JsonObject.builder()
+				.put("cartaId", "CARTA-GLORIA-24")
+				.put("detalhe", "Navegar perfeitamente: +1 ação(ões) adicional(is)")
+				.build();
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(comCartasGloria(payloadCartasJogador(0, 2, false, false), cartas, resolucao));
+
+		String texto = painel.cartasJogador().textoAbaABordo(1);
+		assertTrue(texto.contains("efeito provisório aplicável"));
+		assertTrue(texto.contains("efeito provisório bloqueado (não implementado)"));
+		assertTrue(texto.contains("bloqueado: janelas de uso não transcritas"));
+		assertTrue(texto.contains("Última carta de glória: CARTA-GLORIA-24"));
+	}
+
+	private static JsonObject comCartasGloria(JsonObject payload, JsonArray cartas, JsonObject resolucaoGloria) {
+		JsonObject privada = payload.getObject("visaoPrivada").orElseThrow();
+		JsonObject recursos = privada.getObject("recursos").orElseThrow();
+		JsonObject.Builder recursosNovos = JsonObject.builder();
+		for (String chave : recursos.keys()) {
+			if (!"cartas".equals(chave)) {
+				recursosNovos.put(chave, recursos.get(chave));
+			}
+		}
+		recursosNovos.put("cartas", cartas);
+		if (resolucaoGloria != null) {
+			recursosNovos.put("resolucaoGloria", resolucaoGloria);
+		}
+		JsonObject.Builder privadaNova = JsonObject.builder();
+		for (String chave : privada.keys()) {
+			if (!"recursos".equals(chave)) {
+				privadaNova.put(chave, privada.get(chave));
+			}
+		}
+		privadaNova.put("recursos", recursosNovos.build());
+		JsonObject.Builder total = JsonObject.builder();
+		for (String chave : payload.keys()) {
+			if (!"visaoPrivada".equals(chave)) {
+				total.put(chave, payload.get(chave));
+			}
+		}
+		total.put("visaoPrivada", privadaNova.build());
+		return total.build();
+	}
+
 	private static JsonObject payloadZona(JsonObject demanda, JsonObject modificacao, boolean demandaUsada) {
 		JsonObject.Builder privada = JsonObject.builder()
 				.put("jogador", "J1")

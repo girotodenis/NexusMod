@@ -1032,6 +1032,7 @@ final class CartasJogadorPanel extends JPanel {
 			JsonObject missao = objeto(fonte, "missao");
 			JsonObject rumor = objeto(fonte, "rumor");
 			JsonObject resolucaoRumor = objeto(fonte, "resolucaoRumor");
+			JsonObject resolucaoGloria = objeto(fonte, "resolucaoGloria");
 			int limite = publica.getNumber("limiteMaoGloria").map(BigDecimal::intValue).orElse(4);
 
 			abas.setTitleAt(0, "Carga " + cargas.size());
@@ -1054,11 +1055,20 @@ final class CartasJogadorPanel extends JPanel {
 			for (JsonValue valor : cartas.values()) {
 				itensCartas.add(descreverCarta(valor));
 			}
+			String rodapeCartas = "Limite normal de cartas de glória na mão: " + limite + ".";
+			if (resolucaoGloria != null) {
+				rodapeCartas += "\nÚltima carta de glória: " + descreverResolucaoGloria(resolucaoGloria);
+			}
 			if (itensCartas.isEmpty()) {
-				painelCartas.vazio("Nenhuma carta de glória em mãos",
-						"Cartas de glória recebidas aparecerão aqui, em sua área privada.");
+				if (resolucaoGloria != null) {
+					painelCartas.detalhe("Última carta de glória usada",
+							descreverResolucaoGloria(resolucaoGloria));
+				} else {
+					painelCartas.vazio("Nenhuma carta de glória em mãos",
+							"Cartas de glória recebidas aparecerão aqui, em sua área privada.");
+				}
 			} else {
-				painelCartas.lista(itensCartas, "Limite normal de cartas de glória na mão: " + limite + ".");
+				painelCartas.lista(itensCartas, rodapeCartas);
 			}
 
 			if (missao == null) {
@@ -1888,12 +1898,37 @@ final class CartasJogadorPanel extends JPanel {
 		if (valor instanceof JsonObject objeto) {
 			String titulo = tituloCarta(objeto);
 			String texto = objeto.getString("texto").orElse("");
-			return texto.isBlank() ? titulo : titulo + " — " + resumir(texto, 90);
+			String base = texto.isBlank() ? titulo : titulo + " — " + resumir(texto, 90);
+			return base + situacaoCartaGloria(objeto);
 		}
 		if (valor instanceof JsonString texto) {
 			return texto.value();
 		}
 		return String.valueOf(valor.toJavaObject());
+	}
+
+	private static String situacaoCartaGloria(JsonObject objeto) {
+		if (objeto.getBoolean("dadosProvisorios").isEmpty()) {
+			return "";
+		}
+		boolean provisorio = objeto.getBoolean("dadosProvisorios").orElse(false);
+		String motivo = objeto.getString("motivoPlaceholder").orElse("");
+		if (objeto.getBoolean("especialista").orElse(false)) {
+			return provisorio ? " — especialista provisório (contratável no porto)"
+					: " — bloqueado: " + motivo;
+		}
+		if (!provisorio) {
+			return motivo.isBlank() ? " — bloqueado" : " — bloqueado: " + motivo;
+		}
+		boolean implementado = objeto.getBoolean("efeitoImplementado").orElse(false);
+		return implementado ? " — efeito provisório aplicável"
+				: " — efeito provisório bloqueado (não implementado)";
+	}
+
+	private static String descreverResolucaoGloria(JsonObject resolucao) {
+		String cartaId = resolucao.getString("cartaId").orElse("");
+		String detalhe = resolucao.getString("detalhe").orElse("");
+		return (cartaId.isBlank() ? detalhe : cartaId + " — " + detalhe).trim();
 	}
 
 	private static String tituloCarta(JsonObject objeto) {

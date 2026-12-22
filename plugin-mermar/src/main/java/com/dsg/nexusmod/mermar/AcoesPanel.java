@@ -40,6 +40,7 @@ import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.DetalhesCarta;
+import com.dsg.nexusmod.mermar.dominio.Especialista;
 import com.dsg.nexusmod.mermar.dominio.LocalImpacto;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
@@ -774,6 +775,9 @@ final class AcoesPanel extends JPanel {
 			String nome = detalhes.nome().isBlank() ? detalhes.especialista().name() : detalhes.nome();
 			String rotulo = nome + (detalhes.local().isBlank() ? "" : " (" + detalhes.local() + ")")
 					+ (carta.placeholder() || detalhes.placeholder() ? " [placeholder]" : "");
+			if (Especialista.efeitoProvisorioAplicavel(detalhes)) {
+				rotulo += " — contratação provisória";
+			}
 			especialistaCombo.addItem(new Opcao(carta.id(), rotulo));
 		}
 		selecionarPorId(especialistaCombo, selecionado);
@@ -817,6 +821,13 @@ final class AcoesPanel extends JPanel {
 				String texto = carta.getString("texto").orElse("");
 				if (!id.isBlank()) {
 					String rotulo = id + (texto.isBlank() ? "" : " — " + resumir(texto, 45));
+					if (carta.getBoolean("dadosProvisorios").orElse(false)) {
+						rotulo += carta.getBoolean("efeitoImplementado").orElse(false)
+								? " [provisório]"
+								: " [bloqueado]";
+					} else if (carta.getString("motivoPlaceholder").filter(motivo -> !motivo.isBlank()).isPresent()) {
+						rotulo += " [bloqueado]";
+					}
 					gloriaCombo.addItem(new Opcao(id, rotulo));
 				}
 			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
@@ -895,6 +906,9 @@ final class AcoesPanel extends JPanel {
 	}
 
 	private String rotuloOpcaoDecisao(String decisaoId, String opcao) {
+		if (decisaoId != null && decisaoId.startsWith("GLORIA_EFEITO_")) {
+			return opcao == null ? "" : opcao.replace("->", " → ");
+		}
 		if (decisaoId == null || !decisaoId.startsWith("MERCANTE_CARGA_")) {
 			return opcao;
 		}

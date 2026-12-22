@@ -35,7 +35,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Capitães | 16 | 16 (`CAP-01..16`, placeholder) | Transcrição provisória de `capitaes.md` (atributos, porto `P01..P16`, nacionalidade derivada do mapa, habilidade em código/parâmetros com `confirmado="false"`); conferência, 7 habilidades ambíguas e direitos pendentes. No perfil provisório explícito de teste, capitães sem perícias ainda recebem 2/2/2/2 não oficiais. |
 | Embarcações | 20 | 20 (`NAV-ESCUNA-01`..`NAV-MAN_O_WAR-04`, placeholder) | 5 tipos × 4 cartas com atributos de `navios.md`; correspondência com o jogo base, miniaturas (não preenchidas) e direitos pendentes. |
 | Eventos | 34 | 34 (`CARTA-EVENTO-01..16` e `CARTA-NPC-01..18`, placeholder) | Transcrição provisória de `eventos.md` (16 eventos com ativações ordenadas, momento e parâmetros como intensidade 1–5, 4 fichas e San Juan `P08`; 18 NPCs com capitão, embarcação, zona e atributos); efeitos, tempos, pilha/retorno, N05/N09 e direitos pendentes. |
-| Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
+| Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas e `confirmacao-pendente`); efeitos provisórios `NAVEGAR_PERFEITAMENTE`, `PERDOAR`, `MALANDRAGEM` e `ATIVIDADE_NAVAL` aplicados pelos metadados, especialistas contratáveis com dados estruturados e demais efeitos/ambiguidades pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
 | Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`; efeitos provisórios de R01, R05, R06, R08, R11, R15, R16 e R17 aplicados pelos metadados, com as demais pendências mantidas. |
 | Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); saque, fuga e impactos aplicados provisoriamente no ataque mercante; direitos, confirmação e classificação alinhada às fichas de demanda pendentes. |
@@ -321,18 +321,25 @@ duplicar a família.
   privada de descarte obrigatório é aberta e bloqueia o uso de cartas até ser
   resolvida. Cartas de glória seguem privadas na visão do dono; a janela de uso
   (fora de combate, combate naval, combate de tripulação ou ataque mercante) é
-  validada. O único efeito individual implementado nesta fase é
-  `NAVEGAR_PERFEITAMENTE` (teste de Navegação e ações adicionais), conforme
-  fixture; os demais efeitos ou estão sem metadados/confirmados como
-  placeholder (`EFEITO_PLACEHOLDER`) ou aguardam as fases de combate/ataque
-  (`EFEITO_NAO_IMPLEMENTADO`).
+  validada. Cartas com dados estruturados provisórios podem ser usadas mesmo
+  com o selo placeholder do catálogo: `NAVEGAR_PERFEITAMENTE`, `PERDOAR`,
+  `MALANDRAGEM` e `ATIVIDADE_NAVAL` aplicam os efeitos transcritos (ações
+  adicionais, remoção de recompensas a 3 ouros por nível, roubo de 5 ouros com
+  imunidade do comissário e movimento de NPC a 5 ouros e 1 ação), com decisões
+  privadas quando há mais de uma opção. Cartas sem janela/efeito ou metadados
+  mínimos retornam `EFEITO_PLACEHOLDER`; códigos fora do resolvedor retornam
+  `EFEITO_NAO_IMPLEMENTADO` antes de consumir a carta ou a ação. Catálogo segue
+  `data-placeholder="true"` e sem efeito confirmado.
 - **Especialistas:** a contratação é uma atividade de porto no local indicado
   pela carta, testa Liderança e, em falha, abre decisão para pagar 2 ouros ou
-  desistir. Especialistas contratados ficam expostos na visão pública, com
-  marcação de efeito não confirmado; é permitido mais de um de tipos
-  diferentes, mas não duas cópias do mesmo tipo. O destino da carta em caso de
-  desistência/sem ouro permanece disponível; o conteúdo individual de cada
-  especialista continua pendente de confirmação.
+  desistir. Especialista com tipo, local e efeito estruturados pode ser
+  contratado mesmo com o selo placeholder do catálogo, expondo
+  `dadosProvisorios` na visão pública; é permitido mais de um de tipos
+  diferentes, mas não duas cópias do mesmo tipo. O efeito individual segue
+  provisório (`MESTRE_CARPINTEIRO` repara um impacto em casco/carga/mastros ao
+  fim do turno, exceto G63 com pendência impressa; comissário de bordo é imune
+  a `MALANDRAGEM`), e o restante aguarda confirmação e ganchos de combate. O
+  destino da carta em caso de desistência/sem ouro permanece disponível.
 - **Bloqueios mantidos:** distribuição oficial das cartas de especialista,
   efeitos individuais restantes das 54 cartas de glória, 25 missões e 25
   rumores (combate, especialista e efeitos reativos), gatilhos/janelas

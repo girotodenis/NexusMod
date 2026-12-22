@@ -615,6 +615,24 @@ public final class Preparacao {
 		if (carta.detalhes().temDados()) {
 			builder.put("detalhes", carta.detalhes().paraJson());
 		}
+		if (carta.tipo() == TipoCarta.GLORIA) {
+			if (carta.detalhes().especialista() != null) {
+				builder.put("especialista", true)
+						.put("dadosProvisorios", Especialista.efeitoProvisorioAplicavel(carta.detalhes()));
+				String motivo = Especialista.motivoPlaceholder(carta.detalhes());
+				if (!motivo.isEmpty()) {
+					builder.put("motivoPlaceholder", motivo);
+				}
+			} else {
+				Gloria gloria = new Gloria(carta);
+				builder.put("dadosProvisorios", gloria.efeitoProvisorioAplicavel())
+						.put("efeitoImplementado", Partida.efeitoGloriaImplementado(gloria.efeitoCodigo()));
+				String motivo = gloria.motivoPlaceholder();
+				if (!motivo.isEmpty()) {
+					builder.put("motivoPlaceholder", motivo);
+				}
+			}
+		}
 		return builder;
 	}
 

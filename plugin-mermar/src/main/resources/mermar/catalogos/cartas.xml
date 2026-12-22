@@ -578,14 +578,14 @@
 			<nome>Perdoar</nome>
 			<texto>[placeholder] Perdoar — pagar 3 ouros por nível de recompensa removido, quanto puder; trilha em zero é removida.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-23" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Malandragem</nome>
 			<texto>[placeholder] Malandragem — em porto, roubar 5 ouros de outro jogador escolhido; jogadores com comissário de bordo são imunes.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="MALANDRAGEM" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="MALANDRAGEM" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="alvo-menos-5-ouros,reservas-afetadas" />
 			</detalhes>
 		</item>
@@ -593,21 +593,21 @@
 			<nome>Navegar perfeitamente</nome>
 			<texto>[placeholder] Navegar perfeitamente — no próprio turno, testar Navegação e ganhar uma ação adicional por sucesso; em falha, ainda ganhar uma ação adicional.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="NAVEGAR_PERFEITAMENTE" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="NAVEGAR_PERFEITAMENTE" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-25" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Navegar perfeitamente</nome>
 			<texto>[placeholder] Navegar perfeitamente — cópia de Navegar perfeitamente.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="NAVEGAR_PERFEITAMENTE" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="NAVEGAR_PERFEITAMENTE" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-26" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Perdoar</nome>
 			<texto>[placeholder] Perdoar — cópia de Perdoar.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-27" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
@@ -805,7 +805,7 @@
 			<nome>Perdoar</nome>
 			<texto>[placeholder] Perdoar — cópia de Perdoar.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="PERDOAR" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-54" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">

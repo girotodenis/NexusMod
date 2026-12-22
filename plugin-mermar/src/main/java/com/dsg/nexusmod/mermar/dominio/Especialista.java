@@ -1,5 +1,7 @@
 package com.dsg.nexusmod.mermar.dominio;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 import com.dsg.nexusmod.json.JsonObject;
@@ -38,6 +40,59 @@ public record Especialista(String jogadorId, Carta carta, DetalhesCarta detalhes
 		return detalhes.possuiEfeitoConfirmado();
 	}
 
+	public String efeitoCodigo() {
+		return detalhes.efeito().codigo();
+	}
+
+	public String metadado(String nome) {
+		String valor = detalhes.metadado(nome);
+		return valor == null ? "" : valor.trim();
+	}
+
+	public List<String> pendencias() {
+		String valor = metadado("confirmacao-pendente");
+		if (valor.isEmpty()) {
+			return List.of();
+		}
+		return Arrays.stream(valor.split(","))
+				.map(String::trim)
+				.filter(texto -> !texto.isEmpty())
+				.toList();
+	}
+
+	public boolean possuiPendencia(String codigo) {
+		return codigo != null && pendencias().contains(codigo);
+	}
+
+	/**
+	 * Indica se o especialista possui dados estruturados mínimos (tipo, local e
+	 * código de efeito) para ser contratado mesmo com o selo placeholder.
+	 */
+	public boolean efeitoProvisorioAplicavel() {
+		return efeitoProvisorioAplicavel(detalhes);
+	}
+
+	public String motivoPlaceholder() {
+		return motivoPlaceholder(detalhes);
+	}
+
+	public static boolean efeitoProvisorioAplicavel(DetalhesCarta detalhes) {
+		return motivoPlaceholder(detalhes).isEmpty();
+	}
+
+	public static String motivoPlaceholder(DetalhesCarta detalhes) {
+		if (detalhes == null || detalhes.especialista() == null) {
+			return "tipo de especialista ausente";
+		}
+		if (detalhes.local().isBlank()) {
+			return "porto de contratação ausente";
+		}
+		if (detalhes.efeito().codigo().isBlank()) {
+			return "efeito não transcrito";
+		}
+		return "";
+	}
+
 	/**
 	 * Bloqueia a resolução do efeito individual enquanto o catálogo não o
 	 * declarar confirmado, identificando a carta em vez de presumir regras.
@@ -58,9 +113,14 @@ public record Especialista(String jogadorId, Carta carta, DetalhesCarta detalhes
 				.put("texto", carta.texto())
 				.put("placeholder", placeholder())
 				.put("efeitoConfirmado", efeitoConfirmado())
+				.put("dadosProvisorios", efeitoProvisorioAplicavel())
 				.put("efeitoCodigo", detalhes.efeito().codigo());
 		if (!detalhes.nome().isEmpty()) {
 			builder.put("nome", detalhes.nome());
+		}
+		String motivo = motivoPlaceholder();
+		if (!motivo.isEmpty()) {
+			builder.put("motivoPlaceholder", motivo);
 		}
 		return builder.build();
 	}

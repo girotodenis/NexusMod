@@ -100,6 +100,13 @@ class CartasCatalogoPanelTest {
 
 		assertEquals("CARTA-GLORIA-01 · Glória", efeito.subtitulo());
 		assertEquals("Aprendiz adepto", valor(efeito.atributos(), "Efeito"));
+		assertTrue(valor(efeito.atributos(), "Situação").startsWith("Bloqueado"));
+		assertEquals("Especialista provisório (contratável)", valor(especialista.atributos(), "Situação"));
+
+		CartasCatalogo.Dados navegar = painel.dado("CARTA-GLORIA-24");
+		assertEquals("Efeito provisório aplicável", valor(navegar.atributos(), "Situação"));
+		CartasCatalogo.Dados neblina = painel.dado("CARTA-GLORIA-12");
+		assertEquals("Bloqueado: efeito não implementado", valor(neblina.atributos(), "Situação"));
 	}
 
 	@Test

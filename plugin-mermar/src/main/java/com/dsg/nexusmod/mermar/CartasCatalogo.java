@@ -14,12 +14,15 @@ import com.dsg.nexusmod.mermar.dominio.ContextoUso;
 import com.dsg.nexusmod.mermar.dominio.DetalhesCarta;
 import com.dsg.nexusmod.mermar.dominio.Direcao;
 import com.dsg.nexusmod.mermar.dominio.EntradaNpc;
+import com.dsg.nexusmod.mermar.dominio.Especialista;
 import com.dsg.nexusmod.mermar.dominio.EventoDetalhes;
+import com.dsg.nexusmod.mermar.dominio.Gloria;
 import com.dsg.nexusmod.mermar.dominio.LocalImpacto;
 import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
 import com.dsg.nexusmod.mermar.dominio.MomentoEvento;
 import com.dsg.nexusmod.mermar.dominio.Nacao;
 import com.dsg.nexusmod.mermar.dominio.Navio;
+import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.Pericia;
 import com.dsg.nexusmod.mermar.dominio.Pericias;
 import com.dsg.nexusmod.mermar.dominio.TipoAcaoRumor;
@@ -108,7 +111,7 @@ final class CartasCatalogo {
 		StringBuilder pendencias = new StringBuilder();
 		switch (tipo) {
 			case EVENTO -> atributosEvento(catalogo, detalhes, destaques, atributos, pendencias);
-			case GLORIA -> atributosGloria(catalogo, detalhes, atributos, pendencias);
+			case GLORIA -> atributosGloria(catalogo, carta, atributos, pendencias);
 			case MISSAO -> atributosMissao(catalogo, detalhes, destaques, atributos, pendencias);
 			case RUMOR -> atributosRumor(catalogo, detalhes, destaques, atributos, pendencias);
 			case CARGA -> atributosCarga(detalhes, atributos, destaques, pendencias);
@@ -224,11 +227,27 @@ final class CartasCatalogo {
 		adicionarMetadados(detalhes, atributos, pendencias);
 	}
 
-	private static void atributosGloria(Catalogo catalogo, DetalhesCarta detalhes, List<Atributo> atributos,
+	private static void atributosGloria(Catalogo catalogo, Carta carta, List<Atributo> atributos,
 			StringBuilder pendencias) {
+		DetalhesCarta detalhes = carta.detalhes();
 		adicionarEfeito(detalhes, atributos);
 		if (detalhes.especialista() != null) {
 			adicionar(atributos, "Especialista", rotuloEspecialista(detalhes.especialista()));
+			adicionar(atributos, "Situação",
+					Especialista.efeitoProvisorioAplicavel(detalhes)
+							? "Especialista provisório (contratável)"
+							: "Bloqueado: " + Especialista.motivoPlaceholder(detalhes));
+		} else {
+			Gloria gloria = new Gloria(carta);
+			String situacao;
+			if (!gloria.efeitoProvisorioAplicavel()) {
+				situacao = "Bloqueado: " + gloria.motivoPlaceholder();
+			} else if (Partida.efeitoGloriaImplementado(gloria.efeitoCodigo())) {
+				situacao = "Efeito provisório aplicável";
+			} else {
+				situacao = "Bloqueado: efeito não implementado";
+			}
+			adicionar(atributos, "Situação", situacao);
 		}
 		adicionar(atributos, "Local", rotuloLocal(catalogo, detalhes.local()));
 		if (!detalhes.janelas().isEmpty()) {
