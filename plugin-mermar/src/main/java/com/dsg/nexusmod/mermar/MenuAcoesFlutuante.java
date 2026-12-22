@@ -16,14 +16,14 @@ import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 
 /**
  * Menu flutuante de ações do jogador desenhado sobre o tabuleiro: aberto ao
- * clicar no navio, mostra Mover, Rastrear e Porto; ao passar o mouse em Mover
- * lista os destinos possíveis e ao passar em Porto lista as atividades de
- * porto.
+ * clicar no navio, mostra Mover, Atracar/Desatracar, Rastrear, Porto e Passar a
+ * vez; ao passar o mouse em Mover lista as zonas adjacentes e ao passar em
+ * Porto lista as atividades de porto.
  */
 final class MenuAcoesFlutuante {
 
 	enum AcaoPrincipal {
-		MOVER, RASTREAR, PORTO
+		MOVER, ATRACAR, RASTREAR, PORTO, PASSAR
 	}
 
 	record OpcaoMover(String zona, String porto, String rotulo, String detalhe) {
@@ -33,10 +33,35 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
-	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos) {
+	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+			String zona, String portoZona, String nomePortoZona) {
+
+		Contexto {
+			aviso = aviso == null ? "" : aviso;
+			destinos = destinos == null ? List.of() : List.copyOf(destinos);
+			zona = zona == null ? "" : zona;
+			portoZona = portoZona == null ? "" : portoZona;
+			nomePortoZona = nomePortoZona == null ? "" : nomePortoZona;
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos) {
+			this(podeAgir, emPorto, aviso, destinos, "", "", "");
+		}
 
 		static Contexto vazio() {
-			return new Contexto(false, false, "Aguardando partida", List.of());
+			return new Contexto(false, false, "Aguardando partida", List.of(), "", "", "");
+		}
+
+		boolean temPortoNaZona() {
+			return !portoZona.isBlank();
+		}
+
+		boolean podeAtracar() {
+			return !emPorto && !zona.isBlank() && temPortoNaZona();
+		}
+
+		boolean podeDesatracar() {
+			return emPorto && !zona.isBlank();
 		}
 	}
 
@@ -46,6 +71,15 @@ final class MenuAcoesFlutuante {
 		void aoRastrear();
 
 		void aoPorto(String atividade);
+
+		default void aoAtracar(String zona, String porto) {
+		}
+
+		default void aoDesatracar(String zona) {
+		}
+
+		default void aoPassar() {
+		}
 	}
 
 	record Retangulo(double x, double y, double largura, double altura) {
@@ -190,14 +224,33 @@ final class MenuAcoesFlutuante {
 		int indicePrincipal = layout.indicePrincipal(x, y);
 		if (indicePrincipal >= 0) {
 			ItemPrincipal item = layout.itens().get(indicePrincipal);
-			if (item.acao() == AcaoPrincipal.RASTREAR) {
+			switch (item.acao()) {
+			case RASTREAR -> {
 				if (item.habilitado() && ouvinte != null) {
 					ouvinte.aoRastrear();
 				}
 				fechar();
-			} else {
+			}
+			case PASSAR -> {
+				if (item.habilitado() && ouvinte != null) {
+					ouvinte.aoPassar();
+				}
+				fechar();
+			}
+			case ATRACAR -> {
+				if (item.habilitado() && ouvinte != null) {
+					if (ctx.emPorto()) {
+						ouvinte.aoDesatracar(ctx.zona());
+					} else {
+						ouvinte.aoAtracar(ctx.zona(), ctx.portoZona());
+					}
+				}
+				fechar();
+			}
+			default -> {
 				submenuAtivo = item.acao();
 				submenuSobMouse = -1;
+			}
 			}
 			return true;
 		}
@@ -242,7 +295,9 @@ final class MenuAcoesFlutuante {
 
 	Layout calcularLayout(int largura, int altura, int anchorX, int anchorY, Contexto contexto) {
 		Contexto ctx = contexto == null ? Contexto.vazio() : contexto;
-		double alturaPrincipal = PADDING_PRINCIPAL * 2 + 3 * ALTURA_ITEM_PRINCIPAL + 2 * ESPACO_PRINCIPAL;
+		int quantidadeItens = 5;
+		double alturaPrincipal = PADDING_PRINCIPAL * 2 + quantidadeItens * ALTURA_ITEM_PRINCIPAL
+				+ (quantidadeItens - 1) * ESPACO_PRINCIPAL;
 		double larguraPainel = Math.max(1, largura);
 		double alturaPainel = Math.max(1, altura);
 		double x = anchorX + DISTANCIA_ANCORA;
@@ -254,13 +309,33 @@ final class MenuAcoesFlutuante {
 		y = Math.max(MARGEM_TELA, Math.min(y, Math.max(MARGEM_TELA, alturaPainel - alturaPrincipal - MARGEM_TELA)));
 		Retangulo caixaPrincipal = new Retangulo(x, y, LARGURA_PRINCIPAL, alturaPrincipal);
 
-		List<ItemPrincipal> itens = new ArrayList<>(3);
-		itens.add(new ItemPrincipal(AcaoPrincipal.MOVER, "MOVER", "Escolher destino",
-				areaItem(x, y, 0, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir() && !ctx.destinos().isEmpty()));
+		String rotuloAncoragem = ctx.emPorto() ? "DESATRACAR" : "ATRACAR";
+		String subtituloAncoragem;
+		boolean ancoragemHabilitada;
+		if (ctx.emPorto()) {
+			subtituloAncoragem = "Voltar ao mar";
+			ancoragemHabilitada = ctx.podeAgir() && ctx.podeDesatracar();
+		} else if (ctx.temPortoNaZona()) {
+			String nomePorto = ctx.nomePortoZona().isBlank() ? ctx.portoZona() : ctx.nomePortoZona();
+			subtituloAncoragem = "Entrar em " + nomePorto;
+			ancoragemHabilitada = ctx.podeAgir() && ctx.podeAtracar();
+		} else {
+			subtituloAncoragem = "Sem porto na zona";
+			ancoragemHabilitada = false;
+		}
+
+		List<ItemPrincipal> itens = new ArrayList<>(quantidadeItens);
+		itens.add(new ItemPrincipal(AcaoPrincipal.MOVER, "MOVER", "Zonas adjacentes",
+				areaItem(x, y, 0, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL),
+				ctx.podeAgir() && !ctx.emPorto() && !ctx.destinos().isEmpty()));
+		itens.add(new ItemPrincipal(AcaoPrincipal.ATRACAR, rotuloAncoragem, subtituloAncoragem,
+				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
 		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", "Rastrear Mercador / Pirata",
-				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
-		itens.add(new ItemPrincipal(AcaoPrincipal.PORTO, "PORTO", "Ações do porto",
 				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+		itens.add(new ItemPrincipal(AcaoPrincipal.PORTO, "PORTO", "Ações do porto",
+				areaItem(x, y, 3, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+		itens.add(new ItemPrincipal(AcaoPrincipal.PASSAR, "PASSAR A VEZ", "Encerrar o turno",
+				areaItem(x, y, 4, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
 
 		if (submenuAtivo == null) {
 			return new Layout(caixaPrincipal, List.copyOf(itens), null, List.of(), null);
@@ -419,7 +494,7 @@ final class MenuAcoesFlutuante {
 		g.setColor(item.habilitado() ? COR_TEXTO_SECUNDARIO : COR_DESABILITADO);
 		g.drawString(limitar(g, item.subtitulo(), larguraTexto), (float) textoX,
 				(float) (area.centroY() + fmTitulo.getAscent() * 0.2 + 12));
-		if (item.acao() != AcaoPrincipal.RASTREAR) {
+		if (item.acao() == AcaoPrincipal.MOVER || item.acao() == AcaoPrincipal.PORTO) {
 			g.setColor(new Color(242, 208, 138, 200));
 			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
 			g.drawString("›", (float) (area.x() + area.largura() - 17), (float) (area.centroY() + 5));
@@ -556,6 +631,28 @@ final class MenuAcoesFlutuante {
 				arco.quadTo(cx - r * 0.62, cy + r * 0.98, cx, cy + r * 0.98);
 				arco.quadTo(cx + r * 0.62, cy + r * 0.98, cx + r * 0.75, cy + r * 0.28);
 				g.draw(arco);
+			}
+			case ATRACAR -> {
+				g.draw(new Ellipse2D.Double(cx - r * 0.26, cy - r, r * 0.52, r * 0.52));
+				g.draw(new java.awt.geom.Line2D.Double(cx, cy - r * 0.48, cx, cy + r * 0.95));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r * 0.55, cy - r * 0.1, cx + r * 0.55, cy - r * 0.1));
+				Path2D.Double arco = new Path2D.Double();
+				arco.moveTo(cx - r * 0.8, cy + r * 0.35);
+				arco.quadTo(cx - r * 0.62, cy + r * 0.98, cx, cy + r * 0.98);
+				arco.quadTo(cx + r * 0.62, cy + r * 0.98, cx + r * 0.8, cy + r * 0.35);
+				g.draw(arco);
+			}
+			case PASSAR -> {
+				Path2D.Double triangulo = new Path2D.Double();
+				triangulo.moveTo(cx - r * 0.85, cy - r * 0.7);
+				triangulo.lineTo(cx + r * 0.05, cy);
+				triangulo.lineTo(cx - r * 0.85, cy + r * 0.7);
+				triangulo.closePath();
+				g.draw(triangulo);
+				g.draw(new java.awt.geom.Line2D.Double(cx + r * 0.4, cy - r * 0.7, cx + r * 0.4,
+						cy + r * 0.7));
+				g.draw(new java.awt.geom.Line2D.Double(cx + r * 0.85, cy - r * 0.7, cx + r * 0.85,
+						cy + r * 0.7));
 			}
 			}
 		} finally {

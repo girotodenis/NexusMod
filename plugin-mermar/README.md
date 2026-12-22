@@ -180,13 +180,15 @@ O plugin Mermar possui dez telas no grupo `Mermar`:
     (`transparencia` por zona e `transparencia-padrao` na raiz) são
     configuráveis no `mapa.xml`;
   - **menu flutuante de ações do jogador** sobre o tabuleiro: clicar no próprio
-    navio abre Mover, Rastrear e Porto; pairar em **Mover** lista os destinos
-    legais (mar da própria zona ao sair do porto, ou porto da zona atual e
-    zonas adjacentes quando no mar) e pairar em **Porto** lista **Vender
+    navio abre Mover, Atracar/Desatracar, Rastrear, Porto e Passar a vez; pairar
+    em **Mover** lista apenas as zonas adjacentes quando no mar, e pairar em
+    **Porto** lista **Vender
     mercadoria**, **Comprar mercadoria**, **Visitar o estaleiro**,
     **Recrutar**, **Obter um rumor**, **Reivindicar missão** e **Enterrar
-    ouro**. Os submenus ficam encostados ao menu (sem vão que feche o submenu
-    ao mover o mouse). Mover e Rastrear enviam o comando direto; as ações de
+    ouro**. A ação de ancoragem muda conforme o contexto: com o barco no porto
+    mostra **Desatracar** (volta ao mar da própria zona) e, no mar, mostra
+    **Atracar** (entra no porto da zona atual, quando houver). Os submenus ficam encostados ao menu (sem vão que feche o submenu
+    ao mover o mouse). Mover, Rastrear, Atracar/Desatracar e Passar a vez enviam o comando direto; as ações de
     porto abrem uma **modal presa à janela do NexusMod** com as abas **Compra**,
     **Vender**, **Estaleiro**, **Tripulação/Missão/Rumor** e
     **Especialista/Ouro**, já na aba da atividade escolhida; as listas de

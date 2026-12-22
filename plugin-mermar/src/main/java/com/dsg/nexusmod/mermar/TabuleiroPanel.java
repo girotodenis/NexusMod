@@ -1144,32 +1144,40 @@ public class TabuleiroPanel extends JPanel {
 			aviso = "Sem ações restantes";
 		}
 		boolean podeAgir = aviso == null && !meuJogadorId.isBlank();
-		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio));
+		String zonaId = navio.zona() == null ? "" : navio.zona();
+		String portoZonaId = "";
+		String nomePortoZona = "";
+		if (!emPorto) {
+			PortoRender portoDaZona = portoDaZona(navio, zonaId);
+			if (portoDaZona != null) {
+				portoZonaId = portoDaZona.id();
+				nomePortoZona = portoDaZona.nome();
+			}
+		}
+		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
+				portoZonaId, nomePortoZona);
+	}
+
+	private PortoRender portoDaZona(NavioRender navio, String zonaId) {
+		String portoAtual = navio.porto() == null ? "" : navio.porto();
+		for (PortoRender porto : portosRender) {
+			if ((!portoAtual.isBlank() && porto.id().equals(portoAtual))
+					|| (!zonaId.isBlank() && porto.zona().equals(zonaId))) {
+				return porto;
+			}
+		}
+		return null;
 	}
 
 	private List<MenuAcoesFlutuante.OpcaoMover> destinosMenu(NavioRender navio) {
 		List<MenuAcoesFlutuante.OpcaoMover> destinos = new ArrayList<>();
 		String zonaId = navio.zona() == null ? "" : navio.zona();
-		int indiceZona = indiceDaZona(zonaId);
-		ZonaRender zonaAtual = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
-		String nomeZona = zonaAtual != null ? rotuloZona(zonaAtual, indiceZona) : zonaId;
 		boolean emPorto = "PORTO".equalsIgnoreCase(navio.local());
 		if (emPorto) {
-			destinos.add(new MenuAcoesFlutuante.OpcaoMover(zonaId, "", nomeZona, "Mar"));
-			return List.copyOf(destinos);
+			return List.of();
 		}
-		String portoAtual = navio.porto() == null ? "" : navio.porto();
-		PortoRender portoDaZona = null;
-		for (PortoRender porto : portosRender) {
-			if ((!portoAtual.isBlank() && porto.id().equals(portoAtual))
-					|| (!zonaId.isBlank() && porto.zona().equals(zonaId))) {
-				portoDaZona = porto;
-				break;
-			}
-		}
-		if (portoDaZona != null) {
-			destinos.add(new MenuAcoesFlutuante.OpcaoMover(zonaId, portoDaZona.id(), nomeZona, "Porto"));
-		}
+		int indiceZona = indiceDaZona(zonaId);
+		ZonaRender zonaAtual = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
 		if (zonaAtual != null) {
 			for (String adjacente : zonaAtual.adjacentes()) {
 				int indiceAdjacente = indiceDaZona(adjacente);

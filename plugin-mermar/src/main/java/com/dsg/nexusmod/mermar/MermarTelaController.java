@@ -70,6 +70,21 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			public void aoPorto(String atividade) {
 				executarPortoMenu(atividade);
 			}
+
+			@Override
+			public void aoAtracar(String zona, String porto) {
+				executarAtracarMenu(zona, porto);
+			}
+
+			@Override
+			public void aoDesatracar(String zona) {
+				executarDesatracarMenu(zona);
+			}
+
+			@Override
+			public void aoPassar() {
+				executarPassarMenu();
+			}
 		});
 	}
 
@@ -216,6 +231,46 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			return;
 		}
 		enviarComandoMenu(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build());
+	}
+
+	private void executarAtracarMenu(String zona, String porto) {
+		if (zona == null || zona.isBlank() || porto == null || porto.isBlank()) {
+			return;
+		}
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarAtracarMenu(zona, porto);
+			return;
+		}
+		enviarComandoMenu(JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona)
+				.put("porto", porto)
+				.build());
+	}
+
+	private void executarDesatracarMenu(String zona) {
+		if (zona == null || zona.isBlank()) {
+			return;
+		}
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarDesatracarMenu(zona);
+			return;
+		}
+		enviarComandoMenu(JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona)
+				.build());
+	}
+
+	private void executarPassarMenu() {
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarPassarMenu();
+			return;
+		}
+		enviarComandoMenu(JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build());
 	}
 
 	private void executarPortoMenu(String atividade) {

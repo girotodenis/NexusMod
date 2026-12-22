@@ -1351,6 +1351,33 @@ final class AcoesPanel extends JPanel {
 		enviar(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build(), "Rastrear");
 	}
 
+	void acionarAtracarMenu(String zona, String porto) {
+		if (zona == null || zona.isBlank() || porto == null || porto.isBlank()) {
+			mostrarFeedback("Porto inválido para atracar.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona.trim())
+				.put("porto", porto.trim())
+				.build(), "Atracar no porto " + porto.trim());
+	}
+
+	void acionarDesatracarMenu(String zona) {
+		if (zona == null || zona.isBlank()) {
+			mostrarFeedback("Zona inválida para desatracar.", new Color(0xD9534F));
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona.trim())
+				.build(), "Desatracar para o mar");
+	}
+
+	void acionarPassarMenu() {
+		enviar(JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build(), "Passar turno");
+	}
+
 	private void enviar(JsonObject comando, String descricao) {
 		if (enviador == null) {
 			mostrarFeedback("Sem conexão ativa para enviar comandos.", new Color(0xD9534F));

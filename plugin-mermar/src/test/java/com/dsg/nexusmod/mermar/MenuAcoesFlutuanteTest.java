@@ -116,7 +116,7 @@ class MenuAcoesFlutuanteTest {
 	}
 
 	@Test
-	void passarMouseEmMoverListaPortoDaZonaEAdjacentes() {
+	void passarMouseEmMoverListaApenasZonasAdjacentes() {
 		Partida partida = partida();
 		partida.registrarMovimento("J1", "Z02", "");
 		TabuleiroPanel panel = painelCom(partida);
@@ -127,14 +127,134 @@ class MenuAcoesFlutuanteTest {
 				"pairar em Mover abre a lista de destinos");
 
 		List<MenuAcoesFlutuante.ItemSubmenu> destinos = layoutAtual(panel).submenus();
-		assertTrue(destinos.stream().anyMatch(item -> item.destino() != null
-				&& "Z02".equals(item.destino().zona()) && !item.destino().porto().isBlank()),
-				"zona atual no mar oferece entrar no porto da própria zona");
+		assertTrue(destinos.stream().noneMatch(item -> item.destino() != null
+				&& !item.destino().porto().isBlank()),
+				"Mover não oferece mais entrada ou saída de porto");
+		assertTrue(destinos.stream().noneMatch(item -> item.destino() != null
+				&& "Z02".equals(item.destino().zona())),
+				"Mover não oferece o mar ou o porto da própria zona");
 		assertTrue(destinos.stream().anyMatch(item -> item.destino() != null
 				&& "Z01".equals(item.destino().zona()) && item.destino().porto().isBlank()),
 				"Nassau é adjacente a Havana pelo mar");
 		assertTrue(destinos.stream().anyMatch(item -> item.destino() != null
 				&& "Z04".equals(item.destino().zona())), "Tortuga é adjacente a Havana pelo mar");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void moverNoPortoFicaDesabilitadoSemDestinos() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+
+		MenuAcoesFlutuante.ItemPrincipal mover = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+		assertFalse(mover.habilitado(), "atracado não é possível mover pelo submenu Mover");
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER);
+		assertTrue(layoutAtual(panel).submenus().stream().allMatch(item -> item.destino() == null),
+				"Mover a partir do porto não lista destinos");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void acaoAtracarDesatracarMudaConformeContextoEDisparaOuvinte() {
+		Partida partidaPorto = partida();
+		TabuleiroPanel panelPorto = painelCom(partidaPorto);
+		List<String> eventosPorto = new ArrayList<>();
+		panelPorto.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoDesatracar(String zona) {
+				eventosPorto.add("desatracar:" + zona);
+			}
+		});
+		abrirMenuPeloNavio(panelPorto);
+		MenuAcoesFlutuante.ItemPrincipal desatracar = itemPrincipal(panelPorto,
+				MenuAcoesFlutuante.AcaoPrincipal.ATRACAR);
+		assertEquals("DESATRACAR", desatracar.titulo());
+		assertTrue(desatracar.habilitado(), "atracado pode desatracar na própria vez");
+		clicarEm(panelPorto, desatracar.area().centroX(), desatracar.area().centroY());
+		assertEquals(1, eventosPorto.size());
+		assertTrue(eventosPorto.get(0).matches("desatracar:\\S+"),
+				"desatracar deve informar a zona atual: " + eventosPorto);
+		panelPorto.liberarRecursos();
+
+		Partida partidaMar = partida();
+		partidaMar.registrarMovimento("J1", "Z02", "");
+		TabuleiroPanel panelMar = painelCom(partidaMar);
+		List<String> eventosMar = new ArrayList<>();
+		panelMar.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoAtracar(String zona, String porto) {
+				eventosMar.add("atracar:" + zona + ":" + porto);
+			}
+		});
+		abrirMenuPeloNavio(panelMar);
+		MenuAcoesFlutuante.ItemPrincipal atracar = itemPrincipal(panelMar,
+				MenuAcoesFlutuante.AcaoPrincipal.ATRACAR);
+		assertEquals("ATRACAR", atracar.titulo());
+		assertTrue(atracar.habilitado(), "no mar com porto na zona pode atracar");
+		clicarEm(panelMar, atracar.area().centroX(), atracar.area().centroY());
+		assertEquals(1, eventosMar.size());
+		assertTrue(eventosMar.get(0).matches("atracar:Z02:\\S+"),
+				"atracar deve informar zona e porto da zona: " + eventosMar);
+		panelMar.liberarRecursos();
+	}
+
+	@Test
+	void clicarEmPassarAVezDisparaOuvinte() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelCom(partida);
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoPassar() {
+				eventos.add("passar");
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		MenuAcoesFlutuante.ItemPrincipal passar = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.PASSAR);
+		assertEquals("PASSAR A VEZ", passar.titulo());
+		assertTrue(passar.habilitado());
+		clicarEm(panel, passar.area().centroX(), passar.area().centroY());
+		assertEquals(List.of("passar"), eventos);
+		assertFalse(panel.menuAcoes().isAberto());
 		panel.liberarRecursos();
 	}
 
@@ -318,6 +438,25 @@ class MenuAcoesFlutuanteTest {
 		acoes.acionarRastrearMenu();
 		aguardarComando(enviados,
 				comando -> Partida.ACAO_RASTREAR.equals(comando.getString("acao").orElse("")));
+
+		enviados.clear();
+		acoes.acionarAtracarMenu("Z02", "P02");
+		JsonObject atracar = aguardarComando(enviados,
+				comando -> Partida.ACAO_MOVER.equals(comando.getString("acao").orElse("")));
+		assertEquals("Z02", atracar.getString("zona").orElse(""));
+		assertEquals("P02", atracar.getString("porto").orElse(""));
+
+		enviados.clear();
+		acoes.acionarDesatracarMenu("Z02");
+		JsonObject desatracar = aguardarComando(enviados,
+				comando -> Partida.ACAO_MOVER.equals(comando.getString("acao").orElse("")));
+		assertEquals("Z02", desatracar.getString("zona").orElse(""));
+		assertTrue(desatracar.getString("porto").isEmpty());
+
+		enviados.clear();
+		acoes.acionarPassarMenu();
+		aguardarComando(enviados,
+				comando -> Partida.ACAO_PASSAR.equals(comando.getString("acao").orElse("")));
 	}
 
 	@Test
