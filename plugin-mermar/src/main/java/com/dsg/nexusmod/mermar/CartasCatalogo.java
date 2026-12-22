@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.dsg.nexusmod.mermar.dominio.AtivacaoNpc;
+import com.dsg.nexusmod.mermar.dominio.ArmasEspeciais;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.CategoriaNpc;
@@ -118,6 +119,7 @@ final class CartasCatalogo {
 			case RUMOR -> atributosRumor(catalogo, detalhes, destaques, atributos, pendencias);
 			case CARGA -> atributosCarga(detalhes, atributos, destaques, pendencias);
 			case MODIFICACAO -> atributosModificacao(catalogo, carta, detalhes, atributos, pendencias);
+			case ARMA_ESPECIAL -> atributosArmaEspecial(carta, atributos, pendencias);
 			default -> atributosGenericos(detalhes, atributos, pendencias);
 		}
 		return new Dados(carta.id(), titulo, subtitulo, texto, placeholder, arteDe(tipo), mercadoria,
@@ -345,6 +347,35 @@ final class CartasCatalogo {
 			adicionar(atributos, "Classificação", "pendente (MODIFICACAO_PENDENTE)");
 		}
 		adicionarMetadados(detalhes, atributos, pendencias);
+	}
+
+	private static void atributosArmaEspecial(Carta carta, List<Atributo> atributos, StringBuilder pendencias) {
+		DetalhesCarta detalhes = carta.detalhes();
+		Optional<ArmasEspeciais.Tipo> tipo = ArmasEspeciais.classificarEstruturado(carta);
+		if (tipo.isPresent()) {
+			adicionar(atributos, "Tipo", tipo.get().rotulo());
+			adicionar(atributos, "Efeito", tipo.get().descricao());
+			adicionar(atributos, "Situação", carta.placeholder() || detalhes.placeholder()
+					? "Provisório (tipo estruturado sem confirmação oficial)"
+					: "Tipo confirmado");
+		} else {
+			adicionar(atributos, "Classificação", "pendente (ARMA_INVALIDA)");
+		}
+		adicionarMetadados(detalhes, atributos, pendencias);
+	}
+
+	static String rotuloArmaEspecial(Carta carta) {
+		Optional<ArmasEspeciais.Tipo> tipo = ArmasEspeciais.classificar(carta);
+		String base = tipo.map(ArmasEspeciais.Tipo::rotulo)
+				.orElse(carta.detalhes().nome().isBlank() ? carta.id() : carta.detalhes().nome());
+		String rotulo = base + " · " + carta.id();
+		if (tipo.isEmpty()) {
+			rotulo += " — classificação pendente";
+		}
+		if (carta.placeholder() || carta.detalhes().placeholder()) {
+			rotulo += " [PROVISÓRIO]";
+		}
+		return rotulo;
 	}
 
 	private static void adicionarEfeito(DetalhesCarta detalhes, List<Atributo> atributos) {
@@ -584,6 +615,8 @@ final class CartasCatalogo {
 			case "impacto-apos-fuga" -> "Impacto após fuga";
 			case "local-impacto" -> "Local do impacto";
 			case "regra-condicional" -> "Regra condicional";
+			case "gatilho" -> "Gatilho";
+			case "acao" -> "Ação";
 			case "copia" -> "Cópia";
 			default -> humanizarChave(chave);
 		};

@@ -2637,6 +2637,15 @@ public final class Partida {
 		List<String> armas = new ArrayList<>(armasDe(jogadorId));
 		int valor;
 		if ("COMPRAR".equals(operacao)) {
+			Optional<Carta> carta = cartaDoCatalogo(TipoCarta.ARMA_ESPECIAL, armaId);
+			if (carta.isEmpty()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_INVALIDA,
+						"Arma especial indisponível: " + armaId);
+			}
+			if (!ArmasEspeciais.possuiDadosProvisorios(carta.get())) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_INVALIDA,
+						"Arma especial sem classificação de tipo: " + armaId);
+			}
 			String tipoNova = chaveTipoArmaEspecial(armaId);
 			if (armas.contains(armaId) || armas.stream()
 					.anyMatch(existente -> chaveTipoArmaEspecial(existente).equals(tipoNova))) {
@@ -3216,14 +3225,20 @@ public final class Partida {
 	}
 
 	private Carta cartaPorId(TipoCarta tipo, String id) {
-		if (preparacao != null) {
-			for (Carta carta : preparacao.catalogo().cartas(tipo)) {
-				if (carta.id().equals(id)) {
-					return carta;
-				}
+		return cartaDoCatalogo(tipo, id)
+				.orElseGet(() -> new Carta(id, tipo, Carta.TEXTO_PENDENTE, false, true));
+	}
+
+	private Optional<Carta> cartaDoCatalogo(TipoCarta tipo, String id) {
+		if (preparacao == null || id == null) {
+			return Optional.empty();
+		}
+		for (Carta carta : preparacao.catalogo().cartas(tipo)) {
+			if (carta.id().equals(id)) {
+				return Optional.of(carta);
 			}
 		}
-		return new Carta(id, tipo, Carta.TEXTO_PENDENTE, false, true);
+		return Optional.empty();
 	}
 
 	private record ResultadoInvestigacao(boolean verdadeiro, String detalhePublico, boolean cartaRevelada,
@@ -6475,7 +6490,8 @@ public final class Partida {
 								combateAtual.registrarTestes(combateAtual.testeAgressor(), repetido);
 							}
 							registrarEventoCombate(participante, "COMBATE_GANCHOS",
-									"Ganchos usados por " + participante + ": dados de Navegação repetidos ("
+									"Ganchos usados por " + participante + " (" + armaEscolhida
+											+ "): dados de Navegação repetidos ("
 											+ indices.size() + "/" + original.quantidadeDados() + "; "
 											+ repetido.sucessos() + " sucesso(s))");
 						}

@@ -67,6 +67,29 @@ class CartasCatalogoPanelTest {
 	}
 
 	@Test
+	void cartaoDeArmaEspecialTrazTipoEfeitoESeloProvisorio() {
+		CartasCatalogoPanel painel = new CartasCatalogoPanel(Catalogo.carregar(), TipoCarta.ARMA_ESPECIAL);
+		assertEquals(12, painel.totalCartoes());
+		CartasCatalogo.Dados arma = painel.dado("CARTA-ARMA_ESPECIAL-01");
+
+		assertNotNull(arma);
+		assertEquals("Ganchos", arma.titulo());
+		assertEquals("CARTA-ARMA_ESPECIAL-01 · Arma especial", arma.subtitulo());
+		assertTrue(arma.placeholder());
+		assertFalse(arma.texto().contains("[placeholder]"));
+		assertEquals("Ganchos", valor(arma.atributos(), "Tipo"));
+		assertTrue(valor(arma.atributos(), "Efeito").contains("repetir"));
+		assertTrue(valor(arma.atributos(), "Situação").startsWith("Provisório"));
+		assertEquals("1/4", valor(arma.atributos(), "Cópia"));
+		assertTrue(valor(arma.atributos(), "Gatilho").contains("abordagem"));
+		assertTrue(arma.pendencias().contains("direitos"));
+
+		CartasCatalogo.Dados corrente = painel.dado("CARTA-ARMA_ESPECIAL-05");
+		assertEquals("Tiros de corrente", valor(corrente.atributos(), "Tipo"));
+		assertEquals("MASTROS", valor(corrente.atributos(), "Local do impacto"));
+	}
+
+	@Test
 	void cartaoDeEventoTrazTextoLimpoDestaquesEMetadados() {
 		CartasCatalogoPanel painel = new CartasCatalogoPanel(Catalogo.carregar(), TipoCarta.EVENTO);
 		CartasCatalogo.Dados furacao = painel.dado("CARTA-EVENTO-13");

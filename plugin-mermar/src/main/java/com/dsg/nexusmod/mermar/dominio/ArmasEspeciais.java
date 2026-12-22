@@ -11,9 +11,9 @@ import java.util.TreeSet;
 
 /**
  * Regras das armas especiais (seção 13.3): ganchos, tiros de corrente e tiros
- * de estilhaços. O catálogo oficial ainda está em placeholder; a
- * classificação aceita tanto o código do efeito quanto palavras do
- * identificador/descrição confirmada.
+ * de estilhaços. O catálogo oficial está em transcrição provisória; o tipo é
+ * lido dos metadados estruturados ({@code arma-tipo}/efeito) e id/texto ficam
+ * apenas como fallback legado de fixtures.
  */
 public final class ArmasEspeciais {
 
@@ -51,17 +51,37 @@ public final class ArmasEspeciais {
 	private ArmasEspeciais() {
 	}
 
+	/** Classifica somente pelos metadados estruturados do catálogo, sem inferir por id/texto. */
+	public static Optional<Tipo> classificarEstruturado(Carta carta) {
+		if (carta == null) {
+			return Optional.empty();
+		}
+		return classificarDetalhes(carta.detalhes());
+	}
+
+	public static Optional<Tipo> classificarDetalhes(DetalhesCarta detalhes) {
+		if (detalhes == null) {
+			return Optional.empty();
+		}
+		Optional<Tipo> porTipoOficial = classificarTexto(detalhes.tipoArma());
+		if (porTipoOficial.isPresent()) {
+			return porTipoOficial;
+		}
+		return classificarTexto(detalhes.efeito().codigo());
+	}
+
+	/** Prontidão provisória: arma com tipo estruturado pode ser comprada e usada. */
+	public static boolean possuiDadosProvisorios(Carta carta) {
+		return classificarEstruturado(carta).isPresent();
+	}
+
 	public static Optional<Tipo> classificar(Carta carta) {
 		if (carta == null) {
 			return Optional.empty();
 		}
-		Optional<Tipo> porTipoOficial = classificarTexto(carta.detalhes().tipoArma());
-		if (porTipoOficial.isPresent()) {
-			return porTipoOficial;
-		}
-		Optional<Tipo> porEfeito = classificarTexto(carta.detalhes().efeito().codigo());
-		if (porEfeito.isPresent()) {
-			return porEfeito;
+		Optional<Tipo> estruturado = classificarEstruturado(carta);
+		if (estruturado.isPresent()) {
+			return estruturado;
 		}
 		Optional<Tipo> porId = classificarTexto(carta.id());
 		if (porId.isPresent()) {

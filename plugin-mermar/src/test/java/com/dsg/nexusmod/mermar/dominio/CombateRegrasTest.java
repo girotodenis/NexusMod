@@ -156,6 +156,12 @@ class CombateRegrasTest {
 		assertEquals(LocalImpacto.TRIPULACAO, ArmasEspeciais.Tipo.TIROS_DE_ESTILHACOS.localRedirecionado());
 		assertNull(ArmasEspeciais.Tipo.GANCHOS.localRedirecionado());
 		assertTrue(ArmasEspeciais.classificarId("ARMA-01").isEmpty());
+		Carta legadoPorId = new Carta("ARMA-GANCHOS", TipoCarta.ARMA_ESPECIAL, "texto legado", false, true);
+		assertEquals(ArmasEspeciais.Tipo.GANCHOS, ArmasEspeciais.classificar(legadoPorId).orElseThrow());
+		assertFalse(ArmasEspeciais.possuiDadosProvisorios(legadoPorId),
+				"prontidão provisória considera apenas o metadado estruturado, sem fallback por id/texto");
+		assertFalse(ArmasEspeciais.possuiDadosProvisorios(
+				new Carta("ARMA-01", TipoCarta.ARMA_ESPECIAL, "texto sem tipo", false, true)));
 
 		TestePericia original = teste("T1", "J1", Pericia.NAVEGACAO, 3,
 				FaceDado.SUCESSO_1, FaceDado.UM, FaceDado.DOIS);

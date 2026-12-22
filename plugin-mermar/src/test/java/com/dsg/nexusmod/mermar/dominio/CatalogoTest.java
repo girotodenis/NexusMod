@@ -137,6 +137,36 @@ class CatalogoTest {
 	}
 
 	@Test
+	void armasEspeciaisTranscritasMantemPlaceholderEClassificacaoDoTipo() {
+		var armas = catalogo.cartas(TipoCarta.ARMA_ESPECIAL);
+		assertEquals(12, armas.size());
+		var contagem = new java.util.EnumMap<ArmasEspeciais.Tipo, Integer>(ArmasEspeciais.Tipo.class);
+		for (int i = 0; i < armas.size(); i++) {
+			Carta carta = armas.get(i);
+			assertEquals("CARTA-ARMA_ESPECIAL-" + String.format("%02d", i + 1), carta.id());
+			assertTrue(carta.placeholder(), "carta segue placeholder: " + carta.id());
+			assertTrue(carta.detalhes().placeholder(), "detalhes seguem placeholder: " + carta.id());
+			assertFalse(carta.efeitoResolvido());
+			assertFalse(carta.detalhes().possuiEfeitoConfirmado());
+			ArmasEspeciais.Tipo tipo = ArmasEspeciais.classificarEstruturado(carta).orElseThrow();
+			assertEquals(tipo, ArmasEspeciais.classificar(carta).orElseThrow());
+			assertTrue(ArmasEspeciais.possuiDadosProvisorios(carta));
+			assertEquals(tipo.rotulo(), carta.detalhes().nome());
+			assertEquals(tipo.name(), carta.detalhes().tipoArma());
+			assertEquals(tipo.name(), carta.detalhes().efeito().codigo());
+			contagem.merge(tipo, 1, Integer::sum);
+			assertFalse(carta.detalhes().metadado("confirmacao-pendente").isBlank(),
+					"pendências individuais preservadas: " + carta.id());
+			assertFalse(carta.detalhes().metadado("copia").isBlank(), "cópia registrada: " + carta.id());
+			assertFalse(carta.detalhes().metadado("gatilho").isBlank(), "gatilho registrado: " + carta.id());
+		}
+		for (ArmasEspeciais.Tipo tipo : ArmasEspeciais.Tipo.values()) {
+			assertEquals(4, contagem.getOrDefault(tipo, 0),
+					"quatro cópias provisórias por tipo (hipótese de transcrição): " + tipo);
+		}
+	}
+
+	@Test
 	void perfilProvisorioMantemPlaceholdersEPericiasJogaveis() {
 		Catalogo provisorio = Catalogo.carregarProvisorio();
 		assertEquals(343, provisorio.totalPlaceholders());

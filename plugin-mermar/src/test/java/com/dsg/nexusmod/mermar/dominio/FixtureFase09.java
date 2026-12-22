@@ -159,9 +159,16 @@ final class FixtureFase09 {
 	private static void familiaArmaEspecial(StringBuilder sb) {
 		sb.append("<familia tipo=\"ARMA_ESPECIAL\" quantidade-oficial=\"12\" data-placeholder=\"true\">\n");
 		for (int i = 1; i <= 12; i++) {
+			String tipoArma = switch ((i - 1) % 3) {
+				case 0 -> "GANCHOS";
+				case 1 -> "TIROS_DE_CORRENTE";
+				default -> "TIROS_DE_ESTILHACOS";
+			};
 			sb.append("\t<item id=\"ARMA-").append(String.format("%02d", i)).append("\" data-placeholder=\"true\">\n");
 			sb.append("\t\t<texto>[fixture] Arma especial ").append(i).append("</texto>\n");
 			sb.append("\t\t<efeito-resolvido>false</efeito-resolvido>\n");
+			sb.append("\t\t<detalhes placeholder=\"true\" efeito=\"").append(tipoArma)
+					.append("\" efeito-confirmado=\"false\" arma-tipo=\"").append(tipoArma).append("\" />\n");
 			sb.append("\t</item>\n");
 		}
 		sb.append("</familia>\n");

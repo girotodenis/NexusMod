@@ -46,10 +46,14 @@ final class FixtureFase07 {
 			""";
 
 	static Catalogo catalogoTeste() {
-		return catalogoTeste(true);
+		return catalogoTeste(true, true);
 	}
 
 	static Catalogo catalogoTeste(boolean modificacoesClassificadas) {
+		return catalogoTeste(modificacoesClassificadas, true);
+	}
+
+	static Catalogo catalogoTeste(boolean modificacoesClassificadas, boolean armasClassificadas) {
 		ClassLoader base = FixtureFase07.class.getClassLoader();
 		ClassLoader comFixtures = new ClassLoader(base) {
 			@Override
@@ -58,7 +62,7 @@ final class FixtureFase07 {
 					return stream(CAPITAES_TESTE);
 				}
 				if ("mermar/catalogos/cartas.xml".equals(name)) {
-					return stream(cartasXml(modificacoesClassificadas));
+					return stream(cartasXml(modificacoesClassificadas, armasClassificadas));
 				}
 				if ("mermar/catalogos/fichas.xml".equals(name)) {
 					return stream(fichasXml());
@@ -73,11 +77,7 @@ final class FixtureFase07 {
 		return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
 	}
 
-	private static String cartasXml() {
-		return cartasXml(true);
-	}
-
-	private static String cartasXml(boolean modificacoesClassificadas) {
+	private static String cartasXml(boolean modificacoesClassificadas, boolean armasClassificadas) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<catalogo data-placeholder=\"true\" fonte=\"fixture-teste-fase07\">\n");
@@ -87,7 +87,7 @@ final class FixtureFase07 {
 		familiaSimples(sb, "RUMOR", 25);
 		familiaCarga(sb);
 		familiaModificacao(sb, modificacoesClassificadas);
-		familiaSimples(sb, "ARMA_ESPECIAL", 12);
+		familiaArmaEspecial(sb, armasClassificadas);
 		sb.append("</catalogo>\n");
 		return sb.toString();
 	}
@@ -122,20 +122,29 @@ final class FixtureFase07 {
 		sb.append("<familia tipo=\"").append(tipo).append("\" quantidade-oficial=\"").append(quantidade)
 				.append("\" data-placeholder=\"true\">\n");
 		for (int i = 1; i <= quantidade; i++) {
-			String id = switch (tipo) {
-				case "ARMA_ESPECIAL" -> String.format("ARMA-%02d", i);
-				default -> tipo + "-" + String.format("%02d", i);
-			};
-			sb.append("\t<item id=\"").append(id).append("\" data-placeholder=\"true\">\n");
+			sb.append("\t<item id=\"").append(tipo).append("-").append(String.format("%02d", i))
+					.append("\" data-placeholder=\"true\">\n");
 			sb.append("\t\t<texto>[fixture] ").append(tipo).append(" ").append(i).append("</texto>\n");
 			sb.append("\t\t<efeito-resolvido>false</efeito-resolvido>\n");
-			if ("ARMA_ESPECIAL".equals(tipo)) {
+			sb.append("\t</item>\n");
+		}
+		sb.append("</familia>\n");
+	}
+
+	private static void familiaArmaEspecial(StringBuilder sb, boolean classificadas) {
+		sb.append("<familia tipo=\"ARMA_ESPECIAL\" quantidade-oficial=\"12\" data-placeholder=\"true\">\n");
+		for (int i = 1; i <= 12; i++) {
+			sb.append("\t<item id=\"ARMA-").append(String.format("%02d", i)).append("\" data-placeholder=\"true\">\n");
+			sb.append("\t\t<texto>[fixture] ARMA_ESPECIAL ").append(i).append("</texto>\n");
+			sb.append("\t\t<efeito-resolvido>false</efeito-resolvido>\n");
+			if (classificadas) {
 				String tipoArma = switch ((i - 1) % 3) {
 					case 0 -> "GANCHOS";
 					case 1 -> "TIROS_DE_CORRENTE";
 					default -> "TIROS_DE_ESTILHACOS";
 				};
-				sb.append("\t\t<detalhes placeholder=\"true\" arma-tipo=\"").append(tipoArma).append("\" />\n");
+				sb.append("\t\t<detalhes placeholder=\"true\" efeito=\"").append(tipoArma)
+						.append("\" efeito-confirmado=\"false\" arma-tipo=\"").append(tipoArma).append("\" />\n");
 			}
 			sb.append("\t</item>\n");
 		}
@@ -235,5 +244,17 @@ final class FixtureFase07 {
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
 		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
 		return new Partida("M-07-SEM-MODIFICACAO", List.of("J1", "J2"), preparacao, dado);
+	}
+
+	static Partida partidaSemClassificacaoArma() {
+		return partidaSemClassificacaoArma(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+	}
+
+	static Partida partidaSemClassificacaoArma(Dado dado) {
+		Preparacao preparacao = new Preparacao(catalogoTeste(true, false), List.of("J1", "J2"),
+				new AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		return new Partida("M-07-SEM-ARMA", List.of("J1", "J2"), preparacao, dado);
 	}
 }

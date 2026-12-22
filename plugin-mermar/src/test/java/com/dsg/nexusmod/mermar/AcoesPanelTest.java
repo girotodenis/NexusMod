@@ -402,15 +402,16 @@ class AcoesPanelTest {
 		assertNotNull(arma);
 		assertNotNull(operacaoArma);
 		selecionarPorTexto(servico, AcaoPorto.SERVICO_ARMA_ESPECIAL);
-		assertEquals(12, arma.getItemCount(), "catálogo oficial possui 12 armas especiais placeholder");
-		selecionarPorTexto(arma, "PLACEHOLDER-01");
+		assertEquals(12, arma.getItemCount(), "catálogo oficial possui 12 armas especiais provisórias");
+		selecionarPorTexto(arma, "CARTA-ARMA_ESPECIAL-01");
+		assertTrue(String.valueOf(arma.getSelectedItem()).contains("PROVISÓRIO"));
 		JButton estaleiro = achar(painel, JButton.class, "Executar estaleiro");
 		assertNotNull(estaleiro);
 		assertTrue(estaleiro.isEnabled());
 		estaleiro.doClick();
 		JsonObject compra = aguardarComando(enviados,
 				enviado -> AcaoPorto.SERVICO_ARMA_ESPECIAL.equals(enviado.getString("servico").orElse("")));
-		assertEquals("CARTA-ARMA_ESPECIAL-PLACEHOLDER-01", compra.getString("arma").orElse(""));
+		assertEquals("CARTA-ARMA_ESPECIAL-01", compra.getString("arma").orElse(""));
 		assertEquals("COMPRAR", compra.getString("operacao").orElse(""));
 
 		enviados.clear();

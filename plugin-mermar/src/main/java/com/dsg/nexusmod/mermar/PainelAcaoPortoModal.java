@@ -543,8 +543,7 @@ final class PainelAcaoPortoModal extends JPanel {
 			}
 		} else {
 			for (Carta carta : catalogo.cartas(TipoCarta.ARMA_ESPECIAL)) {
-				String texto = carta.placeholder() ? "[placeholder] " + carta.id() : resumir(carta.texto(), 42);
-				armaCombo.addItem(new Opcao(carta.id(), texto));
+				armaCombo.addItem(new Opcao(carta.id(), CartasCatalogo.rotuloArmaEspecial(carta)));
 			}
 		}
 		selecionarPorId(armaCombo, selecionado);

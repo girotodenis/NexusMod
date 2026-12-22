@@ -1,5 +1,12 @@
 # 09 — Arma especial
 
+> **Status:** base provisória catalogada. As 12 cartas de `cartas.xml` estão
+> estruturadas como placeholders (quatro cópias de cada um dos 3 tipos de
+> §13.3), com tipo em `arma-tipo`/`efeito`, parâmetros e pendências individuais;
+> a compra provisória está liberada para cartas classificadas e continua
+> bloqueada para carta sem classificação (`ARMA_INVALIDA`). Os três tipos já
+> têm uso provisório em combate (ganchos, correntes e estilhaços).
+
 ## Objetivo
 
 Transcrever e estruturar as 12 cartas de arma especial e habilitar compra,
@@ -104,3 +111,26 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "feat(plugin-mermar): estruturar e aplicar armas especiais provisórias"`.
+
+> **Registro da execução:** as 12 cartas (`CARTA-ARMA_ESPECIAL-01..12`) foram
+> transcritas provisoriamente com quatro cópias hipotéticas de cada tipo
+> (`GANCHOS`, `TIROS_DE_CORRENTE`, `TIROS_DE_ESTILHACOS`), `arma-tipo`/`efeito`,
+> parâmetros (`gatilho`, `acao`, `local-impacto`, `copia`) e
+> `confirmacao-pendente` registrando a distribuição a confirmar. O atributo
+> estruturado continua `arma-tipo` (convenção já lida pelo `Catalogo` e usada
+> nas fixtures). `ArmasEspeciais.classificarEstruturado/possuiDadosProvisorios`
+> classificam sem inferir por id/texto; id/texto permanecem apenas como
+> fallback legado. A compra (`executarArmaEspecial`) aceita arma oficial
+> provisória classificada, mantém custo 3/1, limite de uma por tipo e
+> retirada/devolução ao baralho, e recusa carta sem classificação com
+> `ARMA_INVALIDA`. Em combate, ganchos registram o id da arma no evento
+> `COMBATE_GANCHOS`, e correntes/estilhaços continuam direcionando a
+> mastros/tripulação com a exceção de local destruído (incluindo classificação
+> pelo catálogo sem palavra-chave no id). A UI do estaleiro e o catálogo exibem
+> tipo, efeito e selo `PROVISÓRIO`, sem afirmar distribuição não confirmada.
+> Testes da família (`CatalogoTest`, `EstaleiroTest`, `CombateNavalTest`,
+> `CombateRegrasTest`, `CatalogoSessao03Test`, `CartasCatalogoPanelTest`,
+> `AcoesPanelTest`, `RastreioMercanteTest`, `SaqueSucessaoTest`) passaram; a
+> suíte do plugin rodou 460 testes com apenas as 2 falhas pré-existentes de
+> coordenadas do mapa (`CatalogoMetadadosTest`/`TabuleiroTest`) registradas nos
+> planos anteriores.

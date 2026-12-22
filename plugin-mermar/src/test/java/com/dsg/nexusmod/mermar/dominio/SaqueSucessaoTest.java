@@ -225,6 +225,25 @@ class SaqueSucessaoTest {
 	}
 
 	@Test
+	void saquePreservaTipoClassificadoPeloCatalogo() {
+		Partida partida = FixtureFase12.partida(5, dadoSucesso());
+		FixtureFase12.definirArmas(partida, "J1", "ARMA-01");
+		FixtureFase12.definirArmas(partida, "J2", "ARMA-04");
+		partida.iniciarCombateTripulacaoEntreJogadores("J1", "J2");
+
+		RegraJogoException conflito = assertThrows(RegraJogoException.class,
+				() -> partida.aplicarSaque("J1", new Saque.Escolha(0, List.of(), List.of(), false,
+						List.of("ARMA-04"), List.of(), false)));
+		assertEquals(RegraJogoException.SAQUE_INVALIDO, conflito.codigo(),
+				"ARMA-01 e ARMA-04 são GANCHOS pelo metadado arma-tipo do catálogo");
+
+		Saque.Resultado resultado = partida.saquearTudo("J1");
+		assertTrue(resultado.armasRecebidas().isEmpty(),
+				"arma de tipo já possuído não é transferida");
+		assertEquals(List.of("ARMA-01"), partida.armasEspeciais("J1"));
+	}
+
+	@Test
 	void definirNavioSucessaoSobrepoeEscolhaInicialERecusaNavioInvalido() {
 		Partida partida = FixtureFase12.partida(5, dadoSucesso());
 		assertTrue(enviar(partida, "J1", aposentar()).aplicado());

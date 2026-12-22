@@ -521,4 +521,46 @@ class EstaleiroTest {
 				"tipo diferente é permitido: ARMA-02 é TIROS_DE_CORRENTE");
 		assertEquals(List.of("ARMA-04", "ARMA-02"), outroTipo.armasEspeciais("J1"));
 	}
+
+	@Test
+	void armaSemClassificacaoDeTipoFicaBloqueadaComoInvalida() {
+		Partida partida = FixtureFase07.partidaSemClassificacaoArma();
+		definir(partida, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(20)).build());
+
+		RegraJogoException recusa = recusar(partida, "J1", arma("COMPRAR", "ARMA-02"));
+		assertEquals(RegraJogoException.ARMA_INVALIDA, recusa.codigo());
+		assertEquals(20, partida.ouro("J1"));
+		assertTrue(partida.armasEspeciais("J1").isEmpty());
+		assertEquals(12, partida.preparacao().cartasRestantes(TipoCarta.ARMA_ESPECIAL));
+	}
+
+	@Test
+	void armaOficialProvisoriaClassificadaPodeSerCompradaEVendida() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new FixtureFase07.AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		Partida partida = new Partida("M-ARMA", List.of("J1", "J2"), preparacao,
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		definir(partida, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(20)).build());
+		int armasBaralhoAntes = partida.preparacao().cartasRestantes(TipoCarta.ARMA_ESPECIAL);
+
+		Partida.ResultadoComando compra = enviar(partida, "J1", arma("COMPRAR", "CARTA-ARMA_ESPECIAL-01"));
+		assertTrue(compra.aplicado());
+		assertEquals(17, partida.ouro("J1"));
+		assertEquals(List.of("CARTA-ARMA_ESPECIAL-01"), partida.armasEspeciais("J1"));
+		assertEquals(armasBaralhoAntes - 1, partida.preparacao().cartasRestantes(TipoCarta.ARMA_ESPECIAL));
+
+		avancarParaProximoTurnoDeJ1(partida);
+		RegraJogoException mesma = recusar(partida, "J1", arma("COMPRAR", "CARTA-ARMA_ESPECIAL-02"));
+		assertEquals(RegraJogoException.ARMA_DUPLICADA, mesma.codigo(),
+				"as quatro cópias são GANCHOS no catálogo provisório");
+
+		avancarParaProximoTurnoDeJ1(partida);
+		Partida.ResultadoComando venda = enviar(partida, "J1", arma("VENDER", "CARTA-ARMA_ESPECIAL-01"));
+		assertTrue(venda.aplicado());
+		assertEquals(18, partida.ouro("J1"));
+		assertTrue(partida.armasEspeciais("J1").isEmpty());
+		assertEquals(armasBaralhoAntes, partida.preparacao().cartasRestantes(TipoCarta.ARMA_ESPECIAL));
+	}
 }

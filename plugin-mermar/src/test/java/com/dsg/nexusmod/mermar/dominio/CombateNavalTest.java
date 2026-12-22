@@ -204,6 +204,28 @@ class CombateNavalTest {
 	}
 
 	@Test
+	void armaClassificadaSomentePeloCatalogoDirecionaSucessos() {
+		Partida partida = partida(navio(4, 2, 2, 1, 4), navio(4, 4, 1, 1, 4),
+				FaceDado.SUCESSO_1, FaceDado.SUCESSO_2, FaceDado.UM,
+				FaceDado.UM, FaceDado.DOIS,
+				FaceDado.SUCESSO_1);
+		FixtureFase11.definirArmas(partida, "J1", "ARMA_ESPECIAL-03");
+
+		partida.iniciarCombateNaval("J1", "J2");
+		declarar(partida, "ATIRAR", "ATIRAR");
+
+		assertNotNull(partida.decisaoPendente());
+		assertEquals(List.of("ARMA_ESPECIAL-03", Partida.OPCAO_NAO_USAR),
+				partida.decisaoPendente().opcoes());
+		FixtureFase11.responder(partida, "ARMA_ESPECIAL-03");
+
+		assertEquals(1, partida.dano("J2", LocalImpacto.TRIPULACAO),
+				"ARMA_ESPECIAL-03 é TIROS_DE_ESTILHACOS pelo metadado arma-tipo do catálogo");
+		assertTrue(partida.armasEspeciais("J1").isEmpty(), "arma especial é gasta no uso");
+		assertEquals("ARMA_ESPECIAL-03", partida.impactosCombateAtual().get(0).armaEspecial());
+	}
+
+	@Test
 	void tirosDeCorrenteNaoTransferemAoCascoMastrosDestruidosNaMesmaRodada() {
 		Partida partida = partida(navio(4, 2, 2, 3, 4), navio(3, 4, 1, 1, 4),
 				FaceDado.SUCESSO_1, FaceDado.SUCESSO_2, FaceDado.SUCESSO_1,

@@ -40,7 +40,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`; efeitos provisórios de R01, R05, R06, R08, R11, R15, R16 e R17 aplicados pelos metadados, com as demais pendências mantidas. |
 | Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); saque, fuga e impactos aplicados provisoriamente no ataque mercante; direitos, confirmação e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
-| Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
+| Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-01..12`, placeholder) | 4 cópias provisórias de cada tipo de §13.3 (Ganchos, Tiros de corrente, Tiros de estilhaços) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso em combate provisórios; distribuição individual, confirmação e direitos pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria (3 cópias de cada uma das 8 mercadorias de carga, alinhada aos tokens de `carga.jpeg`); direitos e conferência oficial pendentes. |
 | Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-PLACEHOLDER-01..17`) | Sem inventário de nacionalidade, efeitos/valores, distribuição ou ícones (CM-12/IM-17); seguem placeholder e bloqueadas. |
 | Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-PLACEHOLDER-01..20`) | Trilhas e valores não conferidos. |
@@ -248,9 +248,18 @@ duplicar a família.
   redistribuição ao vender/afundar/abandonar coloca cada modificação no primeiro
   porto sem ficha disponível (ou guarda para o próximo porto liberado);
   exceções locais e critérios oficiais de elegibilidade continuam pendentes.
-- **Armas especiais:** sem inventário oficial de tipos, o id da carta de
-  `ARMA_ESPECIAL` funciona provisoriamente como tipo (permitida uma por id),
-  com compra a 3 ouros, venda a 1 ouro e retirada/devolução ao baralho.
+- **Armas especiais:** as 12 cartas de `ARMA_ESPECIAL` foram transcritas
+  provisoriamente em `cartas.xml` (`CARTA-ARMA_ESPECIAL-01..12`, 4 cópias
+  hipotéticas de cada tipo da seção 13.3), ainda `data-placeholder="true"`,
+  com `arma-tipo`/`efeito`, parâmetros (`gatilho`, `acao`, `local-impacto`,
+  `copia`) e `confirmacao-pendente`. A prontidão provisória exige tipo
+  estruturado (sem inferência por id/texto); sem classificação a compra é
+  recusada com `ARMA_INVALIDA`. A compra custa 3 ouros, a venda devolve 1 ouro
+  e a carta ao baralho, com limite de uma arma por tipo classificado. O uso
+  provisório em combate cobre ganchos (repetir dados após abordar, registrando
+  a arma no evento), correntes (sucessos→mastros) e estilhaços
+  (sucessos→tripulação), incluindo a exceção de local destruído; a conversão
+  falha→sucesso no ataque mercante continua disponível.
 - **Navios:** a tabela 8.3 do estaleiro (escuna/caravela 10/5; fragata/galeão
   35/10; Man-o-War não comprável nem vendável) está aplicada. Os atributos dos
   cinco tipos vêm de `navios.md` via `Catalogo.navioPorTipo` e
@@ -522,12 +531,12 @@ duplicar a família.
 
 ## Combate (fase 11)
 
-- **Catálogo de armas especiais:** as 12 armas continuam em placeholder no
-  catálogo oficial. `ArmasEspeciais` classifica a ficha pelo código do efeito,
-  identificador ou texto confirmado (ganchos, tiros de corrente e tiros de
-  estilhaços); armas genéricas em placeholder continuam válidas apenas para a
-  conversão de falha em sucesso do ataque mercante. Nomes e efeitos individuais
-  oficiais permanecem pendentes.
+- **Catálogo de armas especiais:** as 12 armas estão transcritas como
+  placeholders provisórios (4 cópias hipotéticas de cada tipo de §13.3), com
+  `arma-tipo`/`efeito` classificados. `ArmasEspeciais.classificarEstruturado`
+  usa os metadados estruturados sem inferência; id/texto ficam como fallback
+  legado. Carta sem classificação continua recusada com `ARMA_INVALIDA`.
+  Nomes, distribuição e efeitos individuais oficiais permanecem pendentes.
 - **Combate naval (`Combate`):** agressor declara primeiro; na primeira rodada
   só é permitido atirar; depois atirar, abordar e fugir conforme as restrições
   de tripulação e mastros destruídos. A diferença de manobrabilidade ≥ 2 concede
@@ -548,9 +557,10 @@ duplicar a família.
 - **Armas especiais:** ganchos podem ser gastos após a declaração de abordar
   para repetir os dados de Navegação; tiros de corrente e de estilhaços são
   oferecidos após rolar as localizações e direcionam os impactos de sucesso a
-  mastros/tripulação. A oferta usa a janela de suspensão e o consumo do token.
-  A repetição parcial de dados existe em `ArmasEspeciais.repetirDados`; a
-  janela digital atual oferece repetir todos os dados.
+  mastros/tripulação. A oferta usa a janela de suspensão, o consumo do token e
+  o tipo classificado pelo catálogo (metadado estruturado ou fallback legado);
+  a janela digital permite escolher o subconjunto de dados a repetir e o
+  evento de ganchos registra o id da arma usada.
 - **Abordagem e tripulação (`Abordagem`/`Tripulacao`):** impactos devidos são
   aplicados antes da abordagem; afundar encerra a tentativa, enquanto perder a
   última tripulação mantém a batalha naval. O combate de tripulação resolve
@@ -746,7 +756,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-07 | Rumores (25) | `divergente` | 25 cartas (R01–R25) em [rumores.md](plano-jogo/rumores.md); R10/R14 repetem “Cores falsas”, totalizando 24 efeitos. | 23 seções com pendência individual; R20/R21 com símbolo visual de porto junto de texto de Rastrear no mar; direitos. |
 | CM-08 | Carga (64) | `divergente` | Inventário integral de `carga.md` transcrito em `cartas.xml` (mercadoria, saque 1..5, fuga/impacto), ainda placeholder; metadados aplicados provisoriamente no ataque mercante. | Confirmação oficial dos valores, alinhamento das mercadorias às fichas de demanda (CM-11) e direitos. |
 | CM-09 | Modificações (16) | `divergente` | 16 cartas transcritas provisoriamente (2 cópias de cada um dos 8 tipos da tabela 8.4) com `<modificacao>`, parâmetros e pendências; incrementos, Puas e Casco reforçado aplicados provisoriamente. | Confirmação do teste/restrições de Canhões giratórios e Armas de longo alcance, exceções locais, classificação individual e direitos. |
-| CM-10 | Armas especiais (12) | `divergente`/`ausente` | Três tipos reconhecidos por efeito (ganchos, tiros de corrente e tiros de estilhaços). | Nomes, tipos e efeitos individuais das 12 cartas não confirmados; direitos. |
+| CM-10 | Armas especiais (12) | `divergente` | 12 cartas transcritas provisoriamente (4 cópias hipotéticas de cada tipo de §13.3) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso provisórios em combate aplicados. | Distribuição 4/4/4, detalhes individuais e direitos não confirmados. |
 | CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória (3 × 8 mercadorias) e demandas sempre públicas no `plugin-mermar`. | Valores, posições/distribuição oficiais e direitos. |
 | CM-12 | Fichas de mercador (17) | `ausente` | Somente a quantidade oficial (17) está registrada. | Nacionalidades, efeitos e distribuição não conferidos; direitos. |
 | CM-13 | Fichas de recompensa (20) | `ausente` | Somente a quantidade oficial (20) está registrada; trilha em placeholder. | Trilhas, valores e posições não conferidos; direitos. |
@@ -1051,11 +1061,16 @@ confirmados continuam bloqueados.
   `CASCO_REFORCADO` e `PUAS` têm efeitos condicionais aplicados e
   `CANHOES_GIRATORIOS`/`ARMAS_DE_LONGO_ALCANCE` seguem bloqueados até detalhe
   confirmado; redistribuição continua em portos sem ficha.
-- **CM-10/IM-09:** `ArmasEspeciais.classificar` passou a priorizar o metadado
-  oficial `arma-tipo` do catálogo antes de efeito/id/texto; o estaleiro compara
-  o tipo classificado (e não só o id) para o limite de uma arma por tipo,
-  mantendo o id como tipo provisório quando não há classificação. Os nomes,
-  tipos e efeitos individuais das 12 cartas seguem pendentes.
+- **CM-10/IM-09:** as 12 cartas estão estruturadas como placeholders
+  provisórios (4 cópias hipotéticas de cada tipo de §13.3) com
+  `arma-tipo`/`efeito`, parâmetros (`gatilho`, `acao`, `local-impacto`,
+  `copia`) e `confirmacao-pendente`. `ArmasEspeciais.classificarEstruturado` e
+  `possuiDadosProvisorios` priorizam os metadados estruturados, mantendo
+  id/texto como fallback legado; o estaleiro compara o tipo classificado para
+  o limite de uma arma por tipo e recusa carta sem classificação com
+  `ARMA_INVALIDA`. Os efeitos dos três tipos são aplicados em combate e a
+  conversão falha→sucesso do ataque mercante permanece. A distribuição 4/4/4,
+  os detalhes individuais e os direitos seguem pendentes.
 - **CM-11:** as 24 fichas de demanda seguem `data-placeholder="true"`, mas
   receberam `<mercadoria>` provisória (3 cópias de cada uma das 8 mercadorias
   de carga) para exibir token/nome e casar venda em demanda; os tokens de
@@ -1297,9 +1312,11 @@ preservados.
   na visão privada do vencedor. UI item a item permanece para S07/IM-32.
 - **IM-27:** bloqueio DR-07 mantido; nenhum local/tipo novo foi ampliado sem
   decisão.
-- **CM-10:** arma especial genérica segue apenas com a conversão
-  falha→sucesso do ataque mercante; efeitos individuais das 12 cartas seguem
-  pendentes.
+- **CM-10:** as 12 armas estão estruturadas como placeholders provisórios
+  (4 cópias hipotéticas de cada tipo de §13.3) com `arma-tipo`/`efeito`;
+  compra/venda provisórias, uso em combate dos três tipos e conversão
+  falha→sucesso do ataque mercante aplicados; distribuição e detalhes
+  individuais seguem pendentes.
 
 ### Testes e arquivos
 
@@ -1318,7 +1335,8 @@ preservados.
 - Decisões de regra/produto: DR-02, DR-06, DR-07, escolha digital/disputa de
   controlador de NPC (IM-22) e ampliação do ouro enterrado (IM-27).
 - Conteúdo: CM-05 (glória reativa de combate), CM-09 (modificações de combate),
-  CM-10 (armas especiais), CM-08 (valores de saque) e direitos CM-14.
+  CM-10 (distribuição/detalhes individuais das armas especiais), CM-08 (valores
+  de saque) e direitos CM-14.
 
 ## Sessão 07 — Rede, UI e validação (registro)
 

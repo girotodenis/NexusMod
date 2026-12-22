@@ -10,6 +10,10 @@
   Plano 08: a família MODIFICACAO recebeu as 16 cartas provisórias (duas
   cópias de cada um dos 8 tipos da tabela 8.4), ainda placeholder, com tipo
   classificado e parâmetros/pendências individuais.
+  Plano 09: a família ARMA_ESPECIAL recebeu as 12 cartas provisórias (quatro
+  cópias de cada um dos 3 tipos da seção 13.3), ainda placeholder, com
+  arma-tipo/efeito classificado, parâmetros e pendências individuais; a
+  distribuição por tipo (4/4/4) é hipótese de transcrição a confirmar.
   Sessão 04: GLORIA (70), MISSAO (25) e RUMOR (25) foram transcritas de
   gloria.md, missoes.md e rumores.md como placeholders com metadados não
   confirmados (título, local, ação, perícia, janelas, especialista, pendências);
@@ -2021,9 +2025,146 @@
 		</item>
 	</familia>
 	<familia tipo="ARMA_ESPECIAL" quantidade-oficial="12" data-placeholder="true">
-		<item id="CARTA-ARMA_ESPECIAL-PLACEHOLDER-01" data-placeholder="true">
-			<texto>[placeholder] Texto/efeito da arma especial não resolvido</texto>
+		<!-- Plano 09: 12 cartas provisórias = 4 cópias de cada um dos 3 tipos de regras-e-mecanicas.md §13.3 (distribuição e detalhes individuais a confirmar). -->
+		<item id="CARTA-ARMA_ESPECIAL-01" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Ganchos</nome>
+			<texto>[placeholder] Ganchos — após a disputa de navegação em que o jogador escolheu abordar, pode descartar a ficha para repetir qualquer quantidade de seus dados.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GANCHOS" efeito-confirmado="false" arma-tipo="GANCHOS">
+				<meta nome="gatilho" valor="apos-disputa-abordagem" />
+				<meta nome="acao" valor="repetir-qualquer-quantidade-de-dados" />
+				<meta nome="copia" valor="1/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-02" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Ganchos</nome>
+			<texto>[placeholder] Ganchos — após a disputa de navegação em que o jogador escolheu abordar, pode descartar a ficha para repetir qualquer quantidade de seus dados.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GANCHOS" efeito-confirmado="false" arma-tipo="GANCHOS">
+				<meta nome="gatilho" valor="apos-disputa-abordagem" />
+				<meta nome="acao" valor="repetir-qualquer-quantidade-de-dados" />
+				<meta nome="copia" valor="2/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-03" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Ganchos</nome>
+			<texto>[placeholder] Ganchos — após a disputa de navegação em que o jogador escolheu abordar, pode descartar a ficha para repetir qualquer quantidade de seus dados.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GANCHOS" efeito-confirmado="false" arma-tipo="GANCHOS">
+				<meta nome="gatilho" valor="apos-disputa-abordagem" />
+				<meta nome="acao" valor="repetir-qualquer-quantidade-de-dados" />
+				<meta nome="copia" valor="3/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-04" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Ganchos</nome>
+			<texto>[placeholder] Ganchos — após a disputa de navegação em que o jogador escolheu abordar, pode descartar a ficha para repetir qualquer quantidade de seus dados.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="GANCHOS" efeito-confirmado="false" arma-tipo="GANCHOS">
+				<meta nome="gatilho" valor="apos-disputa-abordagem" />
+				<meta nome="acao" valor="repetir-qualquer-quantidade-de-dados" />
+				<meta nome="copia" valor="4/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-05" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de corrente</nome>
+			<texto>[placeholder] Tiros de corrente — após rolar localizações, a ficha direciona os impactos de sucesso aos mastros; aplicar a exceção que impede transferir ao casco impactos em mastros destruídos nessa rodada de uso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_CORRENTE" efeito-confirmado="false" arma-tipo="TIROS_DE_CORRENTE">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="MASTROS" />
+				<meta nome="copia" valor="1/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-06" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de corrente</nome>
+			<texto>[placeholder] Tiros de corrente — após rolar localizações, a ficha direciona os impactos de sucesso aos mastros; aplicar a exceção que impede transferir ao casco impactos em mastros destruídos nessa rodada de uso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_CORRENTE" efeito-confirmado="false" arma-tipo="TIROS_DE_CORRENTE">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="MASTROS" />
+				<meta nome="copia" valor="2/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-07" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de corrente</nome>
+			<texto>[placeholder] Tiros de corrente — após rolar localizações, a ficha direciona os impactos de sucesso aos mastros; aplicar a exceção que impede transferir ao casco impactos em mastros destruídos nessa rodada de uso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_CORRENTE" efeito-confirmado="false" arma-tipo="TIROS_DE_CORRENTE">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="MASTROS" />
+				<meta nome="copia" valor="3/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-08" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de corrente</nome>
+			<texto>[placeholder] Tiros de corrente — após rolar localizações, a ficha direciona os impactos de sucesso aos mastros; aplicar a exceção que impede transferir ao casco impactos em mastros destruídos nessa rodada de uso.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_CORRENTE" efeito-confirmado="false" arma-tipo="TIROS_DE_CORRENTE">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="MASTROS" />
+				<meta nome="copia" valor="4/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-09" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de estilhaços</nome>
+			<texto>[placeholder] Tiros de estilhaços — funciona de forma equivalente direcionando sucessos à tripulação, com a exceção correspondente de transferência ao casco.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_ESTILHACOS" efeito-confirmado="false" arma-tipo="TIROS_DE_ESTILHACOS">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="TRIPULACAO" />
+				<meta nome="copia" valor="1/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-10" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de estilhaços</nome>
+			<texto>[placeholder] Tiros de estilhaços — funciona de forma equivalente direcionando sucessos à tripulação, com a exceção correspondente de transferência ao casco.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_ESTILHACOS" efeito-confirmado="false" arma-tipo="TIROS_DE_ESTILHACOS">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="TRIPULACAO" />
+				<meta nome="copia" valor="2/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-11" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de estilhaços</nome>
+			<texto>[placeholder] Tiros de estilhaços — funciona de forma equivalente direcionando sucessos à tripulação, com a exceção correspondente de transferência ao casco.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_ESTILHACOS" efeito-confirmado="false" arma-tipo="TIROS_DE_ESTILHACOS">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="TRIPULACAO" />
+				<meta nome="copia" valor="3/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
+		</item>
+		<item id="CARTA-ARMA_ESPECIAL-12" data-placeholder="true" fonte="regras-e-mecanicas.md §13.3 (transcrição provisória; distribuição por tipo, detalhes individuais e direitos pendentes)">
+			<nome>Tiros de estilhaços</nome>
+			<texto>[placeholder] Tiros de estilhaços — funciona de forma equivalente direcionando sucessos à tripulação, com a exceção correspondente de transferência ao casco.</texto>
+			<efeito-resolvido>false</efeito-resolvido>
+			<detalhes placeholder="true" efeito="TIROS_DE_ESTILHACOS" efeito-confirmado="false" arma-tipo="TIROS_DE_ESTILHACOS">
+				<meta nome="gatilho" valor="apos-rolar-localizacoes" />
+				<meta nome="acao" valor="redirecionar-sucessos" />
+				<meta nome="local-impacto" valor="TRIPULACAO" />
+				<meta nome="copia" valor="4/4" />
+				<meta nome="confirmacao-pendente" valor="distribuicao-por-tipo,detalhes-individuais,direitos" />
+			</detalhes>
 		</item>
 	</familia>
 </catalogo>
