@@ -190,6 +190,10 @@ public class TabuleiroPanel extends JPanel {
 	private List<String> jogadoresOrdem = List.of();
 	private final MenuAcoesFlutuante menuAcoes = new MenuAcoesFlutuante();
 	private MenuAcoesFlutuante.Ouvinte ouvinteMenuAcoes;
+	private final MenuZonaFlutuante menuZona = new MenuZonaFlutuante();
+	private JsonObject ultimaVisaoPublica = JsonObject.empty();
+	private Map<String, String> nomesJogadores = Map.of();
+	private Catalogo catalogo;
 	private String meuJogadorId = "";
 	private boolean partidaEncerrada;
 	private String jogadorAtivo = "";
@@ -266,6 +270,10 @@ public class TabuleiroPanel extends JPanel {
 					menuAcoes.limparHover();
 					repaint();
 				}
+				if (menuZona.isAberto()) {
+					menuZona.limparHover();
+					repaint();
+				}
 			}
 		};
 		addMouseListener(interacao);
@@ -284,8 +292,19 @@ public class TabuleiroPanel extends JPanel {
 		}
 	}
 
+	void fecharMenuZona() {
+		if (menuZona.isAberto()) {
+			menuZona.fechar();
+			repaint();
+		}
+	}
+
 	MenuAcoesFlutuante menuAcoes() {
 		return menuAcoes;
+	}
+
+	MenuZonaFlutuante menuZona() {
+		return menuZona;
 	}
 
 	public void iniciarAnimacao() {
@@ -340,7 +359,10 @@ public class TabuleiroPanel extends JPanel {
 
 	private void inicializarMapaPadrao() {
 		try {
-			MapaCatalogo mapa = Catalogo.carregar().mapa();
+			Catalogo carregado = Catalogo.carregar();
+			this.catalogo = carregado;
+			menuZona.definirCatalogo(carregado);
+			MapaCatalogo mapa = carregado.mapa();
 			if (mapa != null && mapa.conferido()) {
 				preencherComMapaCatalogo(mapa);
 				return;
@@ -396,10 +418,17 @@ public class TabuleiroPanel extends JPanel {
 	 * Nenhum dado privado é aceito ou desenhado aqui.
 	 */
 	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId) {
+		atualizarVisaoPublica(visaoPublica, jogadorId, Map.of());
+	}
+
+	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId,
+			Map<String, String> nomesJogadores) {
 		if (visaoPublica == null) {
 			limparVisao();
 			return;
 		}
+		this.ultimaVisaoPublica = visaoPublica;
+		this.nomesJogadores = nomesJogadores == null ? Map.of() : Map.copyOf(nomesJogadores);
 		final JsonObject mesa = visaoPublica.getObject("tabuleiro").orElse(visaoPublica);
 		meuJogadorId = jogadorId == null ? "" : jogadorId;
 		partidaEncerrada = "ENCERRADA".equalsIgnoreCase(visaoPublica.getString("estado").orElse(""));
@@ -507,6 +536,14 @@ public class TabuleiroPanel extends JPanel {
 		if (menuAcoes.isAberto() && naviosRender.stream().noneMatch(NavioRender::proprio)) {
 			menuAcoes.fechar();
 		}
+		if (menuZona.isAberto()) {
+			if (indiceDaZona(menuZona.zonaId()) < 0) {
+				menuZona.fechar();
+			} else {
+				menuZona.atualizarItens(ItensZona.coletar(ultimaVisaoPublica, menuZona.zonaId(),
+						this.nomesJogadores, catalogo));
+			}
+		}
 		cacheMapa = null;
 		repaint();
 	}
@@ -518,7 +555,10 @@ public class TabuleiroPanel extends JPanel {
 		jogadorAtivo = "";
 		aguardandoJogador = "";
 		acoesRestantes = 0;
+		ultimaVisaoPublica = JsonObject.empty();
+		nomesJogadores = Map.of();
 		menuAcoes.fechar();
+		menuZona.fechar();
 		inicializarMapaPadrao();
 		repaint();
 	}
@@ -565,6 +605,13 @@ public class TabuleiroPanel extends JPanel {
 				if (meu != null) {
 					menuAcoes.desenhar(g2, largura, altura, (int) Math.round(meu.px()),
 							(int) Math.round(meu.py()), construirContextoMenu(meu));
+				}
+			}
+			if (menuZona.isAberto()) {
+				double[] ancora = posicaoAncoraZona(menuZona.zonaId(), largura, altura);
+				if (ancora != null) {
+					menuZona.desenhar(g2, largura, altura, (int) Math.round(ancora[0]),
+							(int) Math.round(ancora[1]));
 				}
 			}
 		} finally {
@@ -932,6 +979,54 @@ public class TabuleiroPanel extends JPanel {
 		return Math.hypot(x - navio.px(), y - navio.py()) <= raio;
 	}
 
+	private double[] posicaoAncoraZona(String zonaId, int largura, int altura) {
+		int indice = indiceDaZona(zonaId);
+		if (indice < 0) {
+			return null;
+		}
+		LayoutZona layout = posicaoZona(zonasRender.get(indice), indice);
+		if (layout == null) {
+			return null;
+		}
+		AreaImagem imagem = areaImagem(largura, altura);
+		return new double[] { imagem.px(layout.x()), imagem.py(layout.y()) };
+	}
+
+	private ZonaRender zonaNoPonto(int x, int y, int largura, int altura) {
+		AreaImagem imagem = areaImagem(largura, altura);
+		double base = Math.min(largura, altura);
+		double raioX = Math.max(20, base * 0.070) * 1.1;
+		double raioY = Math.max(14, base * 0.050) * 1.1;
+		ZonaRender melhor = null;
+		double melhorDistancia = Double.MAX_VALUE;
+		for (int i = 0; i < zonasRender.size(); i++) {
+			ZonaRender zona = zonasRender.get(i);
+			if (zona.transparencia() <= 0) {
+				continue;
+			}
+			LayoutZona layout = posicaoZona(zona, i);
+			if (layout == null) {
+				continue;
+			}
+			double dx = (x - imagem.px(layout.x())) / raioX;
+			double dy = (y - imagem.py(layout.y())) / raioY;
+			double distancia = dx * dx + dy * dy;
+			if (distancia <= 1.0 && distancia < melhorDistancia) {
+				melhorDistancia = distancia;
+				melhor = zona;
+			}
+		}
+		return melhor;
+	}
+
+	private void abrirMenuZona(ZonaRender zona) {
+		int indice = indiceDaZona(zona.id());
+		String nome = rotuloZona(zona, Math.max(0, indice));
+		List<ItensZona.Item> itens = ItensZona.coletar(ultimaVisaoPublica, zona.id(), nomesJogadores, catalogo);
+		menuAcoes.fechar();
+		menuZona.abrir(zona.id(), nome, itens);
+	}
+
 	private void tratarCliqueMenu(MouseEvent e) {
 		int largura = getWidth();
 		int altura = getHeight();
@@ -941,6 +1036,10 @@ public class TabuleiroPanel extends JPanel {
 		if (!SwingUtilities.isLeftMouseButton(e)) {
 			if (menuAcoes.isAberto()) {
 				menuAcoes.fechar();
+				repaint();
+			}
+			if (menuZona.isAberto()) {
+				menuZona.fechar();
 				repaint();
 			}
 			return;
@@ -958,8 +1057,22 @@ public class TabuleiroPanel extends JPanel {
 			repaint();
 			return;
 		}
+		if (menuZona.isAberto()) {
+			double[] ancora = posicaoAncoraZona(menuZona.zonaId(), largura, altura);
+			int ax = ancora == null ? 0 : (int) Math.round(ancora[0]);
+			int ay = ancora == null ? 0 : (int) Math.round(ancora[1]);
+			menuZona.clicar(e.getX(), e.getY(), largura, altura, ax, ay);
+			repaint();
+			return;
+		}
 		if (meu != null && sobreNavio(meu, e.getX(), e.getY())) {
 			menuAcoes.abrir();
+			repaint();
+			return;
+		}
+		ZonaRender zona = zonaNoPonto(e.getX(), e.getY(), largura, altura);
+		if (zona != null) {
+			abrirMenuZona(zona);
 			repaint();
 		}
 	}
@@ -985,7 +1098,22 @@ public class TabuleiroPanel extends JPanel {
 			}
 			return;
 		}
-		boolean sobre = meu != null && sobreNavio(meu, e.getX(), e.getY());
+		if (menuZona.isAberto()) {
+			double[] ancora = posicaoAncoraZona(menuZona.zonaId(), largura, altura);
+			int ax = ancora == null ? 0 : (int) Math.round(ancora[0]);
+			int ay = ancora == null ? 0 : (int) Math.round(ancora[1]);
+			if (menuZona.moverMouse(e.getX(), e.getY(), largura, altura, ax, ay)) {
+				repaint();
+			}
+			int indice = menuZona.itemSobMouse();
+			boolean sobreItemClicavel = indice >= 0 && indice < menuZona.itens().size()
+					&& menuZona.itens().get(indice).clicavel();
+			setCursor(sobreItemClicavel ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+					: Cursor.getDefaultCursor());
+			return;
+		}
+		boolean sobre = (meu != null && sobreNavio(meu, e.getX(), e.getY()))
+				|| zonaNoPonto(e.getX(), e.getY(), largura, altura) != null;
 		setCursor(sobre ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
 	}
 

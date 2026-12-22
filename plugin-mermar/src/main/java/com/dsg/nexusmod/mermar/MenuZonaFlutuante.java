@@ -14,21 +14,19 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
 
 /**
  * Menu flutuante aberto ao clicar em uma zona do tabuleiro. Lista os itens
- * públicos presentes na zona com nome e token (inclusive virados/ocultos);
- * clicar em um item com detalhes dispara o ouvinte para abrir a modal
- * correspondente. Itens sem detalhes públicos, como o token de demanda, não
- * reagem ao clique.
+ * públicos presentes na zona com nome e token (inclusive virados/ocultos).
+ * Ao pairar sobre um item com detalhes, um submenu encostado exibe o conteúdo
+ * público do item; ao descer para o próximo item, o submenu é atualizado. Itens
+ * sem detalhes públicos, como o token de demanda, não abrem submenu.
  */
 final class MenuZonaFlutuante {
-
-	interface Ouvinte {
-		void aoSelecionar(ItensZona.Item item);
-	}
 
 	record Retangulo(double x, double y, double largura, double altura) {
 
@@ -48,10 +46,10 @@ final class MenuZonaFlutuante {
 	record ItemMenu(ItensZona.Item item, Retangulo area) {
 	}
 
-	record Layout(Retangulo caixa, List<ItemMenu> itens) {
+	record Layout(Retangulo caixa, List<ItemMenu> itens, Retangulo caixaSubmenu, int indiceSubmenu) {
 
 		boolean dentroDePainel(double x, double y) {
-			return caixa.contem(x, y);
+			return caixa.contem(x, y) || (caixaSubmenu != null && caixaSubmenu.contem(x, y));
 		}
 
 		int indice(double x, double y) {
@@ -65,10 +63,12 @@ final class MenuZonaFlutuante {
 	}
 
 	private static final double LARGURA_PAINEL = 302;
+	private static final double LARGURA_SUBMENU = 390;
 	private static final double ALTURA_ITEM = 52;
 	private static final double ALTURA_ITEM_MINIMA = 32;
 	private static final double ESPACO_ITEM = 5;
 	private static final double PADDING = 9;
+	private static final double PADDING_SUBMENU = 12;
 	private static final double MARGEM_TELA = 8;
 	private static final double DISTANCIA_ANCORA = 64;
 
@@ -86,6 +86,11 @@ final class MenuZonaFlutuante {
 	private String zonaNome = "";
 	private List<ItensZona.Item> itens = List.of();
 	private int itemSobMouse = -1;
+	private Catalogo catalogo;
+
+	void definirCatalogo(Catalogo catalogo) {
+		this.catalogo = catalogo;
+	}
 
 	boolean isAberto() {
 		return aberto;
@@ -132,22 +137,11 @@ final class MenuZonaFlutuante {
 		itemSobMouse = -1;
 	}
 
-	boolean clicar(int x, int y, int largura, int altura, int anchorX, int anchorY, Ouvinte ouvinte) {
+	boolean clicar(int x, int y, int largura, int altura, int anchorX, int anchorY) {
 		if (!aberto) {
 			return false;
 		}
 		Layout layout = calcularLayout(largura, altura, anchorX, anchorY);
-		int indice = layout.indice(x, y);
-		if (indice >= 0) {
-			ItensZona.Item item = itens.get(indice);
-			if (item.clicavel()) {
-				if (ouvinte != null) {
-					ouvinte.aoSelecionar(item);
-				}
-				fechar();
-			}
-			return true;
-		}
 		if (layout.dentroDePainel(x, y)) {
 			return true;
 		}
@@ -162,7 +156,11 @@ final class MenuZonaFlutuante {
 		Layout layout = calcularLayout(largura, altura, anchorX, anchorY);
 		int anterior = itemSobMouse;
 		int indice = layout.indice(x, y);
-		itemSobMouse = indice >= 0 ? indice : -1;
+		if (indice >= 0) {
+			itemSobMouse = indice;
+		} else if (!layout.dentroDePainel(x, y)) {
+			itemSobMouse = -1;
+		}
 		return anterior != itemSobMouse;
 	}
 
@@ -180,7 +178,6 @@ final class MenuZonaFlutuante {
 		double alturaCaixa = PADDING * 2 + Math.max(1, quantidade) * alturaItem + espacos;
 		if (quantidade == 0) {
 			alturaCaixa = PADDING * 2 + 34;
-
 		}
 		double x = anchorX + DISTANCIA_ANCORA;
 		if (x + LARGURA_PAINEL > larguraPainel - MARGEM_TELA) {
@@ -197,7 +194,27 @@ final class MenuZonaFlutuante {
 					LARGURA_PAINEL - PADDING * 2, alturaItem);
 			itensComArea.add(new ItemMenu(itens.get(i), area));
 		}
-		return new Layout(caixa, List.copyOf(itensComArea));
+
+		Retangulo caixaSubmenu = null;
+		int indiceSubmenu = -1;
+		if (itemSobMouse >= 0 && itemSobMouse < quantidade && itens.get(itemSobMouse).clicavel()) {
+			indiceSubmenu = itemSobMouse;
+			DetalheItemZona.Detalhe detalhe = DetalheItemZona.construir(itens.get(indiceSubmenu), catalogo);
+			int larguraConteudo = (int) LARGURA_SUBMENU - (int) (PADDING_SUBMENU * 2);
+			double alturaDesejada = detalhe.alturaEstimada(larguraConteudo) + PADDING_SUBMENU * 2;
+			double alturaSub = Math.max(120, Math.min(alturaDisponivel, alturaDesejada));
+			double xSub = x + LARGURA_PAINEL;
+			if (xSub + LARGURA_SUBMENU > larguraPainel - MARGEM_TELA) {
+				xSub = x - LARGURA_SUBMENU;
+			}
+			xSub = Math.max(MARGEM_TELA,
+					Math.min(xSub, Math.max(MARGEM_TELA, larguraPainel - LARGURA_SUBMENU - MARGEM_TELA)));
+			double yReferencia = itensComArea.get(indiceSubmenu).area().y() - PADDING_SUBMENU;
+			double ySub = Math.max(MARGEM_TELA,
+					Math.min(yReferencia, Math.max(MARGEM_TELA, alturaPainel - alturaSub - MARGEM_TELA)));
+			caixaSubmenu = new Retangulo(xSub, ySub, LARGURA_SUBMENU, alturaSub);
+		}
+		return new Layout(caixa, List.copyOf(itensComArea), caixaSubmenu, indiceSubmenu);
 	}
 
 	void desenhar(Graphics2D g2, int largura, int altura, int anchorX, int anchorY) {
@@ -222,6 +239,11 @@ final class MenuZonaFlutuante {
 			}
 			for (int i = 0; i < layout.itens().size(); i++) {
 				desenharItem(g, layout.itens().get(i), i == itemSobMouse);
+			}
+			if (layout.indiceSubmenu() >= 0 && layout.caixaSubmenu() != null) {
+				DetalheItemZona.Detalhe detalhe = DetalheItemZona.construir(
+						itens.get(layout.indiceSubmenu()), catalogo);
+				desenharSubmenu(g, layout.caixaSubmenu(), detalhe);
 			}
 		} finally {
 			g.dispose();
@@ -260,6 +282,172 @@ final class MenuZonaFlutuante {
 		g.setStroke(new BasicStroke(1f));
 		g.draw(new RoundRectangle2D.Double(caixa.x() + 3, caixa.y() + 3, caixa.largura() - 6,
 				caixa.altura() - 6, 12, 12));
+	}
+
+	private void desenharSubmenu(Graphics2D g2, Retangulo caixa, DetalheItemZona.Detalhe detalhe) {
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			aplicarHints(g);
+			desenharFundoPainel(g, caixa);
+			double x = caixa.x() + PADDING_SUBMENU;
+			double y = caixa.y() + PADDING_SUBMENU;
+			double largura = caixa.largura() - PADDING_SUBMENU * 2;
+			Shape clipAnterior = g.getClip();
+			g.clip(new RoundRectangle2D.Double(x - 2, y - 2, largura + 4,
+					Math.max(10, caixa.altura() - PADDING_SUBMENU * 2 + 4), 10, 10));
+
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
+			g.setColor(COR_BORDA);
+			g.drawString(detalhe.tipoRotulo().toUpperCase(Locale.ROOT), (float) x, (float) (y + 8));
+			y += 16;
+
+			g.setFont(new Font(Font.SERIF, Font.BOLD, 17));
+			g.setColor(COR_TEXTO);
+			y = desenharTextoQuebrado(g, detalhe.titulo(), x, y, largura, 20);
+			if (!detalhe.subtitulo().isBlank()) {
+				g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
+				g.setColor(COR_TEXTO_SECUNDARIO);
+				y = desenharTextoQuebrado(g, detalhe.subtitulo(), x, y, largura, 14);
+			}
+			y += 6;
+
+			y = desenharImagemDetalhe(g, detalhe, x, y, largura);
+			y += 4;
+
+			for (DetalheItemZona.Secao secao : detalhe.secoes()) {
+				y += 6;
+				g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
+				g.setColor(COR_BORDA);
+				g.drawString(secao.titulo().toUpperCase(Locale.ROOT), (float) x, (float) (y + 8));
+				y += 14;
+				g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+				g.setColor(COR_TEXTO);
+				for (String linha : secao.linhas()) {
+					y = desenharTextoQuebrado(g, linha, x, y, largura, 14.5);
+				}
+			}
+			g.setClip(clipAnterior);
+		} finally {
+			g.dispose();
+		}
+	}
+
+	private static double desenharTextoQuebrado(Graphics2D g, String texto, double x, double y,
+			double larguraMax, double alturaLinha) {
+		String valor = texto == null ? "" : texto.trim();
+		if (valor.isEmpty()) {
+			return y;
+		}
+		FontMetrics fm = g.getFontMetrics();
+		StringBuilder linha = new StringBuilder();
+		double baseY = y;
+		for (String palavra : valor.split("\\s+")) {
+			String candidata = linha.length() == 0 ? palavra : linha + " " + palavra;
+			if (linha.length() > 0 && fm.stringWidth(candidata) > larguraMax) {
+				g.drawString(linha.toString(), (float) x, (float) (baseY + fm.getAscent()));
+				baseY += alturaLinha;
+				linha.setLength(0);
+				linha.append(palavra);
+			} else {
+				linha.setLength(0);
+				linha.append(candidata);
+			}
+		}
+		if (linha.length() > 0) {
+			g.drawString(linha.toString(), (float) x, (float) (baseY + fm.getAscent()));
+			baseY += alturaLinha;
+		}
+		return baseY;
+	}
+
+	private static double desenharImagemDetalhe(Graphics2D g, DetalheItemZona.Detalhe detalhe, double x,
+			double y, double larguraMax) {
+		BufferedImage imagem = detalhe.imagem();
+		switch (detalhe.imagemTipo()) {
+		case NENHUMA -> {
+			return y;
+		}
+		case RETRATO -> {
+			int d = 84;
+			if (imagem != null) {
+				Shape clip = g.getClip();
+				g.clip(new Ellipse2D.Double(x, y, d, d));
+				double escala = Math.max(d / (double) imagem.getWidth(), d / (double) imagem.getHeight());
+				int l = (int) Math.ceil(imagem.getWidth() * escala);
+				int a = (int) Math.ceil(imagem.getHeight() * escala);
+				g.drawImage(imagem, (int) (x + (d - l) / 2.0), (int) (y + (d - a) / 2.0), l, a, null);
+				g.setClip(clip);
+			} else {
+				g.setColor(COR_ICONE_FUNDO);
+				g.fill(new Ellipse2D.Double(x, y, d, d));
+			}
+			g.setColor(COR_BORDA);
+			g.setStroke(new BasicStroke(2f));
+			g.draw(new Ellipse2D.Double(x, y, d, d));
+			return y + d + 6;
+		}
+		case ARTE -> {
+			double larguraImg = Math.min(larguraMax, 320);
+			double alturaImg = 104;
+			RoundRectangle2D.Double moldura = new RoundRectangle2D.Double(x, y, larguraImg, alturaImg, 10, 10);
+			if (imagem != null) {
+				Shape clip = g.getClip();
+				g.clip(moldura);
+				double escala = Math.max(larguraImg / (double) imagem.getWidth(),
+						alturaImg / (double) imagem.getHeight());
+				int l = (int) Math.ceil(imagem.getWidth() * escala);
+				int a = (int) Math.ceil(imagem.getHeight() * escala);
+				g.drawImage(imagem, (int) (x + (larguraImg - l) / 2.0),
+						(int) (y + (alturaImg - a) / 2.0), l, a, null);
+				g.setClip(clip);
+			} else {
+				g.setPaint(new GradientPaint(0f, (float) y, new Color(0x182E48), 0f,
+						(float) (y + alturaImg), new Color(0x0E2238)));
+				g.fill(moldura);
+			}
+			g.setColor(COR_BORDA);
+			g.setStroke(new BasicStroke(1.5f));
+			g.draw(moldura);
+			return y + alturaImg + 6;
+		}
+		case CARTA_VIRADA -> {
+			double larguraCarta = 160;
+			double alturaCarta = 94;
+			RoundRectangle2D.Double verso = new RoundRectangle2D.Double(x, y, larguraCarta, alturaCarta, 10, 10);
+			g.setPaint(new GradientPaint(0f, (float) y, new Color(0x122E44), 0f,
+					(float) (y + alturaCarta), new Color(0x0A1C2B)));
+			g.fill(verso);
+			g.setColor(COR_BORDA);
+			g.setStroke(new BasicStroke(1.5f));
+			g.draw(verso);
+			g.draw(new RoundRectangle2D.Double(x + 6, y + 6, larguraCarta - 12, alturaCarta - 12, 8, 8));
+			g.setFont(new Font(Font.SERIF, Font.BOLD, 26));
+			FontMetrics fm = g.getFontMetrics();
+			g.setColor(COR_BORDA);
+			g.drawString("?", (float) (x + (larguraCarta - fm.stringWidth("?")) / 2.0),
+					(float) (y + alturaCarta / 2.0 + fm.getAscent() * 0.3));
+			return y + alturaCarta + 6;
+		}
+		case TOKEN_VIRADO -> {
+			int d = 84;
+			g.setColor(COR_ICONE_FUNDO);
+			g.fill(new Ellipse2D.Double(x, y, d, d));
+			g.setColor(COR_BORDA);
+			g.setStroke(new BasicStroke(2f));
+			g.draw(new Ellipse2D.Double(x, y, d, d));
+			double r = d * 0.32;
+			g.setColor(new Color(0x4A321A));
+			g.fill(new Ellipse2D.Double(x + d / 2.0 - r, y + d / 2.0 - r, r * 2, r * 2));
+			g.setColor(COR_BORDA);
+			g.draw(new Ellipse2D.Double(x + d / 2.0 - r, y + d / 2.0 - r, r * 2, r * 2));
+			g.setFont(new Font(Font.SERIF, Font.BOLD, 18));
+			FontMetrics fm = g.getFontMetrics();
+			g.drawString("?", (float) (x + d / 2.0 - fm.stringWidth("?") / 2.0),
+					(float) (y + d / 2.0 + fm.getAscent() * 0.32));
+			return y + d + 6;
+		}
+		}
+		return y;
 	}
 
 	private void desenharItem(Graphics2D g, ItemMenu itemMenu, boolean sobMouse) {

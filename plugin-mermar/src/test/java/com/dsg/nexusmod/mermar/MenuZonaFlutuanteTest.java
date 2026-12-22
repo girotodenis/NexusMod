@@ -1,0 +1,375 @@
+package com.dsg.nexusmod.mermar;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.event.MouseEvent;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.dsg.nexusmod.json.JsonArray;
+import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.Catalogo;
+
+class MenuZonaFlutuanteTest {
+
+	private static final int LARGURA = 900;
+	private static final int ALTURA = 600;
+	private static final int ZONA_X = 512;
+	private static final int ZONA_Y = 512;
+	private static final int CLIQUE_X = 450;
+	private static final int CLIQUE_Y = 300;
+
+	private static JsonObject zonaJson() {
+		return JsonObject.builder()
+				.put("id", "Z01")
+				.put("nome", "Nassau")
+				.put("x", BigDecimal.valueOf(ZONA_X))
+				.put("y", BigDecimal.valueOf(ZONA_Y))
+				.put("portoX", BigDecimal.valueOf(ZONA_X))
+				.put("portoY", BigDecimal.valueOf(ZONA_Y))
+				.put("transparencia", BigDecimal.valueOf(0.75))
+				.put("possuiPorto", true)
+				.put("placeholder", false)
+				.putStrings("adjacentes", List.of())
+				.build();
+	}
+
+	private static JsonObject portoJson() {
+		return JsonObject.builder()
+				.put("id", "P01")
+				.put("nome", "Porto Teste")
+				.put("zona", "Z01")
+				.put("nacionalidade", "INGLATERRA")
+				.put("placeholder", false)
+				.put("demanda", JsonObject.builder()
+						.put("revelada", true)
+						.put("viradaParaBaixo", false)
+						.put("id", "DEM-01")
+						.put("tipo", "DEMANDA")
+						.put("descricao", "Açúcar")
+						.put("mercadoria", "acucar")
+						.put("placeholder", false)
+						.build())
+				.put("modificacao", JsonObject.builder()
+						.put("revelada", true)
+						.put("viradaParaBaixo", false)
+						.put("id", "CARTA-MOD-01")
+						.put("tipo", "MODIFICACAO")
+						.put("texto", "Modificação de teste")
+						.put("rotulo", "Casco reforçado")
+						.put("efeito", "+1 no valor do navio")
+						.put("placeholder", false)
+						.build())
+				.build();
+	}
+
+	private static JsonObject navioJson() {
+		return JsonObject.builder()
+				.put("jogador", "J2")
+				.put("posicao", JsonObject.builder()
+						.put("zona", "Z01")
+						.put("porto", "P01")
+						.put("local", "PORTO")
+						.build())
+				.put("capitao", JsonObject.builder()
+						.put("id", "CAP-01")
+						.put("nome", "Yu Quan")
+						.put("nacionalidade", "INGLATERRA")
+						.put("portoOrigem", "P01")
+						.put("pericias", JsonObject.builder()
+								.put("navegacao", BigDecimal.valueOf(3))
+								.put("rastrear", BigDecimal.valueOf(2))
+								.put("lideranca", BigDecimal.valueOf(1))
+								.put("influencia", BigDecimal.valueOf(2))
+								.build())
+						.put("habilidadeEspecial", "Habilidade pública de teste")
+						.put("placeholder", false)
+						.build())
+				.put("navio", JsonObject.builder()
+						.put("id", "N-01")
+						.put("tipo", "CARAVELA")
+						.put("tipoRotulo", "Caravela")
+						.put("rigidez", BigDecimal.valueOf(5))
+						.put("carga", BigDecimal.valueOf(4))
+						.put("tripulacao", BigDecimal.valueOf(3))
+						.put("canhoes", BigDecimal.valueOf(2))
+						.put("manobrabilidade", BigDecimal.valueOf(3))
+						.put("placeholder", false)
+						.build())
+				.put("gloriaPublica", BigDecimal.valueOf(4))
+				.put("recompensas", JsonArray.empty())
+				.build();
+	}
+
+	private static JsonObject npcJson() {
+		return JsonObject.builder()
+				.put("id", "N01")
+				.put("capitao", "Philip van Almonde")
+				.put("categoria", "NAVAL")
+				.put("nacao", "HOLANDA")
+				.put("embarcacao", "FRAGATA")
+				.put("embarcacaoRotulo", "Fragata")
+				.put("zona", "Z01")
+				.put("navegacao", BigDecimal.valueOf(3))
+				.put("rastrear", BigDecimal.valueOf(3))
+				.put("lideranca", BigDecimal.valueOf(2))
+				.put("placeholder", true)
+				.put("danos", JsonObject.builder().build())
+				.build();
+	}
+
+	private static JsonObject visaoPublica() {
+		return JsonObject.builder()
+				.put("estado", "EM_ANDAMENTO")
+				.put("jogadores", JsonArray.ofStrings(List.of("J1", "J2")))
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("zonas", JsonArray.of(zonaJson()))
+				.put("portos", JsonArray.of(portoJson()))
+				.put("navios", JsonArray.of(navioJson()))
+				.put("npcs", JsonArray.of(npcJson()))
+				.put("mercadoresPorZona", JsonArray.of(JsonObject.builder()
+						.put("zona", "Z01")
+						.put("presente", true)
+						.put("viradaParaBaixo", true)
+						.put("placeholder", true)
+						.build()))
+				.put("eventoAtual", JsonObject.builder()
+						.put("id", "CARTA-EVENTO-01")
+						.put("tipo", "EVENTO")
+						.put("texto", "[placeholder] Guerra e paz — texto de teste.")
+						.put("efeitoCodigo", "GUERRA_E_PAZ")
+						.put("efeitoConfirmado", false)
+						.put("manterEvento", false)
+						.put("momento", "IMEDIATO")
+						.put("placeholder", true)
+						.build())
+				.build();
+	}
+
+	private static TabuleiroPanel painelComVisao() {
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(visaoPublica(), "J1", Map.of("J2", "Ana"));
+		return panel;
+	}
+
+	private static void clicarEm(TabuleiroPanel panel, double x, double y) {
+		panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0,
+				(int) Math.round(x), (int) Math.round(y), 1, false, MouseEvent.BUTTON1));
+	}
+
+	private static void moverEm(TabuleiroPanel panel, double x, double y) {
+		panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0,
+				(int) Math.round(x), (int) Math.round(y), 0, false));
+	}
+
+	private static MenuZonaFlutuante.ItemMenu itemPorTitulo(MenuZonaFlutuante.Layout layout,
+			String parteTitulo) {
+		return layout.itens().stream()
+				.filter(menu -> menu.item().titulo().contains(parteTitulo))
+				.findFirst().orElseThrow(() -> new AssertionError("Item não encontrado: " + parteTitulo));
+	}
+
+	private static int indicePorTitulo(MenuZonaFlutuante.Layout layout, String parteTitulo) {
+		for (int i = 0; i < layout.itens().size(); i++) {
+			if (layout.itens().get(i).item().titulo().contains(parteTitulo)) {
+				return i;
+			}
+		}
+		throw new AssertionError("Item não encontrado: " + parteTitulo);
+	}
+
+	@Test
+	void cliqueNaZonaListaTodosOsItensPublicosComTokenENome() {
+		TabuleiroPanel panel = painelComVisao();
+
+		clicarEm(panel, CLIQUE_X, CLIQUE_Y);
+
+		MenuZonaFlutuante menu = panel.menuZona();
+		assertTrue(menu.isAberto(), "clique na zona deve abrir o menu flutuante");
+		assertEquals("Z01", menu.zonaId());
+		assertEquals(List.of(ItensZona.Tipo.NAVIO, ItensZona.Tipo.NPC, ItensZona.Tipo.MERCADOR,
+				ItensZona.Tipo.DEMANDA, ItensZona.Tipo.MODIFICACAO, ItensZona.Tipo.EVENTO),
+				menu.itens().stream().map(ItensZona.Item::tipo).toList());
+
+		ItensZona.Item navio = menu.itens().stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.NAVIO).findFirst().orElseThrow();
+		assertEquals("Caravela", navio.titulo());
+		assertTrue(navio.subtitulo().contains("Jogador Ana"), "nome do jogador deve vir da sala");
+		assertTrue(navio.clicavel());
+
+		ItensZona.Item mercador = menu.itens().stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.MERCADOR).findFirst().orElseThrow();
+		assertTrue(mercador.oculto(), "ficha de mercador é virada para baixo/oculta");
+
+		ItensZona.Item demanda = menu.itens().stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.DEMANDA).findFirst().orElseThrow();
+		assertEquals("Token de demanda — Açúcar", demanda.titulo());
+		assertFalse(demanda.clicavel(), "token de demanda não abre submenu");
+		assertFalse(demanda.oculto());
+
+		ItensZona.Item evento = menu.itens().stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.EVENTO).findFirst().orElseThrow();
+		assertEquals("Guerra e paz", evento.titulo());
+		assertTrue(evento.clicavel());
+
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void passarMouseNoItemMostraSubmenuETrocaAoCairParaOProximo() {
+		TabuleiroPanel panel = painelComVisao();
+		clicarEm(panel, CLIQUE_X, CLIQUE_Y);
+		MenuZonaFlutuante menu = panel.menuZona();
+		MenuZonaFlutuante.Layout base = menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		assertNull(base.caixaSubmenu(), "sem hover não há submenu");
+		assertEquals(-1, base.indiceSubmenu());
+
+		MenuZonaFlutuante.ItemMenu navio = itemPorTitulo(base, "Caravela");
+		moverEm(panel, navio.area().centroX(), navio.area().centroY());
+		assertEquals(indicePorTitulo(base, "Caravela"), menu.itemSobMouse());
+		MenuZonaFlutuante.Layout comSubmenuNavio = menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		assertNotNull(comSubmenuNavio.caixaSubmenu(), "pairar em item com detalhes abre o submenu");
+		assertEquals(indicePorTitulo(base, "Caravela"), comSubmenuNavio.indiceSubmenu());
+		DetalheItemZona.Detalhe detalheNavio = DetalheItemZona.construir(
+				menu.itens().get(comSubmenuNavio.indiceSubmenu()), Catalogo.carregar());
+		assertTrue(detalheNavio.textoConteudo().contains("Yu Quan"));
+
+		double xSubmenu = comSubmenuNavio.caixaSubmenu().centroX();
+		double ySubmenu = comSubmenuNavio.caixaSubmenu().centroY();
+		moverEm(panel, xSubmenu, ySubmenu);
+		assertEquals(indicePorTitulo(base, "Caravela"), menu.itemSobMouse(),
+				"entrar no submenu mantém o item ativo");
+		assertNotNull(menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y).caixaSubmenu());
+
+		MenuZonaFlutuante.ItemMenu npc = itemPorTitulo(base, "NPC Fragata");
+		moverEm(panel, npc.area().centroX(), npc.area().centroY());
+		MenuZonaFlutuante.Layout comSubmenuNpc = menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		assertEquals(indicePorTitulo(base, "NPC Fragata"), comSubmenuNpc.indiceSubmenu(),
+				"descer para o próximo item troca o submenu");
+		DetalheItemZona.Detalhe detalheNpc = DetalheItemZona.construir(
+				menu.itens().get(comSubmenuNpc.indiceSubmenu()), Catalogo.carregar());
+		assertTrue(detalheNpc.textoConteudo().contains("Philip van Almonde"));
+
+		MenuZonaFlutuante.ItemMenu demanda = itemPorTitulo(base, "Token de demanda");
+		moverEm(panel, demanda.area().centroX(), demanda.area().centroY());
+		MenuZonaFlutuante.Layout semSubmenu = menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		assertNull(semSubmenu.caixaSubmenu(), "item sem detalhes fecha o submenu");
+		assertEquals(-1, semSubmenu.indiceSubmenu());
+
+		MenuZonaFlutuante.ItemMenu evento = itemPorTitulo(base, "Guerra e paz");
+		moverEm(panel, evento.area().centroX(), evento.area().centroY());
+		MenuZonaFlutuante.Layout comSubmenuEvento = menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		assertEquals(indicePorTitulo(base, "Guerra e paz"), comSubmenuEvento.indiceSubmenu());
+		DetalheItemZona.Detalhe detalheEvento = DetalheItemZona.construir(
+				menu.itens().get(comSubmenuEvento.indiceSubmenu()), Catalogo.carregar());
+		assertTrue(detalheEvento.textoConteudo().contains("Guerra e paz"));
+
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void clicarEmTokenDeDemandaNaoFechaOMenuNemAbreSubmenu() {
+		TabuleiroPanel panel = painelComVisao();
+		clicarEm(panel, CLIQUE_X, CLIQUE_Y);
+		MenuZonaFlutuante menu = panel.menuZona();
+		MenuZonaFlutuante.Layout layout = menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		MenuZonaFlutuante.ItemMenu demanda = itemPorTitulo(layout, "Token de demanda");
+		clicarEm(panel, demanda.area().centroX(), demanda.area().centroY());
+		assertTrue(menu.isAberto(), "menu permanece aberto após clique sem ação");
+		assertNull(menu.calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y).caixaSubmenu());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void detalheDoNavioExibeCardDoCapitaoETodasInformacoesPublicas() {
+		ItensZona.Item navio = ItensZona.coletar(visaoPublica(), "Z01", Map.of("J2", "Ana"),
+				Catalogo.carregar()).stream().filter(item -> item.tipo() == ItensZona.Tipo.NAVIO)
+				.findFirst().orElseThrow();
+
+		String texto = DetalheItemZona.construir(navio, Catalogo.carregar()).textoConteudo();
+		assertTrue(texto.contains("Yu Quan"));
+		assertTrue(texto.contains("Jogador: Ana"));
+		assertTrue(texto.contains("Inglaterra"));
+		assertTrue(texto.contains("Porto de origem:"));
+		assertTrue(texto.contains("(P01)"));
+		assertTrue(texto.contains("Navegação 3 · Rastrear 2 · Liderança 1 · Influência 2"));
+		assertTrue(texto.contains("Habilidade pública de teste"));
+		assertTrue(texto.contains("Tipo: Caravela"));
+		assertTrue(texto.contains("Rigidez 5 · Carga 4 · Tripulação 3 · Canhões 2 · Manobrabilidade 3"));
+		assertTrue(texto.contains("Glória pública: 4"));
+		assertTrue(texto.contains("Pirataria: Não pirata"));
+	}
+
+	@Test
+	void detalheDaCartaDeEventoExibeTextoEAtributos() {
+		ItensZona.Item evento = ItensZona.coletar(visaoPublica(), "Z01", Map.of(), Catalogo.carregar()).stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.EVENTO).findFirst().orElseThrow();
+		String texto = DetalheItemZona.construir(evento, Catalogo.carregar()).textoConteudo();
+		assertTrue(texto.contains("Guerra e paz"));
+		assertTrue(texto.contains("Momento"));
+		assertTrue(texto.contains("Imediato"));
+		assertTrue(texto.contains("Efeito"));
+		assertTrue(texto.contains("GUERRA_E_PAZ") || texto.contains("Guerra e paz"));
+	}
+
+	@Test
+	void cartasOcultasMostramApenasEstadoVirado() {
+		JsonObject visao = JsonObject.builder()
+				.put("zonas", JsonArray.of(zonaJson()))
+				.put("portos", JsonArray.of(JsonObject.builder()
+						.put("id", "P01")
+						.put("nome", "Porto Teste")
+						.put("zona", "Z01")
+						.put("modificacao", JsonObject.builder()
+								.put("revelada", false)
+								.put("viradaParaBaixo", true)
+								.build())
+						.build()))
+				.build();
+		ItensZona.Item modificacao = ItensZona.coletar(visao, "Z01", Map.of(), Catalogo.carregar()).stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.MODIFICACAO).findFirst().orElseThrow();
+		assertTrue(modificacao.oculto());
+		String texto = DetalheItemZona.construir(modificacao, Catalogo.carregar()).textoConteudo();
+		assertTrue(texto.contains("conteúdo oculto"));
+	}
+
+	@Test
+	void pinturaComMenuESubmenuAbertosFunciona() {
+		TabuleiroPanel panel = painelComVisao();
+		clicarEm(panel, CLIQUE_X, CLIQUE_Y);
+		MenuZonaFlutuante.Layout layout = panel.menuZona().calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y);
+		MenuZonaFlutuante.ItemMenu navio = itemPorTitulo(layout, "Caravela");
+		moverEm(panel, navio.area().centroX(), navio.area().centroY());
+		assertNotNull(panel.menuZona().calcularLayout(LARGURA, ALTURA, CLIQUE_X, CLIQUE_Y).caixaSubmenu());
+
+		java.awt.image.BufferedImage imagem = new java.awt.image.BufferedImage(LARGURA, ALTURA,
+				java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		assertNotNull(imagem);
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void menuDaZonaFechaAoClicarFora() {
+		TabuleiroPanel panel = painelComVisao();
+		clicarEm(panel, CLIQUE_X, CLIQUE_Y);
+		assertTrue(panel.menuZona().isAberto());
+		clicarEm(panel, 850, 560);
+		assertFalse(panel.menuZona().isAberto());
+		panel.liberarRecursos();
+	}
+}

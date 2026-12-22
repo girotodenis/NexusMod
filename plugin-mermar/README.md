@@ -178,6 +178,14 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     envia comando: a operação só é enviada ao confirmar um botão dentro dela, e
     fechar a modal (X, Esc ou **Cancelar**) cancela a ação não confirmada.
     Fora da vez do jogador o menu fica desabilitado;
+  - **menu flutuante da zona** sobre o tabuleiro: clicar em uma zona abre um
+    menu com os itens públicos presentes nela — navios de jogadores, NPCs,
+    ficha de mercador, token de demanda do porto, carta de modificação e carta
+    de evento vigente — com nome e token, inclusive cartas/fichas viradas
+    (ocultas). Pairar sobre um item abre um submenu encostado ao lado com os
+    detalhes (card do capitão e dados públicos do navio, texto e atributos da
+    carta, dados do NPC): ao descer para o próximo item o submenu é fechado e
+    atualizado; itens sem detalhes, como o token de demanda, não abrem submenu;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável e rolagem vertical, com cartões em fontes compactas:
     - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,

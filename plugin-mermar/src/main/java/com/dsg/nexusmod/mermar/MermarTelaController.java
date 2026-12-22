@@ -3,6 +3,8 @@ package com.dsg.nexusmod.mermar;
 import java.awt.BorderLayout;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -14,7 +16,9 @@ import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.UiHost;
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
@@ -112,8 +116,37 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 					.flatMap(privada -> privada.getString("jogador"))
 					.orElse("");
 		}
-		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId);
+		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId, extrairNomesJogadores(payload));
 		statusLabel.setText(STATUS_PADRAO);
+	}
+
+	private Map<String, String> extrairNomesJogadores(JsonObject payload) {
+		LinkedHashMap<String, String> nomes = new LinkedHashMap<>();
+		lerParticipantes(estado.ultimoEstadoSala(), nomes);
+		JsonObject sala = payload == null ? null : payload.getObject("sala").orElse(null);
+		lerParticipantes(sala, nomes);
+		ClientePartida cliente = estado.rede().cliente();
+		if (cliente != null && cliente.idJogador() != null && !cliente.idJogador().isBlank()
+				&& cliente.nome() != null && !cliente.nome().isBlank()) {
+			nomes.putIfAbsent(cliente.idJogador(), cliente.nome());
+		}
+		return nomes;
+	}
+
+	private static void lerParticipantes(JsonObject sala, Map<String, String> nomes) {
+		if (sala == null) {
+			return;
+		}
+		for (JsonValue valor : sala.getArray("participantes").orElse(JsonArray.empty()).values()) {
+			if (!(valor instanceof JsonObject participante)) {
+				continue;
+			}
+			String id = participante.getString("id").orElse("");
+			String nome = participante.getString("nome").orElse("");
+			if (!id.isBlank() && !nome.isBlank()) {
+				nomes.put(id, nome);
+			}
+		}
 	}
 
 	private void aplicarEstadoCache() {
@@ -216,6 +249,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	public void onHide() {
 		estado.definirTelaJogoVisivel(false);
 		tabuleiro.fecharMenuAcoes();
+		tabuleiro.fecharMenuZona();
 		tabuleiro.pararAnimacao();
 		pararOuvinte();
 		MermarPaineis.fecharSeVisiveis(host, estado);
@@ -226,6 +260,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	public void onDispose() {
 		estado.definirTelaJogoVisivel(false);
 		tabuleiro.fecharMenuAcoes();
+		tabuleiro.fecharMenuZona();
 		pararOuvinte();
 		tabuleiro.pararAnimacao();
 		tabuleiro.liberarRecursos();
