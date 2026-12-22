@@ -2,7 +2,9 @@ package com.dsg.nexusmod.mermar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -17,6 +19,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.ListCellRenderer;
 
@@ -499,6 +502,29 @@ class AcoesPanelTest {
 				comando.getArray("especialistas").orElseThrow().values().get(0).toJavaObject());
 		assertTrue(comando.getBoolean("rumor").orElse(false));
 		assertTrue(comando.getBoolean("capturarNavio").orElse(false));
+	}
+
+	@Test
+	void abasPrincipaisExibemJogadorEPartidaComInformacoesDaPartida() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		assertEquals(2, painel.abasPrincipais().getTabCount());
+		assertEquals("Jogador", painel.abasPrincipais().getTitleAt(0));
+		assertEquals("Partida", painel.abasPrincipais().getTitleAt(1));
+		JScrollPane rolagem = assertInstanceOf(JScrollPane.class,
+				painel.abasPrincipais().getComponentAt(1));
+		assertSame(painel.informacoesPanel(), rolagem.getViewport().getView());
+
+		painel.atualizar(JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("rodada", BigDecimal.valueOf(3))
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.build())
+				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
+				.build());
+		assertTrue(painel.informacoesPanel().textoIndicadores().contains("Rodada: 3"));
+		assertTrue(painel.informacoesPanel().textoIndicadores().contains("Ações restantes: 2"));
 	}
 
 	@Test

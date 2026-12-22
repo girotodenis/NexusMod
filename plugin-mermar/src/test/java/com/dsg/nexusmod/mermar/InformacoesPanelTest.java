@@ -67,18 +67,6 @@ class InformacoesPanelTest {
 		assertTrue(indicadores.contains("Decisão pendente: SUA"));
 		assertTrue(indicadores.contains("Norte, Sul"));
 
-		String recursos = painelJ1.textoRecursos();
-		assertTrue(recursos.contains("Capitão:"));
-		assertTrue(recursos.contains("Navio:"));
-		assertTrue(recursos.contains("Danos/localizações:"));
-		assertTrue(recursos.contains("Ouro: 47"));
-		assertTrue(recursos.contains("Ouro enterrado (privado): 20"));
-		assertTrue(recursos.contains("Carga: 1 (CARGA_A)"));
-		assertTrue(recursos.contains("Cartas: 1 (GLORIA_A)"));
-		assertTrue(recursos.contains("Missão: MISSAO_A"));
-		assertTrue(recursos.contains("Rumor: RUMOR_A"));
-		assertFalse(recursos.contains("SEGREDO_J2"));
-
 		String mesa = painelJ1.textoMesa();
 		assertFalse(mesa.contains("MAPA PLACEHOLDER"));
 		assertTrue(mesa.contains("Zonas: 17"));
@@ -101,8 +89,6 @@ class InformacoesPanelTest {
 		painelJ2.atualizar(partida.visaoPublicaPara("J2").paraJson(),
 				partida.visaoPrivadaPara("J2").paraJson(), partida.visaoPara("J2"));
 		assertTrue(painelJ2.textoIndicadores().contains("Decisão pendente: aguardando J1"));
-		assertFalse(painelJ2.textoRecursos().contains("SEGREDO_J1"));
-		assertFalse(painelJ2.textoRecursos().contains("CARGA_A"));
 		assertFalse(painelJ2.textoMensagensPrivadas().contains("MENSAGEM_PRIVADA_J1"));
 		assertTrue(painelJ2.textoMensagensPrivadas().contains("MENSAGEM_PRIVADA_J2"));
 

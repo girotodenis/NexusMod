@@ -2,6 +2,7 @@ package com.dsg.nexusmod.mermar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -19,7 +20,7 @@ class MermarTelaProviderTest {
 		MermarTelaProvider provider = new MermarTelaProvider();
 		List<ScreenDefinition> screens = provider.screens();
 
-		assertEquals(9, screens.size());
+		assertEquals(10, screens.size());
 		Map<String, ScreenDefinition> porId = screens.stream()
 				.collect(Collectors.toMap(ScreenDefinition::id, Function.identity()));
 
@@ -35,11 +36,19 @@ class MermarTelaProviderTest {
 		assertEquals(10, jogo.order());
 		assertInstanceOf(MermarTelaController.class, jogo.create());
 
+		ScreenDefinition demanda = porId.get("mermar.demanda");
+		assertEquals("Demanda", demanda.title());
+		assertEquals("Mermar", demanda.group());
+		assertEquals(12, demanda.order());
+		assertTrue(demanda.order() > jogo.order());
+		assertInstanceOf(MermarDemandasController.class, demanda.create());
+
 		ScreenDefinition capitaes = porId.get("mermar.capitaes");
 		assertEquals("Capitães", capitaes.title());
 		assertEquals("Mermar", capitaes.group());
 		assertEquals(15, capitaes.order());
 		assertInstanceOf(MermarCapitaesController.class, capitaes.create());
+		assertTrue(demanda.order() < capitaes.order());
 	}
 
 	@Test

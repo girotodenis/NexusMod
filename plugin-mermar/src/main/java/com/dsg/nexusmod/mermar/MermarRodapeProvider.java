@@ -23,13 +23,6 @@ public class MermarRodapeProvider implements FooterActionProvider {
 						.iconDescription("app:MENU")
 						.order(10)
 						.onAction(host -> host.toggleSidePanel(MermarPaineis.ACOES))
-						.build(),
-				FooterActionDefinition.builder()
-						.id("mermar.rodape.informacoes")
-						.tooltip("Informações da partida")
-						.iconDescription("app:INFO")
-						.order(11)
-						.onAction(host -> host.toggleSidePanel(MermarPaineis.INFORMACOES))
 						.build());
 	}
 }

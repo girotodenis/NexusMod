@@ -79,9 +79,11 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
 
 1. Abra o NexusMod e use o grupo **Mermar** no menu lateral: **Sala de rede
    local** para criar/entrar em uma sala, **Jogo** para o tabuleiro e as ações
-   da partida e **Capitães** para consultar os cartões de todos os capitães do
-   catálogo; **Eventos**, **Glória**, **Carga**, **Missões**, **Rumores** e
-   **Barcos** abrem os catálogos visuais de cartas e embarcações.
+   da partida, **Demanda** (logo abaixo de **Jogo**) para ver as zonas e a
+   demanda vigente de cada porto e **Capitães** para consultar os cartões de
+   todos os capitães do catálogo; **Eventos**, **Glória**, **Carga**,
+   **Missões**, **Rumores** e **Barcos** abrem os catálogos visuais de cartas e
+   embarcações.
 2. **Anfitrião** (na tela **Sala de rede local**): informe o nome da sala, o
    nome do anfitrião e a porta (padrão `45213`) e clique em **Criar sala e
    aguardar**. A tela exibe os endereços IPv4 locais e a porta a compartilhar.
@@ -95,12 +97,12 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
    embarcações; depois da escolha os botões somem e o card mostra a embarcação
    registrada aguardando a revelação. Com todas as escolhas, capitães, navios,
    posições e o primeiro jogador são revelados. A tela **Jogo** mostra o
-   tabuleiro no centro, o painel lateral fixo redimensionável pelo split —
-   cartões **Seu capitão**, **Sua embarcação** e **Zona atual** no lugar das
-   antigas abas, com as abas **Turno**, **Porto**, **Decisão** e **Saque**
-   acessíveis pelo botão **Abrir ações da partida** (e abertas automaticamente
-   quando há decisão ou saque pendente) — e, em painel lateral flutuante
-   **Informações da partida**, as visões pública e privada.
+   tabuleiro no centro e o painel lateral fixo redimensionável pelo split —
+   com as abas **Jogador** (cartões **Seu capitão**, **Sua embarcação** e
+   **Zona atual**, além das abas **Turno**, **Porto**, **Decisão** e **Saque**
+   acessíveis pelo botão **Abrir ações da partida**, abertas automaticamente
+   quando há decisão ou saque pendente) e **Partida** (indicadores, mesa,
+   testes de perícia, histórico público e mensagens privadas em cartões).
 6. Use **Reconectar** (na tela **Sala de rede local**) para retomar a conexão
    com a mesma identidade/token enquanto a aplicação e o anfitrião estiverem
    ativos.
@@ -125,7 +127,7 @@ Observações de operação:
 
 ## O que a tela atual faz (e o que não faz)
 
-O plugin Mermar possui nove telas no grupo `Mermar`:
+O plugin Mermar possui dez telas no grupo `Mermar`:
 
 - **Sala de rede local** (`mermar.sala`): criação/entrada de sala, lista de
   participantes, prontidão, validação de início, reconexão, saída e resumo
@@ -136,6 +138,14 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
   especial). Quando há partida ativa, os cartões dos capitães em jogo aparecem
   primeiro e mostram o nome do jogador; os demais ficam esmaecidos. Na
   preparação secreta, só o capitão do próprio jogador é destacado;
+- **Demanda** (`mermar.demanda`, logo abaixo de **Jogo**): lista as 17 zonas
+  do mapa com o porto e a demanda vigente de cada uma, atualizada pela visão
+  pública da partida. Cada demanda visível é exibida com o token da mercadoria
+  em tamanho grande (108 px; mercadorias sem token na folha usam um token
+  circular de reserva com iniciais) e o nome da mercadoria; demandas ocultas
+  mostram o token virado e as zonas sem porto ou sem partida ativa aparecem
+  com o estado correspondente. Sem partida ativa, as zonas do catálogo são
+  listadas com o aviso **Sem partida ativa**;
 - **Eventos** (`mermar.eventos`), **Glória** (`mermar.gloria`), **Carga**
   (`mermar.carga`), **Missões** (`mermar.missoes`), **Rumores**
   (`mermar.rumores`) e **Barcos** (`mermar.barcos`): catálogos visuais em
@@ -187,7 +197,8 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     carta, dados do NPC): ao descer para o próximo item o submenu é fechado e
     atualizado; itens sem detalhes, como o token de demanda, não abrem submenu;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
-    redimensionável e rolagem vertical, com cartões em fontes compactas:
+    redimensionável, rolagem vertical e duas abas superiores — **Jogador** e
+    **Partida** —, com cartões em fontes compactas:
     - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,
       nome, porto de origem, habilidade especial, perícias (Navegação,
       Rastrear, Liderança e Influência), situação de pirataria e nações que o
@@ -234,12 +245,11 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
       - **Saque:** saquear tudo, capturar navio ou ignorar espólio pendente, além
         da seleção item a item (ouro, cargas, cartas, rumor, armas, especialistas
         e captura do navio) enviada em `APLICAR_SAQUE` com `modo=SELECAO`;
-  - **painel lateral flutuante de informações da partida**
-    (`mermar.informacoes`, OVERLAY, como as configurações globais) com
-    indicadores, recursos privados do jogador, decisões pendentes,
-    eventos/histórico, mensagens privadas, declaração de vitória e
-    resultado/encerramento, aberto/fechado pelas ações de rodapé **Ações da
-    partida** e **Informações da partida**.
+  - **aba Partida** do painel lateral fixo de ações: informações da partida em
+    cartões com indicadores, mesa pública, testes de perícia, histórico
+    público, mensagens privadas, decisão pendente,
+    declaração de vitória e resultado/encerramento, atualizadas pela visão
+    autorizada do servidor; o rodapé mantém apenas a ação **Ações da partida**.
 
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
@@ -343,6 +353,10 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   **Missões**, **Rumores** e **Barcos** (contagem, título, texto sem prefixo
   técnico, destaques, atributos, selo provisório, pintura headless) e as seis
   ilustrações de topo;
+- `DemandasPanelTest` e `MermarDemandasControllerTest` — tela **Demanda**
+  (zonas do catálogo sem partida, demanda vigente com nome/token, demanda
+  oculta, zona sem porto, partida encerrada, resumo e sincronização com o
+  estado da partida);
 - `MermarSalaControllerTest`, `MermarAcoesControllerTest`,
   `MermarInformacoesControllerTest`, `MermarPainelProviderTest`,
   `MermarRodapeProviderTest` e `MermarTelaControllerTest` — tela dedicada da

@@ -1,9 +1,12 @@
 package com.dsg.nexusmod.mermar;
 
-import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +18,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.UIManager;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonNull;
@@ -23,9 +27,9 @@ import com.dsg.nexusmod.json.JsonValue;
 
 /**
  * Painel de informações da partida: indicadores públicos (jogador ativo,
- * rodada, ações restantes, decisão pendente), resumo público da mesa, recursos
- * privados do próprio jogador, histórico público e mensagens privadas. Exibe
- * somente os dados presentes nas visões pública/privada enviadas pelo servidor.
+ * rodada, ações restantes, decisão pendente), resumo público da mesa, testes de
+ * perícia, histórico público e mensagens privadas. Exibe somente os dados
+ * presentes nas visões pública/privada enviadas pelo servidor.
  */
 final class InformacoesPanel extends JPanel {
 
@@ -34,27 +38,33 @@ final class InformacoesPanel extends JPanel {
 	private final JLabel titulo = new JLabel("Informações da partida");
 	private final JTextArea indicadoresArea = criarArea(4);
 	private final JTextArea mesaArea = criarArea(6);
-	private final JTextArea recursosArea = criarArea(10);
 	private final JTextArea testesArea = criarArea(4);
 	private final JTextArea historicoArea = criarArea(5);
 	private final JTextArea mensagensArea = criarArea(3);
 
 	InformacoesPanel() {
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-		titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, titulo.getFont().getSize2D() + 2f));
+		PaletaInfo p = PaletaInfo.atual();
+		titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, titulo.getFont().getSize2D() + 4f));
+		titulo.setForeground(p.acento());
 		titulo.setAlignmentX(Component.LEFT_ALIGNMENT);
 		add(titulo);
-		add(Box.createVerticalStrut(6));
-		add(criarSecao("Indicadores", indicadoresArea));
-		add(criarSecao("Mesa (pública)", mesaArea));
-		add(criarSecao("Meus recursos (privado)", recursosArea));
-		add(criarSecao("Testes de perícia", testesArea));
-		add(criarSecao("Histórico público", historicoArea));
-		add(criarSecao("Mensagens privadas", mensagensArea));
+		add(Box.createVerticalStrut(10));
+		adicionarSecao("Indicadores", indicadoresArea);
+		adicionarSecao("Mesa (pública)", mesaArea);
+		adicionarSecao("Testes de perícia", testesArea);
+		adicionarSecao("Histórico público", historicoArea);
+		adicionarSecao("Mensagens privadas", mensagensArea);
 
 		limpar();
+	}
+
+	private void adicionarSecao(String tituloSecao, JTextArea area) {
+		add(criarSecao(tituloSecao, area));
+		add(Box.createVerticalStrut(8));
 	}
 
 	private static JTextArea criarArea(int linhas) {
@@ -63,23 +73,89 @@ final class InformacoesPanel extends JPanel {
 		area.setLineWrap(true);
 		area.setWrapStyleWord(true);
 		area.setOpaque(false);
-		area.setBorder(null);
-		area.setFont(area.getFont().deriveFont(area.getFont().getSize2D() - 1f));
+		area.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
+		area.setFont(area.getFont().deriveFont(area.getFont().getSize2D()));
+		area.setForeground(PaletaInfo.atual().texto());
 		return area;
 	}
 
 	private JPanel criarSecao(String tituloSecao, JTextArea area) {
-		JPanel secao = new JPanel(new BorderLayout());
-		secao.setBorder(BorderFactory.createTitledBorder(tituloSecao));
+		CardSecao secao = new CardSecao();
 		secao.setAlignmentX(Component.LEFT_ALIGNMENT);
+		JLabel tituloSessao = new JLabel(tituloSecao.toUpperCase(java.util.Locale.ROOT));
+		tituloSessao.setFont(tituloSessao.getFont().deriveFont(Font.BOLD, 11f));
+		tituloSessao.setForeground(PaletaInfo.atual().acento());
+		tituloSessao.setAlignmentX(Component.LEFT_ALIGNMENT);
+		secao.add(tituloSessao);
+		secao.add(Box.createVerticalStrut(6));
 		JScrollPane rolagem = new JScrollPane(area);
 		rolagem.setBorder(null);
 		rolagem.setOpaque(false);
 		rolagem.getViewport().setOpaque(false);
 		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-		secao.add(rolagem, BorderLayout.CENTER);
-		secao.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(90, area.getRows() * 26 + 24)));
+		rolagem.setAlignmentX(Component.LEFT_ALIGNMENT);
+		int alturaConteudo = Math.max(72, area.getRows() * 24 + 8);
+		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, alturaConteudo));
+		secao.add(rolagem);
+		secao.setMaximumSize(new Dimension(Integer.MAX_VALUE, alturaConteudo + 58));
 		return secao;
+	}
+
+	private static final class CardSecao extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+
+		CardSecao() {
+			super();
+			setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+			setOpaque(false);
+			setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			PaletaInfo p = PaletaInfo.atual();
+			Graphics2D g2 = (Graphics2D) g.create();
+			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g2.setColor(p.cartao());
+			g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+			g2.setColor(p.borda());
+			g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+			g2.dispose();
+			super.paintComponent(g);
+		}
+	}
+
+	private record PaletaInfo(Color cartao, Color borda, Color texto, Color acento) {
+
+		static PaletaInfo atual() {
+			Color base = UIManager.getColor("Panel.background");
+			if (base == null) {
+				base = new Color(0x2B2B2B);
+			}
+			Color texto = UIManager.getColor("Label.foreground");
+			if (texto == null) {
+				texto = new Color(0xDDE3EA);
+			}
+			boolean escuro = luminancia(base) < 0.5;
+			Color cartao = escuro ? misturar(base, new Color(0x18302C), 0.35)
+					: misturar(base, Color.WHITE, 0.7);
+			Color borda = misturar(cartao, texto, escuro ? 0.16 : 0.18);
+			Color acento = escuro ? new Color(0xD9B45F) : new Color(0x946F17);
+			return new PaletaInfo(cartao, borda, texto, acento);
+		}
+
+		private static double luminancia(Color cor) {
+			return (0.299 * cor.getRed() + 0.587 * cor.getGreen() + 0.114 * cor.getBlue()) / 255.0;
+		}
+
+		private static Color misturar(Color a, Color b, double pesoB) {
+			double p = Math.max(0, Math.min(1, pesoB));
+			int r = (int) Math.round(a.getRed() * (1 - p) + b.getRed() * p);
+			int g = (int) Math.round(a.getGreen() * (1 - p) + b.getGreen() * p);
+			int bl = (int) Math.round(a.getBlue() * (1 - p) + b.getBlue() * p);
+			return new Color(r, g, bl);
+		}
 	}
 
 	void atualizar(JsonObject visaoPublica, JsonObject visaoPrivada, JsonObject payloadCompleto) {
@@ -93,7 +169,6 @@ final class InformacoesPanel extends JPanel {
 		}
 		atualizarIndicadores(publica, privada);
 		atualizarMesa(publica, payloadCompleto);
-		atualizarRecursos(privada, payloadCompleto);
 		atualizarTestes(publica);
 		atualizarHistorico(publica, payloadCompleto);
 		atualizarMensagensPrivadas(privada);
@@ -102,7 +177,6 @@ final class InformacoesPanel extends JPanel {
 	void limpar() {
 		indicadoresArea.setText("Sem partida iniciada.");
 		mesaArea.setText("Aguardando estado público da mesa.");
-		recursosArea.setText("Aguardando visão privada do jogador.");
 		testesArea.setText("Sem testes de perícia registrados.");
 		historicoArea.setText("Sem ações públicas registradas.");
 		mensagensArea.setText("Sem mensagens privadas.");
@@ -114,10 +188,6 @@ final class InformacoesPanel extends JPanel {
 
 	String textoMesa() {
 		return mesaArea.getText();
-	}
-
-	String textoRecursos() {
-		return recursosArea.getText();
 	}
 
 	String textoHistorico() {
@@ -303,84 +373,6 @@ final class InformacoesPanel extends JPanel {
 			texto.append("\nNPCs públicos: ").append(String.join(", ", npcs));
 		}
 		mesaArea.setText(texto.toString());
-	}
-
-	private void atualizarRecursos(JsonObject privada, JsonObject payloadCompleto) {
-		JsonObject recursos = privada.getObject("recursos").orElse(JsonObject.empty());
-		if (recursos.isEmpty() && payloadCompleto != null) {
-			recursos = payloadCompleto.getObject("preparacao")
-					.flatMap(preparacao -> preparacao.getObject("privada"))
-					.orElse(JsonObject.empty());
-		}
-		if (recursos.isEmpty()) {
-			recursosArea.setText("Aguardando visão privada do jogador.");
-			return;
-		}
-		StringBuilder texto = new StringBuilder();
-		JsonObject capitao = recursos.getObject("capitao").orElse(null);
-		if (capitao != null) {
-			texto.append("Capitão: ").append(capitao.getString("nome").orElse("?"))
-					.append(" (").append(capitao.getString("nacionalidade").orElse("?")).append(", ")
-					.append(capitao.getString("portoOrigem").orElse("?")).append(")");
-			JsonObject pericias = capitao.getObject("pericias").orElse(null);
-			if (pericias != null) {
-				texto.append("\nPerícias: N").append(numeroInteiro(pericias, "navegacao"))
-						.append(" R").append(numeroInteiro(pericias, "rastrear"))
-						.append(" L").append(numeroInteiro(pericias, "lideranca"))
-						.append(" I").append(numeroInteiro(pericias, "influencia"));
-			}
-		} else {
-			texto.append("Capitão: aguardando revelação da preparação");
-		}
-		JsonObject navio = recursos.getObject("navio").orElse(null);
-		if (navio != null) {
-			texto.append("\nNavio: ").append(navio.getString("tipoRotulo")
-					.or(() -> navio.getString("tipo")).orElse("?"))
-					.append(" | rigidez ").append(numeroInteiro(navio, "rigidez"))
-					.append(" | carga ").append(numeroInteiro(navio, "carga"))
-					.append(" | tripulação ").append(numeroInteiro(navio, "tripulacao"))
-					.append(" | canhões ").append(numeroInteiro(navio, "canhoes"))
-					.append(" | manobrabilidade ").append(numeroInteiro(navio, "manobrabilidade"));
-		} else {
-			texto.append("\nNavio: aguardando escolha/revelação");
-		}
-		JsonObject danos = recursos.getObject("danos").orElse(JsonObject.empty());
-		texto.append("\nDanos/localizações: ").append(danos.isEmpty() ? "—" : mapaValores(danos));
-		texto.append("\nOuro: ").append(valorOuAusente(recursos, "ouro"));
-		if (recursos.get("ouroEnterrado") != null
-				&& numeroInteiro(recursos, "ouroEnterrado") > 0) {
-			texto.append("\nOuro enterrado (privado): ").append(numeroInteiro(recursos, "ouroEnterrado"));
-		}
-		if (recursos.get("pontosSecretos") != null) {
-			texto.append("\nPontos secretos (privado): ").append(numeroInteiro(recursos, "pontosSecretos"));
-		}
-		texto.append("\nTripulantes atuais: ").append(numeroInteiro(recursos, "tripulacaoAtual"));
-		texto.append("\nModificações: ").append(listaOuValor(recursos, "modificacoes"));
-		texto.append("\nArmas especiais: ").append(listaOuValor(recursos, "armasEspeciais"));
-		texto.append("\nCarga: ").append(listaOuValor(recursos, "carga"));
-		texto.append("\nCartas: ").append(listaOuValor(recursos, "cartas"));
-		texto.append("\nMissão: ").append(valorOuAusente(recursos, "missao"));
-		texto.append("\nRumor: ").append(valorOuAusente(recursos, "rumor"));
-		texto.append("\nEspecialistas: ").append(listaOuValor(recursos, "especialistas"));
-		if (recursos.getArray("rumoresVisiveis").isPresent()) {
-			texto.append("\nRumores visíveis: ").append(listaOuValor(recursos, "rumoresVisiveis"));
-		}
-		JsonObject porto = privada.getObject("porto").orElse(null);
-		if (porto != null) {
-			texto.append("\nPorto (privado): ").append(porto.getString("porto").orElse("?"));
-			if (porto.getBoolean("compraEmAndamento").orElse(false)) {
-				texto.append("\nConsulta de compra (privada, interpretação ")
-						.append(porto.getString("interpretacaoPreco").orElse("?"))
-						.append("):");
-				for (JsonValue valor : porto.getArray("oferta").orElse(JsonArray.empty()).values()) {
-					if (valor instanceof JsonObject item) {
-						texto.append("\n  ").append(item.getString("id").orElse("?"))
-								.append(" — ").append(item.getString("mercadoria").orElse("?"));
-					}
-				}
-			}
-		}
-		recursosArea.setText(texto.toString());
 	}
 
 	private void atualizarTestes(JsonObject publica) {

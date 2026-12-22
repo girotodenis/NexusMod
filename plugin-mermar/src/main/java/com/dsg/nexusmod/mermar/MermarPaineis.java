@@ -9,7 +9,6 @@ import com.dsg.nexusmod.controller.UiHost;
 final class MermarPaineis {
 
 	static final String ACOES = "mermar.acoes";
-	static final String INFORMACOES = "mermar.informacoes";
 
 	private MermarPaineis() {
 	}
@@ -18,9 +17,8 @@ final class MermarPaineis {
 		if (host == null || estado == null) {
 			return;
 		}
-		boolean visivel = estado.painelAcoesVisivel() || estado.painelInformacoesVisivel();
+		boolean visivel = estado.painelAcoesVisivel();
 		estado.definirPainelAcoesVisivel(false);
-		estado.definirPainelInformacoesVisivel(false);
 		if (visivel) {
 			host.closeSidePanel();
 		}

@@ -83,7 +83,9 @@ final class AcoesPanel extends JPanel {
 
 	private final JLabel feedbackLabel = new JLabel("Ações de jogo aparecem aqui quando a partida começar.");
 	private final JLabel turnoLabel = new JLabel("Aguardando início da partida.");
+	private final JTabbedPane abasPrincipais = new JTabbedPane();
 	private final JTabbedPane abas = new JTabbedPane();
+	private final InformacoesPanel informacoesPanel = new InformacoesPanel();
 	private final CardLayout areaLayout = new CardLayout();
 	private final JPanel areaInferior = new JPanel(areaLayout) {
 
@@ -245,7 +247,14 @@ final class AcoesPanel extends JPanel {
 		areaInferior.setOpaque(false);
 		areaInferior.add(criarPainelZona(), "zona");
 		areaInferior.add(criarPainelAcoes(), "acoes");
-		add(areaInferior, BorderLayout.CENTER);
+		JPanel abaJogador = new JPanel(new BorderLayout(4, 4));
+		abaJogador.setOpaque(false);
+		abaJogador.add(topo, BorderLayout.NORTH);
+		abaJogador.add(areaInferior, BorderLayout.CENTER);
+		abasPrincipais.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
+		abasPrincipais.addTab("Jogador", rolagemAba(abaJogador));
+		abasPrincipais.addTab("Partida", rolagemAba(informacoesPanel));
+		add(abasPrincipais, BorderLayout.CENTER);
 		mostrarZona();
 		conectarEventos();
 		atualizarArmas();
@@ -632,6 +641,7 @@ final class AcoesPanel extends JPanel {
 			atualizarSaque();
 			atualizarBarco();
 			cartasJogador.atualizar(publica, privada, payload, meuId);
+			informacoesPanel.atualizar(publica, privada, payload);
 		} finally {
 			atualizando = false;
 		}
@@ -1393,8 +1403,16 @@ final class AcoesPanel extends JPanel {
 		return limpo.length() <= limite ? limpo : limpo.substring(0, limite) + "...";
 	}
 
+	JTabbedPane abasPrincipais() {
+		return abasPrincipais;
+	}
+
 	JTabbedPane abas() {
 		return abas;
+	}
+
+	InformacoesPanel informacoesPanel() {
+		return informacoesPanel;
 	}
 
 	CartasJogadorPanel cartasJogador() {

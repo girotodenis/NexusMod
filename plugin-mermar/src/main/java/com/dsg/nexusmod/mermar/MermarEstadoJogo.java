@@ -33,7 +33,6 @@ final class MermarEstadoJogo {
 	private volatile String ultimoDetalheConexao = "";
 	private volatile boolean telaJogoVisivel;
 	private volatile boolean painelAcoesVisivel;
-	private volatile boolean painelInformacoesVisivel;
 	private volatile AcoesPanel acoesPanelAtivo;
 
 	MermarEstadoJogo(Catalogo catalogo) {
@@ -181,14 +180,6 @@ final class MermarEstadoJogo {
 		this.painelAcoesVisivel = visivel;
 	}
 
-	boolean painelInformacoesVisivel() {
-		return painelInformacoesVisivel;
-	}
-
-	void definirPainelInformacoesVisivel(boolean visivel) {
-		this.painelInformacoesVisivel = visivel;
-	}
-
 	void registrarAcoesPanel(AcoesPanel painel) {
 		this.acoesPanelAtivo = painel;
 	}
@@ -209,7 +200,6 @@ final class MermarEstadoJogo {
 		limparCache();
 		definirTelaJogoVisivel(false);
 		definirPainelAcoesVisivel(false);
-		definirPainelInformacoesVisivel(false);
 		sessaoRede.close();
 	}
 }

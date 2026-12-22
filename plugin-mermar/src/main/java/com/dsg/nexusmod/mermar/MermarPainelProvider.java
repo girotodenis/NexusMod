@@ -12,9 +12,8 @@ import com.dsg.nexusmod.ui.SidePanelMode;
 import com.dsg.nexusmod.ui.SidePanelProvider;
 
 /**
- * Contribui os painéis laterais do plugin: ações da partida em painel fixo
- * (DOCKED, com split) e informações da partida em painel flutuante (OVERLAY,
- * como as configurações globais).
+ * Contribui o painel lateral fixo (DOCKED, com split) da partida, com as abas
+ * Jogador e Partida.
  */
 @Extension
 public class MermarPainelProvider implements SidePanelProvider {
@@ -37,19 +36,6 @@ public class MermarPainelProvider implements SidePanelProvider {
 						.startCollapsed(false)
 						.order(10)
 						.factory(() -> new MermarAcoesController(estado()))
-						.build(),
-				SidePanelDefinition.builder()
-						.id(MermarPaineis.INFORMACOES)
-						.title("Informações da partida")
-						.iconDescription("app:INFO")
-						.mode(SidePanelMode.OVERLAY)
-						.preferredWidth(420)
-						.minWidth(320)
-						.maxWidth(1600)
-						.collapsible(true)
-						.startCollapsed(false)
-						.order(20)
-						.factory(() -> new MermarInformacoesController(estado()))
 						.build());
 	}
 

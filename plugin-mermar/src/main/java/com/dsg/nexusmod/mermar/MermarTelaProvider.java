@@ -44,6 +44,14 @@ public class MermarTelaProvider implements ScreenProvider {
 						.iconDescription("FileChooser.listViewIcon")
 						.factory(this::criarCapitaesController)
 						.build(),
+				ScreenDefinition.builder()
+						.id("mermar.demanda")
+						.title("Demanda")
+						.group("Mermar")
+						.order(12)
+						.iconDescription("FileChooser.listViewIcon")
+						.factory(this::criarDemandasController)
+						.build(),
 				catalogo("mermar.eventos", "Eventos", 20, TipoCarta.EVENTO),
 				catalogo("mermar.gloria", "Glória", 25, TipoCarta.GLORIA),
 				catalogo("mermar.carga", "Carga", 30, TipoCarta.CARGA),
@@ -72,6 +80,10 @@ public class MermarTelaProvider implements ScreenProvider {
 
 	private MermarCartasCatalogoController criarBarcosController() {
 		return new MermarCartasCatalogoController(estadoAtual().catalogo());
+	}
+
+	private MermarDemandasController criarDemandasController() {
+		return new MermarDemandasController(estadoAtual());
 	}
 
 	private MermarSalaController criarSalaController() {
