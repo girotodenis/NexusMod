@@ -863,10 +863,11 @@ final class AcoesPanel extends JPanel {
 			decisaoStatusLabel.setText("Sua decisão pendente:");
 			decisaoDescricaoArea.setText(decisao.getString("descricao").orElse("Escolha uma opção"));
 			decisaoOpcoesCombo.removeAllItems();
+			String decisaoId = decisao.getString("id").orElse("");
 			JsonArray opcoes = decisao.getArray("opcoes").orElse(JsonArray.empty());
 			for (JsonValue valor : opcoes.values()) {
 				String opcao = String.valueOf(valor.toJavaObject());
-				decisaoOpcoesCombo.addItem(new Opcao(opcao, opcao));
+				decisaoOpcoesCombo.addItem(new Opcao(opcao, rotuloOpcaoDecisao(decisaoId, opcao)));
 			}
 			JsonArray dados = decisao.getArray("dadosSelecionaveis").orElse(JsonArray.empty());
 			for (JsonValue valor : dados.values()) {
@@ -887,6 +888,64 @@ final class AcoesPanel extends JPanel {
 			decisaoDescricaoArea.setText("");
 			decisaoOpcoesCombo.removeAllItems();
 		}
+	}
+
+	private String rotuloOpcaoDecisao(String decisaoId, String opcao) {
+		if (decisaoId == null || !decisaoId.startsWith("MERCANTE_CARGA_")) {
+			return opcao;
+		}
+		if (Partida.OPCAO_ADICIONAR_CARGA.equals(opcao)) {
+			return "Adicionar carta de carga";
+		}
+		if (Partida.OPCAO_PARAR.equals(opcao)) {
+			return "Parar e resolver ataque";
+		}
+		String prefixo;
+		String acao;
+		if (opcao.startsWith(Partida.OPCAO_DESCARTAR_CARGA)) {
+			prefixo = Partida.OPCAO_DESCARTAR_CARGA;
+			acao = "Descartar ";
+		} else if (opcao.startsWith(Partida.OPCAO_TROCAR_CARGA)) {
+			prefixo = Partida.OPCAO_TROCAR_CARGA;
+			acao = "Trocar ";
+		} else {
+			return opcao;
+		}
+		String idCarta = opcao.substring(prefixo.length());
+		String resumo = resumoCartaRevelada(idCarta);
+		return acao + (resumo.isBlank() ? idCarta : resumo);
+	}
+
+	private String resumoCartaRevelada(String idCarta) {
+		JsonObject ataque = publica.getObject("ataqueMercante").orElse(null);
+		if (ataque == null) {
+			return "";
+		}
+		for (JsonValue valor : ataque.getArray("cartas").orElse(JsonArray.empty()).values()) {
+			if (!(valor instanceof JsonObject carta)
+					|| !idCarta.equals(carta.getString("id").orElse(""))) {
+				continue;
+			}
+			List<String> partes = new ArrayList<>();
+			String mercadoria = carta.getString("mercadoria").orElse("");
+			int saque = carta.getNumber("saqueOuro").map(BigDecimal::intValue).orElse(0);
+			int fuga = carta.getNumber("fuga").map(BigDecimal::intValue).orElse(0);
+			partes.add("saque " + saque);
+			if (fuga > 0) {
+				partes.add("fuga " + fuga);
+			}
+			JsonObject impactos = carta.getObject("impactos").orElse(JsonObject.empty());
+			for (String local : impactos.keys()) {
+				int quantidade = impactos.getNumber(local).map(BigDecimal::intValue).orElse(0);
+				if (quantidade > 0) {
+					partes.add(local + " " + quantidade);
+				}
+			}
+			String nome = mercadoria.isBlank() ? idCarta
+					: idCarta + " (" + TokensCarga.nome(mercadoria) + ")";
+			return nome + " — " + String.join(", ", partes);
+		}
+		return "";
 	}
 
 	private static Integer indiceDe(JsonValue valor) {

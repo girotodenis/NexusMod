@@ -231,6 +231,8 @@ class CatalogoMetadadosTest {
 		assertTrue(placeholder.placeholder());
 		assertTrue(placeholder.detalhes().placeholder());
 		assertFalse(placeholder.detalhes().possuiEfeitoConfirmado());
+		assertFalse(placeholder.detalhes().possuiDadosCargaProvisorios(),
+				"carta sem metadados de saque, fuga ou impacto continua bloqueada");
 
 		Catalogo real = Catalogo.carregar();
 		Carta modificacaoPlaceholder = real.cartas(TipoCarta.MODIFICACAO).get(0);
@@ -243,6 +245,8 @@ class CatalogoMetadadosTest {
 				"inventário completo de carga.md classifica as 64 cartas");
 		assertTrue(cargaClassificada.placeholder());
 		assertFalse(cargaClassificada.detalhes().possuiEfeitoConfirmado());
+		assertTrue(cargaClassificada.detalhes().possuiDadosCargaProvisorios(),
+				"carga do inventário oficial tem dados provisórios aplicáveis");
 	}
 
 	@Test

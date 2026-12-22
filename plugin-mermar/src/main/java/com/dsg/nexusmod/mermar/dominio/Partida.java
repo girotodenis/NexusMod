@@ -1195,11 +1195,10 @@ public final class Partida {
 	}
 
 	private void exigirCartaCargaAtaqueConfirmada(Carta carta) {
-		if (carta == null || carta.placeholder() || carta.detalhes().placeholder()
-				|| !carta.detalhes().possuiEfeitoConfirmado()) {
+		if (carta == null || !carta.possuiDadosCargaProvisorios()) {
 			String idCarta = carta == null ? "?" : carta.id();
 			throw new RegraJogoException(RegraJogoException.EFEITO_PLACEHOLDER,
-					"Carta de carga " + idCarta + " em placeholder ou com ícones não confirmados");
+					"Carta de carga " + idCarta + " sem dados estruturados de saque, fuga ou impacto");
 		}
 	}
 
@@ -1304,8 +1303,7 @@ public final class Partida {
 			return false;
 		}
 		Carta proxima = proximas.get(0);
-		return !proxima.placeholder() && !proxima.detalhes().placeholder()
-				&& proxima.detalhes().possuiEfeitoConfirmado();
+		return proxima.possuiDadosCargaProvisorios();
 	}
 
 	private List<String> opcoesOperacaoCarga(AtaqueMercante ataque) {
@@ -1339,7 +1337,7 @@ public final class Partida {
 		String idDecisao = "MERCANTE_CARGA_" + (proximoIdDecisao++);
 		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, ataque.jogadorId,
 				"Navegação: usar um sucesso para alterar a carga (sucessos restantes: " + ataque.sucessosRestantes
-						+ ")",
+						+ "); reveladas: " + resumoCartasAtaque(ataque),
 				opcoes, opcao -> {
 					if (OPCAO_PARAR.equals(opcao)) {
 						ataque.sucessosRestantes = 0;
@@ -1356,7 +1354,7 @@ public final class Partida {
 		if (OPCAO_ADICIONAR_CARGA.equals(opcao) || opcao.startsWith(OPCAO_TROCAR_CARGA)) {
 			if (!podeAlterarCargaComNovaCarta()) {
 				throw new RegraJogoException(RegraJogoException.OPERACAO_CARGA_INVALIDA,
-						"Não há carta de carga confirmada disponível para esta operação");
+						"Não há carta de carga com dados provisórios disponível para esta operação");
 			}
 		}
 		if (opcao.startsWith(OPCAO_DESCARTAR_CARGA) || opcao.startsWith(OPCAO_TROCAR_CARGA)) {
@@ -1378,12 +1376,33 @@ public final class Partida {
 		return null;
 	}
 
+	private static String resumoCartasAtaque(AtaqueMercante ataque) {
+		List<String> cartas = new ArrayList<>(ataque.cartas.size());
+		for (Carta carta : ataque.cartas) {
+			cartas.add(resumoCartaCargaAtaque(carta));
+		}
+		return String.join("; ", cartas);
+	}
+
+	private static String resumoCartaCargaAtaque(Carta carta) {
+		DetalhesCarta detalhes = carta.detalhes();
+		List<String> partes = new ArrayList<>();
+		partes.add("saque " + detalhes.saqueOuro());
+		if (detalhes.iconeFuga() > 0) {
+			partes.add("fuga " + detalhes.iconeFuga());
+		}
+		for (LocalImpacto local : LocalImpacto.values()) {
+			int valor = detalhes.impacto(local);
+			if (valor > 0) {
+				partes.add(local.name().toLowerCase(Locale.ROOT) + " " + valor);
+			}
+		}
+		return carta.id() + " (" + String.join(", ", partes) + ")";
+	}
+
 	private void aplicarOperacaoCarga(AtaqueMercante ataque, String opcao) {
 		if (OPCAO_ADICIONAR_CARGA.equals(opcao)) {
-			Carta nova = preparacao.comprarCartaCarga().orElseThrow(
-					() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
-							"Sem cartas de carga para adicionar"));
-			ataque.cartas.add(nova);
+			ataque.cartas.add(comprarCartaCargaValida("adicionar"));
 			return;
 		}
 		String idCarta = extrairIdCartaOperacao(opcao);
@@ -1402,9 +1421,7 @@ public final class Partida {
 				return;
 			}
 			if (opcao.startsWith(OPCAO_TROCAR_CARGA)) {
-				Carta nova = preparacao.comprarCartaCarga().orElseThrow(
-						() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
-								"Sem cartas de carga para trocar"));
+				Carta nova = comprarCartaCargaValida("trocar");
 				ataque.cartas.set(i, nova);
 				preparacao.descartarCartaCarga(carta);
 				return;
@@ -1412,6 +1429,18 @@ public final class Partida {
 		}
 		throw new RegraJogoException(RegraJogoException.OPERACAO_CARGA_INVALIDA,
 				"Carta de carga não encontrada para a operação: " + opcao);
+	}
+
+	private Carta comprarCartaCargaValida(String operacao) {
+		Carta nova = preparacao.comprarCartaCarga().orElseThrow(
+				() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+						"Sem cartas de carga para " + operacao));
+		if (!nova.possuiDadosCargaProvisorios()) {
+			preparacao.devolverCartaEmbaralhada(TipoCarta.CARGA, nova);
+			throw new RegraJogoException(RegraJogoException.EFEITO_PLACEHOLDER,
+					"Carta de carga " + nova.id() + " sem dados estruturados para " + operacao);
+		}
+		return nova;
 	}
 
 	private void resolverAtaqueMercante(AtaqueMercante ataque) {
@@ -1491,12 +1520,13 @@ public final class Partida {
 			detalhe.append("SAQUE com sucesso, ").append(ouroRecebido).append(" ouros e ")
 					.append(cargasMantidas.size()).append(" carga(s) guardada(s)");
 		} else if (mercadorEscapou) {
-			detalhe.append("mercador escapou (fuga ").append(fuga).append(" >= manobrabilidade ")
-					.append(manobrabilidade).append(")");
+			detalhe.append("mercador escapou");
 		} else {
 			detalhe.append("ataque sem saque: local destruído (")
 					.append(String.join(", ", locaisDestruidos)).append(")");
 		}
+		detalhe.append("; saque ").append(ouroSaque).append(" ouros; fuga ").append(fuga)
+				.append(" (manobrabilidade ").append(manobrabilidade).append(")");
 		if (!impactos.isEmpty()) {
 			List<String> partes = new ArrayList<>();
 			for (Map.Entry<LocalImpacto, Integer> entrada : impactos.entrySet()) {
@@ -3588,7 +3618,49 @@ public final class Partida {
 			builder.put("resultado", resultado.paraJson());
 			builder.putStrings("vencedores", resultado.vencedores());
 		}
+		if (ataqueMercante != null) {
+			builder.put("ataqueMercante", ataqueMercanteJson());
+		}
 		return new VisaoPublica(builder.build());
+	}
+
+	private JsonObject ataqueMercanteJson() {
+		if (ataqueMercante == null) {
+			return JsonObject.empty();
+		}
+		List<JsonValue> cartas = new ArrayList<>(ataqueMercante.cartas.size());
+		for (Carta carta : ataqueMercante.cartas) {
+			cartas.add(cartaCargaAtaqueJson(carta));
+		}
+		return JsonObject.builder()
+				.put("jogador", ataqueMercante.jogadorId)
+				.put("zona", ataqueMercante.zonaId)
+				.put("ficha", ataqueMercante.ficha.id())
+				.put("nacionalidade", ataqueMercante.nacionalidade.name())
+				.put("sucessosRestantes", BigDecimal.valueOf(ataqueMercante.sucessosRestantes))
+				.put("falhasRestantes", BigDecimal.valueOf(ataqueMercante.falhasRestantes))
+				.put("cartas", JsonArray.of(cartas.toArray(JsonValue[]::new)))
+				.build();
+	}
+
+	private JsonObject cartaCargaAtaqueJson(Carta carta) {
+		DetalhesCarta detalhes = carta.detalhes();
+		JsonObject.Builder impactos = JsonObject.builder();
+		for (LocalImpacto local : LocalImpacto.values()) {
+			int valor = detalhes.impacto(local);
+			if (valor > 0) {
+				impactos.put(local.name().toLowerCase(Locale.ROOT), BigDecimal.valueOf(valor));
+			}
+		}
+		return JsonObject.builder()
+				.put("id", carta.id())
+				.put("mercadoria", mercadoriaDaCargaId(carta.id()))
+				.put("saqueOuro", BigDecimal.valueOf(detalhes.saqueOuro()))
+				.put("fuga", BigDecimal.valueOf(detalhes.iconeFuga()))
+				.put("impactos", impactos.build())
+				.put("placeholder", carta.placeholder())
+				.put("dadosProvisorios", carta.possuiDadosCargaProvisorios())
+				.build();
 	}
 
 	private JsonArray npcsPublicosJson() {
@@ -3616,6 +3688,9 @@ public final class Partida {
 				.put("mensagensPrivadas", mensagensPrivadasJson(jogadorId));
 		if (decisaoPendente != null && decisaoPendente.jogadorId().equals(jogadorId)) {
 			builder.put("decisaoPendente", decisaoPendente.paraJson());
+		}
+		if (ataqueMercante != null && ataqueMercante.jogadorId.equals(jogadorId)) {
+			builder.put("ataqueMercante", ataqueMercanteJson());
 		}
 		if (acaoPortoAtual != null && acaoPortoAtual.jogadorId().equals(jogadorId)) {
 			builder.put("porto", acaoPortoPrivadoJson());

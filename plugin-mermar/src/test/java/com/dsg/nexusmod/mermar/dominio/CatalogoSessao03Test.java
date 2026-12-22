@@ -195,7 +195,9 @@ class CatalogoSessao03Test {
 			assertTrue(carta.placeholder(), "carta de carga segue placeholder");
 			assertFalse(carta.efeitoResolvido());
 			assertFalse(carta.detalhes().possuiEfeitoConfirmado(),
-					"carga sem confirmação continua bloqueada para ataque mercante");
+					"carga sem confirmação oficial segue sem efeito confirmado");
+			assertTrue(carta.detalhes().possuiDadosCargaProvisorios(),
+					"carga transcrita tem dados provisórios aplicáveis: " + carta.id());
 			assertTrue(catalogo.mercadoriaDaCarta(carta.id()).isPresent(),
 					"toda carga do inventário tem mercadoria classificada: " + carta.id());
 		}

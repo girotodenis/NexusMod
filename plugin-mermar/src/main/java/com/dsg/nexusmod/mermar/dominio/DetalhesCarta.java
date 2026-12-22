@@ -123,6 +123,29 @@ public record DetalhesCarta(String local, String localConclusao, TipoAcaoRumor a
 		return !placeholder && efeito.confirmado();
 	}
 
+	/**
+	 * Indica se a carta de carga possui metadados estruturados suficientes para
+	 * aplicar os efeitos provisórios de ataque mercante (saque, fuga ou impactos),
+	 * mesmo quando o catálogo ainda a marca como placeholder.
+	 */
+	public boolean possuiDadosCargaProvisorios() {
+		if (saqueOuro < 0 || iconeFuga < 0) {
+			return false;
+		}
+		boolean possuiDados = saqueOuro > 0 || iconeFuga > 0;
+		if (impactos != null) {
+			for (Integer valor : impactos.values()) {
+				if (valor == null || valor < 0) {
+					return false;
+				}
+				if (valor > 0) {
+					possuiDados = true;
+				}
+			}
+		}
+		return possuiDados;
+	}
+
 	public boolean janelaPermitida(ContextoUso contexto) {
 		return contexto != null && janelas.contains(contexto);
 	}

@@ -1,28 +1,42 @@
 # 02 — Carga
 
+> **Status:** base provisória implementada. As 64 cartas continuam
+> `data-placeholder="true"` e sem efeito confirmado; o ataque mercante aplica
+> os metadados estruturados (saque, fuga e impactos) apenas quando presentes,
+> e carta sem metadados continua bloqueada com `EFEITO_PLACEHOLDER`.
+
 ## Objetivo
 
 Permitir que as 64 cartas de carga transcritas funcionem integralmente no jogo,
 incluindo o fluxo de **ataque mercante**, sem tratar como confirmados os dados
 oficiais.
 
-## Estado atual verificado
+## Estado atual
 
 - `cartas.xml`: família `CARGA` com 64 itens, todos `data-placeholder="true"`,
   sem `efeito` de texto; os dados estruturados estão nos atributos de
   `<detalhes>`: `saque-ouro`, `fuga`, `impacto-casco`, `impacto-mastros`,
   `impacto-tripulacao`, `impacto-canhoes` etc.
-- `DetalhesCarta` já carrega `saqueOuro`, `iconeFuga`, `impactos` e metadados.
+- `DetalhesCarta` já carrega `saqueOuro`, `iconeFuga`, `impactos` e metadados;
+  `DetalhesCarta.possuiDadosCargaProvisorios()` e
+  `Carta.possuiDadosCargaProvisorios()` distinguem carta com dados aplicáveis
+  de carta sem metadados (bloqueada).
 - Comércio/saque em porto e a maior parte do saque usam os metadados.
-- Ainda bloqueiam por `placeholder`:
-  - `Partida.exigirCartaCargaAtaqueConfirmada` (revelação das três cartas do
-    ataque mercante) lança `EFEITO_PLACEHOLDER`;
-  - `Partida.podeAlterarCargaComNovaCarta` desabilita `ADICIONAR`/`TROCAR`
-    quando a próxima carta é placeholder;
-  - `Tabuleiro`/UI exibem algunas cartas como provisórias sem indicar que os
-    valores estão utilizáveis.
+- Ataque mercante liberado para cartas com dados provisórios:
+  - `Partida.exigirCartaCargaAtaqueConfirmada` aceita carta com saque, fuga ou
+    impacto estruturado e mantém `EFEITO_PLACEHOLDER` apenas para carta sem
+    dados;
+  - `Partida.podeAlterarCargaComNovaCarta` habilita `ADICIONAR`/`TROCAR`
+    usando a mesma verificação, inclusive ao comprar a nova carta;
+  - `visaoPublicaPara`/`visaoPrivadaPara` expõem `ataqueMercante` com as três
+    cartas reveladas (`saqueOuro`, `fuga` e `impactos`), sem expor o restante
+    do baralho;
+  - o detalhe da resolução informa saque, fuga e impactos aplicados, e o
+    `AcoesPanel` mostra os valores das cartas nas opções de operação.
+- O catálogo mantém `data-placeholder="true"`, o selo provisório e a ausência
+  de efeito confirmado.
 - Testes de referência: `RastreioMercanteTest`, `ComercioPortoTest`,
-  `SaqueSucessaoTest`, `CatalogoSessao03Test`.
+  `SaqueSucessaoTest`, `CatalogoSessao03Test`, `CatalogoMetadadosTest`.
 
 ## Escopo
 

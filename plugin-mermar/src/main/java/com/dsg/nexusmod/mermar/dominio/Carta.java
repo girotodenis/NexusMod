@@ -36,4 +36,9 @@ public record Carta(String id, TipoCarta tipo, String texto, boolean efeitoResol
 	public Carta comDetalhes(DetalhesCarta novosDetalhes) {
 		return new Carta(id, tipo, texto, efeitoResolvido, placeholder, novosDetalhes);
 	}
+
+	/** Carta de carga com dados estruturados aplicáveis mesmo sem confirmação. */
+	public boolean possuiDadosCargaProvisorios() {
+		return tipo == TipoCarta.CARGA && detalhes.possuiDadosCargaProvisorios();
+	}
 }

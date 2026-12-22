@@ -21,7 +21,7 @@
 Os recursos em `plugin-mermar/src/main/resources/mermar/catalogos/` contêm
 itens marcados com `data-placeholder="true"` e as quantidades oficiais do
 manual (p. 2). A partir das Sessões 01–05, `mapa.xml`, `capitaes.xml`,
-`navios.xml`, as 17 primeiras cartas de `CARGA` e as cartas de `EVENTO`,
+`navios.xml`, as 64 cartas de `CARGA` e as cartas de `EVENTO`,
 `GLORIA`, `MISSAO` e `RUMOR` transcrevem fontes provisórias
 (`zonas-e-vizinhos.md`, `capitaes.md`, `navios.md`, `carga.md`, `eventos.md`,
 `gloria.md`, `missoes.md` e `rumores.md`) mas permanecem placeholder e
@@ -38,7 +38,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
 | Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`. |
-| Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); direitos e classificação alinhada às fichas de demanda pendentes. |
+| Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); saque, fuga e impactos aplicados provisoriamente no ataque mercante; direitos, confirmação e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria (3 cópias de cada uma das 8 mercadorias de carga, alinhada aos tokens de `carga.jpeg`); direitos e conferência oficial pendentes. |
@@ -228,7 +228,9 @@ duplicar a família.
   classificação, mas o `plugin-mermar` transcreveu as 64 cartas de `carga.md`
   em `cartas.xml` (CARGA) e classificou as 24 fichas de `DEMANDA` em
   `fichas.xml` (3 cópias de cada uma das 8 mercadorias, alinhadas aos tokens de
-  `carga.jpeg`), ainda com `data-placeholder="true"`. Os testes da fase usam
+  `carga.jpeg`), ainda com `data-placeholder="true"`. Os metadados de saque,
+  fuga e impactos dessas 64 cartas são aplicados provisoriamente no ataque
+  mercante; carta sem metadados continua bloqueada. Os testes da fase usam
   fixture própria com mercadorias artificiais; conferência oficial e direitos
   seguem pendentes (CM-11/CM-14).
 - **Modificações de porto:** os tipos vêm do elemento opcional `<modificacao>`
@@ -330,9 +332,12 @@ duplicar a família.
   `<nacionalidade>` em `fichas.xml` (usado nas fixtures). As cartas de carga
   passaram a aceitar metadados opcionais em `<detalhes>`:
   `saque-ouro`, `fuga` e `impacto-casco|carga|mastros|tripulacao|canhoes`.
-  Sem esses metadados (ou sem efeito confirmado), o ataque mercante é
-  bloqueado com `EFEITO_PLACEHOLDER`, identificando a carta; nenhum ícone,
-  valor de ouro ou nacionalidade foi inventado. Uma ficha de mercador
+  Cartas com esses metadados aplicam o ataque mercante provisoriamente
+  (revelação das três cartas, operações e resolução de saque/fuga/impactos),
+  mesmo sem efeito confirmado; carta sem nenhum desses dados segue bloqueada
+  com `EFEITO_PLACEHOLDER`, identificando a carta. Nenhum ícone, valor de ouro
+  ou nacionalidade foi inventado; as cartas com dados continuam
+  `data-placeholder="true"` e com selo provisório. Uma ficha de mercador
   placeholder encontrada por rastreio apenas vai para a trilha com marcação
   pendente, sem abrir o fluxo de ataque.
 - **Rastreio:** valida alvo na mesma zona — ficha de mercador
@@ -543,8 +548,9 @@ duplicar a família.
   tripulação, três cartas de carga são compradas e seus valores de saque somam
   o ouro; uma carga é descartada aleatoriamente por impacto recebido no local
   de carga do NPC. As restantes ficam disponíveis dentro da capacidade. O
-  valor de saque depende de `saque-ouro` confirmado no catálogo oficial, que
-  segue em placeholder fora das fixtures.
+  valor de saque usa `saque-ouro` provisório das cartas transcritas de
+  `carga.md` quando presente; a confirmação oficial e os direitos seguem
+  pendentes.
 - **Captura (`Captura`):** o vencedor substitui sua embarcação pela do
   adversário, transferindo tripulação limitada à capacidade e carga/ouro/armas/
   cartas dentro dos limites. Nenhuma modificação é transferida: as modificações
@@ -566,8 +572,9 @@ duplicar a família.
   o turno e prepara sucessão idêntica à morte para o próximo turno. É recusada
   no mar ou após agir com `APOSENTADORIA_INVALIDA`.
 - **Pendências:** confirmar no manual os limites exatos de escolha/quantidade
-  de itens saqueáveis e o momento de definição do navio do novo capitão; o
-  catálogo oficial de cartas de carga segue sem valores de saque confirmados.
+  de itens saqueáveis e o momento de definição do navio do novo capitão; os
+  valores provisórios das cartas de carga são aplicados a partir de `carga.md`,
+  mas a confirmação oficial e os direitos seguem pendentes.
 
 ## Vitória, encerramento e desempates (fase 13)
 
@@ -691,7 +698,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-05 | Glória (70) | `divergente` | 54 cartas de efeito + 16 especialistas (G01–G70) em [gloria.md](plano-jogo/gloria.md). | 21 grupos de efeitos com pendência; Adrien van Obdam em G56/G57; G63 diverge do tipo; G55/G56 com negação duvidosa; esgotamento/conflito de janelas e direitos. |
 | CM-06 | Missões (25) | `divergente` | 25 cartas em [missoes.md](plano-jogo/missoes.md). | 23 cartas com pendência individual; tratamento de baralho esgotado e conflitos pendente; direitos. |
 | CM-07 | Rumores (25) | `divergente` | 25 cartas (R01–R25) em [rumores.md](plano-jogo/rumores.md); R10/R14 repetem “Cores falsas”, totalizando 24 efeitos. | 23 seções com pendência individual; R20/R21 com símbolo visual de porto junto de texto de Rastrear no mar; direitos. |
-| CM-08 | Carga (64) | `ausente` | Somente a quantidade oficial (64) está registrada no catálogo placeholder. | Inventário integral, mercadorias, ícones e valores de saque ausentes; direitos. |
+| CM-08 | Carga (64) | `divergente` | Inventário integral de `carga.md` transcrito em `cartas.xml` (mercadoria, saque 1..5, fuga/impacto), ainda placeholder; metadados aplicados provisoriamente no ataque mercante. | Confirmação oficial dos valores, alinhamento das mercadorias às fichas de demanda (CM-11) e direitos. |
 | CM-09 | Modificações (16) | `divergente`/`ausente` | Tabela 8.4 com efeitos gerais de 4 tipos (Dormitórios extras, Velas e amarrações avançadas, Porão estendido, Abertura para canhão extra). | Classificação oficial das 16 cartas, efeitos individuais, exceções locais e regras de combate ausentes; direitos. |
 | CM-10 | Armas especiais (12) | `divergente`/`ausente` | Três tipos reconhecidos por efeito (ganchos, tiros de corrente e tiros de estilhaços). | Nomes, tipos e efeitos individuais das 12 cartas não confirmados; direitos. |
 | CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória (3 × 8 mercadorias) e demandas sempre públicas no `plugin-mermar`. | Valores, posições/distribuição oficiais e direitos. |
@@ -978,10 +985,11 @@ confirmados continuam bloqueados.
   impacto em casco/mastros/carga/tripulação/canhões vale 1). A grafia `casto`
   da fonte foi transcrita como impacto em casco.
 - Todas seguem `data-placeholder="true"` e `detalhes placeholder="true"`; o
-  ataque mercante continua bloqueado com `EFEITO_PLACEHOLDER` para qualquer
-  carta não confirmada.
+  ataque mercante aplica os metadados de saque, fuga e impactos
+  provisoriamente (revelação, `ADICIONAR`/`DESCARTAR`/`TROCAR` e resolução),
+  mantendo `EFEITO_PLACEHOLDER` somente para carta sem nenhum desses dados.
 - **Bloqueios mantidos:** alinhamento das mercadorias às fichas de demanda
-  (CM-11) e direitos (CM-14).
+  (CM-11), confirmação oficial dos valores e direitos (CM-14).
 
 ### CM-09, CM-10 e CM-11 — Modificações, armas e demandas
 

@@ -222,6 +222,29 @@ final class FixtureFase09 {
 		return new Partida("M-09-PLACEHOLDER", List.of("J1", "J2"), preparacao, dado);
 	}
 
+	/** Catálogo oficial de cartas (64 cartas de carga de carga.md) com fichas de mercador conhecidas. */
+	static Catalogo catalogoOficialComMercadoresConhecidos() {
+		ClassLoader base = FixtureFase09.class.getClassLoader();
+		ClassLoader custom = new ClassLoader(base) {
+			@Override
+			public InputStream getResourceAsStream(String name) {
+				if ("mermar/catalogos/fichas.xml".equals(name)) {
+					return stream(fichasXml());
+				}
+				return super.getResourceAsStream(name);
+			}
+		};
+		return Catalogo.carregar(custom);
+	}
+
+	static Partida partidaComCargasOficiais(Dado dado) {
+		Preparacao preparacao = new Preparacao(catalogoOficialComMercadoresConhecidos(), List.of("J1", "J2"),
+				new AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		return new Partida("M-09-OFICIAL", List.of("J1", "J2"), preparacao, dado);
+	}
+
 	static Partida partida(CargaTeste... cargas) {
 		return partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1), cargas);
 	}

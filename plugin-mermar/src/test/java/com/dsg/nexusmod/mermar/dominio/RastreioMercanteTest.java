@@ -397,6 +397,80 @@ class RastreioMercanteTest {
 	}
 
 	@Test
+	void ataqueMercanteComCartasOficiaisAplicaSaqueFugaEImpactosProvisorios() {
+		Partida partida = FixtureFase09.partidaComCargasOficiais(
+				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		String zona = partida.posicaoNavio("J1").zonaId();
+		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-" + zona)).aplicado());
+
+		Partida.DecisaoPendente nacionalidade = partida.decisaoPendente();
+		assertNotNull(nacionalidade);
+		assertTrue(nacionalidade.id().startsWith("MERCANTE_NACIONALIDADE_"));
+		resolver(partida, nacionalidade.opcoes().get(0));
+
+		Partida.DecisaoPendente ataque = partida.decisaoPendente();
+		assertNotNull(ataque);
+		assertTrue(ataque.id().startsWith("MERCANTE_ATAQUE_"));
+		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
+
+		JsonObject publica = partida.visaoPublicaPara("J2").paraJson();
+		JsonObject ataqueJson = publica.getObject("ataqueMercante").orElseThrow();
+		JsonArray reveladas = ataqueJson.getArray("cartas").orElseThrow();
+		assertEquals(List.of("CARTA-CARGA-01", "CARTA-CARGA-02", "CARTA-CARGA-03"), idsCartas(reveladas));
+		JsonObject primeira = (JsonObject) reveladas.values().get(0);
+		assertEquals(1, primeira.getNumber("saqueOuro").orElseThrow().intValue());
+		assertEquals(1, primeira.getNumber("fuga").orElseThrow().intValue());
+		JsonObject terceira = (JsonObject) reveladas.values().get(2);
+		assertEquals(3, terceira.getNumber("saqueOuro").orElseThrow().intValue());
+		assertEquals(1, terceira.getObject("impactos").orElseThrow()
+				.getNumber("mastros").orElseThrow().intValue());
+		assertFalse(publica.toString().contains("CARTA-CARGA-04"),
+				"cartas ainda não reveladas não vazam na visão pública");
+		assertFalse(partida.visaoPrivadaPara("J2").paraJson().toString().contains("CARTA-CARGA-04"));
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("CARTA-CARGA-01"));
+
+		Partida.DecisaoPendente operacao = partida.decisaoPendente();
+		assertNotNull(operacao);
+		assertTrue(operacao.id().startsWith("MERCANTE_CARGA_"));
+		assertTrue(operacao.descricao().contains("CARTA-CARGA-01"));
+		assertTrue(operacao.descricao().contains("saque 1"));
+		assertTrue(operacao.opcoes().contains(Partida.OPCAO_ADICIONAR_CARGA));
+		assertTrue(operacao.opcoes().contains(Partida.OPCAO_DESCARTAR_CARGA + "CARTA-CARGA-01"));
+		assertTrue(operacao.opcoes().contains(Partida.OPCAO_TROCAR_CARGA + "CARTA-CARGA-01"));
+		assertTrue(operacao.opcoes().contains(Partida.OPCAO_PARAR));
+
+		resolver(partida, Partida.OPCAO_TROCAR_CARGA + "CARTA-CARGA-01");
+		JsonArray aposTroca = partida.visaoPublicaPara("J2").paraJson()
+				.getObject("ataqueMercante").orElseThrow().getArray("cartas").orElseThrow();
+		assertEquals(List.of("CARTA-CARGA-04", "CARTA-CARGA-02", "CARTA-CARGA-03"), idsCartas(aposTroca));
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("CARTA-CARGA-04"));
+
+		resolver(partida, Partida.OPCAO_PARAR);
+		assertNull(partida.decisaoPendente());
+		assertTrue(partida.visaoPublicaPara("J2").paraJson().getObject("ataqueMercante").isEmpty(),
+				"ataque encerrado não expõe mais cartas");
+
+		assertEquals(18, partida.ouro("J1"), "10 iniciais + 8 de saque (3 + 2 + 3)");
+		assertEquals(1, partida.dano("J1", LocalImpacto.MASTROS));
+		assertEquals(0, partida.dano("J1", LocalImpacto.CASCO));
+		assertEquals(0, partida.gloriaPublica("J1"), "saque de 8 ouros não concede glória");
+		assertEquals(List.of("CARTA-CARGA-04", "CARTA-CARGA-02"),
+				partida.carga("J1").stream().map(Carga::id).toList());
+		assertEquals(2, partida.preparacao().cargaNoDescarte(),
+				"CARTA-CARGA-01 trocada e CARTA-CARGA-03 excedente vão para o descarte");
+		String privada = partida.visaoPrivadaPara("J1").paraJson().toString();
+		assertTrue(privada.contains("saque 8 ouros"));
+		assertTrue(privada.contains("fuga 2"));
+		assertTrue(privada.contains("MASTROS+1"));
+	}
+
+	private static List<String> idsCartas(JsonArray cartas) {
+		return cartas.values().stream()
+				.map(valor -> ((JsonObject) valor).getString("id").orElse(""))
+				.toList();
+	}
+
+	@Test
 	void fichaMercadorPlaceholderDoCatalogoOficialVaiParaTrilhaSemAbrirAtaque() {
 		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
 				new FixtureFase10.AleatoriedadeNeutra());

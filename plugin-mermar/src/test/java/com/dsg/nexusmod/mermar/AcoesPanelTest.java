@@ -880,4 +880,48 @@ class AcoesPanelTest {
 		voltar.doClick();
 		assertTrue(painel.zonaVisivel());
 	}
+
+	@Test
+	void decisaoDeCargaDoAtaqueMercanteExibeValoresDasCartasReveladas() {
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(1))
+						.put("ataqueMercante", JsonObject.builder()
+								.put("jogador", "J1")
+								.put("cartas", JsonArray.of(JsonObject.builder()
+										.put("id", "CARTA-CARGA-01")
+										.put("mercadoria", "COMIDA")
+										.put("saqueOuro", BigDecimal.ONE)
+										.put("fuga", BigDecimal.ONE)
+										.put("impactos", JsonObject.empty())
+										.build()))
+								.build())
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("decisaoPendente", JsonObject.builder()
+								.put("id", "MERCANTE_CARGA_1")
+								.put("jogador", "J1")
+								.put("descricao", "Navegação: usar um sucesso para alterar a carga")
+								.put("opcoes", JsonArray.ofStrings(List.of(
+										Partida.OPCAO_TROCAR_CARGA + "CARTA-CARGA-01",
+										Partida.OPCAO_PARAR)))
+								.build())
+						.build())
+				.build();
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payload);
+
+		JComboBox<?> opcoes = achar(painel, JComboBox.class, "decisaoOpcoesCombo");
+		assertNotNull(opcoes);
+		assertEquals(2, opcoes.getItemCount());
+		String trocar = String.valueOf(opcoes.getItemAt(0));
+		assertTrue(trocar.contains("CARTA-CARGA-01"));
+		assertTrue(trocar.contains("Comida"));
+		assertTrue(trocar.contains("saque 1"));
+		assertTrue(trocar.contains("fuga 1"));
+		assertEquals("Parar e resolver ataque", String.valueOf(opcoes.getItemAt(1)));
+	}
 }

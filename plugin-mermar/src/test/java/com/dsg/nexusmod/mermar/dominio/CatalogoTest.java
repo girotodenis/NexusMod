@@ -100,7 +100,9 @@ class CatalogoTest {
 		assertTrue(catalogo.cartas().stream().allMatch(Carta::placeholder));
 		assertTrue(catalogo.cartas().stream().allMatch(c -> !c.efeitoResolvido()));
 		assertTrue(catalogo.cartas(TipoCarta.CARGA).stream().allMatch(c -> !c.detalhes().possuiEfeitoConfirmado()),
-				"carga de carga.md permanece bloqueada para ataque mercante");
+				"carga de carga.md segue sem efeito confirmado");
+		assertTrue(catalogo.cartas(TipoCarta.CARGA).stream().allMatch(Carta::possuiDadosCargaProvisorios),
+				"carga de carga.md tem dados provisórios aplicáveis para ataque mercante");
 
 		assertTrue(catalogo.fichas().stream().allMatch(Ficha::placeholder));
 		assertFalse(catalogo.fichas().isEmpty());
