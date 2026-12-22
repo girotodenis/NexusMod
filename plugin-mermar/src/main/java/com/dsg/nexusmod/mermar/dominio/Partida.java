@@ -1072,6 +1072,28 @@ public final class Partida {
 				.put("sucesso", teste.sucesso())
 				.put("sucessos", BigDecimal.valueOf(teste.sucessos()))
 				.put("somaNumerica", BigDecimal.valueOf(teste.somaNumerica()));
+		Missao missaoRastreio = missaoAtivaDoTipo(jogadorId, TipoConclusaoMissao.RASTREAR_NO_MAR);
+		if (missaoRastreio != null) {
+			PosicaoNavio posicaoAtual = posicoesNavios.get(jogadorId);
+			String zonaConclusao = missaoRastreio.metadado("conclusao-zona");
+			if (posicaoAtual != null && !posicaoAtual.emPorto()
+					&& posicaoAtual.zonaId().equals(zonaConclusao)) {
+				if (teste.sucesso()) {
+					int porSucesso = missaoRastreio.parametroInteiro("recompensa-por-sucesso", 0);
+					int ouroMissao = porSucesso > 0 ? porSucesso * Math.max(0, teste.sucessos())
+							: missaoRastreio.detalhes().recompensaOuro();
+					ResultadoConclusaoMissao resultado = aplicarConclusaoMissao(missaoRastreio, jogadorId,
+							ouroMissao);
+					preencherConclusaoMissao(extraBuilder, missaoRastreio, resultado, jogadorId);
+					detalhe += "; missão " + missaoRastreio.id() + " concluída";
+				} else {
+					falharMissao(missaoRastreio, jogadorId,
+							"Rastrear falhou na zona de conclusão " + zonaConclusao);
+					extraBuilder.put("missao", missaoRastreio.id()).put("missaoFalhada", true);
+					detalhe += "; missão " + missaoRastreio.id() + " fracassou";
+				}
+			}
+		}
 		if (alvo != null) {
 			extraBuilder.put("alvo", alvo);
 		}
@@ -1250,7 +1272,11 @@ public final class Partida {
 			}
 			throw e;
 		}
-		int nivelRecompensa = adicionarRecompensa(jogadorId, nacionalidade, 1, "ATAQUE_MERCANTE");
+		Missao missaoAtaque = missaoAtivaDoTipo(jogadorId, TipoConclusaoMissao.ATAQUE_MERCANTE);
+		boolean excecaoDataProibida = missaoAtaque != null
+				&& EfeitoCarta.DATA_PROIBIDA.equals(missaoAtaque.detalhes().efeito().codigo());
+		int nivelRecompensa = excecaoDataProibida ? 0
+				: adicionarRecompensa(jogadorId, nacionalidade, 1, "ATAQUE_MERCANTE");
 		TestePericia teste = executarTestePericiaCriterio(jogadorId, Pericia.NAVEGACAO,
 				CONTEXTO_ATAQUE_MERCANTE, TestePericia.Criterio.QUANTIDADE_SUCESSOS);
 		int sucessos = teste.sucessos();
@@ -1260,7 +1286,9 @@ public final class Partida {
 		ataqueMercante = ataque;
 		registrarEventoPublico(jogadorId, "ATAQUE_MERCANTE",
 				"Ataque mercante em " + zonaId + " (" + nacionalidade.name() + "); ficha " + ficha.id()
-						+ " na trilha; recompensa " + nacionalidade.name() + " nível " + nivelRecompensa);
+						+ " na trilha; " + (excecaoDataProibida
+								? "recompensa da ação suspensa pela missão " + missaoAtaque.id()
+								: "recompensa " + nacionalidade.name() + " nível " + nivelRecompensa));
 		continuarConversaoArmasAtaqueMercante(ataque);
 	}
 
@@ -1449,6 +1477,9 @@ public final class Partida {
 		}
 		ataqueMercante = null;
 		String jogadorId = ataque.jogadorId;
+		Missao missaoAtaque = missaoAtivaDoTipo(jogadorId, TipoConclusaoMissao.ATAQUE_MERCANTE);
+		boolean excecaoDataProibida = missaoAtaque != null
+				&& EfeitoCarta.DATA_PROIBIDA.equals(missaoAtaque.detalhes().efeito().codigo());
 		Map<LocalImpacto, Integer> impactos = new EnumMap<>(LocalImpacto.class);
 		int fuga = 0;
 		int ouroSaque = 0;
@@ -1512,7 +1543,7 @@ public final class Partida {
 				preparacao.descartarCartaCarga(carta);
 			}
 		}
-		if (sucesso && ouroRecebido >= 12) {
+		if (sucesso && ouroRecebido >= 12 && !excecaoDataProibida) {
 			concederGloriaPublica(jogadorId, MotivoGloria.SAQUE_MERCANTE);
 		}
 		StringBuilder detalhe = new StringBuilder("Ataque mercante em ").append(ataque.zonaId).append(": ");
@@ -1540,11 +1571,17 @@ public final class Partida {
 		if (cargasDescartadas > 0) {
 			detalhe.append("; cargas descartadas: ").append(cargasDescartadas);
 		}
+		if (sucesso && missaoAtaque != null) {
+			int ouroMissao = missaoAtaque.detalhes().recompensaOuro();
+			aplicarConclusaoMissao(missaoAtaque, jogadorId, ouroMissao);
+			detalhe.append("; missão ").append(missaoAtaque.id()).append(" concluída")
+					.append(ouroMissao > 0 ? " (+" + ouroMissao + " ouros)" : "");
+		}
 		registrarEventoPublico(jogadorId, "ATAQUE_MERCANTE", detalhe.toString());
 		StringBuilder privado = new StringBuilder(detalhe);
 		if (sucesso) {
 			privado.append("; ouro total ").append(ouroDe(jogadorId));
-			if (ouroRecebido >= 12) {
+			if (ouroRecebido >= 12 && !excecaoDataProibida) {
 				privado.append("; glória +1 por saque >= 12 ouros");
 			}
 		}
@@ -2867,9 +2904,10 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MISSAO_INDISPONIVEL,
 					"Missão indisponível para reivindicação: " + missaoId);
 		}
-		if (missao.placeholder() || missao.portoReivindicacao().isBlank()) {
+		if (!missao.efeitoProvisorioAplicavel()) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
-					"Missão " + missaoId + " está em placeholder (porto/efeito não confirmado)");
+					"Missão " + missaoId + " sem dados estruturados para jogar (placeholder): "
+							+ missao.motivoPlaceholder());
 		}
 		if (!posicao.portoId().equals(missao.portoReivindicacao())) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MISSAO_PORTO_INVALIDO,
@@ -2954,42 +2992,150 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MISSAO_NAO_REIVINDICADA,
 					"Missão não reivindicada por " + jogadorId + ": " + missaoId);
 		}
-		if (missao.placeholder() || missao.detalhes().conclusaoMissao() == null
-				|| !missao.detalhes().possuiEfeitoConfirmado()) {
+		if (!missao.efeitoProvisorioAplicavel()) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
-					"Conclusão da missão " + missaoId + " está em placeholder ou efeito não confirmado");
+					"Conclusão da missão " + missaoId + " sem dados estruturados (placeholder): "
+							+ missao.motivoPlaceholder());
 		}
-		if (!missao.detalhes().conclusaoMissao().name().equals(TipoConclusaoMissao.ACAO_PORTO.name())) {
+		TipoConclusaoMissao tipo = missao.detalhes().conclusaoMissao();
+		if (tipo != TipoConclusaoMissao.ACAO_PORTO && tipo != TipoConclusaoMissao.TRANSPORTE_ENTRE_PORTOS) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_NAO_IMPLEMENTADO,
-					"Forma de conclusão não implementada para a missão " + missaoId);
+					"Conclusão da missão " + missaoId + " pelo tipo " + tipo
+							+ " não é feita pela ação de porto: " + mensagemConclusaoForaDoPorto(tipo));
 		}
+		exigirConclusaoPortoConfirmada(jogadorId, sequencia, missao);
 		Optional<String> localConclusao = missao.localConclusao();
 		if (localConclusao.isPresent() && !posicao.portoId().equals(localConclusao.get())) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MISSAO_PORTO_INVALIDO,
 					"Missão " + missaoId + " deve ser concluída no porto " + localConclusao.get());
 		}
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_MISSAO);
+		int ouroRecebido = ouroConclusaoMissao(missao, jogadorId);
+		int rumores = missao.parametroInteiro("recompensa-rumor", 0);
+		if (rumores > 0) {
+			if (rumorSecretoPorJogador.containsKey(jogadorId)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
+						"Recompensa de rumor da missão " + missaoId
+								+ " pendente de confirmação: limite de um rumor já atingido (limite-rumores)");
+			}
+			if (preparacao == null || preparacao.cartasRestantes(TipoCarta.RUMOR) < rumores) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.CONTEUDO_INSUFICIENTE,
+						"Baralho de rumores insuficiente para a recompensa da missão " + missaoId);
+			}
+		}
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_MISSAO);
-		int ouroRecebido = missao.detalhes().recompensaOuro();
+		Rumor rumorRecebido = null;
+		if (rumores > 0) {
+			Carta cartaRumor = preparacao.comprarCarta(TipoCarta.RUMOR).orElseThrow(
+					() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
+							"Baralho de rumores esgotado para a recompensa da missão " + missaoId));
+			rumorRecebido = new Rumor(cartaRumor);
+			rumorSecretoPorJogador.put(jogadorId, rumorRecebido);
+			registrarMensagemPrivada(jogadorId,
+					"Recompensa da missão " + missao.id() + ": rumor obtido em segredo");
+		}
+		ResultadoConclusaoMissao resultado = aplicarConclusaoMissao(missao, jogadorId, ouroRecebido);
+		JsonObject.Builder extraBuilder = JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
+				.put("operacao", "CONCLUIR")
+				.put("sucesso", true);
+		preencherConclusaoMissao(extraBuilder, missao, resultado, jogadorId);
+		if (rumorRecebido != null) {
+			extraBuilder.put("rumor", rumorRecebido.paraJson());
+		}
+		return new ResultadoAcao("Missão " + missao.id() + " concluída por " + jogadorId
+				+ (ouroRecebido > 0 ? " (" + ouroRecebido + " ouros)" : ""),
+				extraPorto(extraBuilder.build()), false);
+	}
+
+	private void exigirConclusaoPortoConfirmada(String jogadorId, long sequencia, Missao missao) {
+		if (!missao.metadado("teste-conclusao").isBlank()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
+					"Conclusão da missão " + missao.id()
+							+ " pendente de confirmação: teste-conclusao/efeito permanente ainda não implementado");
+		}
+		for (String pendencia : List.of("momento-primeiro-teste", "armazenamento-cartas",
+				"limites-carga-rumor")) {
+			if (missao.possuiPendencia(pendencia)) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
+						"Conclusão da missão " + missao.id() + " pendente de confirmação: " + pendencia);
+			}
+		}
+		if (missao.parametroInteiro("prazo-acoes", 0) > 0
+				&& missao.possuiPendencia("acao-reivindicacao-na-contagem")) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
+					"Conclusão da missão " + missao.id()
+							+ " pendente de confirmação: contagem do prazo de ações (prazo-acoes)");
+		}
+	}
+
+	private int ouroConclusaoMissao(Missao missao, String jogadorId) {
+		int ouro = missao.detalhes().recompensaOuro();
+		int porEspaco = missao.parametroInteiro("recompensa-por-espaco-carga", 0);
+		if (porEspaco > 0) {
+			Navio navio = preparacao == null ? null : preparacao.navio(jogadorId);
+			int capacidade = navio == null ? 0 : Math.max(0, capacidadeDeCarga(jogadorId));
+			ouro += porEspaco * capacidade;
+		}
+		return ouro;
+	}
+
+	private static String mensagemConclusaoForaDoPorto(TipoConclusaoMissao tipo) {
+		return switch (tipo) {
+			case RASTREAR_NO_MAR -> "a conclusão ocorre por ação Rastrear na zona marítima indicada";
+			case DERROTAR_EMBARCACAO -> "a conclusão depende de derrotar uma embarcação ainda não implementada";
+			case DERROTAR_PIRATA -> "a conclusão ocorre ao derrotar um pirata";
+			case ATAQUE_MERCANTE -> "a conclusão ocorre em ataque mercante bem-sucedido";
+			case COMBATE_TRIPULACAO -> "a conclusão depende de combate de tripulação ainda não implementado";
+			case VENDA -> "a conclusão depende de venda em porto ainda não implementada";
+			case SEQUENCIA_DE_TESTES -> "a conclusão depende de sequência de testes ainda não implementada";
+			case CONTAGEM_DE_BONUS -> "a conclusão depende de contagem de bônus ainda não implementada";
+			case PROGRESSO_EM_PORTOS -> "a conclusão depende de progresso em portos ainda não implementado";
+			default -> "tipo de conclusão não implementado pela ação de porto";
+		};
+	}
+
+	private record ResultadoConclusaoMissao(int ouroRecebido, boolean gloriaGanha) {
+	}
+
+	private ResultadoConclusaoMissao aplicarConclusaoMissao(Missao missao, String jogadorId, int ouroRecebido) {
 		if (ouroRecebido > 0) {
 			definirOuro(jogadorId, ouroDe(jogadorId) + ouroRecebido);
 		}
 		missao.concluir();
 		sincronizarMissoes();
 		boolean gloriaGanha = concederGloriaPublica(jogadorId, MotivoGloria.MISSAO_CONCLUIDA);
-		registrarMensagemPrivada(jogadorId, "Missão " + missao.id() + " concluída"
-				+ (ouroRecebido > 0 ? " (+" + ouroRecebido + " ouros)" : ""));
-		JsonObject extra = extraPorto(JsonObject.builder()
-				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
-				.put("operacao", "CONCLUIR")
-				.put("missao", missao.id())
-				.put("sucesso", true)
-				.put("ouroRecebido", BigDecimal.valueOf(ouroRecebido))
-				.put("gloriaGanha", gloriaGanha)
-				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)))
-				.build());
-		return new ResultadoAcao("Missão " + missao.id() + " concluída por " + jogadorId
-				+ (ouroRecebido > 0 ? " (" + ouroRecebido + " ouros)" : ""), extra, false);
+		String detalhe = "Missão " + missao.id() + " concluída"
+				+ (ouroRecebido > 0 ? " (+" + ouroRecebido + " ouros)" : "");
+		registrarEventoPublico(jogadorId, "MISSAO", detalhe);
+		registrarMensagemPrivada(jogadorId, detalhe);
+		return new ResultadoConclusaoMissao(ouroRecebido, gloriaGanha);
+	}
+
+	private void preencherConclusaoMissao(JsonObject.Builder builder, Missao missao,
+			ResultadoConclusaoMissao resultado, String jogadorId) {
+		builder.put("missao", missao.id())
+				.put("missaoConcluida", true)
+				.put("ouroRecebido", BigDecimal.valueOf(resultado.ouroRecebido()))
+				.put("gloriaGanha", resultado.gloriaGanha())
+				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+	}
+
+	private void falharMissao(Missao missao, String jogadorId, String motivo) {
+		missao.descartar();
+		sincronizarMissoes();
+		String detalhe = "Missão " + missao.id() + " fracassou: " + motivo;
+		registrarEventoPublico(jogadorId, "MISSAO", detalhe);
+		registrarMensagemPrivada(jogadorId, detalhe);
+	}
+
+	private Missao missaoAtivaDoTipo(String jogadorId, TipoConclusaoMissao tipo) {
+		Missao missao = missaoAtivaDoJogador(jogadorId);
+		if (missao == null || missao.detalhes().conclusaoMissao() != tipo
+				|| !missao.efeitoProvisorioAplicavel()) {
+			return null;
+		}
+		return missao;
 	}
 
 	private ResultadoAcao executarRumorPorto(String jogadorId, long sequencia, JsonObject comando,
@@ -7371,6 +7517,7 @@ public final class Partida {
 		if (!ehPirata(derrotadoId)) {
 			return 0;
 		}
+		concluirMissaoPorDerrotaPirata(vencedorId);
 		int niveisElegiveis = 0;
 		for (Nacao nacao : Nacao.values()) {
 			if (nacao == Nacao.DESCONHECIDA) {
@@ -7399,6 +7546,9 @@ public final class Partida {
 	 */
 	public synchronized int concederPremioDerrotaNpcPirata(String vencedorId, TipoNavio tipoNpc) {
 		validarJogador(vencedorId);
+		if (tipoNpc != null) {
+			concluirMissaoPorDerrotaPirata(vencedorId);
+		}
 		if (ehPirata(vencedorId) || tipoNpc == null) {
 			return 0;
 		}
@@ -7416,6 +7566,14 @@ public final class Partida {
 			versao++;
 		}
 		return premio;
+	}
+
+	private void concluirMissaoPorDerrotaPirata(String vencedorId) {
+		Missao missao = missaoAtivaDoTipo(vencedorId, TipoConclusaoMissao.DERROTAR_PIRATA);
+		if (missao == null) {
+			return;
+		}
+		aplicarConclusaoMissao(missao, vencedorId, missao.detalhes().recompensaOuro());
 	}
 
 	private boolean premioElegivel(String vencedorId, Nacao nacaoPagadora) {

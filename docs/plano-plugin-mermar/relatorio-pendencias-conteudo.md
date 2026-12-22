@@ -286,14 +286,19 @@ duplicar a família.
   placeholder e seu efeito é bloqueado com o código `EFEITO_PLACEHOLDER`,
   identificando a carta.
 - **Missões:** `Partida` mantém a mesa de missões reveladas, valida porto e
-  requisito de perícia confirmados, registra tentativa frustrada mantendo a
-  missão disponível, exige novo turno/ação de porto para nova tentativa,
-  impede duas missões simultâneas por jogador com escolha explícita ao
-  reivindicar outra, revela nova missão do baralho quando há carta disponível,
-  torna a missão reivindicada pública e conclui missão confirmada concedendo
-  glória, carta e benefício em ouros confirmado. Missões sem local, requisito,
-  conclusão ou efeito confirmados ficam marcadas como placeholder e não são
-  resolvidas por suposição.
+  requisito de perícia, registra tentativa frustrada mantendo a missão
+  disponível, exige novo turno/ação de porto para nova tentativa, impede duas
+  missões simultâneas por jogador com escolha explícita ao reivindicar outra,
+  revela nova missão do baralho quando há carta disponível e torna a missão
+  reivindicada pública. Missão com dados estruturados provisórios
+  (`local`, `conclusao`, `efeito` e metadados do tipo) pode ser reivindicada
+  mesmo com o selo placeholder do catálogo; `ACAO_PORTO` e
+  `TRANSPORTE_ENTRE_PORTOS` concluem por ação de porto, `RASTREAR_NO_MAR` pela
+  ação Rastrear na zona indicada, `DERROTAR_PIRATA` por derrota de pirata e
+  `ATAQUE_MERCANTE` por ataque mercante bem-sucedido, concedendo glória, carta
+  e ouro. Missões sem dados mínimos continuam em `EFEITO_PLACEHOLDER`; os
+  demais tipos e pendências individuais retornam erro explícito. Catálogo segue
+  `data-placeholder="true"` e sem efeito confirmado.
 - **Rumores:** obter rumor faz parte da ação de porto, custa 2 ouros, testa
   Influência e só entrega a carta em segredo no sucesso. A investigação valida
   ação/local/perícia da carta; falha descarta o rumor falso; sucesso concede

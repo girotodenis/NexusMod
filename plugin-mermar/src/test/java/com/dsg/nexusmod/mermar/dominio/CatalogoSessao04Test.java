@@ -137,6 +137,8 @@ class CatalogoSessao04Test {
 		long pendentes = missoes.stream()
 				.filter(missao -> missao.detalhes().metadado("confirmacao-pendente") != null).count();
 		assertEquals(23, pendentes, "23 missões têm pendência individual no backlog §7.4");
+		assertEquals(23, missoes.stream().filter(missao -> new Missao(missao).efeitoProvisorioAplicavel()).count(),
+				"23 missões possuem dados estruturados provisórios; catálogo continua placeholder");
 		assertNull(carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-02").detalhes()
 				.metadado("confirmacao-pendente"));
 		assertNull(carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-12").detalhes()
@@ -154,9 +156,17 @@ class CatalogoSessao04Test {
 		assertTrue(cacado.detalhes().metadado("confirmacao-pendente").contains("npc-criado"));
 		Missao missao = new Missao(cacado);
 		assertTrue(missao.placeholder());
+		assertTrue(missao.efeitoProvisorioAplicavel());
 		assertEquals("P04", missao.portoReivindicacao());
 		assertEquals(Pericia.INFLUENCIA, missao.requisito());
 		assertEquals("P16", missao.localConclusao().orElseThrow());
+
+		Missao siga = new Missao(carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-14"));
+		assertFalse(siga.efeitoProvisorioAplicavel());
+		assertTrue(siga.motivoPlaceholder().contains("conclusao-zona"));
+		Missao cargaPreciosa = new Missao(carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-19"));
+		assertFalse(cargaPreciosa.efeitoProvisorioAplicavel());
+		assertTrue(cargaPreciosa.motivoPlaceholder().contains("local-conclusao"));
 
 		Carta sequencia = carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-04");
 		assertNull(sequencia.detalhes().pericia(), "missão 4 não exige teste de Influência na reivindicação");

@@ -452,8 +452,12 @@ final class PainelAcaoPortoModal extends JPanel {
 				String id = missao.getString("id").orElse("");
 				String status = missao.getString("status").orElse("");
 				String texto = missao.getString("texto").orElse("");
+				String situacao = missao.getBoolean("dadosProvisorios").orElse(false)
+						? " · provisória"
+						: " · sem dados";
 				if (!id.isBlank()) {
-					missaoCombo.addItem(new Opcao(id, id + " [" + status + "] " + resumir(texto, 32)));
+					missaoCombo.addItem(new Opcao(id, id + " [" + status + situacao + "] "
+							+ resumir(texto, 32)));
 				}
 			}
 		}

@@ -1,5 +1,12 @@
 # 03 — Missão
 
+> **Status:** base provisória implementada. As 25 cartas continuam
+> `data-placeholder="true"` e sem efeito confirmado; a reivindicação e os
+> tipos `ACAO_PORTO`, `TRANSPORTE_ENTRE_PORTOS`, `RASTREAR_NO_MAR`,
+> `DERROTAR_PIRATA` e `ATAQUE_MERCANTE` usam os metadados estruturados quando
+> disponíveis. Missões sem dados mínimos continuam bloqueadas com
+> `EFEITO_PLACEHOLDER` e os demais tipos retornam `EFEITO_NAO_IMPLEMENTADO`.
+
 ## Objetivo
 
 Permitir reivindicar e concluir as 25 missões do catálogo oficial usando os
@@ -11,19 +18,62 @@ metadados transcritos, implementando os tipos de conclusão ainda ausentes.
 - Metadados presentes: `efeito` em 25/25, `local` em 25/25,
   `local-conclusao` em 10/25, `pericia` em 18/25, `conclusao` em 25/25,
   `recompensa-ouro` em 14/25; vários com `confirmacao-pendente`.
-- `Missao` já modela status, reivindicação, falha por turno, requisito/perícia,
-  local de conclusão e recompensa em ouro.
-- `Partida.reivindicarMissaoPorto` lança `EFEITO_PLACEHOLDER` se
-  `missao.placeholder() || portoReivindicacao().isBlank()`.
-- `Partida.concluirMissaoPorto` lança `EFEITO_PLACEHOLDER` se placeholder ou
-  sem efeito confirmado; em seguida só aceita
-  `TipoConclusaoMissao.ACAO_PORTO` e rejeita variantes com
-  `EFEITO_NAO_IMPLEMENTADO`.
+- `Missao` modela status, reivindicação, falha por turno, requisito/perícia,
+  local de conclusão, recompensa em ouro e prontidão provisória
+  (`efeitoProvisorioAplicavel`/`motivoPlaceholder`, parâmetros e pendências).
+- `Partida.reivindicarMissaoPorto` aceita missão com efeito provisório aplicável
+  e mantém `EFEITO_PLACEHOLDER` para missão sem dados estruturados.
+- `Partida.concluirMissaoPorto` atende `ACAO_PORTO` e
+  `TRANSPORTE_ENTRE_PORTOS`; demais tipos usam seus gatilhos liberados ou
+  retornam `EFEITO_NAO_IMPLEMENTADO` com motivo explícito.
 - `TipoConclusaoMissao` já lista: `ACAO_PORTO`, `RASTREAR_NO_MAR`,
   `DERROTAR_EMBARCACAO`, `DERROTAR_PIRATA`, `ATAQUE_MERCANTE`,
   `COMBATE_TRIPULACAO`, `VENDA`, `TRANSPORTE_ENTRE_PORTOS`,
   `SEQUENCIA_DE_TESTES`, `CONTAGEM_DE_BONUS`, `PROGRESSO_EM_PORTOS`.
 - Testes de referência: `MissaoTest`, `CatalogoSessao04Test`.
+
+## Decisões provisórias aplicadas
+
+- **Prontidão:** `Missao.efeitoProvisorioAplicavel()` separa o selo placeholder
+  do catálogo (mantido) dos dados mínimos para jogar: `local`, `conclusao` e
+  `efeito`; `RASTREAR_NO_MAR` exige `conclusao-zona` e
+  `TRANSPORTE_ENTRE_PORTOS` exige `local-conclusao`. 23 das 25 cartas oficiais
+  ficam jogáveis; missões 14 (sem `conclusao-zona`) e 19 (sem
+  `local-conclusao`) permanecem bloqueadas apontando o metadado ausente.
+- **Reivindicação:** `reivindicarMissaoPorto` aceita missão com efeito
+  provisório aplicável e mantém `EFEITO_PLACEHOLDER` apenas para carta sem
+  dados estruturados. Porto, perícia, falha, nova tentativa no próximo turno e
+  limite de uma missão por jogador seguem inalterados.
+- **Conclusão em porto:** `ACAO_PORTO` e `TRANSPORTE_ENTRE_PORTOS` usam a ação
+  de porto `CONCLUIR` no `local-conclusao` (ou no próprio `local` quando não há
+  destino distinto). Aplicam `recompensa-ouro`, glória, carta de glória e evento
+  público por um helper comum (`ResultadoConclusaoMissao`). Para
+  `Contrabando de armas`, `recompensa-por-espaco-carga` usa provisoriamente a
+  capacidade atual de carga; para `Reunir informação`, `recompensa-rumor`
+  entrega um rumor secreto quando o jogador não possui outro, bloqueando apenas
+  o caso de limite já atingido (`limite-rumores`).
+- **Rastrear no mar:** em `RASTREAR_NO_MAR`, a ação Rastrear no mar da zona
+  `conclusao-zona` conclui a missão no sucesso pagando
+  `recompensa-por-sucesso` vezes os sucessos obtidos; a falha descarta a missão,
+  como a carta `Flora de fauna` determina.
+- **Derrotar pirata:** `DERROTAR_PIRATA` conclui quando o jogador derrota um
+  pirata NPC ou jogador, somando `recompensa-ouro` aos prêmios normais.
+- **Ataque mercante:** `ATAQUE_MERCANTE` conclui no sucesso do ataque mercante.
+  Para `Data proibida`, a recompensa de nação pela ação e a glória pelo limiar
+  de 12 ouros de saque daquele ataque ficam suspensas; conclusão, falha ou
+  deixar o mercador partir sem atacar ainda dependem de confirmação
+  (`nao-atacar-ou-falha`).
+- **Bloqueios pontuais:** pendências individuais não bloqueiam toda a carta.
+  `teste-conclusao`/efeito permanente (`Intimidar estaleiro`), armazenamento de
+  cartas e rumores (`Magia negra`) e prazo de ações (`Escolta real`) bloqueiam
+  apenas a conclusão, com motivo explícito. Tipos ainda não implementados
+  (`DERROTAR_EMBARCACAO`, `COMBATE_TRIPULACAO`, `VENDA`, `SEQUENCIA_DE_TESTES`,
+  `CONTAGEM_DE_BONUS`, `PROGRESSO_EM_PORTOS`) retornam `EFEITO_NAO_IMPLEMENTADO`
+  e mensagem com o tipo e o gatilho pendente.
+- **Visão e UI:** `Missao.paraJson()` expõe `dadosProvisorios` e
+  `motivoPlaceholder`; os combos de missão distinguem `provisória` de
+  `sem dados`. `Preparacao` só publica os locais da missão quando o mapa está
+  conferido e a missão possui dados provisórios.
 
 ## Escopo
 

@@ -20,6 +20,7 @@ public record EfeitoCarta(String codigo, boolean confirmado) {
 	public static final String PRAGA = "PRAGA";
 	public static final String TEMPESTADE = "TEMPESTADE";
 	public static final String NPC_ENTRADA = "NPC_ENTRADA";
+	public static final String DATA_PROIBIDA = "DATA_PROIBIDA";
 
 	public EfeitoCarta {
 		codigo = codigo == null ? "" : codigo.trim();

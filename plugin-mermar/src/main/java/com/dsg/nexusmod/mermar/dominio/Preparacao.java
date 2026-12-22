@@ -580,7 +580,8 @@ public final class Preparacao {
 	private JsonObject locaisMissaoJson(Carta missao) {
 		String inicio = missao.detalhes().local();
 		String conclusao = missao.detalhes().localConclusao();
-		if (missao.placeholder() || missao.detalhes().placeholder()
+		if (catalogo == null || catalogo.mapa() == null || !catalogo.mapa().conferido()
+				|| !new Missao(missao).efeitoProvisorioAplicavel()
 				|| (inicio.isBlank() && conclusao.isBlank())) {
 			return JsonObject.builder().put("pendente", true).build();
 		}
