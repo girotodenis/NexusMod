@@ -6,6 +6,7 @@ import org.pf4j.Extension;
 
 import com.dsg.nexusmod.di.Inject;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.osgi.PluginServices;
 import com.dsg.nexusmod.ui.ScreenDefinition;
 import com.dsg.nexusmod.ui.ScreenProvider;
@@ -34,7 +35,55 @@ public class MermarTelaProvider implements ScreenProvider {
 						.order(10)
 						.iconDescription("FileChooser.detailsViewIcon")
 						.factory(this::criarTelaController)
+						.build(),
+				ScreenDefinition.builder()
+						.id("mermar.capitaes")
+						.title("Capitães")
+						.group("Mermar")
+						.order(15)
+						.iconDescription("FileChooser.listViewIcon")
+						.factory(this::criarCapitaesController)
+						.build(),
+				ScreenDefinition.builder()
+						.id("mermar.demanda")
+						.title("Demanda")
+						.group("Mermar")
+						.order(12)
+						.iconDescription("FileChooser.listViewIcon")
+						.factory(this::criarDemandasController)
+						.build(),
+				catalogo("mermar.eventos", "Eventos", 20, TipoCarta.EVENTO),
+				catalogo("mermar.gloria", "Glória", 25, TipoCarta.GLORIA),
+				catalogo("mermar.carga", "Carga", 30, TipoCarta.CARGA),
+				catalogo("mermar.missoes", "Missões", 35, TipoCarta.MISSAO),
+				catalogo("mermar.rumores", "Rumores", 40, TipoCarta.RUMOR),
+				ScreenDefinition.builder()
+						.id("mermar.barcos")
+						.title("Barcos")
+						.group("Mermar")
+						.order(45)
+						.iconDescription("FileChooser.listViewIcon")
+						.factory(this::criarBarcosController)
 						.build());
+	}
+
+	private ScreenDefinition catalogo(String id, String titulo, int ordem, TipoCarta tipo) {
+		return ScreenDefinition.builder()
+				.id(id)
+				.title(titulo)
+				.group("Mermar")
+				.order(ordem)
+				.iconDescription("FileChooser.listViewIcon")
+				.factory(() -> new MermarCartasCatalogoController(estadoAtual().catalogo(), tipo))
+				.build();
+	}
+
+	private MermarCartasCatalogoController criarBarcosController() {
+		return new MermarCartasCatalogoController(estadoAtual().catalogo());
+	}
+
+	private MermarDemandasController criarDemandasController() {
+		return new MermarDemandasController(estadoAtual());
 	}
 
 	private MermarSalaController criarSalaController() {
@@ -43,6 +92,10 @@ public class MermarTelaProvider implements ScreenProvider {
 
 	private MermarTelaController criarTelaController() {
 		return new MermarTelaController(estadoAtual());
+	}
+
+	private MermarCapitaesController criarCapitaesController() {
+		return new MermarCapitaesController(estadoAtual());
 	}
 
 	private MermarEstadoJogo estadoAtual() {

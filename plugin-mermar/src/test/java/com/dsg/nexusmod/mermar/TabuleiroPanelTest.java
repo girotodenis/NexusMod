@@ -19,6 +19,19 @@ class TabuleiroPanelTest {
 	}
 
 	@Test
+	void centrosDasZonasEstaoAlinhadosAArteDoTabuleiro() {
+		double[][] centros = TabuleiroPanel.centrosZonas();
+		assertEquals(370 / 1024.0, centros[0][0], 1e-9, "Nassau alinhado à placa da arte");
+		assertEquals(235 / 1024.0, centros[0][1], 1e-9, "Nassau alinhado à placa da arte");
+		assertEquals(530 / 1024.0, centros[16][0], 1e-9, "Mar do Caribe alinhado à arte");
+		assertEquals(630 / 1024.0, centros[16][1], 1e-9, "Mar do Caribe alinhado à arte");
+		for (double[] centro : centros) {
+			assertTrue(centro[0] > 0 && centro[0] < 1, "coordenada x normalizada");
+			assertTrue(centro[1] > 0 && centro[1] < 1, "coordenada y normalizada");
+		}
+	}
+
+	@Test
 	void tokenAvancaNoQuadro() {
 		TabuleiroPanel panel = new TabuleiroPanel();
 		TabuleiroPanel.PosicaoRota antes = panel.posicaoToken();

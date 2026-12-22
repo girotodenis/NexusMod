@@ -38,10 +38,10 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Glória | 70 | 70 (`CARTA-GLORIA-01..70`, placeholder) | Transcrição provisória de `gloria.md` (54 efeitos + 16 especialistas com tipo/porto `Pxx`, janelas quando explícitas e `confirmacao-pendente`); efeitos, ambiguidades e direitos pendentes. |
 | Missões | 25 | 25 (`CARTA-MISSAO-01..25`, placeholder) | Transcrição provisória de `missoes.md` (local `Pxx`, requisito, conclusão documentada, recompensa fixa e 23 pendências individuais); nenhum efeito automatizado. |
 | Rumores | 25 | 25 (`CARTA-RUMOR-01..25`, placeholder) | Transcrição provisória de `rumores.md` (24 efeitos; R10/R14 duplicados) com local/ação/perícia, persistência e pendências; R20/R21 sem escolher símbolo vs texto e R25 com `permite-outro-rumor`. |
-| Carga | 64 | 17 (`CARTA-CARGA-01..17`, placeholder) + 47 (`CARTA-CARGA-PLACEHOLDER-18..64`) | Inventário parcial de `carga.md` (17 cartas: mercadoria, saque 1..5, ícone fuga/impacto); 47 cartas ainda ausentes, direitos e classificação alinhada às fichas de demanda pendentes. |
+| Carga | 64 | 64 (`CARTA-CARGA-01..64`, placeholder) | Inventário de `carga.md` transcrito (64 cartas: mercadoria, saque 1..5, ícone fuga/impacto); direitos e classificação alinhada às fichas de demanda pendentes. |
 | Modificações de embarcação | 16 | 16 (`CARTA-MODIFICACAO-PLACEHOLDER-01..16`) | Efeitos individuais e exceções locais pendentes. |
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-PLACEHOLDER-01..12`) | Efeitos individuais pendentes. |
-| Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-PLACEHOLDER-01..24`) | Valores e distribuição não conferidos. |
+| Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria (3 cópias de cada uma das 8 mercadorias de carga, alinhada aos tokens de `carga.jpeg`); direitos e conferência oficial pendentes. |
 | Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-PLACEHOLDER-01..17`) | Sem inventário de nacionalidade, efeitos/valores, distribuição ou ícones (CM-12/IM-17); seguem placeholder e bloqueadas. |
 | Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-PLACEHOLDER-01..20`) | Trilhas e valores não conferidos. |
 
@@ -224,12 +224,13 @@ duplicar a família.
   `Partida.definirInterpretacaoPrecoCompra`. Os testes distinguem as duas
   leituras (por exemplo, comprar 1 de uma oferta de 3 custa 1 em `OFERTA` e 3
   em `COMPRA`). Confirmar a interpretação oficial antes de fixar o valor.
-- **Mercadorias de carga e demanda:** o catálogo oficial ainda não classifica
-  as 64 cartas de carga nem as fichas de demanda. O `Catalogo` aceita os
-  elementos opcionais `<mercadoria>` em `cartas.xml` (CARGA) e `fichas.xml`
-  (DEMANDA); sem essa classificação (placeholders atuais), nenhuma carga casa
-  com a demanda e o preço normal de 3 ouros prevalece. Os testes da fase usam
-  fixture própria com mercadorias artificiais.
+- **Mercadorias de carga e demanda:** o catálogo oficial ainda não confirma a
+  classificação, mas o `plugin-mermar` transcreveu as 64 cartas de `carga.md`
+  em `cartas.xml` (CARGA) e classificou as 24 fichas de `DEMANDA` em
+  `fichas.xml` (3 cópias de cada uma das 8 mercadorias, alinhadas aos tokens de
+  `carga.jpeg`), ainda com `data-placeholder="true"`. Os testes da fase usam
+  fixture própria com mercadorias artificiais; conferência oficial e direitos
+  seguem pendentes (CM-11/CM-14).
 - **Modificações de porto:** os tipos vêm do elemento opcional `<modificacao>`
   nas cartas de `MODIFICACAO` e aplicam os efeitos gerais da tabela 8.4
   (`Dormitórios extras` +1 tripulação, `Velas e amarrações avançadas` +1
@@ -687,7 +688,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-08 | Carga (64) | `ausente` | Somente a quantidade oficial (64) está registrada no catálogo placeholder. | Inventário integral, mercadorias, ícones e valores de saque ausentes; direitos. |
 | CM-09 | Modificações (16) | `divergente`/`ausente` | Tabela 8.4 com efeitos gerais de 4 tipos (Dormitórios extras, Velas e amarrações avançadas, Porão estendido, Abertura para canhão extra). | Classificação oficial das 16 cartas, efeitos individuais, exceções locais e regras de combate ausentes; direitos. |
 | CM-10 | Armas especiais (12) | `divergente`/`ausente` | Três tipos reconhecidos por efeito (ganchos, tiros de corrente e tiros de estilhaços). | Nomes, tipos e efeitos individuais das 12 cartas não confirmados; direitos. |
-| CM-11 | Fichas de demanda (24) | `ausente` | Somente a quantidade oficial (24) está registrada. | Valores, posições e mercadorias não conferidos; direitos. |
+| CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória (3 × 8 mercadorias) e demandas sempre públicas no `plugin-mermar`. | Valores, posições/distribuição oficiais e direitos. |
 | CM-12 | Fichas de mercador (17) | `ausente` | Somente a quantidade oficial (17) está registrada. | Nacionalidades, efeitos e distribuição não conferidos; direitos. |
 | CM-13 | Fichas de recompensa (20) | `ausente` | Somente a quantidade oficial (20) está registrada; trilha em placeholder. | Trilhas, valores e posições não conferidos; direitos. |
 
@@ -755,7 +756,7 @@ Verificação de **21/12/2026**:
 | CM-08 Carga | Nenhum; 64 placeholders | Não registrada | Bloqueado |
 | CM-09 Modificações | Nenhum; 16 placeholders | Não registrada | Bloqueado |
 | CM-10 Armas especiais | Nenhum; 12 placeholders | Não registrada | Bloqueado |
-| CM-11 Fichas de demanda | Nenhum; 24 placeholders | Não registrada | Bloqueado |
+| CM-11 Fichas de demanda | `<mercadoria>` provisória nas 24 fichas | Não registrada | Bloqueado (conferência/direitos) |
 | CM-12 Fichas de mercador | Nenhum; 17 placeholders | Não registrada | Bloqueado |
 | CM-13 Fichas de recompensa | Nenhum; 20 placeholders | Não registrada | Bloqueado |
 
@@ -962,19 +963,19 @@ confirmados continuam bloqueados.
 - **Bloqueios mantidos:** correspondência das 20 cartas com o jogo base,
   miniaturas e direitos (CM-14).
 
-### CM-08 — Cartas de carga (inventário parcial)
+### CM-08 — Cartas de carga (inventário completo)
 
-- [carga.md](plano-jogo/carga.md) trouxe 17 das 64 cartas (`mercadoria - valor
-  de saque 1..5 - ícone`). As 17 foram transcritas como `CARTA-CARGA-01..17`
-  placeholder, com mercadoria (`COMIDA`, `ESPECIARIAS`, `TECIDOS`), `saque-ouro`
-  e o ícone correspondente (fuga soma 1; impacto em casco/mastros/tripulação
-  vale 1). As 47 cartas restantes continuam geradas como
-  `CARTA-CARGA-PLACEHOLDER-18..64`.
+- [carga.md](plano-jogo/carga.md) traz as 64 cartas (`mercadoria - valor de
+  saque 1..5 - ícone`), todas transcritas como `CARTA-CARGA-01..64` placeholder,
+  com mercadoria (`COMIDA`, `ESPECIARIAS`, `TECIDOS`, `RUM`, `TABACO`, `CACAU`,
+  `MADEIRA`, `ACUCAR`), `saque-ouro` e o ícone correspondente (fuga soma 1;
+  impacto em casco/mastros/carga/tripulação/canhões vale 1). A grafia `casto`
+  da fonte foi transcrita como impacto em casco.
 - Todas seguem `data-placeholder="true"` e `detalhes placeholder="true"`; o
   ataque mercante continua bloqueado com `EFEITO_PLACEHOLDER` para qualquer
   carta não confirmada.
-- **Bloqueios mantidos:** inventário integral das 64 cartas, alinhamento das
-  mercadorias às fichas de demanda (CM-11) e direitos (CM-14).
+- **Bloqueios mantidos:** alinhamento das mercadorias às fichas de demanda
+  (CM-11) e direitos (CM-14).
 
 ### CM-09, CM-10 e CM-11 — Modificações, armas e demandas
 
@@ -985,15 +986,18 @@ confirmados continuam bloqueados.
   o tipo classificado (e não só o id) para o limite de uma arma por tipo,
   mantendo o id como tipo provisório quando não há classificação. Os nomes,
   tipos e efeitos individuais das 12 cartas seguem pendentes.
-- **CM-11:** as 24 fichas de demanda continuam placeholder sem `<mercadoria>`;
-  preços normais de 3 ouros prevalecem e nenhuma carga casa com demanda.
+- **CM-11:** as 24 fichas de demanda seguem `data-placeholder="true"`, mas
+  receberam `<mercadoria>` provisória (3 cópias de cada uma das 8 mercadorias
+  de carga) para exibir token/nome e casar venda em demanda; os tokens de
+  demanda passam a ser sempre públicos no `plugin-mermar`.
 
 ### IM-05..IM-11 — Comércio, portos e navios
 
 - **IM-05/IM-06/IM-10/IM-11:** decisões continuam bloqueadas na S00; os padrões
   atuais (`PoliticaRevelacaoPorto`, `PoliticaDescarteCarga`, `PoliticaTrocaNavio`,
   `PoliticaTripulantesPerdidos`) e os testes das hipóteses foram preservados.
-- **IM-07:** classificação de carga ficou parcial (17 cartas); regra de
+- **IM-07:** classificação de carga completa (64 cartas de `carga.md`); a compra
+  no porto não pode ultrapassar a capacidade disponível do navio; regra de
   esgotamento da reserva de demanda segue a implementação existente (porto sem
   demanda), ainda sujeita a DR-04; testes de comércio com fixture continuam
   verdes.

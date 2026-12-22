@@ -1,9 +1,11 @@
 package com.dsg.nexusmod.mermar;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Rectangle;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -62,7 +64,11 @@ final class AcoesPanel extends JPanel {
 		void enviar(JsonObject comando) throws IOException;
 	}
 
-	private record Opcao(String id, String rotulo) {
+	private record Opcao(String id, String rotulo, String mercadoria) implements TokensCarga.ItemCarga {
+
+		Opcao(String id, String rotulo) {
+			this(id, rotulo, "");
+		}
 
 		@Override
 		public String toString() {
@@ -71,13 +77,33 @@ final class AcoesPanel extends JPanel {
 	}
 
 	private final transient Enviador enviador;
-	private final transient SessaoRede sessao;
 	private final Catalogo catalogo;
 	private final Color corNormal;
+	private final CartasJogadorPanel cartasJogador;
 
 	private final JLabel feedbackLabel = new JLabel("Ações de jogo aparecem aqui quando a partida começar.");
 	private final JLabel turnoLabel = new JLabel("Aguardando início da partida.");
+	private final JTabbedPane abasPrincipais = new JTabbedPane();
 	private final JTabbedPane abas = new JTabbedPane();
+	private final InformacoesPanel informacoesPanel = new InformacoesPanel();
+	private final CardLayout areaLayout = new CardLayout();
+	private final JPanel areaInferior = new JPanel(areaLayout) {
+
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		public Dimension getPreferredSize() {
+			for (Component componente : getComponents()) {
+				if (componente.isVisible()) {
+					Dimension preferido = componente.getPreferredSize();
+					return new Dimension(preferido.width, preferido.height);
+				}
+			}
+			return super.getPreferredSize();
+		}
+	};
+	private final JButton abrirAcoesButton = new JButton("Abrir ações da partida");
+	private final JButton voltarZonaButton = new JButton("← Zona atual");
 
 	private final JComboBox<Opcao> zonaCombo = new JComboBox<>();
 	private final JComboBox<Opcao> portoCombo = new JComboBox<>();
@@ -147,10 +173,6 @@ final class AcoesPanel extends JPanel {
 	private final JCheckBox saqueCapturarCheck = new JCheckBox("Capturar navio");
 	private final JButton aplicarSelecaoSaqueButton = new JButton("Aplicar seleção");
 
-	private final JLabel barcoStatusLabel = new JLabel("Aguardando estado da preparação.");
-	private final JButton escolherEscunaButton = new JButton("Escolher Escuna");
-	private final JButton escolherCaravelaButton = new JButton("Escolher Caravela");
-
 	private JsonObject payload = JsonObject.empty();
 	private JsonObject publica = JsonObject.empty();
 	private JsonObject privada = JsonObject.empty();
@@ -170,7 +192,7 @@ final class AcoesPanel extends JPanel {
 	}
 
 	AcoesPanel(SessaoRede sessao, Catalogo catalogo) {
-		this(sessao == null ? null : comando -> sessao.enviarComando(comando), catalogo, sessao);
+		this(sessao == null ? null : comando -> sessao.enviarComando(comando), catalogo);
 	}
 
 	AcoesPanel(Enviador enviador) {
@@ -178,19 +200,22 @@ final class AcoesPanel extends JPanel {
 	}
 
 	AcoesPanel(Enviador enviador, Catalogo catalogo) {
-		this(enviador, catalogo, null);
-	}
-
-	private AcoesPanel(Enviador enviador, Catalogo catalogo, SessaoRede sessao) {
 		this.enviador = enviador;
-		this.sessao = sessao;
 		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
+		this.cartasJogador = new CartasJogadorPanel(this.catalogo, this::enviarEscolhaNavio);
 		setLayout(new BorderLayout(4, 4));
 		setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
 		corNormal = feedbackLabel.getForeground();
 		feedbackLabel.setBorder(BorderFactory.createEmptyBorder(0, 2, 2, 2));
-		add(feedbackLabel, BorderLayout.NORTH);
-		add(abas, BorderLayout.CENTER);
+		JPanel topo = new JPanel();
+		topo.setLayout(new BoxLayout(topo, BoxLayout.Y_AXIS));
+		topo.setOpaque(false);
+		cartasJogador.setAlignmentX(Component.LEFT_ALIGNMENT);
+		topo.add(cartasJogador);
+		topo.add(Box.createVerticalStrut(4));
+		feedbackLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+		topo.add(feedbackLabel);
+		add(topo, BorderLayout.NORTH);
 		zonaCombo.setName("zonaCombo");
 		portoCombo.setName("portoCombo");
 		alvoCombo.setName("alvoCombo");
@@ -203,6 +228,8 @@ final class AcoesPanel extends JPanel {
 		especialistaCombo.setName("especialistaCombo");
 		cargoList.setName("cargoList");
 		ofertaList.setName("ofertaList");
+		cargoList.setCellRenderer(TokensCarga.criarRenderer());
+		ofertaList.setCellRenderer(TokensCarga.criarRenderer());
 		missaoCombo.setName("missaoCombo");
 		saqueOuroField.setName("saqueOuroField");
 		saqueCargasList.setName("saqueCargasList");
@@ -217,10 +244,68 @@ final class AcoesPanel extends JPanel {
 		abas.addTab("Porto", rolagemAba(criarAbaPorto()));
 		abas.addTab("Decisão", rolagemAba(criarAbaDecisao()));
 		abas.addTab("Saque", rolagemAba(criarAbaSaque()));
-		abas.addTab("Barco", rolagemAba(criarAbaBarco()));
+		areaInferior.setOpaque(false);
+		areaInferior.add(criarPainelZona(), "zona");
+		areaInferior.add(criarPainelAcoes(), "acoes");
+		JPanel abaJogador = new JPanel(new BorderLayout(4, 4));
+		abaJogador.setOpaque(false);
+		abaJogador.add(topo, BorderLayout.NORTH);
+		abaJogador.add(areaInferior, BorderLayout.CENTER);
+		abasPrincipais.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
+		abasPrincipais.addTab("Jogador", rolagemAba(abaJogador));
+		abasPrincipais.addTab("Partida", rolagemAba(informacoesPanel));
+		add(abasPrincipais, BorderLayout.CENTER);
+		mostrarZona();
 		conectarEventos();
 		atualizarArmas();
 		habilitarControles();
+	}
+
+	private JPanel criarPainelZona() {
+		JPanel painelZona = new JPanel(new BorderLayout());
+		painelZona.setOpaque(false);
+		JComponent cartaoZona = cartasJogador.cartaoZona();
+		painelZona.add(cartaoZona, BorderLayout.NORTH);
+		JPanel rodape = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 4));
+		rodape.setOpaque(false);
+		abrirAcoesButton.setToolTipText("Abre Turno, Porto, Decisão, Saque e Barco");
+		rodape.add(abrirAcoesButton);
+		painelZona.add(rodape, BorderLayout.CENTER);
+		return painelZona;
+	}
+
+	private JPanel criarPainelAcoes() {
+		JPanel barra = new JPanel(new BorderLayout());
+		barra.setOpaque(false);
+		JLabel titulo = new JLabel("Ações da partida");
+		titulo.setFont(titulo.getFont().deriveFont(java.awt.Font.BOLD, 11f));
+		barra.add(titulo, BorderLayout.WEST);
+		barra.add(voltarZonaButton, BorderLayout.EAST);
+		JPanel painelAcoes = new JPanel(new BorderLayout(0, 4));
+		painelAcoes.setOpaque(false);
+		painelAcoes.add(barra, BorderLayout.NORTH);
+		painelAcoes.add(abas, BorderLayout.CENTER);
+		return painelAcoes;
+	}
+
+	private void mostrarZona() {
+		areaLayout.show(areaInferior, "zona");
+		revalidate();
+		SwingUtilities.invokeLater(() -> scrollRectToVisible(new Rectangle(0, 0, 1, 1)));
+	}
+
+	private void mostrarAcoes() {
+		areaLayout.show(areaInferior, "acoes");
+		revalidate();
+		SwingUtilities.invokeLater(() -> {
+			if (areaInferior.isShowing()) {
+				scrollRectToVisible(areaInferior.getBounds());
+			}
+		});
+	}
+
+	boolean zonaVisivel() {
+		return areaInferior.getComponentCount() > 0 && areaInferior.getComponent(0).isVisible();
 	}
 
 	private static final class PainelAba extends JPanel implements Scrollable {
@@ -447,19 +532,9 @@ final class AcoesPanel extends JPanel {
 		return rolagem;
 	}
 
-	private JPanel criarAbaBarco() {
-		JPanel painel = painelVertical();
-		barcoStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-		barcoStatusLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 6, 2));
-		adicionarVertical(painel, barcoStatusLabel, escolherEscunaButton, escolherCaravelaButton);
-		JLabel aviso = new JLabel("Escolha secreta da preparação (Escuna ou Caravela).");
-		aviso.setAlignmentX(Component.LEFT_ALIGNMENT);
-		aviso.setBorder(BorderFactory.createEmptyBorder(6, 2, 2, 2));
-		painel.add(aviso);
-		return painel;
-	}
-
 	private void conectarEventos() {
+		abrirAcoesButton.addActionListener(evento -> mostrarAcoes());
+		voltarZonaButton.addActionListener(evento -> mostrarZona());
 		zonaCombo.addActionListener(evento -> {
 			if (!atualizando) {
 				atualizarPortosDaZona(null);
@@ -499,8 +574,6 @@ final class AcoesPanel extends JPanel {
 		capturarNavioButton.addActionListener(evento -> enviarSaque("CAPTURAR"));
 		ignorarSaqueButton.addActionListener(evento -> enviarSaque("NENHUM"));
 		aplicarSelecaoSaqueButton.addActionListener(evento -> enviarSelecaoSaque());
-		escolherEscunaButton.addActionListener(evento -> enviarEscolhaNavio(TipoNavio.ESCUNA));
-		escolherCaravelaButton.addActionListener(evento -> enviarEscolhaNavio(TipoNavio.CARAVELA));
 		for (TipoNavio tipo : TipoNavio.values()) {
 			if (tipo.podeComprar()) {
 				navioCombo.addItem(new Opcao(tipo.name(), tipo.rotulo()));
@@ -554,7 +627,7 @@ final class AcoesPanel extends JPanel {
 			if (encerrada) {
 				mostrarFeedback("Partida encerrada.", corNormal);
 			} else if (meuTurno) {
-				mostrarFeedback("Sua vez: escolha uma ação ou abra as abas Porto/Decisão/Saque.", corNormal);
+				mostrarFeedback("Sua vez: escolha uma ação pelo menu flutuante do navio.", corNormal);
 			} else {
 				mostrarFeedback("Aguardando o jogador ativo.", corNormal);
 			}
@@ -567,6 +640,8 @@ final class AcoesPanel extends JPanel {
 			atualizarPorto();
 			atualizarSaque();
 			atualizarBarco();
+			cartasJogador.atualizar(publica, privada, payload, meuId);
+			informacoesPanel.atualizar(publica, privada, payload);
 		} finally {
 			atualizando = false;
 		}
@@ -580,34 +655,6 @@ final class AcoesPanel extends JPanel {
 		preparacaoRevelada = publicaPreparacao.getBoolean("revelada").orElse(false);
 		escolhaNavioPendente = !preparacaoRevelada
 				&& privadaPreparacao.getObject("decisaoPendente").isPresent();
-		if (preparacao.isEmpty()) {
-			barcoStatusLabel.setText("Aguardando estado da preparação.");
-			return;
-		}
-		if (preparacaoRevelada) {
-			String navio = privadaPreparacao.getObject("navio")
-					.flatMap(objeto -> objeto.getString("tipoRotulo"))
-					.orElse("");
-			barcoStatusLabel.setText(navio.isBlank() ? "Preparação revelada."
-					: "Preparação revelada — sua embarcação: " + navio + ".");
-			return;
-		}
-		JsonObject navio = privadaPreparacao.getObject("navio").orElse(null);
-		if (navio != null && privadaPreparacao.getObject("decisaoPendente").isEmpty()) {
-			barcoStatusLabel.setText("Escolha registrada: "
-					+ navio.getString("tipoRotulo").orElse("embarcação")
-					+ " — aguardando revelação.");
-			return;
-		}
-		if (escolhaNavioPendente) {
-			barcoStatusLabel.setText("Escolha secreta pendente: selecione Escuna ou Caravela.");
-			return;
-		}
-		List<String> aguardando = new ArrayList<>();
-		publicaPreparacao.getArray("aguardandoEscolha").ifPresent(array -> array.values()
-				.forEach(valor -> aguardando.add(String.valueOf(valor.toJavaObject()))));
-		barcoStatusLabel.setText("Escolha secreta em andamento; aguardando: "
-				+ (aguardando.isEmpty() ? "confirmações" : String.join(", ", aguardando)));
 	}
 
 	void atualizarEstadoConexao(BarramentoRede.EstadoConexao estado, String detalhe) {
@@ -782,7 +829,8 @@ final class AcoesPanel extends JPanel {
 				String id = carga.getString("id").orElse("");
 				String mercadoria = carga.getString("mercadoria").orElse("");
 				if (!id.isBlank()) {
-					cargoModel.addElement(new Opcao(id, id + (mercadoria.isBlank() ? "" : " (" + mercadoria + ")")));
+					String rotulo = mercadoria.isBlank() ? id : TokensCarga.nome(mercadoria);
+					cargoModel.addElement(new Opcao(id, rotulo, mercadoria));
 				}
 			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
 				cargoModel.addElement(new Opcao(texto.value(), texto.value()));
@@ -827,6 +875,7 @@ final class AcoesPanel extends JPanel {
 				}
 			}
 			selecionarAba(2);
+			mostrarAcoes();
 		} else if (!aguardando.isBlank()) {
 			decisaoStatusLabel.setText("Aguardando decisão de " + aguardando + " (sem avançar automaticamente).");
 			decisaoDescricaoArea.setText("");
@@ -882,8 +931,8 @@ final class AcoesPanel extends JPanel {
 					String mercadoria = item.getString("mercadoria").orElse("");
 					int quantidade = item.getNumber("quantidadeNaOferta").map(BigDecimal::intValue).orElse(1);
 					if (!id.isBlank()) {
-						ofertaModel.addElement(new Opcao(id,
-								id + " (" + (mercadoria.isBlank() ? "?" : mercadoria) + " ×" + quantidade + ")"));
+						String nome = mercadoria.isBlank() ? "Carga ?" : TokensCarga.nome(mercadoria);
+						ofertaModel.addElement(new Opcao(id, nome + " ×" + quantidade, mercadoria));
 					}
 				}
 			}
@@ -930,6 +979,7 @@ final class AcoesPanel extends JPanel {
 					? "capturável" : "não capturável");
 			saqueInfoArea.setText(texto.toString());
 			selecionarAba(3);
+			mostrarAcoes();
 		} else {
 			saqueCargasModel.clear();
 			saqueCartasModel.clear();
@@ -987,11 +1037,16 @@ final class AcoesPanel extends JPanel {
 		}
 	}
 
+	private boolean podeAgirAgora() {
+		boolean emPartida = enviador != null && !meuId.isBlank() && !encerrada;
+		return emPartida && meuTurno && !decisaoMinha
+				&& payload.getString("aguardandoJogador").orElse("").isBlank();
+	}
+
 	private void habilitarControles() {
 		boolean clientePronto = enviador != null;
 		boolean emPartida = clientePronto && !meuId.isBlank() && !encerrada;
-		boolean podeAgir = emPartida && meuTurno && !decisaoMinha
-				&& payload.getString("aguardandoJogador").orElse("").isBlank();
+		boolean podeAgir = podeAgirAgora();
 		moverButton.setEnabled(podeAgir);
 		rastrearButton.setEnabled(podeAgir);
 		investigarRumorMarButton.setEnabled(podeAgir);
@@ -1038,11 +1093,6 @@ final class AcoesPanel extends JPanel {
 		saqueCapturarCheck.setEnabled(saqueEditavel && saque != null
 				&& saque.getBoolean("podeCapturarNavio").orElse(false));
 		aplicarSelecaoSaqueButton.setEnabled(saqueEditavel);
-		boolean clienteConectado = sessao == null ? clientePronto
-				: sessao.cliente() != null && sessao.cliente().conectado();
-		boolean podeEscolherNavio = escolhaNavioPendente && !preparacaoRevelada && clienteConectado;
-		escolherEscunaButton.setEnabled(podeEscolherNavio);
-		escolherCaravelaButton.setEnabled(podeEscolherNavio);
 	}
 
 	private boolean emPorto() {
@@ -1282,6 +1332,24 @@ final class AcoesPanel extends JPanel {
 				.build(), "Escolha secreta: " + tipo.rotulo());
 	}
 
+	void acionarMoverMenu(String zona, String porto) {
+		if (zona == null || zona.isBlank()) {
+			mostrarFeedback("Destino inválido para mover.", new Color(0xD9534F));
+			return;
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona.trim());
+		if (porto != null && !porto.isBlank()) {
+			comando.put("porto", porto.trim());
+		}
+		enviar(comando.build(), "Mover para " + zona.trim());
+	}
+
+	void acionarRastrearMenu() {
+		enviar(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build(), "Rastrear");
+	}
+
 	private void enviar(JsonObject comando, String descricao) {
 		if (enviador == null) {
 			mostrarFeedback("Sem conexão ativa para enviar comandos.", new Color(0xD9534F));
@@ -1335,12 +1403,20 @@ final class AcoesPanel extends JPanel {
 		return limpo.length() <= limite ? limpo : limpo.substring(0, limite) + "...";
 	}
 
+	JTabbedPane abasPrincipais() {
+		return abasPrincipais;
+	}
+
 	JTabbedPane abas() {
 		return abas;
 	}
 
-	String textoBarco() {
-		return barcoStatusLabel.getText();
+	InformacoesPanel informacoesPanel() {
+		return informacoesPanel;
+	}
+
+	CartasJogadorPanel cartasJogador() {
+		return cartasJogador;
 	}
 
 	private void mostrarFeedback(String texto, Color cor) {

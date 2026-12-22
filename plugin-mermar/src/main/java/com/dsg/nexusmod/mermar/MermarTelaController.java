@@ -1,18 +1,26 @@
 package com.dsg.nexusmod.mermar;
 
 import java.awt.BorderLayout;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.controller.ControllerContent;
 import com.dsg.nexusmod.controller.UiHost;
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ClientePartida;
 import com.dsg.nexusmod.mermar.rede.Envelope;
@@ -47,6 +55,22 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		JPanel rodape = new JPanel(new BorderLayout());
 		rodape.add(statusLabel, BorderLayout.CENTER);
 		panel.add(rodape, BorderLayout.SOUTH);
+		tabuleiro.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+				executarMoverMenu(destino);
+			}
+
+			@Override
+			public void aoRastrear() {
+				executarRastrearMenu();
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				executarPortoMenu(atividade);
+			}
+		});
 	}
 
 	@Override
@@ -87,8 +111,42 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		JsonObject visaoPublica = payload.getObject("visaoPublica").orElse(JsonObject.empty());
 		ClientePartida cliente = estado.rede().cliente();
 		String meuId = cliente == null || cliente.idJogador() == null ? "" : cliente.idJogador();
-		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId);
+		if (meuId.isBlank()) {
+			meuId = payload.getObject("visaoPrivada")
+					.flatMap(privada -> privada.getString("jogador"))
+					.orElse("");
+		}
+		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId, extrairNomesJogadores(payload));
 		statusLabel.setText(STATUS_PADRAO);
+	}
+
+	private Map<String, String> extrairNomesJogadores(JsonObject payload) {
+		LinkedHashMap<String, String> nomes = new LinkedHashMap<>();
+		lerParticipantes(estado.ultimoEstadoSala(), nomes);
+		JsonObject sala = payload == null ? null : payload.getObject("sala").orElse(null);
+		lerParticipantes(sala, nomes);
+		ClientePartida cliente = estado.rede().cliente();
+		if (cliente != null && cliente.idJogador() != null && !cliente.idJogador().isBlank()
+				&& cliente.nome() != null && !cliente.nome().isBlank()) {
+			nomes.putIfAbsent(cliente.idJogador(), cliente.nome());
+		}
+		return nomes;
+	}
+
+	private static void lerParticipantes(JsonObject sala, Map<String, String> nomes) {
+		if (sala == null) {
+			return;
+		}
+		for (JsonValue valor : sala.getArray("participantes").orElse(JsonArray.empty()).values()) {
+			if (!(valor instanceof JsonObject participante)) {
+				continue;
+			}
+			String id = participante.getString("id").orElse("");
+			String nome = participante.getString("nome").orElse("");
+			if (!id.isBlank() && !nome.isBlank()) {
+				nomes.put(id, nome);
+			}
+		}
 	}
 
 	private void aplicarEstadoCache() {
@@ -133,9 +191,65 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		ouvindo = false;
 	}
 
+	private void executarMoverMenu(MenuAcoesFlutuante.OpcaoMover destino) {
+		if (destino == null) {
+			return;
+		}
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarMoverMenu(destino.zona(), destino.porto());
+			return;
+		}
+		JsonObject.Builder comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", destino.zona());
+		if (destino.porto() != null && !destino.porto().isBlank()) {
+			comando.put("porto", destino.porto());
+		}
+		enviarComandoMenu(comando.build());
+	}
+
+	private void executarRastrearMenu() {
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarRastrearMenu();
+			return;
+		}
+		enviarComandoMenu(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build());
+	}
+
+	private void executarPortoMenu(String atividade) {
+		abrirModalAcaoPorto(atividade);
+	}
+
+	void abrirModalAcaoPorto(String atividade) {
+		if (GraphicsEnvironment.isHeadless()) {
+			log.debug("Modal de ação de porto não aberta em ambiente headless: {}", atividade);
+			return;
+		}
+		Window owner = SwingUtilities.getWindowAncestor(panel);
+		DialogoAcaoPorto dialogo = new DialogoAcaoPorto(owner, estado.catalogo(), estado, atividade);
+		dialogo.setVisible(true);
+	}
+
+	private void enviarComandoMenu(JsonObject comando) {
+		if (comando == null || !estado.rede().ativa()) {
+			return;
+		}
+		Thread.ofVirtual().name("mermar-menu-acao").start(() -> {
+			try {
+				estado.rede().enviarComando(comando);
+			} catch (Exception e) {
+				log.debug("Falha ao enviar comando do menu flutuante", e);
+			}
+		});
+	}
+
 	@OnHide
 	public void onHide() {
 		estado.definirTelaJogoVisivel(false);
+		tabuleiro.fecharMenuAcoes();
+		tabuleiro.fecharMenuZona();
 		tabuleiro.pararAnimacao();
 		pararOuvinte();
 		MermarPaineis.fecharSeVisiveis(host, estado);
@@ -145,6 +259,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	@OnDispose
 	public void onDispose() {
 		estado.definirTelaJogoVisivel(false);
+		tabuleiro.fecharMenuAcoes();
+		tabuleiro.fecharMenuZona();
 		pararOuvinte();
 		tabuleiro.pararAnimacao();
 		tabuleiro.liberarRecursos();

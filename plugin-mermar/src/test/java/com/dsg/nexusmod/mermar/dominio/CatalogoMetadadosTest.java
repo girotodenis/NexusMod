@@ -11,10 +11,12 @@ import org.junit.jupiter.api.Test;
 class CatalogoMetadadosTest {
 
 	@Test
-	void carregaMapaPlaceholderDaFonteEstruturadaCom17ZonasESimetriaConhecida() {
+	void carregaMapaConferidoDaFonteEstruturadaCom17ZonasESimetriaValida() {
 		MapaCatalogo mapa = Catalogo.carregar().mapa();
 
-		assertTrue(mapa.placeholder());
+		assertFalse(mapa.placeholder());
+		assertTrue(mapa.conferido());
+		assertTrue(mapa.fonte().contains("zonas-e-vizinhos.md"));
 		assertEquals(17, mapa.zonas().size());
 		assertEquals(16, mapa.zonasComPorto().size());
 		assertEquals(1, mapa.zonasSemPorto().size());
@@ -32,16 +34,57 @@ class CatalogoMetadadosTest {
 		assertEquals("SO", nassau.adjacenciaPara("Z02").orElseThrow().borda());
 		assertEquals(DirecaoMapa.SUDOESTE, nassau.adjacenciaPara("Z02").orElseThrow().direcao());
 		assertTrue(nassau.efeitoConfirmado());
+		assertEquals(408.0, nassau.posicaoX().doubleValue(), 1e-9);
+		assertEquals(120.0, nassau.posicaoY().doubleValue(), 1e-9);
+		assertEquals(312.0, nassau.portoX().doubleValue(), 1e-9);
+		assertEquals(187.0, nassau.portoY().doubleValue(), 1e-9);
+		assertEquals(0.75, nassau.transparencia(), 1e-9);
+		ZonaMapa marCaribe = mapa.zona("Z17").orElseThrow();
+		assertTrue(marCaribe.possuiLayout());
+		assertFalse(marCaribe.possuiLayoutPorto());
 
 		assertEquals(5, mapa.zonas().stream().filter(ZonaMapa::efeitoConfirmado).count(),
 				"apenas Nassau, Havana, Old Providence, Tortuga e Port Royal têm efeito parcialmente confirmado");
 		assertFalse(mapa.zona("Z05").orElseThrow().efeitoConfirmado());
 
-		assertEquals(1, mapa.divergenciasSimetria().size(),
-				"apenas a adjacência assimétrica já registrada na planilha deve divergir");
-		assertTrue(mapa.divergenciasSimetria().get(0).contains("Z04 -> Z09"));
-		assertTrue(mapa.divergenciasSimetria().get(0).contains("Z09 -> Z04"));
-		assertFalse(mapa.simetriaValida());
+		assertTrue(mapa.simetriaValida(), "o mapa conferido deve ser simétrico nos dois sentidos");
+		assertTrue(mapa.divergenciasSimetria().isEmpty());
+		assertEquals(DirecaoMapa.NORDESTE,
+				mapa.zona("Z09").orElseThrow().adjacenciaPara("Z04").orElseThrow().direcao(),
+				"Port Royal recebe a recíproca NE -> Tortuga");
+	}
+
+	@Test
+	void leLayoutETransparenciaConfiguradosPorZona() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" quantidade-oficial="1" data-placeholder="false" fonte="teste-layout"
+					transparencia-padrao="0.30">
+					<zona id="Z01" nome="Zona A" porto="Porto A" nacionalidade="ESPANHA"
+						x="100" y="200" porto-x="90" porto-y="210" transparencia="0.10" />
+				</catalogo>
+				""";
+		MapaCatalogo mapa = FixtureMetadados.catalogoComMapa(xml).mapa();
+		ZonaMapa zona = mapa.zona("Z01").orElseThrow();
+
+		assertEquals(100.0, zona.posicaoX().doubleValue(), 1e-9);
+		assertEquals(200.0, zona.posicaoY().doubleValue(), 1e-9);
+		assertEquals(90.0, zona.portoX().doubleValue(), 1e-9);
+		assertEquals(210.0, zona.portoY().doubleValue(), 1e-9);
+		assertEquals(0.10, zona.transparencia(), 1e-9);
+	}
+
+	@Test
+	void recusaTransparenciaForaDeZeroUm() {
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" quantidade-oficial="1" data-placeholder="false" fonte="teste-layout">
+					<zona id="Z01" nome="Zona A" porto="Porto A" nacionalidade="ESPANHA" transparencia="1.5" />
+				</catalogo>
+				""";
+		IllegalArgumentException erro = assertThrows(IllegalArgumentException.class,
+				() -> FixtureMetadados.catalogoComMapa(xml));
+		assertTrue(erro.getMessage().contains("Transparência"));
 	}
 
 	@Test
@@ -100,7 +143,16 @@ class CatalogoMetadadosTest {
 		assertTrue(confirmado.conferido());
 
 		MapaCatalogo producao = Catalogo.carregar().mapa();
-		assertFalse(producao.conferido());
+		assertTrue(producao.conferido());
+
+		String xml = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo tipo="MAPA" data-placeholder="true">
+					<zona id="Z01" nome="Zona Placeholder" nacionalidade="DESCONHECIDA" data-placeholder="true" />
+				</catalogo>
+				""";
+		MapaCatalogo placeholder = FixtureMetadados.catalogoComMapa(xml).mapa();
+		assertFalse(placeholder.conferido());
 	}
 
 	@Test
@@ -185,11 +237,12 @@ class CatalogoMetadadosTest {
 		assertTrue(modificacaoPlaceholder.placeholder());
 		assertTrue(real.tipoModificacaoDaCarta(modificacaoPlaceholder.id()).isEmpty(),
 				"modificação sem classificação confirmada continua sujeita a MODIFICACAO_PENDENTE");
-		Carta cargaSemClassificacao = real.cartas(TipoCarta.CARGA).stream()
-				.filter(carta -> carta.id().contains("PLACEHOLDER")).findFirst().orElseThrow();
-		assertFalse(real.mercadoriaDaCarta(cargaSemClassificacao.id()).isPresent(),
-				"carga fora do inventário parcial permanece sem classificação");
-		assertFalse(cargaSemClassificacao.detalhes().possuiEfeitoConfirmado());
+		Carta cargaClassificada = real.cartas(TipoCarta.CARGA).get(63);
+		assertEquals("CARTA-CARGA-64", cargaClassificada.id());
+		assertTrue(real.mercadoriaDaCarta(cargaClassificada.id()).isPresent(),
+				"inventário completo de carga.md classifica as 64 cartas");
+		assertTrue(cargaClassificada.placeholder());
+		assertFalse(cargaClassificada.detalhes().possuiEfeitoConfirmado());
 	}
 
 	@Test

@@ -254,6 +254,7 @@ public final class Catalogo {
 			throw new IllegalStateException("Tipo inválido no catálogo de mapa: " + tipo);
 		}
 		int quantidadeOficial = inteiroAtributoOpcional(raiz, "quantidade-oficial", -1, arquivo);
+		double transparenciaPadrao = decimalAtributoOpcional(raiz, "transparencia-padrao", 0.75, arquivo);
 		List<ZonaMapa> zonas = new ArrayList<>();
 		Set<String> ids = new HashSet<>();
 		for (Element elemento : filhos(raiz, "zona")) {
@@ -265,6 +266,12 @@ public final class Catalogo {
 			if (!placeholder && fonteRaiz.isEmpty() && atributoOpcional(elemento, "fonte").isEmpty()) {
 				throw new IllegalStateException("Zona não placeholder exige atributo fonte: " + id);
 			}
+			Double posicaoX = decimalAtributoOpcionalNulo(elemento, "x", "zona " + id);
+			Double posicaoY = decimalAtributoOpcionalNulo(elemento, "y", "zona " + id);
+			Double portoX = decimalAtributoOpcionalNulo(elemento, "porto-x", "zona " + id);
+			Double portoY = decimalAtributoOpcionalNulo(elemento, "porto-y", "zona " + id);
+			double transparencia = decimalAtributoOpcional(elemento, "transparencia", transparenciaPadrao,
+					"zona " + id);
 			List<AdjacenciaMapa> adjacencias = new ArrayList<>();
 			for (Element vizinho : filhos(elemento, "vizinho")) {
 				String textoDirecao = atributoOpcional(vizinho, "direcao");
@@ -289,7 +296,8 @@ public final class Catalogo {
 				efeitoLocal = efeito.getTextContent().trim();
 				efeitoConfirmado = booleanoAtributoOpcional(efeito, "confirmado", false);
 			}
-			zonas.add(new ZonaMapa(id, nome, porto, nacao, adjacencias, efeitoLocal, efeitoConfirmado, placeholder));
+			zonas.add(new ZonaMapa(id, nome, porto, nacao, adjacencias, efeitoLocal, efeitoConfirmado, placeholder,
+					posicaoX, posicaoY, portoX, portoY, transparencia));
 		}
 		if (quantidadeOficial >= 0 && zonas.size() != quantidadeOficial) {
 			throw new IllegalStateException("Mapa " + arquivo + " possui " + zonas.size()
@@ -669,6 +677,22 @@ public final class Catalogo {
 		return interpretarBooleano(valor, nome + " em <" + elemento.getTagName() + ">");
 	}
 
+	private static double decimalAtributoOpcional(Element elemento, String nome, double padrao, String contexto) {
+		String valor = atributoOpcional(elemento, nome);
+		if (valor.isEmpty()) {
+			return padrao;
+		}
+		return interpretarDecimal(valor, nome + " em " + contexto);
+	}
+
+	private static Double decimalAtributoOpcionalNulo(Element elemento, String nome, String contexto) {
+		String valor = atributoOpcional(elemento, nome);
+		if (valor.isEmpty()) {
+			return null;
+		}
+		return interpretarDecimal(valor, nome + " em " + contexto);
+	}
+
 	private static <E extends Enum<E>> E enumAtributoOpcional(Element elemento, String nome, Class<E> tipo,
 			String contexto) {
 		String valor = atributoOpcional(elemento, nome);
@@ -880,5 +904,17 @@ public final class Catalogo {
 			return false;
 		}
 		throw new IllegalStateException("Valor booleano inválido para " + contexto + ": " + valor);
+	}
+
+	private static double interpretarDecimal(String valor, String contexto) {
+		try {
+			double numero = Double.parseDouble(valor);
+			if (!Double.isFinite(numero)) {
+				throw new NumberFormatException("valor não finito");
+			}
+			return numero;
+		} catch (NumberFormatException e) {
+			throw new IllegalStateException("Valor decimal inválido para " + contexto + ": " + valor, e);
+		}
 	}
 }

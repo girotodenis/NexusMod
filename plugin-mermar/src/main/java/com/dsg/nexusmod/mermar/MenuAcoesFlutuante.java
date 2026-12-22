@@ -1,0 +1,645 @@
+package com.dsg.nexusmod.mermar;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
+
+/**
+ * Menu flutuante de ações do jogador desenhado sobre o tabuleiro: aberto ao
+ * clicar no navio, mostra Mover, Rastrear e Porto; ao passar o mouse em Mover
+ * lista os destinos possíveis e ao passar em Porto lista as atividades de
+ * porto.
+ */
+final class MenuAcoesFlutuante {
+
+	enum AcaoPrincipal {
+		MOVER, RASTREAR, PORTO
+	}
+
+	record OpcaoMover(String zona, String porto, String rotulo, String detalhe) {
+
+		String rotuloCompleto() {
+			return detalhe == null || detalhe.isBlank() ? rotulo : rotulo + " (" + detalhe + ")";
+		}
+	}
+
+	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos) {
+
+		static Contexto vazio() {
+			return new Contexto(false, false, "Aguardando partida", List.of());
+		}
+	}
+
+	interface Ouvinte {
+		void aoMover(OpcaoMover destino);
+
+		void aoRastrear();
+
+		void aoPorto(String atividade);
+	}
+
+	record Retangulo(double x, double y, double largura, double altura) {
+
+		boolean contem(double px, double py) {
+			return px >= x && px <= x + largura && py >= y && py <= y + altura;
+		}
+
+		double centroX() {
+			return x + largura / 2.0;
+		}
+
+		double centroY() {
+			return y + altura / 2.0;
+		}
+	}
+
+	record ItemPrincipal(AcaoPrincipal acao, String titulo, String subtitulo, Retangulo area, boolean habilitado) {
+	}
+
+	record ItemSubmenu(String atividade, OpcaoMover destino, String rotulo, Retangulo area, boolean habilitado) {
+	}
+
+	record Layout(Retangulo caixaPrincipal, List<ItemPrincipal> itens, Retangulo caixaSubmenu,
+			List<ItemSubmenu> submenus, AcaoPrincipal submenu) {
+
+		boolean dentroDePainel(double x, double y) {
+			return caixaPrincipal.contem(x, y) || (caixaSubmenu != null && caixaSubmenu.contem(x, y));
+		}
+
+		int indicePrincipal(double x, double y) {
+			for (int i = 0; i < itens.size(); i++) {
+				if (itens.get(i).area().contem(x, y)) {
+					return i;
+				}
+			}
+			return -1;
+		}
+
+		int indiceSubmenu(double x, double y) {
+			for (int i = 0; i < submenus.size(); i++) {
+				if (submenus.get(i).area().contem(x, y)) {
+					return i;
+				}
+			}
+			return -1;
+		}
+	}
+
+	private record DefinicaoPorto(String atividade, String rotulo, int icone) {
+	}
+
+	private static final List<DefinicaoPorto> ACOES_PORTO = List.of(
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_VENDER, "VENDER MERCADORIA", 0),
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_COMPRAR, "COMPRAR MERCADORIA", 1),
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_ESTALEIRO, "VISITAR O ESTALEIRO", 2),
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_RECRUTAR, "RECRUTAR", 3),
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_RUMOR, "OBTER UM RUMOR", 4),
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_MISSAO, "REIVINDICAR MISSÃO", 5),
+			new DefinicaoPorto(AcaoPorto.ATIVIDADE_ENTERRAR_OURO, "ENTERRAR OURO", 6));
+
+	private static final double LARGURA_PRINCIPAL = 236;
+	private static final double ALTURA_ITEM_PRINCIPAL = 56;
+	private static final double ESPACO_PRINCIPAL = 6;
+	private static final double PADDING_PRINCIPAL = 9;
+	private static final double LARGURA_SUBMENU = 278;
+	private static final double ALTURA_ITEM_SUBMENU = 34;
+	private static final double ESPACO_SUBMENU = 4;
+	private static final double PADDING_SUBMENU = 9;
+	private static final double MARGEM_TELA = 8;
+	private static final double DISTANCIA_ANCORA = 64;
+
+	private static final Color COR_PAINEL = new Color(8, 20, 32, 235);
+	private static final Color COR_BORDA = new Color(0xF2D08A);
+	private static final Color COR_TEXTO = new Color(0xF4EAD2);
+	private static final Color COR_TEXTO_SECUNDARIO = new Color(0xB9C9D6);
+	private static final Color COR_DESABILITADO = new Color(0x7D8B98);
+	private static final Color COR_DESTAQUE = new Color(242, 208, 138, 55);
+	private static final Color COR_ITEM_FUNDO = new Color(255, 255, 255, 14);
+	private static final Color COR_ICONE_FUNDO = new Color(0x0F3A4F);
+	private static final Color COR_ICONE_FUNDO_HOVER = new Color(0x1D5A72);
+
+	private boolean aberto;
+	private AcaoPrincipal submenuAtivo;
+	private AcaoPrincipal principalSobMouse;
+	private int submenuSobMouse = -1;
+
+	boolean isAberto() {
+		return aberto;
+	}
+
+	AcaoPrincipal submenuAtivo() {
+		return submenuAtivo;
+	}
+
+	AcaoPrincipal principalSobMouse() {
+		return principalSobMouse;
+	}
+
+	int submenuSobMouse() {
+		return submenuSobMouse;
+	}
+
+	void abrir() {
+		aberto = true;
+		submenuAtivo = null;
+		principalSobMouse = null;
+		submenuSobMouse = -1;
+	}
+
+	void fechar() {
+		aberto = false;
+		submenuAtivo = null;
+		principalSobMouse = null;
+		submenuSobMouse = -1;
+	}
+
+	void limparHover() {
+		principalSobMouse = null;
+		submenuSobMouse = -1;
+	}
+
+	boolean clicar(int x, int y, int largura, int altura, int anchorX, int anchorY, Contexto contexto, Ouvinte ouvinte) {
+		if (!aberto) {
+			return false;
+		}
+		Contexto ctx = contexto == null ? Contexto.vazio() : contexto;
+		Layout layout = calcularLayout(largura, altura, anchorX, anchorY, ctx);
+		int indiceSub = layout.indiceSubmenu(x, y);
+		if (indiceSub >= 0) {
+			ItemSubmenu item = layout.submenus().get(indiceSub);
+			if (item.habilitado() && ouvinte != null) {
+				if (item.destino() != null) {
+					ouvinte.aoMover(item.destino());
+				} else if (item.atividade() != null) {
+					ouvinte.aoPorto(item.atividade());
+				}
+			}
+			fechar();
+			return true;
+		}
+		int indicePrincipal = layout.indicePrincipal(x, y);
+		if (indicePrincipal >= 0) {
+			ItemPrincipal item = layout.itens().get(indicePrincipal);
+			if (item.acao() == AcaoPrincipal.RASTREAR) {
+				if (item.habilitado() && ouvinte != null) {
+					ouvinte.aoRastrear();
+				}
+				fechar();
+			} else {
+				submenuAtivo = item.acao();
+				submenuSobMouse = -1;
+			}
+			return true;
+		}
+		if (layout.dentroDePainel(x, y)) {
+			return true;
+		}
+		fechar();
+		return true;
+	}
+
+	boolean moverMouse(int x, int y, int largura, int altura, int anchorX, int anchorY, Contexto contexto) {
+		if (!aberto) {
+			return false;
+		}
+		Contexto ctx = contexto == null ? Contexto.vazio() : contexto;
+		Layout layout = calcularLayout(largura, altura, anchorX, anchorY, ctx);
+		AcaoPrincipal principalAnterior = principalSobMouse;
+		AcaoPrincipal submenuAnterior = submenuAtivo;
+		int submenuIndiceAnterior = submenuSobMouse;
+
+		int indiceSub = layout.indiceSubmenu(x, y);
+		if (indiceSub >= 0 && submenuAtivo != null) {
+			submenuSobMouse = indiceSub;
+			principalSobMouse = submenuAtivo;
+		} else {
+			int indicePrincipal = layout.indicePrincipal(x, y);
+			submenuSobMouse = -1;
+			if (indicePrincipal >= 0) {
+				AcaoPrincipal acao = layout.itens().get(indicePrincipal).acao();
+				principalSobMouse = acao;
+				submenuAtivo = acao == AcaoPrincipal.MOVER || acao == AcaoPrincipal.PORTO ? acao : null;
+			} else {
+				principalSobMouse = null;
+				if (!layout.dentroDePainel(x, y)) {
+					submenuAtivo = null;
+				}
+			}
+		}
+		return principalAnterior != principalSobMouse || submenuAnterior != submenuAtivo
+				|| submenuIndiceAnterior != submenuSobMouse;
+	}
+
+	Layout calcularLayout(int largura, int altura, int anchorX, int anchorY, Contexto contexto) {
+		Contexto ctx = contexto == null ? Contexto.vazio() : contexto;
+		double alturaPrincipal = PADDING_PRINCIPAL * 2 + 3 * ALTURA_ITEM_PRINCIPAL + 2 * ESPACO_PRINCIPAL;
+		double larguraPainel = Math.max(1, largura);
+		double alturaPainel = Math.max(1, altura);
+		double x = anchorX + DISTANCIA_ANCORA;
+		if (x + LARGURA_PRINCIPAL > larguraPainel - MARGEM_TELA) {
+			x = anchorX - DISTANCIA_ANCORA - LARGURA_PRINCIPAL;
+		}
+		x = Math.max(MARGEM_TELA, Math.min(x, Math.max(MARGEM_TELA, larguraPainel - LARGURA_PRINCIPAL - MARGEM_TELA)));
+		double y = anchorY - alturaPrincipal / 2.0;
+		y = Math.max(MARGEM_TELA, Math.min(y, Math.max(MARGEM_TELA, alturaPainel - alturaPrincipal - MARGEM_TELA)));
+		Retangulo caixaPrincipal = new Retangulo(x, y, LARGURA_PRINCIPAL, alturaPrincipal);
+
+		List<ItemPrincipal> itens = new ArrayList<>(3);
+		itens.add(new ItemPrincipal(AcaoPrincipal.MOVER, "MOVER", "Escolher destino",
+				areaItem(x, y, 0, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir() && !ctx.destinos().isEmpty()));
+		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", "Rastrear Mercador / Pirata",
+				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+		itens.add(new ItemPrincipal(AcaoPrincipal.PORTO, "PORTO", "Ações do porto",
+				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+
+		if (submenuAtivo == null) {
+			return new Layout(caixaPrincipal, List.copyOf(itens), null, List.of(), null);
+		}
+
+		List<ItemSubmenu> submenus = new ArrayList<>();
+		if (submenuAtivo == AcaoPrincipal.MOVER) {
+			if (ctx.destinos().isEmpty()) {
+				submenus.add(new ItemSubmenu(null, null, "Sem destinos disponíveis", null, false));
+			} else {
+				for (OpcaoMover destino : ctx.destinos()) {
+					submenus.add(new ItemSubmenu(null, destino, destino.rotuloCompleto(), null, ctx.podeAgir()));
+				}
+			}
+		} else {
+			boolean habilitado = ctx.podeAgir() && ctx.emPorto();
+			for (DefinicaoPorto definicao : ACOES_PORTO) {
+				submenus.add(new ItemSubmenu(definicao.atividade(), null, definicao.rotulo(), null, habilitado));
+			}
+		}
+
+		double alturaSubmenu = PADDING_SUBMENU * 2 + submenus.size() * ALTURA_ITEM_SUBMENU
+				+ Math.max(0, submenus.size() - 1) * ESPACO_SUBMENU;
+		double larguraSub = LARGURA_SUBMENU;
+		double xSub = x + LARGURA_PRINCIPAL;
+		if (xSub + larguraSub > larguraPainel - MARGEM_TELA) {
+			xSub = x - larguraSub;
+		}
+		xSub = Math.max(MARGEM_TELA, Math.min(xSub, Math.max(MARGEM_TELA, larguraPainel - larguraSub - MARGEM_TELA)));
+		double yReferencia = y;
+		for (ItemPrincipal item : itens) {
+			if (item.acao() == submenuAtivo) {
+				yReferencia = item.area().y() - PADDING_SUBMENU;
+				break;
+			}
+		}
+		double ySub = Math.max(MARGEM_TELA,
+				Math.min(yReferencia, Math.max(MARGEM_TELA, alturaPainel - alturaSubmenu - MARGEM_TELA)));
+		Retangulo caixaSubmenu = new Retangulo(xSub, ySub, larguraSub, alturaSubmenu);
+		List<ItemSubmenu> submenusComArea = new ArrayList<>(submenus.size());
+		for (int i = 0; i < submenus.size(); i++) {
+			ItemSubmenu item = submenus.get(i);
+			Retangulo area = new Retangulo(xSub + PADDING_SUBMENU,
+					ySub + PADDING_SUBMENU + i * (ALTURA_ITEM_SUBMENU + ESPACO_SUBMENU),
+					larguraSub - PADDING_SUBMENU * 2, ALTURA_ITEM_SUBMENU);
+			submenusComArea.add(new ItemSubmenu(item.atividade(), item.destino(), item.rotulo(), area,
+					item.habilitado()));
+		}
+		return new Layout(caixaPrincipal, List.copyOf(itens), caixaSubmenu, List.copyOf(submenusComArea),
+				submenuAtivo);
+	}
+
+	private static Retangulo areaItem(double x, double y, int indice, double largura, double alturaItem) {
+		return new Retangulo(x + PADDING_PRINCIPAL,
+				y + PADDING_PRINCIPAL + indice * (alturaItem + ESPACO_PRINCIPAL),
+				largura - PADDING_PRINCIPAL * 2, alturaItem);
+	}
+
+	void desenhar(Graphics2D g2, int largura, int altura, int anchorX, int anchorY, Contexto contexto) {
+		if (!aberto) {
+			return;
+		}
+		Contexto ctx = contexto == null ? Contexto.vazio() : contexto;
+		Layout layout = calcularLayout(largura, altura, anchorX, anchorY, ctx);
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			aplicarHints(g);
+			desenharConexao(g, anchorX, anchorY, layout.caixaPrincipal());
+			desenharPainelPrincipal(g, layout, ctx);
+			if (layout.caixaSubmenu() != null) {
+				desenharSubmenu(g, layout);
+			}
+			desenharAviso(g, layout.caixaPrincipal(), ctx.aviso(), largura, altura);
+		} finally {
+			g.dispose();
+		}
+	}
+
+	private void desenharConexao(Graphics2D g, int anchorX, int anchorY, Retangulo caixa) {
+		g.setColor(new Color(242, 208, 138, 55));
+		g.fill(new Ellipse2D.Double(anchorX - 36, anchorY - 36, 72, 72));
+		g.setColor(new Color(242, 208, 138, 190));
+		g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+		g.draw(new Ellipse2D.Double(anchorX - 30, anchorY - 30, 60, 60));
+		boolean paraDireita = caixa.x() >= anchorX;
+		double alvoX = paraDireita ? caixa.x() : caixa.x() + caixa.largura();
+		double alvoY = Math.max(caixa.y() + 16, Math.min(anchorY, caixa.y() + caixa.altura() - 16));
+		Path2D.Double curva = new Path2D.Double();
+		curva.moveTo(anchorX, anchorY);
+		double controleX = (anchorX + alvoX) / 2.0;
+		curva.quadTo(controleX, anchorY + (alvoY - anchorY) * 0.15, alvoX, alvoY);
+		g.setColor(new Color(242, 208, 138, 135));
+		g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+		g.draw(curva);
+	}
+
+	private void desenharPainelPrincipal(Graphics2D g, Layout layout, Contexto ctx) {
+		desenharFundoPainel(g, layout.caixaPrincipal());
+		for (ItemPrincipal item : layout.itens()) {
+			desenharItemPrincipal(g, item, item.acao() == principalSobMouse || item.acao() == submenuAtivo);
+		}
+	}
+
+	private static void desenharFundoPainel(Graphics2D g, Retangulo caixa) {
+		RoundRectangle2D.Double forma = new RoundRectangle2D.Double(caixa.x(), caixa.y(), caixa.largura(),
+				caixa.altura(), 16, 16);
+		g.setColor(new Color(0, 0, 0, 110));
+		g.fill(new RoundRectangle2D.Double(caixa.x() + 3, caixa.y() + 4, caixa.largura(), caixa.altura(), 16, 16));
+		g.setColor(COR_PAINEL);
+		g.fill(forma);
+		g.setColor(COR_BORDA);
+		g.setStroke(new BasicStroke(2f));
+		g.draw(forma);
+		g.setColor(new Color(74, 50, 26, 210));
+		g.setStroke(new BasicStroke(1f));
+		g.draw(new RoundRectangle2D.Double(caixa.x() + 3, caixa.y() + 3, caixa.largura() - 6,
+				caixa.altura() - 6, 12, 12));
+	}
+
+	private void desenharItemPrincipal(Graphics2D g, ItemPrincipal item, boolean destacado) {
+		Retangulo area = item.area();
+		if (destacado) {
+			RoundRectangle2D.Double forma = new RoundRectangle2D.Double(area.x(), area.y(), area.largura(),
+					area.altura(), 12, 12);
+			g.setColor(COR_DESTAQUE);
+			g.fill(forma);
+			g.setColor(new Color(242, 208, 138, 170));
+			g.setStroke(new BasicStroke(1.4f));
+			g.draw(forma);
+		} else {
+			g.setColor(COR_ITEM_FUNDO);
+			g.fill(new RoundRectangle2D.Double(area.x(), area.y(), area.largura(), area.altura(), 12, 12));
+		}
+
+		double iconeX = area.x() + 31;
+		double iconeY = area.centroY();
+		double raio = 21;
+		Color corIcone = item.habilitado() ? COR_BORDA : COR_DESABILITADO;
+		g.setColor(destacado ? COR_ICONE_FUNDO_HOVER : COR_ICONE_FUNDO);
+		g.fill(new Ellipse2D.Double(iconeX - raio, iconeY - raio, raio * 2, raio * 2));
+		g.setColor(corIcone);
+		g.setStroke(new BasicStroke(2f));
+		g.draw(new Ellipse2D.Double(iconeX - raio, iconeY - raio, raio * 2, raio * 2));
+		desenharIconePrincipal(g, item.acao(), iconeX, iconeY, raio * 0.62, corIcone);
+
+		double textoX = area.x() + 62;
+		int larguraTexto = (int) Math.max(10, area.largura() - 68);
+		Font fonteTitulo = new Font(Font.SANS_SERIF, Font.BOLD, 15);
+		g.setFont(fonteTitulo);
+		FontMetrics fmTitulo = g.getFontMetrics();
+		g.setColor(item.habilitado() ? COR_TEXTO : COR_DESABILITADO);
+		g.drawString(limitar(g, item.titulo(), larguraTexto), (float) textoX,
+				(float) (area.centroY() - 4));
+		Font fonteSubtitulo = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
+		g.setFont(fonteSubtitulo);
+		g.setColor(item.habilitado() ? COR_TEXTO_SECUNDARIO : COR_DESABILITADO);
+		g.drawString(limitar(g, item.subtitulo(), larguraTexto), (float) textoX,
+				(float) (area.centroY() + fmTitulo.getAscent() * 0.2 + 12));
+		if (item.acao() != AcaoPrincipal.RASTREAR) {
+			g.setColor(new Color(242, 208, 138, 200));
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+			g.drawString("›", (float) (area.x() + area.largura() - 17), (float) (area.centroY() + 5));
+		}
+	}
+
+	private void desenharSubmenu(Graphics2D g, Layout layout) {
+		desenharFundoPainel(g, layout.caixaSubmenu());
+		boolean porto = layout.submenu() == AcaoPrincipal.PORTO;
+		for (int i = 0; i < layout.submenus().size(); i++) {
+			ItemSubmenu item = layout.submenus().get(i);
+			Retangulo area = item.area();
+			boolean sobMouse = i == submenuSobMouse;
+			if (sobMouse && item.habilitado()) {
+				RoundRectangle2D.Double forma = new RoundRectangle2D.Double(area.x(), area.y(), area.largura(),
+						area.altura(), 10, 10);
+				g.setColor(COR_DESTAQUE);
+				g.fill(forma);
+				g.setColor(new Color(242, 208, 138, 180));
+				g.setStroke(new BasicStroke(1.2f));
+				g.draw(forma);
+			} else {
+				g.setColor(new Color(255, 255, 255, 10));
+				g.fill(new RoundRectangle2D.Double(area.x(), area.y(), area.largura(), area.altura(), 10, 10));
+			}
+			Color corTexto = item.habilitado() ? (sobMouse ? Color.WHITE : COR_TEXTO) : COR_DESABILITADO;
+			if (porto) {
+				int indiceIcone = localizarIconePorto(item.atividade());
+				desenharIconePorto(g, indiceIcone, area.x() + 22, area.centroY(), 9,
+						item.habilitado() ? COR_BORDA : COR_DESABILITADO);
+				g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+				g.setColor(corTexto);
+				g.drawString(limitar(g, item.rotulo(), (int) (area.largura() - 48)),
+						(float) (area.x() + 42), (float) (area.centroY() + 4));
+			} else {
+				g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+				g.setColor(item.habilitado() ? COR_BORDA : COR_DESABILITADO);
+				g.drawString("→", (float) (area.x() + 10), (float) (area.centroY() + 5));
+				g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+				g.setColor(corTexto);
+				g.drawString(limitar(g, item.rotulo(), (int) (area.largura() - 38)),
+						(float) (area.x() + 32), (float) (area.centroY() + 5));
+			}
+		}
+	}
+
+	private static int localizarIconePorto(String atividade) {
+		for (DefinicaoPorto definicao : ACOES_PORTO) {
+			if (definicao.atividade().equals(atividade)) {
+				return definicao.icone();
+			}
+		}
+		return 0;
+	}
+
+	private void desenharAviso(Graphics2D g, Retangulo caixaPrincipal, String aviso, int largura, int altura) {
+		if (aviso == null || aviso.isBlank()) {
+			return;
+		}
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+		FontMetrics fm = g.getFontMetrics();
+		double larguraAviso = fm.stringWidth(aviso) + 20;
+		double alturaAviso = 24;
+		double x = caixaPrincipal.x() + (caixaPrincipal.largura() - larguraAviso) / 2.0;
+		x = Math.max(MARGEM_TELA, Math.min(x, Math.max(MARGEM_TELA, largura - larguraAviso - MARGEM_TELA)));
+		double y = caixaPrincipal.y() + caixaPrincipal.altura() + 6;
+		if (y + alturaAviso > altura - MARGEM_TELA) {
+			y = caixaPrincipal.y() - alturaAviso - 6;
+		}
+		RoundRectangle2D.Double forma = new RoundRectangle2D.Double(x, y, larguraAviso, alturaAviso, 12, 12);
+		g.setColor(new Color(8, 20, 32, 225));
+		g.fill(forma);
+		g.setColor(new Color(242, 208, 138, 190));
+		g.setStroke(new BasicStroke(1.2f));
+		g.draw(forma);
+		g.setColor(COR_BORDA);
+		g.drawString(aviso, (float) (x + 10), (float) (y + fm.getAscent() + (alturaAviso - fm.getHeight()) / 2.0));
+	}
+
+	private static String limitar(Graphics2D g, String texto, int larguraMax) {
+		String valor = texto == null ? "" : texto;
+		FontMetrics fm = g.getFontMetrics();
+		if (fm.stringWidth(valor) <= larguraMax) {
+			return valor;
+		}
+		String sufixo = "...";
+		while (valor.length() > 3 && fm.stringWidth(valor + sufixo) > larguraMax) {
+			valor = valor.substring(0, valor.length() - 1);
+		}
+		return valor.trim() + sufixo;
+	}
+
+	private static void desenharIconePrincipal(Graphics2D g2, AcaoPrincipal acao, double cx, double cy, double r,
+			Color cor) {
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			aplicarHints(g);
+			g.setColor(cor);
+			g.setStroke(new BasicStroke((float) Math.max(1.5, r * 0.22), BasicStroke.CAP_ROUND,
+					BasicStroke.JOIN_ROUND));
+			switch (acao) {
+			case MOVER -> {
+				g.draw(new Ellipse2D.Double(cx - r * 0.88, cy - r * 0.88, r * 1.76, r * 1.76));
+				Path2D.Double estrela = new Path2D.Double();
+				estrela.moveTo(cx, cy - r);
+				estrela.lineTo(cx + r * 0.22, cy - r * 0.22);
+				estrela.lineTo(cx + r, cy);
+				estrela.lineTo(cx + r * 0.22, cy + r * 0.22);
+				estrela.lineTo(cx, cy + r);
+				estrela.lineTo(cx - r * 0.22, cy + r * 0.22);
+				estrela.lineTo(cx - r, cy);
+				estrela.lineTo(cx - r * 0.22, cy - r * 0.22);
+				estrela.closePath();
+				g.draw(estrela);
+				g.fill(new Ellipse2D.Double(cx - r * 0.16, cy - r * 0.16, r * 0.32, r * 0.32));
+			}
+			case RASTREAR -> {
+				double lente = r * 0.46;
+				g.draw(new Ellipse2D.Double(cx - r * 0.5 - lente, cy - lente + r * 0.1, lente * 2, lente * 2));
+				g.draw(new Ellipse2D.Double(cx + r * 0.5 - lente, cy - lente + r * 0.1, lente * 2, lente * 2));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r * 0.12, cy - r * 0.05, cx + r * 0.12,
+						cy - r * 0.05));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r * 0.28, cy + r * 0.52, cx - r * 0.46,
+						cy + r * 0.95));
+				g.draw(new java.awt.geom.Line2D.Double(cx + r * 0.28, cy + r * 0.52, cx + r * 0.46,
+						cy + r * 0.95));
+			}
+			case PORTO -> {
+				g.draw(new Ellipse2D.Double(cx - r * 0.24, cy - r * 1.02, r * 0.48, r * 0.48));
+				g.draw(new java.awt.geom.Line2D.Double(cx, cy - r * 0.54, cx, cy + r * 0.95));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r * 0.5, cy - r * 0.2, cx + r * 0.5, cy - r * 0.2));
+				Path2D.Double arco = new Path2D.Double();
+				arco.moveTo(cx - r * 0.75, cy + r * 0.28);
+				arco.quadTo(cx - r * 0.62, cy + r * 0.98, cx, cy + r * 0.98);
+				arco.quadTo(cx + r * 0.62, cy + r * 0.98, cx + r * 0.75, cy + r * 0.28);
+				g.draw(arco);
+			}
+			}
+		} finally {
+			g.dispose();
+		}
+	}
+
+	private static void desenharIconePorto(Graphics2D g2, int tipo, double cx, double cy, double r, Color cor) {
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			aplicarHints(g);
+			g.setColor(cor);
+			g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			switch (tipo) {
+			case 0 -> {
+				g.draw(new RoundRectangle2D.Double(cx - r, cy - r * 0.8, r * 2, r * 1.6, 3, 3));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r * 0.3, cy - r * 0.8, cx - r * 0.3,
+						cy + r * 0.8));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r, cy, cx + r, cy));
+			}
+			case 1 -> {
+				g.draw(new Ellipse2D.Double(cx - r * 0.8, cy - r * 0.3, r * 1.6, r * 1.4));
+				Path2D.Double topo = new Path2D.Double();
+				topo.moveTo(cx - r * 0.35, cy - r * 0.4);
+				topo.lineTo(cx, cy - r);
+				topo.lineTo(cx + r * 0.35, cy - r * 0.4);
+				g.draw(topo);
+			}
+			case 2 -> {
+				Path2D.Double casco = new Path2D.Double();
+				casco.moveTo(cx - r, cy + r * 0.15);
+				casco.lineTo(cx + r, cy + r * 0.15);
+				casco.lineTo(cx + r * 0.65, cy + r * 0.75);
+				casco.lineTo(cx - r * 0.65, cy + r * 0.75);
+				casco.closePath();
+				g.draw(casco);
+				g.draw(new java.awt.geom.Line2D.Double(cx, cy + r * 0.15, cx, cy - r));
+				Path2D.Double vela = new Path2D.Double();
+				vela.moveTo(cx + r * 0.08, cy - r * 0.9);
+				vela.lineTo(cx + r * 0.75, cy - r * 0.1);
+				vela.lineTo(cx + r * 0.08, cy - r * 0.1);
+				g.draw(vela);
+			}
+			case 3 -> {
+				g.draw(new Ellipse2D.Double(cx - r * 0.75, cy - r * 0.8, r * 0.62, r * 0.62));
+				g.draw(new Ellipse2D.Double(cx + r * 0.13, cy - r * 0.8, r * 0.62, r * 0.62));
+				Path2D.Double ombros = new Path2D.Double();
+				ombros.moveTo(cx - r, cy + r * 0.85);
+				ombros.quadTo(cx - r * 0.72, cy + r * 0.1, cx - r * 0.44, cy + r * 0.85);
+				g.draw(ombros);
+				Path2D.Double ombros2 = new Path2D.Double();
+				ombros2.moveTo(cx - r * 0.1, cy + r * 0.85);
+				ombros2.quadTo(cx + r * 0.18, cy + r * 0.1, cx + r * 0.46, cy + r * 0.85);
+				g.draw(ombros2);
+			}
+			case 4 -> {
+				g.draw(new RoundRectangle2D.Double(cx - r * 0.8, cy - r * 0.9, r * 1.6, r * 1.8, 4, 4));
+				for (int i = -1; i <= 1; i++) {
+					g.draw(new java.awt.geom.Line2D.Double(cx - r * 0.4, cy + i * r * 0.42, cx + r * 0.4,
+							cy + i * r * 0.42));
+				}
+			}
+			case 5 -> {
+				g.draw(new RoundRectangle2D.Double(cx - r, cy - r * 0.75, r * 2, r * 1.5, 2, 2));
+				Path2D.Double dobra = new Path2D.Double();
+				dobra.moveTo(cx - r, cy - r * 0.7);
+				dobra.lineTo(cx, cy + r * 0.15);
+				dobra.lineTo(cx + r, cy - r * 0.7);
+				g.draw(dobra);
+			}
+			default -> {
+				g.draw(new RoundRectangle2D.Double(cx - r, cy - r * 0.55, r * 2, r * 1.3, 3, 3));
+				g.draw(new java.awt.geom.Line2D.Double(cx - r, cy - r * 0.1, cx + r, cy - r * 0.1));
+				g.fill(new Ellipse2D.Double(cx - r * 0.2, cy - r * 0.15, r * 0.4, r * 0.4));
+			}
+			}
+		} finally {
+			g.dispose();
+		}
+	}
+
+	private static void aplicarHints(Graphics2D g) {
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+	}
+}

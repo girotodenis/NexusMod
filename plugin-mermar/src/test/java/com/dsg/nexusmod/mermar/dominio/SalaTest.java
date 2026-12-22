@@ -40,6 +40,22 @@ class SalaTest {
 	}
 
 	@Test
+	void participanteAutomaticoEntraProntoConectadoEPermiteInicio() {
+		Sala sala = sala(2, 2);
+		sala.definirConectado("J1", true);
+
+		MembroSala automatico = sala.entrarAutomatico("Jogador 2 (automático)", "J2", "token-auto");
+
+		assertEquals("J2", automatico.id());
+		assertTrue(automatico.pronto());
+		assertTrue(automatico.conectado());
+		assertFalse(automatico.anfitriao());
+		SalaSnapshot snapshot = sala.iniciar("J1");
+		assertEquals(Sala.Estado.INICIADA, snapshot.estado());
+		assertEquals(2, snapshot.participantes().size());
+	}
+
+	@Test
 	void recusaEntradaAcimaDoMaximoEDepoisDoInicio() {
 		Sala sala = sala(2, 2);
 		sala.definirConectado("J1", true);

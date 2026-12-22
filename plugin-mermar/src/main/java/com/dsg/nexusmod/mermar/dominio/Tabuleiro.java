@@ -50,6 +50,7 @@ public final class Tabuleiro {
 	private final Map<String, Map<Nacao, Integer>> recompensasPorJogador;
 	private final Map<String, Integer> reservas;
 	private final boolean placeholder;
+	private final Catalogo catalogo;
 	private final MapaCatalogo mapaCatalogo;
 	private final List<Ficha> fichasRecompensa;
 	private final boolean trilhaRecompensasPlaceholder;
@@ -138,6 +139,7 @@ public final class Tabuleiro {
 
 		this.zonas = List.copyOf(zonasConstruidas);
 		this.zonaPorId = Collections.unmodifiableMap(mapaZonas);
+		this.catalogo = preparacao.catalogo();
 		this.mapaCatalogo = catalogoMapa;
 		if (mapaOficial) {
 			configurarDirecoesOficiais();
@@ -146,6 +148,8 @@ public final class Tabuleiro {
 		}
 		this.portoPorId = mapaPortos;
 		this.portoPorZona = mapaPortosPorZona;
+		// Regra do plugin-mermar: os tokens de demanda são sempre públicos.
+		this.demandasReveladas.addAll(mapaPortos.keySet());
 		this.mercadorPorZona = new LinkedHashMap<>(preparacao.mercadorPorZona());
 		this.aleatoriedade = preparacao.aleatoriedade();
 		this.missoesReveladas = List.copyOf(preparacao.missoesReveladas());
@@ -208,9 +212,32 @@ public final class Tabuleiro {
 					direcoes.put(cardinal, adjacencia.zonaVizinha());
 				}
 			}
+			// Fronteiras diagonais cobrem as direções cardeais quando não há
+			// borda exata naquele sentido, pois as cartas de evento usam N/L/S/O.
+			for (AdjacenciaMapa adjacencia : zona.adjacencias()) {
+				if (direcaoCardinal(adjacencia.direcao()) != null) {
+					continue;
+				}
+				for (Direcao projecao : direcoesProjetadas(adjacencia.direcao())) {
+					direcoes.putIfAbsent(projecao, adjacencia.zonaVizinha());
+				}
+			}
 			direcoesMapaPorZona.put(zona.id(), direcoesMapa);
 			direcoesPorZona.put(zona.id(), direcoes);
 		}
+	}
+
+	private static List<Direcao> direcoesProjetadas(DirecaoMapa direcao) {
+		if (direcao == null) {
+			return List.of();
+		}
+		return switch (direcao) {
+			case NORDESTE -> List.of(Direcao.NORTE, Direcao.LESTE);
+			case SUDESTE -> List.of(Direcao.SUL, Direcao.LESTE);
+			case SUDOESTE -> List.of(Direcao.SUL, Direcao.OESTE);
+			case NOROESTE -> List.of(Direcao.NORTE, Direcao.OESTE);
+			default -> List.of();
+		};
 	}
 
 	private static Direcao direcaoCardinal(DirecaoMapa direcao) {
@@ -307,7 +334,16 @@ public final class Tabuleiro {
 					.put("nacionalidade", nacaoDaZona(zona.id()).name())
 					.put("placeholder", zona.placeholder());
 			if (zonaCatalogo != null) {
-				zonaJson.put("efeitoLocal", zonaCatalogo.efeitoLocal())
+				if (zonaCatalogo.possuiLayout()) {
+					zonaJson.put("x", BigDecimal.valueOf(zonaCatalogo.posicaoX()))
+							.put("y", BigDecimal.valueOf(zonaCatalogo.posicaoY()));
+				}
+				if (zonaCatalogo.possuiLayoutPorto()) {
+					zonaJson.put("portoX", BigDecimal.valueOf(zonaCatalogo.portoX()))
+							.put("portoY", BigDecimal.valueOf(zonaCatalogo.portoY()));
+				}
+				zonaJson.put("transparencia", BigDecimal.valueOf(zonaCatalogo.transparencia()))
+						.put("efeitoLocal", zonaCatalogo.efeitoLocal())
 						.put("efeitoConfirmado", zonaCatalogo.efeitoConfirmado());
 			}
 			zonasJson.add(zonaJson.build());
@@ -324,7 +360,8 @@ public final class Tabuleiro {
 					.put("nacionalidade", porto.nacao().name())
 					.put("nacao", porto.nacao().name())
 					.put("placeholder", porto.placeholder())
-					.put("demanda", fichaOcultaOuRevelada(porto.demanda(), demandaRevelada))
+					.put("demanda", fichaOcultaOuRevelada(porto.demanda(), demandaRevelada,
+							mercadoriaDaDemanda(porto.demanda())))
 					.put("modificacao", modificacaoOcultaOuRevelada(porto, modificacaoRevelada));
 			portosJson.add(portoJson.build());
 		}
@@ -434,7 +471,11 @@ public final class Tabuleiro {
 		return builder.build();
 	}
 
-	private static JsonObject fichaOcultaOuRevelada(Ficha ficha, boolean revelada) {
+	private String mercadoriaDaDemanda(Ficha ficha) {
+		return ficha == null ? "" : catalogo.mercadoriaDaFicha(ficha.id()).orElse("");
+	}
+
+	private static JsonObject fichaOcultaOuRevelada(Ficha ficha, boolean revelada, String mercadoria) {
 		JsonObject.Builder builder = JsonObject.builder()
 				.put("viradaParaBaixo", !revelada)
 				.put("revelada", revelada);
@@ -442,6 +483,7 @@ public final class Tabuleiro {
 			builder.put("id", ficha.id())
 					.put("tipo", ficha.tipo().name())
 					.put("descricao", ficha.descricao())
+					.put("mercadoria", mercadoria == null ? "" : mercadoria)
 					.put("placeholder", ficha.placeholder());
 		}
 		return builder.build();
@@ -509,11 +551,11 @@ public final class Tabuleiro {
 		return modificacoesReveladas.contains(portoId);
 	}
 
-	/** Troca a ficha de demanda do porto; a nova ficha começa virada para baixo. */
+	/** Troca a ficha de demanda do porto; a ficha reposta entra sempre virada para cima (pública). */
 	public synchronized void substituirDemanda(String portoId, Ficha novaDemanda) {
 		Porto porto = exigirPorto(portoId);
 		substituirPorto(porto, porto.comDemanda(novaDemanda));
-		demandasReveladas.remove(portoId);
+		demandasReveladas.add(portoId);
 	}
 
 	private void substituirPorto(Porto antigo, Porto novo) {

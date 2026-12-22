@@ -2,8 +2,11 @@
 <!--
   Catálogo provisório da Fase 02.
   As quantidades oficiais vêm do manual (p. 2). Nenhum teor de ficha foi
-  incorporado; cada família contém um exemplo placeholder e o Catalogo gera os
-  itens faltantes como placeholders identificados.
+  incorporado como conferido; cada família contém um exemplo placeholder e o
+  Catalogo gera os itens faltantes como placeholders identificados.
+  As 24 fichas de DEMANDA foram classificadas por mercadoria a partir dos
+  tokens de carga de carga.jpeg e das 8 mercadorias de carga.md (3 cópias de
+  cada uma), mantendo data-placeholder="true" até a conferência oficial.
   Observação: as 16 modificações e 12 armas especiais constam na família de
   cartas (cartas.xml); TipoFicha mantém esses valores para as fichas de porto
   das fases seguintes, sem duplicar a contagem oficial.
@@ -14,8 +17,101 @@
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
 	<familia tipo="DEMANDA" quantidade-oficial="24" data-placeholder="true">
-		<item id="FICHA-DEMANDA-PLACEHOLDER-01" data-placeholder="true">
-			<descricao>[placeholder] Ficha de demanda pendente de confirmação</descricao>
+		<item id="FICHA-DEMANDA-01" data-placeholder="true">
+			<descricao>Demanda de comida</descricao>
+			<mercadoria>COMIDA</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-02" data-placeholder="true">
+			<descricao>Demanda de comida</descricao>
+			<mercadoria>COMIDA</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-03" data-placeholder="true">
+			<descricao>Demanda de comida</descricao>
+			<mercadoria>COMIDA</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-04" data-placeholder="true">
+			<descricao>Demanda de especiarias</descricao>
+			<mercadoria>ESPECIARIAS</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-05" data-placeholder="true">
+			<descricao>Demanda de especiarias</descricao>
+			<mercadoria>ESPECIARIAS</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-06" data-placeholder="true">
+			<descricao>Demanda de especiarias</descricao>
+			<mercadoria>ESPECIARIAS</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-07" data-placeholder="true">
+			<descricao>Demanda de tecidos</descricao>
+			<mercadoria>TECIDOS</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-08" data-placeholder="true">
+			<descricao>Demanda de tecidos</descricao>
+			<mercadoria>TECIDOS</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-09" data-placeholder="true">
+			<descricao>Demanda de tecidos</descricao>
+			<mercadoria>TECIDOS</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-10" data-placeholder="true">
+			<descricao>Demanda de rum</descricao>
+			<mercadoria>RUM</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-11" data-placeholder="true">
+			<descricao>Demanda de rum</descricao>
+			<mercadoria>RUM</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-12" data-placeholder="true">
+			<descricao>Demanda de rum</descricao>
+			<mercadoria>RUM</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-13" data-placeholder="true">
+			<descricao>Demanda de tabaco</descricao>
+			<mercadoria>TABACO</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-14" data-placeholder="true">
+			<descricao>Demanda de tabaco</descricao>
+			<mercadoria>TABACO</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-15" data-placeholder="true">
+			<descricao>Demanda de tabaco</descricao>
+			<mercadoria>TABACO</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-16" data-placeholder="true">
+			<descricao>Demanda de cacau</descricao>
+			<mercadoria>CACAU</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-17" data-placeholder="true">
+			<descricao>Demanda de cacau</descricao>
+			<mercadoria>CACAU</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-18" data-placeholder="true">
+			<descricao>Demanda de cacau</descricao>
+			<mercadoria>CACAU</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-19" data-placeholder="true">
+			<descricao>Demanda de madeira</descricao>
+			<mercadoria>MADEIRA</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-20" data-placeholder="true">
+			<descricao>Demanda de madeira</descricao>
+			<mercadoria>MADEIRA</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-21" data-placeholder="true">
+			<descricao>Demanda de madeira</descricao>
+			<mercadoria>MADEIRA</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-22" data-placeholder="true">
+			<descricao>Demanda de açúcar</descricao>
+			<mercadoria>ACUCAR</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-23" data-placeholder="true">
+			<descricao>Demanda de açúcar</descricao>
+			<mercadoria>ACUCAR</mercadoria>
+		</item>
+		<item id="FICHA-DEMANDA-24" data-placeholder="true">
+			<descricao>Demanda de açúcar</descricao>
+			<mercadoria>ACUCAR</mercadoria>
 		</item>
 	</familia>
 	<familia tipo="MERCADOR" quantidade-oficial="17" data-placeholder="true">

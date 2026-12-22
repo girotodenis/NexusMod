@@ -1857,6 +1857,13 @@ public final class Partida {
 			}
 			escolhidos.add(item);
 		}
+		int capacidadeCarga = capacidadeDeCarga(jogadorId);
+		int cargaAtual = cargaDe(jogadorId).size();
+		if (cargaAtual + escolhidos.size() > capacidadeCarga) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMPRA_INVALIDA,
+					"Carga selecionada excede a capacidade do navio: " + (cargaAtual + escolhidos.size())
+							+ " de " + capacidadeCarga + " (já a bordo: " + cargaAtual + ")");
+		}
 		Map<String, Integer> quantidadeOferta = new LinkedHashMap<>();
 		for (AcaoPorto.ItemOferta item : oferta) {
 			quantidadeOferta.merge(item.mercadoria(), 1, Integer::sum);

@@ -100,18 +100,19 @@ class PartidaVisaoTest {
 		assertEquals(17, publicaJ1.paraJson().getArray("zonas").map(JsonArray::size).orElse(0));
 		assertEquals(16, publicaJ1.paraJson().getArray("portos").map(JsonArray::size).orElse(0));
 		assertEquals(2, publicaJ1.paraJson().getArray("navios").map(JsonArray::size).orElse(0));
-		assertTrue(publicaJ1.paraJson().getBoolean("mapaPlaceholder").orElse(false));
-		assertTrue(publicaJ1.paraJson().getString("avisoMapa").orElse("").contains("MAPA PLACEHOLDER"));
+		assertFalse(publicaJ1.paraJson().getBoolean("mapaPlaceholder").orElse(true));
+		assertEquals("", publicaJ1.paraJson().getString("avisoMapa").orElse("x"));
 
-		String demandaOculta = preparacao.demandaPorPorto().get("P02").id();
+		String demandaPublica = preparacao.demandaPorPorto().get("P02").id();
 		String modificacaoOculta = preparacao.modificacaoPorPorto().get("P02").id();
 		String cartaGloriaJ1 = preparacao.cartasGloria("J1").get(0).id();
 		String cartaGloriaJ2 = preparacao.cartasGloria("J2").get(0).id();
 		for (String segredo : List.of("CARGA_SECRETA_A", "MISSAO_SECRETA_A", "RUMOR_SECRETO_A",
 				"SEGREDO_RECURSO_A", "SEGREDO_RECURSO_B", "MENSAGEM_SO_J1", "MENSAGEM_SO_J2", "12345",
-				demandaOculta, modificacaoOculta, cartaGloriaJ1, cartaGloriaJ2)) {
+				modificacaoOculta, cartaGloriaJ1, cartaGloriaJ2)) {
 			assertFalse(publicaTexto.contains(segredo), "visão pública vazou: " + segredo);
 		}
+		assertTrue(publicaTexto.contains(demandaPublica), "demanda é sempre pública");
 
 		JsonObject eventos = publicaJ1.paraJson().getArray("eventos").orElseThrow().values().stream()
 				.filter(JsonObject.class::isInstance).map(JsonObject.class::cast)
@@ -155,7 +156,7 @@ class PartidaVisaoTest {
 		String demandaP01 = preparacao.demandaPorPorto().get("P01").id();
 
 		JsonObject publicaInicial = partida.visaoPublicaPara("J1").paraJson();
-		assertFalse(publicaInicial.toString().contains(demandaP01));
+		assertTrue(publicaInicial.toString().contains(demandaP01), "demanda é sempre pública");
 		assertEquals("PORTO", navioDe(publicaInicial, "J1").getObject("posicao")
 				.flatMap(posicao -> posicao.getString("local")).orElse(""));
 		assertTrue(navioDe(publicaInicial, "J1").getObject("posicao")
@@ -185,13 +186,16 @@ class PartidaVisaoTest {
 		assertEquals(RegraJogoException.COMANDO_INVALIDO, portoInvalido.codigo());
 		assertThrows(RegraJogoException.class, () -> partida.registrarMovimento("J2", "Z99", ""));
 
-		assertFalse(partida.visaoPublicaPara("J1").paraJson().toString().contains(demandaP01));
+		JsonObject publicaDemanda = partida.visaoPublicaPara("J1").paraJson();
+		assertTrue(publicaDemanda.toString().contains(demandaP01), "demanda é sempre pública");
+		assertEquals(demandaP01, portoDe(publicaDemanda, "P01").getObject("demanda")
+				.flatMap(demanda -> demanda.getString("id")).orElse(""));
+		assertFalse(portoDe(publicaDemanda, "P01").getObject("demanda")
+				.flatMap(demanda -> demanda.getBoolean("viradaParaBaixo")).orElse(true));
 		partida.revelarDemanda("P01");
 		JsonObject publicaRevelada = partida.visaoPublicaPara("J1").paraJson();
 		assertEquals(demandaP01, portoDe(publicaRevelada, "P01").getObject("demanda")
 				.flatMap(demanda -> demanda.getString("id")).orElse(""));
-		assertFalse(portoDe(publicaRevelada, "P01").getObject("demanda")
-				.flatMap(demanda -> demanda.getBoolean("viradaParaBaixo")).orElse(true));
 
 		partida.revelarModificacao("P01");
 		JsonObject publicaModificada = partida.visaoPublicaPara("J2").paraJson();

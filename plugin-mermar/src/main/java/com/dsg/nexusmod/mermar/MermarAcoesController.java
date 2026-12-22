@@ -53,6 +53,7 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 	@OnInit
 	public void onInit() {
 		estado.definirPainelAcoesVisivel(true);
+		estado.registrarAcoesPanel(acoesPanel);
 		iniciarOuvinte();
 		aplicarCache();
 	}
@@ -60,6 +61,7 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 	@OnChange
 	public void onChange() {
 		estado.definirPainelAcoesVisivel(true);
+		estado.registrarAcoesPanel(acoesPanel);
 		iniciarOuvinte();
 		aplicarCache();
 	}
@@ -67,12 +69,14 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 	@OnHide
 	public void onHide() {
 		estado.definirPainelAcoesVisivel(false);
+		estado.removerAcoesPanel(acoesPanel);
 		pararOuvinte();
 	}
 
 	@OnDispose
 	public void onDispose() {
 		estado.definirPainelAcoesVisivel(false);
+		estado.removerAcoesPanel(acoesPanel);
 		pararOuvinte();
 	}
 

@@ -62,9 +62,9 @@ class MermarAcoesControllerTest {
 
 		controller.onInit();
 		assertTrue(estado.painelAcoesVisivel());
-		JButton escuna = botao(acoes, "Escolher Escuna");
-		assertTrue(escuna != null && escuna.isEnabled(), "cache deve habilitar escolha pendente");
-		assertTrue(acoes.textoBarco().contains("pendente"));
+		JButton escuna = botao(acoes, "Escuna");
+		assertTrue(escuna != null && escuna.isEnabled(), "cache deve habilitar escolha pendente no card");
+		assertTrue(acoes.cartasJogador().escolhaNavioVisivel());
 
 		controller.onChange();
 		controller.onHide();
@@ -76,6 +76,7 @@ class MermarAcoesControllerTest {
 
 		controller.onInit();
 		assertFalse(escuna.isEnabled(), "estado revelado desabilita escolha");
+		assertFalse(acoes.cartasJogador().escolhaNavioVisivel());
 		controller.onDispose();
 		controller.onDispose();
 		assertFalse(estado.painelAcoesVisivel());

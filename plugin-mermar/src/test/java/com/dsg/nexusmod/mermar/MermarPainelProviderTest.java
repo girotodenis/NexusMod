@@ -14,11 +14,11 @@ import com.dsg.nexusmod.ui.SidePanelMode;
 class MermarPainelProviderTest {
 
 	@Test
-	void expoeAcoesDockedEInformacoesOverlay() {
+	void expoeApenasAcoesDockedComAbasJogadorEPartida() {
 		MermarPainelProvider provider = new MermarPainelProvider();
 		List<SidePanelDefinition> paineis = provider.sidePanels();
 
-		assertEquals(2, paineis.size());
+		assertEquals(1, paineis.size());
 
 		SidePanelDefinition acoes = paineis.stream()
 				.filter(p -> MermarPaineis.ACOES.equals(p.id())).findFirst().orElseThrow();
@@ -30,13 +30,5 @@ class MermarPainelProviderTest {
 		assertTrue(acoes.collapsible());
 		assertInstanceOf(MermarAcoesController.class, acoes.create());
 
-		SidePanelDefinition informacoes = paineis.stream()
-				.filter(p -> MermarPaineis.INFORMACOES.equals(p.id())).findFirst().orElseThrow();
-		assertEquals("Informações da partida", informacoes.title());
-		assertEquals(SidePanelMode.OVERLAY, informacoes.mode());
-		assertEquals(420, informacoes.preferredWidth());
-		assertEquals(320, informacoes.minWidth());
-		assertEquals(20, informacoes.order());
-		assertInstanceOf(MermarInformacoesController.class, informacoes.create());
 	}
 }

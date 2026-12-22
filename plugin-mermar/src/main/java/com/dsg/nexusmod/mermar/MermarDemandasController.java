@@ -17,30 +17,32 @@ import com.dsg.nexusmod.ui.lifecycle.OnHide;
 import com.dsg.nexusmod.ui.lifecycle.OnInit;
 
 /**
- * Controller do painel lateral flutuante de informações da partida (OVERLAY),
- * envolvendo o {@link InformacoesPanel} e reaplicando a última visão autorizada.
+ * Controller da tela de menu "Demanda": hospeda o {@link DemandasPanel} e o
+ * mantém sincronizado com a visão pública da partida em cache.
  */
-final class MermarInformacoesController implements ControllerContent<JPanel> {
+final class MermarDemandasController implements ControllerContent<JPanel> {
 
 	private final MermarEstadoJogo estado;
-	private final InformacoesPanel informacoesPanel;
+	private final DemandasPanel demandasPanel;
 	private final JPanel panel = new JPanel(new BorderLayout());
 	private BarramentoRede.Ouvinte ouvinte;
 	private boolean ouvindo;
 
-	MermarInformacoesController() {
+	MermarDemandasController() {
 		this(new MermarEstadoJogo(Catalogo.carregar()));
 	}
 
-	MermarInformacoesController(MermarEstadoJogo estado) {
-		this(estado, new InformacoesPanel());
+	MermarDemandasController(MermarEstadoJogo estado) {
+		this(estado, new DemandasPanel(estado.catalogo()));
 	}
 
-	MermarInformacoesController(MermarEstadoJogo estado, InformacoesPanel informacoesPanel) {
+	MermarDemandasController(MermarEstadoJogo estado, DemandasPanel demandasPanel) {
 		this.estado = estado;
-		this.informacoesPanel = informacoesPanel;
-		JScrollPane rolagem = new JScrollPane(informacoesPanel);
+		this.demandasPanel = demandasPanel;
+		JScrollPane rolagem = new JScrollPane(demandasPanel);
 		rolagem.setBorder(null);
+		rolagem.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		rolagem.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
 		rolagem.getVerticalScrollBar().setUnitIncrement(16);
 		panel.add(rolagem, BorderLayout.CENTER);
 	}
@@ -50,33 +52,29 @@ final class MermarInformacoesController implements ControllerContent<JPanel> {
 		return panel;
 	}
 
-	InformacoesPanel informacoesPanel() {
-		return informacoesPanel;
+	DemandasPanel demandasPanel() {
+		return demandasPanel;
 	}
 
 	@OnInit
 	public void onInit() {
-		estado.definirPainelInformacoesVisivel(true);
 		iniciarOuvinte();
 		aplicarCache();
 	}
 
 	@OnChange
 	public void onChange() {
-		estado.definirPainelInformacoesVisivel(true);
 		iniciarOuvinte();
 		aplicarCache();
 	}
 
 	@OnHide
 	public void onHide() {
-		estado.definirPainelInformacoesVisivel(false);
 		pararOuvinte();
 	}
 
 	@OnDispose
 	public void onDispose() {
-		estado.definirPainelInformacoesVisivel(false);
 		pararOuvinte();
 	}
 
@@ -89,7 +87,7 @@ final class MermarInformacoesController implements ControllerContent<JPanel> {
 				@Override
 				public void aoReceber(Envelope envelope) {
 					if (envelope.tipo() == TipoMensagem.ESTADO_PARTIDA) {
-						aplicarVisao(envelope.payload());
+						demandasPanel.atualizar(envelope.payload());
 					}
 				}
 			};
@@ -108,16 +106,6 @@ final class MermarInformacoesController implements ControllerContent<JPanel> {
 
 	private void aplicarCache() {
 		JsonObject payload = estado.ultimoEstadoPartida();
-		if (payload == null) {
-			informacoesPanel.limpar();
-			return;
-		}
-		aplicarVisao(payload);
-	}
-
-	private void aplicarVisao(JsonObject payload) {
-		JsonObject visaoPublica = payload.getObject("visaoPublica").orElse(JsonObject.empty());
-		JsonObject visaoPrivada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
-		informacoesPanel.atualizar(visaoPublica, visaoPrivada, payload);
+		demandasPanel.atualizar(payload);
 	}
 }

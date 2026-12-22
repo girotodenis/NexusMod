@@ -285,7 +285,8 @@ class PreparacaoTest {
 
 	@Test
 	void preparacaoPlaceholderMantemLocaisDeMissaoPendentes() {
-		Preparacao preparacao = preparacao(List.of("J1", "J2"), new AleatoriedadeFixa(0, false));
+		Preparacao preparacao = new Preparacao(FixtureMetadados.catalogoComMapaPlaceholder(), List.of("J1", "J2"),
+				new AleatoriedadeFixa(0, false));
 		JsonObject publica = preparacao.visaoPara("J1").publica();
 		assertTrue(publica.getBoolean("mapaPlaceholder").orElse(false));
 		assertTrue(publica.getString("avisoMapa").orElse("").contains("MAPA PLACEHOLDER"));
