@@ -182,6 +182,10 @@ uso em produção.
 - Passo 5: os efeitos locais parciais (Nassau, Havana, Old Providence, Tortuga
   e Port Royal) e o estado `efeitoConfirmado` são expostos na visão pública
   das zonas; as 12 zonas sem confirmação continuam pendentes.
+- Implementação provisória posterior: as habilidades de `Z01`..`Z16` são
+  aplicadas em `Partida` (`Z17` não tem porto/habilidade) e testadas por
+  `EfeitosZonasMapaTest`; a conferência visual dos textos em `mapa.xml` segue
+  pendente e os metadados `efeitoConfirmado` não foram alterados.
 - Passo 6/IM-19: com mapa conferido, portos e zonas usam a nacionalidade
   oficial em `nacaoDaZona` e na proibição de porto por recompensa, mantendo
   `definirNacaoZona`/`definirNacaoPorto` como ajustes explícitos.

@@ -96,3 +96,7 @@ Estado do catálogo:
   e Port Royal; as 12 demais zonas seguem com efeito não confirmado. As
   habilidades dos 16 portos constam na folha de referência rápida
   ([PDF](merchants_marauder_referencia_rapida_das_habili_30001.pdf)).
+- Os efeitos locais de `Z01`..`Z16` estão aplicados de forma provisória em
+  `Partida`, sem alterar os metadados `efeitoConfirmado`/`data-placeholder` do
+  catálogo, e cobertos por `EfeitosZonasMapaTest` (uma zona por teste; `Z17`
+  Mar do Caribe não possui porto nem habilidade).

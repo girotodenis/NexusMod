@@ -77,6 +77,7 @@ public final class AcaoPorto {
 	private int pontosReparoGratuitosUtilizados;
 	private boolean vendasBloqueadas;
 	private boolean preferirOuroEnterrado;
+	private boolean ofertaRerrolada;
 	private List<ItemOferta> ofertaAberta;
 
 	public AcaoPorto(String jogadorId, String zonaId, String portoId) {
@@ -148,6 +149,14 @@ public final class AcaoPorto {
 
 	public void bloquearVendas() {
 		vendasBloqueadas = true;
+	}
+
+	public boolean ofertaRerrolada() {
+		return ofertaRerrolada;
+	}
+
+	public void marcarOfertaRerrolada() {
+		ofertaRerrolada = true;
 	}
 
 	public boolean compraEmAndamento() {

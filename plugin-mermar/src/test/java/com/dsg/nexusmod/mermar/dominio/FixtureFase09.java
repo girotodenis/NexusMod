@@ -61,6 +61,16 @@ final class FixtureFase09 {
 	}
 
 	static Catalogo catalogoTeste(boolean cargasConfirmadas, CargaTeste... cargas) {
+		return catalogoTeste(cargasConfirmadas, false, cargas);
+	}
+
+	/** Usa fichas de mercador com nacionalidade revelada pela zona (regra 10.2). */
+	static Catalogo catalogoTesteFichasPorZona(CargaTeste... cargas) {
+		return catalogoTeste(true, true, cargas);
+	}
+
+	private static Catalogo catalogoTeste(boolean cargasConfirmadas, boolean fichasPorZona,
+			CargaTeste... cargas) {
 		ClassLoader base = FixtureFase09.class.getClassLoader();
 		ClassLoader comFixtures = new ClassLoader(base) {
 			@Override
@@ -72,7 +82,7 @@ final class FixtureFase09 {
 					return stream(cartasXml(cargas, cargasConfirmadas));
 				}
 				if ("mermar/catalogos/fichas.xml".equals(name)) {
-					return stream(fichasXml());
+					return stream(fichasPorZona ? fichasXmlPorZona() : fichasXml());
 				}
 				return super.getResourceAsStream(name);
 			}
@@ -175,6 +185,14 @@ final class FixtureFase09 {
 	}
 
 	private static String fichasXml() {
+		return fichasXml(false);
+	}
+
+	private static String fichasXmlPorZona() {
+		return fichasXml(true);
+	}
+
+	private static String fichasXml(boolean porZona) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<catalogo data-placeholder=\"true\" fonte=\"fixture-teste-fase09\">\n");
@@ -187,14 +205,20 @@ final class FixtureFase09 {
 			sb.append("\t</item>\n");
 		}
 		sb.append("</familia>\n");
-		sb.append("<familia tipo=\"MERCADOR\" quantidade-oficial=\"17\" data-placeholder=\"false\">\n");
+		sb.append("<familia tipo=\"MERCADOR\" quantidade-oficial=\"17\" data-placeholder=\"")
+				.append(porZona ? "true" : "false").append("\">\n");
 		List<Nacao> nacoes = List.of(Nacao.INGLATERRA, Nacao.FRANCA, Nacao.ESPANHA, Nacao.HOLANDA);
 		for (int i = 1; i <= 17; i++) {
-			String nacao = nacoes.get((i - 1) % nacoes.size()).name();
 			sb.append("\t<item id=\"FICHA-MERCADOR-").append(String.format("%02d", i))
-					.append("\" data-placeholder=\"false\" fonte=\"fixture-teste-fase09\">\n");
+					.append("\" data-placeholder=\"").append(porZona ? "true" : "false")
+					.append("\" fonte=\"fixture-teste-fase09\">\n");
 			sb.append("\t\t<descricao>[fixture] Ficha de mercador ").append(i).append("</descricao>\n");
-			sb.append("\t\t<nacionalidade>").append(nacao).append("</nacionalidade>\n");
+			if (porZona) {
+				sb.append("\t\t<meta nome=\"nacionalidade-revelacao\" valor=\"zona\" />\n");
+			} else {
+				String nacao = nacoes.get((i - 1) % nacoes.size()).name();
+				sb.append("\t\t<nacionalidade>").append(nacao).append("</nacionalidade>\n");
+			}
 			sb.append("\t</item>\n");
 		}
 		sb.append("</familia>\n");
@@ -228,6 +252,14 @@ final class FixtureFase09 {
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
 		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
 		return new Partida("M-09-PLACEHOLDER", List.of("J1", "J2"), preparacao, dado);
+	}
+
+	static Partida partidaComFichasPorZona(Dado dado, CargaTeste... cargas) {
+		Preparacao preparacao = new Preparacao(catalogoTesteFichasPorZona(cargas), List.of("J1", "J2"),
+				new AleatoriedadeNeutra());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		return new Partida("M-09-ZONAS", List.of("J1", "J2"), preparacao, dado);
 	}
 
 	/** Catálogo oficial de cartas (64 cartas de carga de carga.md) com fichas de mercador conhecidas. */

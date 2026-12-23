@@ -77,6 +77,23 @@ public final class Partida {
 	public static final String OPCAO_NAO_USAR = "NAO_USAR";
 	public static final String OPCAO_CANCELAR_MOVIMENTO = "CANCELAR_MOVIMENTO";
 	public static final String CONTEXTO_APORTAR = "APORTAR";
+	public static final String ZONA_NASSAU = "Z01";
+	public static final String ZONA_HAVANA = "Z02";
+	public static final String ZONA_OLD_PROVIDENCE = "Z03";
+	public static final String ZONA_TORTUGA = "Z04";
+	public static final String ZONA_PETITE_GOAVE = "Z05";
+	public static final String ZONA_BASSE_TERRE = "Z06";
+	public static final String ZONA_SANTO_DOMINGO = "Z07";
+	public static final String ZONA_SAN_JUAN = "Z08";
+	public static final String ZONA_PORT_ROYAL = "Z09";
+	public static final String ZONA_CARTAGENA = "Z10";
+	public static final String ZONA_CARACAS = "Z11";
+	public static final String ZONA_CURACAO = "Z12";
+	public static final String ZONA_ST_MAARTEN = "Z13";
+	public static final String ZONA_BRIDGETOWN = "Z14";
+	public static final String ZONA_ST_JOHN = "Z15";
+	public static final String ZONA_TRINIDAD = "Z16";
+	public static final String ZONA_MAR_DO_CARIBE = "Z17";
 
 	public record Evento(long sequencia, String jogadorId, String acao, String detalhePublico) {
 
@@ -881,6 +898,23 @@ public final class Partida {
 		if (destino.emPorto()) {
 			revelarModificacaoDoPorto(destino.portoId());
 		}
+		TestePericia testeZonaBridgetown = null;
+		boolean danoCascoBridgetown = false;
+		if (destino.emPorto() && zonaOficial(ZONA_BRIDGETOWN)
+				&& ZONA_BRIDGETOWN.equals(destino.zonaId()) && preparacao != null) {
+			Navio navioMovimento = preparacao.navio(jogadorId);
+			if (navioMovimento != null && (navioMovimento.tipo() == TipoNavio.FRAGATA
+					|| navioMovimento.tipo() == TipoNavio.GALEAO
+					|| navioMovimento.tipo() == TipoNavio.MAN_O_WAR)) {
+				testeZonaBridgetown = executarTestePericia(jogadorId, Pericia.NAVEGACAO,
+						"ZONA:" + ZONA_BRIDGETOWN);
+				if (!testeZonaBridgetown.sucesso()) {
+					definirDano(jogadorId, LocalImpacto.CASCO,
+							danoDe(jogadorId, LocalImpacto.CASCO) + 1);
+					danoCascoBridgetown = true;
+				}
+			}
+		}
 		turnoAtual.consumirAcao();
 		String detalhe = destino.emPorto()
 				? "Zona " + destino.zonaId() + ", porto " + destino.portoId()
@@ -888,10 +922,18 @@ public final class Partida {
 		if (cargaDescartada > 0) {
 			detalhe += " (carga excedente descartada: " + cargaDescartada + ")";
 		}
+		if (danoCascoBridgetown) {
+			detalhe += "; efeito de Bridgetown: casco danificado (+1)";
+		}
 		JsonObject.Builder extraMovimento = JsonObject.builder()
 				.put("origem", origem.paraJson())
 				.put("destino", destino.paraJson())
 				.put("cargaDescartada", BigDecimal.valueOf(cargaDescartada));
+		if (testeZonaBridgetown != null) {
+			extraMovimento.put("efeitoZona", ZONA_BRIDGETOWN)
+					.put("testeZona", testeZonaBridgetown.paraJson())
+					.put("danoCasco", danoCascoBridgetown);
+		}
 		if (testeAporte != null) {
 			extraMovimento.put("aporte", true)
 					.put("sucesso", true)
@@ -1598,15 +1640,24 @@ public final class Partida {
 
 	private ResultadoAcao concluirRastreio(String jogadorId, String alvo, AlvoRastreio alvoValidado,
 			TestePericia teste) {
+		boolean espiarDispensado = espiarDispensadoZona(jogadorId, alvoValidado);
+		boolean sucesso = teste.sucesso() || espiarDispensado;
 		String detalhe = detalheTesteRastreio(alvo, teste);
+		if (espiarDispensado) {
+			detalhe += "; Espiar dispensado pela zona " + ZONA_CARTAGENA;
+		}
 		JsonObject.Builder extraBuilder = extraBaseRastreio(alvo, alvoValidado, teste);
+		if (espiarDispensado) {
+			extraBuilder.put("espiarDispensado", true).put("efeitoZona", ZONA_CARTAGENA)
+					.put("sucesso", true);
+		}
 		Missao missaoRastreio = missaoAtivaDoTipo(jogadorId, TipoConclusaoMissao.RASTREAR_NO_MAR);
 		if (missaoRastreio != null) {
 			PosicaoNavio posicaoAtual = posicoesNavios.get(jogadorId);
 			String zonaConclusao = missaoRastreio.metadado("conclusao-zona");
 			if (posicaoAtual != null && !posicaoAtual.emPorto()
 					&& posicaoAtual.zonaId().equals(zonaConclusao)) {
-				if (teste.sucesso()) {
+				if (sucesso) {
 					int porSucesso = missaoRastreio.parametroInteiro("recompensa-por-sucesso", 0);
 					int ouroMissao = porSucesso > 0 ? porSucesso * Math.max(0, teste.sucessos())
 							: missaoRastreio.detalhes().recompensaOuro();
@@ -1624,7 +1675,7 @@ public final class Partida {
 					detalhe += "; missão " + missaoRastreio.id() + " fracassou";
 				}
 			} else if (EfeitoCarta.SIGA_O_CAMINHO.equals(missaoRastreio.detalhes().efeito().codigo())
-					&& teste.sucesso() && alvoValidado != null
+					&& sucesso && alvoValidado != null
 					&& alvoValidado.tipo() == TipoAlvoRastreio.JOGADOR
 					&& alvoEhPirata(alvoValidado.identificador())) {
 				ResultadoConclusaoMissao resultado = aplicarConclusaoMissao(missaoRastreio, jogadorId,
@@ -1633,11 +1684,11 @@ public final class Partida {
 				detalhe += "; missão " + missaoRastreio.id() + " concluída";
 			}
 		}
-		if (teste.sucesso() && alvoValidado != null && alvoValidado.tipo() == TipoAlvoRastreio.MERCADOR) {
+		if (sucesso && alvoValidado != null && alvoValidado.tipo() == TipoAlvoRastreio.MERCADOR) {
 			return iniciarEncontroMercador(jogadorId, alvoValidado, teste, detalhe, extraBuilder);
 		}
 		JsonObject extra = extraBuilder.build();
-		if (teste.sucesso()) {
+		if (sucesso) {
 			Optional<JanelaSuspensao> suspensao = alvoValidado != null
 					&& (alvoValidado.tipo() == TipoAlvoRastreio.JOGADOR || alvoValidado.tipo() == TipoAlvoRastreio.NPC)
 							? ganchos.aoRastrearAlvo(this, jogadorId, teste, alvoValidado.identificador(),
@@ -1652,6 +1703,12 @@ public final class Partida {
 			}
 		}
 		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private boolean espiarDispensadoZona(String jogadorId, AlvoRastreio alvo) {
+		return jogadorNaZona(jogadorId, ZONA_CARTAGENA) && alvo != null
+				&& alvo.tipo() == TipoAlvoRastreio.MERCADOR && tabuleiro != null
+				&& tabuleiro.nacaoDaZona(ZONA_CARTAGENA) == Nacao.ESPANHA;
 	}
 
 	private ResultadoAcao iniciarEncontroMercador(String jogadorId, AlvoRastreio alvo, TestePericia teste,
@@ -1809,6 +1866,23 @@ public final class Partida {
 				preparacao.devolverCartaEmbaralhada(TipoCarta.CARGA, devolvida);
 			}
 			throw e;
+		}
+		if (zonaOficial(ZONA_HAVANA) && ZONA_HAVANA.equals(zonaId) && nacionalidade == Nacao.ESPANHA) {
+			Optional<Carta> quarta = preparacao.comprarCartaCarga();
+			if (quarta.isPresent()) {
+				Carta extra = quarta.get();
+				boolean temImpacto = false;
+				for (LocalImpacto local : LocalImpacto.values()) {
+					if (extra.detalhes().impacto(local) > 0) {
+						temImpacto = true;
+					}
+				}
+				if (temImpacto && extra.possuiDadosCargaProvisorios()) {
+					cartas.add(extra);
+				} else {
+					preparacao.devolverCartaEmbaralhada(TipoCarta.CARGA, extra);
+				}
+			}
 		}
 		Missao missaoAtaque = missaoAtivaDoTipo(jogadorId, TipoConclusaoMissao.ATAQUE_MERCANTE);
 		boolean excecaoDataProibida = missaoAtaque != null
@@ -2098,8 +2172,10 @@ public final class Partida {
 				bonusMissao += missaoBonus.parametroInteiro("bonus-ouro", 0);
 			}
 		}
-		if (bonusMissao > 0) {
-			definirOuro(jogadorId, ouroDe(jogadorId) + bonusMissao);
+		int bonusZona = sucesso && ataque.nacionalidade == Nacao.ESPANHA
+				&& zonaOficial(ZONA_SAN_JUAN) && ZONA_SAN_JUAN.equals(ataque.zonaId) ? 3 : 0;
+		if (bonusMissao > 0 || bonusZona > 0) {
+			definirOuro(jogadorId, ouroDe(jogadorId) + bonusMissao + bonusZona);
 		}
 		if (missaoBonus != null
 				&& EfeitoCarta.MERCADORES_FRANCESES_DEVEM_MORRER.equals(missaoBonus.detalhes().efeito().codigo())
@@ -2140,6 +2216,10 @@ public final class Partida {
 		}
 		if (bonusMissao > 0) {
 			detalhe.append("; bônus de missão +").append(bonusMissao).append(" ouros");
+		}
+		if (bonusZona > 0) {
+			detalhe.append("; bônus da zona ").append(ZONA_SAN_JUAN).append(" +").append(bonusZona)
+					.append(" ouros");
 		}
 		if (sucesso && missaoAtaque != null) {
 			int ouroMissao = missaoAtaque.detalhes().recompensaOuro();
@@ -2307,7 +2387,8 @@ public final class Partida {
 		if (AcaoPorto.ATIVIDADE_ENTERRAR_OURO.equals(atividade)) {
 			Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
 			String portoOrigem = capitao == null ? "" : capitao.portoOrigem();
-			if (capitao == null || !podeEnterrarOuroNoPorto(jogadorId, portoId)) {
+			if (capitao == null || (!podeEnterrarOuroNoPorto(jogadorId, portoId)
+					&& !jogadorNaZona(jogadorId, ZONA_ST_MAARTEN))) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_ENTERRO_INVALIDO,
 						"Ouro só pode ser enterrado no porto de origem do capitão (" + portoOrigem
 								+ ") ou nos portos adicionais da habilidade");
@@ -2363,7 +2444,8 @@ public final class Partida {
 			PosicaoNavio posicao) {
 		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
 		String portoOrigem = capitao == null ? "" : capitao.portoOrigem();
-		if (capitao == null || !podeEnterrarOuroNoPorto(jogadorId, posicao.portoId())) {
+		boolean caixaStMaarten = jogadorNaZona(jogadorId, ZONA_ST_MAARTEN);
+		if (capitao == null || (!podeEnterrarOuroNoPorto(jogadorId, posicao.portoId()) && !caixaStMaarten)) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_ENTERRO_INVALIDO,
 					"Ouro só pode ser enterrado no porto de origem do capitão (" + portoOrigem
 							+ ") ou nos portos adicionais da habilidade");
@@ -2374,14 +2456,16 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_ENTERRO_INVALIDO,
 					"Informe uma quantidade positiva de ouro a enterrar");
 		}
+		int taxaZona = caixaStMaarten ? 5 : 0;
 		int aBordo = ouroDe(jogadorId);
-		if (quantidade > aBordo) {
+		if (quantidade + taxaZona > aBordo) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
-					"Ouro a bordo insuficiente para enterrar: pedido " + quantidade + ", disponível " + aBordo);
+					"Ouro a bordo insuficiente para esconder no baú: pedido " + quantidade
+							+ (taxaZona > 0 ? " + taxa " + taxaZona : "") + ", disponível " + aBordo);
 		}
 		int total = ouroEnterrado.getOrDefault(jogadorId, 0) + quantidade;
 		ouroEnterrado.put(jogadorId, total);
-		definirOuro(jogadorId, aBordo - quantidade);
+		definirOuro(jogadorId, aBordo - quantidade - taxaZona);
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_ENTERRAR_OURO);
 		int pontos = OuroEnterrado.pontosSecretos(total);
 		boolean portoAdicional = !OuroEnterrado.podeEnterrar(posicao.portoId(), portoOrigem);
@@ -2399,6 +2483,10 @@ public final class Partida {
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
 		if (portoAdicional) {
 			extraBuilder.put("habilidade", HabilidadeCapitao.OURO_ENTERRADO_PORTO_ADICIONAL);
+		}
+		if (taxaZona > 0) {
+			extraBuilder.put("taxaZona", BigDecimal.valueOf(taxaZona))
+					.put("efeitoZona", ZONA_ST_MAARTEN);
 		}
 		JsonObject extra = extraPorto(extraBuilder.build());
 		return new ResultadoAcao("Enterrou ouro no porto de origem (quantia não revelada)", extra, false);
@@ -2559,7 +2647,14 @@ public final class Partida {
 				preco = missaoVenda.parametroInteiro("valor-por-carta", 9);
 				peritoConcluido = true;
 			} else {
-				preco = casaDemanda ? 6 : 3;
+				if (casaDemanda && jogadorNaZona(jogadorId, ZONA_HAVANA) && !ehPirata(jogadorId)) {
+					preco = 7;
+				} else {
+					preco = casaDemanda ? 6 : 3;
+				}
+				if (!casaDemanda && jogadorNaZona(jogadorId, ZONA_NASSAU)) {
+					preco = Math.min(preco, 2);
+				}
 			}
 			int bonusCarga = bonusCasamento > 0
 					&& !mercadoriaIsenta(carga.mercadoria(), excecaoCasamento) ? bonusCasamento : 0;
@@ -2688,6 +2783,10 @@ public final class Partida {
 			acaoPortoAtual.abrirOferta(oferta);
 			return consultaAbertaResultado(portoId, cargaExtraFrancesa);
 		}
+		if (comando.getBoolean("rerrolar").orElse(false)
+				|| "RERROLAR".equalsIgnoreCase(comando.getString("operacao").map(String::trim).orElse(""))) {
+			return executarRerolarOfertaCompra(jogadorId, sequencia, portoId);
+		}
 		if (!comando.contains("cargas")) {
 			return consultaAbertaResultado(portoId);
 		}
@@ -2741,6 +2840,8 @@ public final class Partida {
 				? grandeSuprimento.rumor().parametroInteiro("custo-por-carta", 1) : 0;
 		int total = 0;
 		int custoExtra = 0;
+		int descontoZona = 0;
+		int itensNormais = 0;
 		String habilidadeExtra = "";
 		List<JsonValue> detalhesCompra = new ArrayList<>();
 		for (AcaoPorto.ItemOferta item : escolhidos) {
@@ -2756,6 +2857,13 @@ public final class Partida {
 			} else {
 				preco = aplicaGrandeSuprimento ? custoGrandeSuprimento
 						: interpretacaoPreco.precoUnitario(qtdOferta, qtdCompra);
+				if (jogadorNaZona(jogadorId, ZONA_NASSAU)) {
+					preco = Math.min(preco, 2);
+				}
+				itensNormais++;
+				if (preco > descontoZona) {
+					descontoZona = preco;
+				}
 			}
 			total += preco;
 			JsonObject.Builder detalheItem = JsonObject.builder()
@@ -2768,6 +2876,11 @@ public final class Partida {
 				detalheItem.put("ofertaExtra", true).put("habilidade", item.habilidade());
 			}
 			detalhesCompra.add(detalheItem.build());
+		}
+		if (jogadorNaZona(jogadorId, ZONA_CARTAGENA) && itensNormais >= 3 && descontoZona > 0) {
+			total = Math.max(0, total - descontoZona);
+		} else {
+			descontoZona = 0;
 		}
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (total > disponivel) {
@@ -2799,6 +2912,10 @@ public final class Partida {
 		if (!habilidadeExtra.isEmpty()) {
 			extraBuilder.put("custoExtra", BigDecimal.valueOf(custoExtra))
 					.put("habilidade", habilidadeExtra);
+		}
+		if (descontoZona > 0) {
+			extraBuilder.put("descontoZona", BigDecimal.valueOf(descontoZona))
+					.put("efeitoZona", ZONA_CARTAGENA);
 		}
 		JsonObject extra = extraPorto(extraBuilder.build());
 		String detalhe = "Comprou " + escolhidos.size() + " carga(s) no porto " + portoId;
@@ -2856,6 +2973,40 @@ public final class Partida {
 		return carta.get();
 	}
 
+	private ResultadoAcao executarRerolarOfertaCompra(String jogadorId, long sequencia, String portoId) {
+		if (!jogadorNaZona(jogadorId, ZONA_SANTO_DOMINGO)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_INVALIDA,
+					"Rerrolar a oferta de compra só é possível em Santo Domingo");
+		}
+		if (acaoPortoAtual.ofertaRerrolada()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMPRA_INVALIDA,
+					"A oferta de compra já foi rerrolada nesta ação de porto");
+		}
+		int custo = 1;
+		if (saldoDisponivelNoPorto(jogadorId) < custo) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Ouro insuficiente para rerrolar a oferta: custo " + custo);
+		}
+		debitarOuroNoPorto(jogadorId, custo);
+		for (AcaoPorto.ItemOferta item : acaoPortoAtual.fecharOferta()) {
+			preparacao.descartarCartaCarga(cartaCargaPorId(item.id()));
+		}
+		List<AcaoPorto.ItemOferta> nova = montarOfertaCompra(portoId, 6);
+		acaoPortoAtual.abrirOferta(nova);
+		acaoPortoAtual.marcarOfertaRerrolada();
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("consulta", true)
+				.put("rerolada", true)
+				.put("custoRerrolar", BigDecimal.valueOf(custo))
+				.put("tamanhoOferta", BigDecimal.valueOf(nova.size()))
+				.put("interpretacaoPreco", interpretacaoPreco.name())
+				.put("oferta", ofertaJson(nova))
+				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)))
+				.build());
+		return new ResultadoAcao("Oferta de compra rerrolada em " + portoId, extra, false);
+	}
+
 	private ResultadoAcao consultaAbertaResultado(String portoId) {
 		return consultaAbertaResultado(portoId, null);
 	}
@@ -2882,6 +3033,18 @@ public final class Partida {
 	}
 
 	private int tamanhoOfertaCompra(String jogadorId, String portoId) {
+		String zona = zonaDoPorto(portoId);
+		if (zonaOficial(zona)) {
+			if (ZONA_CARACAS.equals(zona)) {
+				return 8;
+			}
+			if (ZONA_ST_MAARTEN.equals(zona)) {
+				return capitaoHolandes(jogadorId) ? 8 : 7;
+			}
+			if (ZONA_SANTO_DOMINGO.equals(zona)) {
+				return 6;
+			}
+		}
 		UltimaCompra ultima = ultimaCompraPorJogador.get(jogadorId);
 		if (ultima != null && ultima.portoId().equals(portoId)
 				&& turnosJogados.getOrDefault(jogadorId, 0) == ultima.turnoDoJogador() + 1) {
@@ -3009,7 +3172,13 @@ public final class Partida {
 					danoTotalNaoTripulacao(jogadorId));
 		}
 		int valorCompra = tipo.precoCompra();
-		int custoLiquido = valorCompra - valorVenda;
+		if (portoAtualNaZona(ZONA_CURACAO)
+				&& (tipo == TipoNavio.FRAGATA || tipo == TipoNavio.GALEAO)) {
+			valorCompra = 30;
+		}
+		boolean transferirModificacoes = portoAtualNaZona(ZONA_ST_JOHN) && !mods.isEmpty();
+		int custoTransferencia = transferirModificacoes ? mods.size() : 0;
+		int custoLiquido = valorCompra - valorVenda + custoTransferencia;
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (custoLiquido > disponivel) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
@@ -3017,8 +3186,17 @@ public final class Partida {
 							+ ", disponível " + disponivel);
 		}
 		int tripulacaoAntes = tripulacaoAtualDe(jogadorId);
-		redistribuirModificacoesJogador(jogadorId, mods);
 		Navio novo = NaviosIniciais.criarDoTipo("NAVIO-" + jogadorId, tipo, preparacao.catalogo());
+		if (transferirModificacoes) {
+			for (TipoModificacao mod : mods) {
+				Navio aplicado = mod.aplicar(novo);
+				if (aplicado != null) {
+					novo = aplicado;
+				}
+			}
+		} else {
+			redistribuirModificacoesJogador(jogadorId, mods);
+		}
 		preparacao.substituirNavio(jogadorId, novo);
 		int ouroDepois = debitarOuroNoPorto(jogadorId, custoLiquido);
 		int tripulacaoDepois = PoliticaTrocaNavio.PADRAO.tripulacaoTransferida(tripulacaoAntes, novo.tripulacao());
@@ -3026,7 +3204,7 @@ public final class Partida {
 		limparDanos(jogadorId);
 		boolean gloriaGanha = concederGloriaCompraNavio(jogadorId, tipo);
 		acaoPortoAtual.registrar(chave);
-		JsonObject extra = extraPorto(JsonObject.builder()
+		JsonObject.Builder extraNavio = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
 				.put("servico", AcaoPorto.SERVICO_COMPRAR_NAVIO)
 				.put("navio", tipo.name())
@@ -3036,8 +3214,17 @@ public final class Partida {
 				.put("custoLiquido", BigDecimal.valueOf(custoLiquido))
 				.put("tripulacaoTransferida", BigDecimal.valueOf(tripulacaoDepois))
 				.put("gloriaGanha", gloriaGanha)
-				.put("ouro", BigDecimal.valueOf(ouroDepois))
-				.build());
+				.put("ouro", BigDecimal.valueOf(ouroDepois));
+		if (transferirModificacoes) {
+			extraNavio.put("custoTransferenciaModificacoes", BigDecimal.valueOf(custoTransferencia))
+					.put("modificacoesTransferidas", BigDecimal.valueOf(mods.size()))
+					.put("efeitoZona", ZONA_ST_JOHN);
+		}
+		if (portoAtualNaZona(ZONA_CURACAO)
+				&& (tipo == TipoNavio.FRAGATA || tipo == TipoNavio.GALEAO)) {
+			extraNavio.put("efeitoZona", ZONA_CURACAO);
+		}
+		JsonObject extra = extraPorto(extraNavio.build());
 		String detalhe = "Comprou " + tipo.rotulo() + " no porto " + acaoPortoAtual.portoId();
 		if (atual.tipo().podeVender()) {
 			detalhe += " (vendeu " + atual.tipo().rotulo() + ")";
@@ -3068,6 +3255,10 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
 					"Reparos não cobrem tripulação; recupere tripulantes por recrutamento");
 		}
+		if (portoAtualNaZona(ZONA_PETITE_GOAVE) && ehPirata(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
+					"Piratas não podem reparar em Petite Goave");
+		}
 		int danoAtual = danoDe(jogadorId, local);
 		if (danoAtual <= 0) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.REPARO_INVALIDO,
@@ -3081,9 +3272,22 @@ public final class Partida {
 		int custo = pontos * 2;
 		int pontosGratuitos = 0;
 		String habilidadeAplicada = "";
+		String efeitoZona = "";
+		if (portoAtualNaZona(ZONA_PETITE_GOAVE)) {
+			custo = 0;
+			pontosGratuitos = pontos;
+			habilidadeAplicada = "ZONA:" + ZONA_PETITE_GOAVE;
+			efeitoZona = ZONA_PETITE_GOAVE;
+		} else if (portoAtualNaZona(ZONA_OLD_PROVIDENCE)
+				&& recompensaDe(jogadorId, Nacao.ESPANHA) > 0) {
+			custo = 0;
+			pontosGratuitos = pontos;
+			habilidadeAplicada = "ZONA:" + ZONA_OLD_PROVIDENCE;
+			efeitoZona = ZONA_OLD_PROVIDENCE;
+		}
 		Optional<HabilidadeCapitao> habilidadeReparo = habilidadeProvisoria(jogadorId,
 				HabilidadeCapitao.REPARO_GRATUITO_PORTO_INGLES);
-		if (habilidadeReparo.isPresent()) {
+		if (efeitoZona.isEmpty() && habilidadeReparo.isPresent()) {
 			Porto porto = tabuleiro == null ? null : tabuleiro.porto(acaoPortoAtual.portoId());
 			Nacao nacaoAlvo = nacaoHabilidade(habilidadeReparo.get().parametro("nacao"));
 			int gratuitos = Math.max(0, habilidadeReparo.get().parametroInteiro("pontos", 1));
@@ -3116,6 +3320,9 @@ public final class Partida {
 		if (pontosGratuitos > 0) {
 			extraBuilder.put("pontosGratuitos", BigDecimal.valueOf(pontosGratuitos))
 					.put("habilidade", habilidadeAplicada);
+			if (!efeitoZona.isEmpty()) {
+				extraBuilder.put("efeitoZona", efeitoZona);
+			}
 			registrarMensagemPrivada(jogadorId, "Habilidade do capitão " + habilidadeAplicada + ": "
 					+ pontosGratuitos + " ponto(s) reparado(s) gratuitamente no porto inglês");
 		}
@@ -3152,14 +3359,21 @@ public final class Partida {
 		}
 		int custo = 3;
 		String habilidadeAplicada = "";
-		Optional<HabilidadeCapitao> habilidadeModificacao = habilidadeProvisoria(jogadorId,
-				HabilidadeCapitao.MODIFICACOES_POR_UM_OURO);
-		if (habilidadeModificacao.isPresent()) {
-			custo = Math.max(0, habilidadeModificacao.get().parametroInteiro("custo", 1));
-			habilidadeAplicada = habilidadeModificacao.get().codigo();
-		} else if (possuiBeneficioMissao(jogadorId, EfeitoCarta.INTIMIDAR_ESTALEIRO)) {
+		String efeitoZona = "";
+		if (portoAtualNaZona(ZONA_ST_JOHN)) {
 			custo = 1;
-			habilidadeAplicada = EfeitoCarta.INTIMIDAR_ESTALEIRO;
+			habilidadeAplicada = "ZONA:" + ZONA_ST_JOHN;
+			efeitoZona = ZONA_ST_JOHN;
+		} else {
+			Optional<HabilidadeCapitao> habilidadeModificacao = habilidadeProvisoria(jogadorId,
+					HabilidadeCapitao.MODIFICACOES_POR_UM_OURO);
+			if (habilidadeModificacao.isPresent()) {
+				custo = Math.max(0, habilidadeModificacao.get().parametroInteiro("custo", 1));
+				habilidadeAplicada = habilidadeModificacao.get().codigo();
+			} else if (possuiBeneficioMissao(jogadorId, EfeitoCarta.INTIMIDAR_ESTALEIRO)) {
+				custo = 1;
+				habilidadeAplicada = EfeitoCarta.INTIMIDAR_ESTALEIRO;
+			}
 		}
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (disponivel < custo) {
@@ -3190,6 +3404,9 @@ public final class Partida {
 				.put("ouro", BigDecimal.valueOf(ouroDepois));
 		if (!habilidadeAplicada.isEmpty()) {
 			extraBuilder.put("habilidade", habilidadeAplicada);
+			if (!efeitoZona.isEmpty()) {
+				extraBuilder.put("efeitoZona", efeitoZona);
+			}
 			registrarMensagemPrivada(jogadorId, "Habilidade do capitão " + habilidadeAplicada
 					+ ": modificação comprada por " + custo + " ouro(s)");
 		}
@@ -3263,7 +3480,8 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ARMA_DUPLICADA,
 						"É permitido possuir apenas uma arma especial de cada tipo: " + armaId);
 			}
-			valor = 3;
+			valor = portoAtualNaZona(ZONA_OLD_PROVIDENCE)
+					&& recompensaDe(jogadorId, Nacao.ESPANHA) > 0 ? 1 : 3;
 			int disponivel = saldoDisponivelNoPorto(jogadorId);
 			if (disponivel < valor) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
@@ -3331,6 +3549,11 @@ public final class Partida {
 			return cancelarRecrutamento(jogadorId, posicao);
 		}
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
+		if (portoAtualNaZona(ZONA_PETITE_GOAVE) && ehPirata(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_INVALIDA,
+					"Piratas não podem recrutar em Petite Goave");
+		}
+		boolean gratuitoZona = recrutamentoGratuitoZona(jogadorId, posicao);
 		Navio navio = preparacao.navio(jogadorId);
 		int capacidade = navio == null ? 0 : navio.tripulacao();
 		int atual = tripulacaoAtualDe(jogadorId);
@@ -3378,6 +3601,12 @@ public final class Partida {
 				definirTripulacaoAtual(jogadorId, capacidade);
 				sincronizarDanoTripulacao(jogadorId);
 			}
+		} else if (gratuitoZona) {
+			contratados = faltantes;
+			if (contratados > 0) {
+				definirTripulacaoAtual(jogadorId, capacidade);
+				sincronizarDanoTripulacao(jogadorId);
+			}
 		} else if (solicitados > 0) {
 			contratados = Math.min(solicitados, disponivel / 2);
 			custo = contratados * 2;
@@ -3403,6 +3632,9 @@ public final class Partida {
 		if (teste != null) {
 			extraBuilder.put("teste", teste.paraJson());
 		}
+		if (gratuitoZona) {
+			extraBuilder.put("efeitoZona", zonaDoPorto(posicao.portoId()));
+		}
 		if (abandonado) {
 			extraBuilder.put("efeitoRumor", EfeitoCarta.ABANDONADO);
 		}
@@ -3418,6 +3650,11 @@ public final class Partida {
 
 	private ResultadoAcao testarRecrutamento(String jogadorId, long sequencia, PosicaoNavio posicao) {
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
+		if (portoAtualNaZona(ZONA_PETITE_GOAVE) && ehPirata(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_INVALIDA,
+					"Piratas não podem recrutar em Petite Goave");
+		}
+		boolean gratuitoZona = recrutamentoGratuitoZona(jogadorId, posicao);
 		Navio navio = preparacao.navio(jogadorId);
 		int capacidade = navio == null ? 0 : navio.tripulacao();
 		int atual = tripulacaoAtualDe(jogadorId);
@@ -3447,8 +3684,11 @@ public final class Partida {
 				.put("capacidade", BigDecimal.valueOf(capacidade))
 				.put("tripulacaoAtual", BigDecimal.valueOf(atual))
 				.put("faltantes", BigDecimal.valueOf(faltantes))
-				.put("custoPorTripulante", BigDecimal.valueOf(2))
+				.put("custoPorTripulante", BigDecimal.valueOf(gratuitoZona ? 0 : 2))
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+		if (gratuitoZona) {
+			extraBuilder.put("efeitoZona", zonaDoPorto(posicao.portoId()));
+		}
 		if (teste != null) {
 			extraBuilder.put("teste", teste.paraJson());
 		}
@@ -3465,6 +3705,11 @@ public final class Partida {
 	private ResultadoAcao confirmarRecrutamento(String jogadorId, long sequencia, JsonObject comando,
 			PosicaoNavio posicao) {
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
+		if (portoAtualNaZona(ZONA_PETITE_GOAVE) && ehPirata(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_INVALIDA,
+					"Piratas não podem recrutar em Petite Goave");
+		}
+		boolean gratuitoZona = recrutamentoGratuitoZona(jogadorId, posicao);
 		RecrutamentoPendente pendente = recrutamentoPendente;
 		if (pendente == null || !pendente.jogadorId().equals(jogadorId)
 				|| !pendente.portoId().equals(posicao.portoId())) {
@@ -3497,6 +3742,12 @@ public final class Partida {
 		int custo = 0;
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (pendente.sucesso()) {
+			contratados = faltantes;
+			if (contratados > 0) {
+				definirTripulacaoAtual(jogadorId, capacidade);
+				sincronizarDanoTripulacao(jogadorId);
+			}
+		} else if (gratuitoZona) {
 			contratados = faltantes;
 			if (contratados > 0) {
 				definirTripulacaoAtual(jogadorId, capacidade);
@@ -4784,7 +5035,7 @@ public final class Partida {
 		boolean abandonado = portoEhDoEfeitoVisivel(jogadorId, EfeitoCarta.ABANDONADO, posicao.portoId());
 		boolean visitaMarques = portoEhFrances(posicao.portoId())
 				&& possuiEfeitoRumorVisivel(jogadorId, EfeitoCarta.VISITA_AO_MARQUES);
-		int custo = abandonado ? 0 : CUSTO_RUMOR;
+		int custo = abandonado || jogadorNaZona(jogadorId, ZONA_CURACAO) ? 0 : CUSTO_RUMOR;
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (disponivel < custo) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
@@ -5310,6 +5561,58 @@ public final class Partida {
 	private boolean portoEhFrances(String portoId) {
 		Porto porto = tabuleiro == null ? null : tabuleiro.porto(portoId);
 		return porto != null && porto.nacao() == Nacao.FRANCA;
+	}
+
+	private String zonaDoJogador(String jogadorId) {
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		return posicao == null ? "" : posicao.zonaId();
+	}
+
+	private boolean zonaOficial(String zonaId) {
+		if (zonaId == null || preparacao == null || preparacao.catalogo() == null
+				|| preparacao.catalogo().mapa() == null) {
+			return false;
+		}
+		String fonte = preparacao.catalogo().mapa().fonte();
+		return fonte != null && fonte.contains("zonas-e-vizinhos");
+	}
+
+	private boolean jogadorNaZona(String jogadorId, String zonaId) {
+		return zonaOficial(zonaId) && zonaId.equals(zonaDoJogador(jogadorId));
+	}
+
+	private boolean portoAtualNaZona(String zonaId) {
+		return zonaOficial(zonaId) && acaoPortoAtual != null && zonaId.equals(acaoPortoAtual.zonaId());
+	}
+
+	private boolean portoDaZona(String portoId, String zonaId) {
+		return zonaId != null && zonaId.equals(zonaDoPorto(portoId));
+	}
+
+	private boolean capitaoHolandes(String jogadorId) {
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		return capitao != null && capitao.nacionalidade() == Nacao.HOLANDA;
+	}
+
+	private boolean ignoraTempestadesPorZona(String jogadorId) {
+		return jogadorNaZona(jogadorId, ZONA_TORTUGA);
+	}
+
+	private boolean recrutamentoGratuitoZona(String jogadorId, PosicaoNavio posicao) {
+		if (posicao == null || posicao.portoId() == null || posicao.portoId().isBlank()) {
+			return false;
+		}
+		String zona = zonaDoPorto(posicao.portoId());
+		if (!zonaOficial(zona)) {
+			return false;
+		}
+		if (ZONA_PETITE_GOAVE.equals(zona)) {
+			return !ehPirata(jogadorId);
+		}
+		if (ZONA_PORT_ROYAL.equals(zona)) {
+			return ehPirata(jogadorId);
+		}
+		return false;
 	}
 
 	private String portoDoLocal(String local) {
@@ -6852,7 +7155,8 @@ public final class Partida {
 		}
 		int intensidade = intensidadeTempestadeAtual();
 		if (intensidade > 0 && !posicao.emPorto() && turnoAtual != null) {
-			if (possuiHabilidadeProvisoria(jogadorId, HabilidadeCapitao.IGNORAR_TEMPESTADES)) {
+			if (possuiHabilidadeProvisoria(jogadorId, HabilidadeCapitao.IGNORAR_TEMPESTADES)
+					|| ignoraTempestadesPorZona(jogadorId)) {
 				registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO",
 						HabilidadeCapitao.IGNORAR_TEMPESTADES + ": tempestade (intensidade " + intensidade
 								+ ") ignorada; ações preservadas neste turno");
@@ -6882,7 +7186,8 @@ public final class Partida {
 		if (posicao == null || posicao.emPorto() || intensidade <= 0) {
 			return;
 		}
-		if (possuiHabilidadeProvisoria(jogadorId, HabilidadeCapitao.IGNORAR_TEMPESTADES)) {
+		if (possuiHabilidadeProvisoria(jogadorId, HabilidadeCapitao.IGNORAR_TEMPESTADES)
+				|| ignoraTempestadesPorZona(jogadorId)) {
 			String detalhe = "Habilidade do capitão " + HabilidadeCapitao.IGNORAR_TEMPESTADES
 					+ ": efeitos de fim de turno da tempestade (intensidade " + intensidade + ") ignorados";
 			registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO", detalhe);
@@ -7140,11 +7445,40 @@ public final class Partida {
 
 	private boolean alvoElegivel(Npc npc, String jogadorId) {
 		if (npc.categoria() == CategoriaNpc.NAVAL) {
+			if (invisivelParaMarinha(jogadorId, npc)) {
+				return false;
+			}
 			int propria = tabuleiro == null ? 0 : tabuleiro.recompensa(jogadorId, npc.nacao());
 			int outras = recompensasDeOutrasNacoes(jogadorId, npc.nacao());
 			return propria > 0 || outras > 0 || capitaoEmGuerraCom(jogadorId, npc.nacao());
 		}
 		return !ehPirata(jogadorId);
+	}
+
+	private boolean invisivelParaMarinha(String jogadorId, Npc npc) {
+		if (npc == null || npc.categoria() != CategoriaNpc.NAVAL) {
+			return false;
+		}
+		if (jogadorNaZona(jogadorId, ZONA_TRINIDAD)) {
+			return true;
+		}
+		if (jogadorNaZona(jogadorId, ZONA_TORTUGA) && npc.nacao() == Nacao.FRANCA
+				&& ehPirata(jogadorId) && tabuleiro != null
+				&& tabuleiro.recompensa(jogadorId, Nacao.FRANCA) == 0) {
+			return true;
+		}
+		return false;
+	}
+
+	private boolean pirataNpcNaoRastreiaFrances(String jogadorId, Npc npc) {
+		if (npc == null || npc.categoria() != CategoriaNpc.PIRATA) {
+			return false;
+		}
+		if (!jogadorNaZona(jogadorId, ZONA_TORTUGA)) {
+			return false;
+		}
+		Capitao capitao = preparacao == null ? null : preparacao.capitao(jogadorId);
+		return capitao != null && capitao.nacionalidade() == Nacao.FRANCA;
 	}
 
 	private int[] prioridadeAlvo(Npc npc, String jogadorId) {
@@ -7252,12 +7586,30 @@ public final class Partida {
 		}
 		List<Npc> encontraram = new ArrayList<>();
 		for (Npc npc : candidatos) {
+			if (pirataNpcNaoRastreiaFrances(jogadorId, npc)) {
+				continue;
+			}
 			int valor = valorRastreioNpc(npc.id(), jogadorId);
 			String idTeste = "T" + (proximoTesteId++);
 			TestePericia teste = TestePericia.executar(idTeste, "NPC:" + npc.id(), Pericia.RASTREAR, valor,
 					List.of(), TestePericia.Criterio.SUCESSO, "NPC_RASTREIO:" + contexto, dado);
 			testesPericia.add(teste);
-			if (teste.sucesso()) {
+			boolean sucessoTeste = teste.sucesso();
+			if (sucessoTeste && zonaOficial(ZONA_NASSAU) && ZONA_NASSAU.equals(posicao.zonaId())
+					&& npc.categoria() == CategoriaNpc.NAVAL) {
+				sucessoTeste = teste.sucessos() >= 2;
+			}
+			if (!sucessoTeste && npc.categoria() == CategoriaNpc.NAVAL
+					&& npc.nacao() == Nacao.FRANCA && zonaOficial(ZONA_BASSE_TERRE)
+					&& ZONA_BASSE_TERRE.equals(posicao.zonaId())) {
+				String idRerrolagem = "T" + (proximoTesteId++);
+				TestePericia rerrolagem = TestePericia.executar(idRerrolagem, "NPC:" + npc.id(),
+						Pericia.RASTREAR, valor, List.of(), TestePericia.Criterio.SUCESSO,
+						"NPC_RASTREIO:" + contexto + ":Z06", dado);
+				testesPericia.add(rerrolagem);
+				sucessoTeste = rerrolagem.sucesso();
+			}
+			if (sucessoTeste) {
 				encontraram.add(npc);
 				registrarEventoPublico(jogadores.get(0), "NPC_RASTREIO",
 						"NPC " + npc.id() + " rastreou " + jogadorId + " (" + contexto + ")");

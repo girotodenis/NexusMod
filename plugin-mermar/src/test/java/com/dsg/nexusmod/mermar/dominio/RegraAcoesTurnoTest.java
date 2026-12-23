@@ -175,7 +175,7 @@ class RegraAcoesTurnoTest {
 		assertTrue(enviar(partida, "J1", vender("CARGA-05")).aplicado(),
 				"atividade portuária não custa ação extra mesmo com 0 ações restantes");
 		assertEquals(0, partida.acoesRestantes());
-		assertEquals(13, partida.ouro("J1"));
+		assertEquals(12, partida.ouro("J1"), "Nassau: venda inicial de 2 ouros");
 		RegraJogoException repetida = recusar(partida, "J1", vender("CARGA-05"));
 		assertEquals(RegraJogoException.ATIVIDADE_REPETIDA, repetida.codigo());
 

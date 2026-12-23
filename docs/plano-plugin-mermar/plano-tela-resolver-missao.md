@@ -6,6 +6,9 @@
 > (mesmo padrão de tela, mesmo tratamento de gating e de desfecho).
 > **Escopo:** plugin `plugin-mermar` (Swing + Java2D; servidor autoritativo;
 > cliente recebe `ESTADO_PARTIDA`/`RESULTADO_COMANDO` pelo `BarramentoRede`).
+> **Regra de conclusão (obrigatória):** a implementação só é considerada
+> finalizada quando **todos os testes passarem** (`mvn -pl plugin-mermar test`)
+> e for criado o **commit local** (nunca `git push`). Ver §11.
 
 ## 1. Objetivo
 
@@ -475,3 +478,22 @@ Não há comando novo: `CONCLUIR` e `PROGRESSO` já existem em
 7. **Painel Missão Ativa:** adicionar botão **Resolver Missão** na aba
    `Missão` de `CartasJogadorPanel` (descoberta) nesta entrega ou só no menu
    flutuante?
+
+## 11. Critérios de conclusão da implementação (obrigatório)
+
+A implementação deste plano **não** está concluída enquanto os dois itens
+abaixo não forem cumpridos:
+
+1. **Testes passando:** executar `mvn -pl plugin-mermar test` (ou
+   `mvn -pl plugin-mermar -am clean test` em clone limpo) e obter a suíte
+   inteira verde — incluindo os novos testes de domínio, menu, tela e
+   controller descritos em §8, sem regressão dos testes existentes.
+2. **Commit local:** criar o commit **local** no Git com código, testes e
+   documentação (`plugin-mermar/README.md`) juntos, usando a mensagem sugerida
+   em §9 e o trailer
+   `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+   É proibido `git push` (convenção do repositório: apenas commits locais).
+
+Ao final, reportar: o que foi implementado, os comandos de teste executados e
+o resultado, o hash do commit local e o que ficou pendente/bloqueado
+(decisões de §10).

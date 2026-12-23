@@ -39,6 +39,10 @@ class ComercioPortoTest {
 		partida.definirEstadoPrivado(jogador, builder.build());
 	}
 
+	private static void posicionarEm(Partida partida, String jogador, String porto) {
+		partida.registrarMovimento(jogador, partida.preparacao().zonaDoPorto(porto), porto);
+	}
+
 	private static JsonObject vender(String... ids) {
 		return JsonObject.builder()
 				.put("acao", Partida.ACAO_PORTO)
@@ -140,6 +144,7 @@ class ComercioPortoTest {
 	@Test
 	void vendaNormalPagaTresPorCartaENaoGeraGloria() {
 		Partida partida = FixtureFase07.partida();
+		posicionarEm(partida, "J1", "P05");
 		definir(partida, "J1", List.of("CARGA-05", "CARGA-06"), null);
 
 		Partida.ResultadoComando venda = enviar(partida, "J1", vender("CARGA-05", "CARGA-06"));
@@ -276,6 +281,7 @@ class ComercioPortoTest {
 	@Test
 	void precosDaCompraDistinguemAsDuasInterpretacoesFlagadas() {
 		Partida oferta = FixtureFase07.partida();
+		posicionarEm(oferta, "J1", "P05");
 		oferta.definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra.OFERTA);
 		definir(oferta, "J1", List.of(), 100);
 		assertTrue(enviar(oferta, "J1", abrirCompra()).aplicado());
@@ -285,6 +291,7 @@ class ComercioPortoTest {
 		assertEquals(99, oferta.ouro("J1"));
 
 		Partida compra = FixtureFase07.partida();
+		posicionarEm(compra, "J1", "P05");
 		compra.definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra.COMPRA);
 		definir(compra, "J1", List.of(), 100);
 		assertTrue(enviar(compra, "J1", abrirCompra()).aplicado());
@@ -297,6 +304,7 @@ class ComercioPortoTest {
 	@Test
 	void tabelaDePrecosTresDoisUmFuncionaNasDuasInterpretacoes() {
 		Partida oferta = FixtureFase07.partida();
+		posicionarEm(oferta, "J1", "P05");
 		definir(oferta, "J1", List.of(), 100);
 		assertTrue(enviar(oferta, "J1", abrirCompra()).aplicado());
 		// OFERTA: CAFE aparece 2 vezes → 2 ouros; CACAU aparece 1 vez → 3 ouros
@@ -305,12 +313,14 @@ class ComercioPortoTest {
 		assertEquals(98, oferta.ouro("J1"));
 
 		Partida cacau = FixtureFase07.partida();
+		posicionarEm(cacau, "J1", "P05");
 		definir(cacau, "J1", List.of(), 100);
 		assertTrue(enviar(cacau, "J1", abrirCompra()).aplicado());
 		Partida.ResultadoComando uma = enviar(cacau, "J1", selecionarCompra("CARGA-10"));
 		assertEquals(3, uma.resultado().getNumber("totalOuros").orElseThrow().intValue());
 
 		Partida compra = FixtureFase07.partida();
+		posicionarEm(compra, "J1", "P05");
 		compra.definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra.COMPRA);
 		definir(compra, "J1", List.of(), 100);
 		assertTrue(enviar(compra, "J1", abrirCompra()).aplicado());
@@ -325,6 +335,7 @@ class ComercioPortoTest {
 		preparacaoTres.escolherNavio("J2", TipoNavio.ESCUNA);
 		Partida tres = new Partida("M-07", List.of("J1", "J2"), preparacaoTres,
 				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		posicionarEm(tres, "J1", "P05");
 		tres.definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra.COMPRA);
 		definir(tres, "J1", List.of(), 100);
 		assertTrue(enviar(tres, "J1", abrirCompra()).aplicado());
@@ -338,6 +349,7 @@ class ComercioPortoTest {
 	@Test
 	void compraComOuroInsuficienteERecusadaSemAlterarEstado() {
 		Partida partida = FixtureFase07.partida();
+		posicionarEm(partida, "J1", "P05");
 		partida.definirInterpretacaoPrecoCompra(InterpretacaoPrecoCompra.COMPRA);
 		definir(partida, "J1", List.of(), 2);
 		assertTrue(enviar(partida, "J1", abrirCompra()).aplicado());
