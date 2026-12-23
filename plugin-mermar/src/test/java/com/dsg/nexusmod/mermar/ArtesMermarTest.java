@@ -73,18 +73,23 @@ class ArtesMermarTest {
 		assertArrayEquals(new int[] { 0, 3 }, ArtesMermar.posicaoTokenCarga("AÇÚCAR"));
 		assertArrayEquals(new int[] { 1, 3 }, ArtesMermar.posicaoTokenCarga("Tecidos"));
 		assertArrayEquals(new int[] { 1, 0 }, ArtesMermar.posicaoTokenCarga("run"));
-		assertNull(ArtesMermar.posicaoTokenCarga("COMIDA"));
+		assertArrayEquals(new int[] { 2, 2 }, ArtesMermar.posicaoTokenCarga("COMIDA"));
+		assertNull(ArtesMermar.posicaoTokenCarga("PIMENTA"));
 
 		BufferedImage acucar = ArtesMermar.tokenCarga("ACUCAR");
 		BufferedImage rum = ArtesMermar.tokenCarga("RUM");
+		BufferedImage comida = ArtesMermar.tokenCarga("COMIDA");
 		assertNotNull(acucar);
 		assertNotNull(rum);
+		assertNotNull(comida);
 		assertEquals(187, acucar.getWidth());
 		assertEquals(187, acucar.getHeight());
 		assertEquals(0, acucar.getRGB(0, 0) >>> 24, "canto do token deve ser transparente");
 		assertTrue((acucar.getRGB(93, 93) >>> 24) > 0, "centro do token deve ser opaco");
+		assertTrue((comida.getRGB(93, 93) >>> 24) > 0, "centro do token de comida deve ser opaco");
 		assertTrue(diferentes(acucar, rum), "mercadorias distintas devem gerar tokens distintos");
-		assertNull(ArtesMermar.tokenCarga("COMIDA"));
+		assertTrue(diferentes(rum, comida), "comida não deve repetir o token de rum");
+		assertNull(ArtesMermar.tokenCarga("PIMENTA"));
 	}
 
 	@Test
@@ -94,7 +99,8 @@ class ArtesMermarTest {
 		assertEquals("Rum", TokensCarga.nome("Rum"));
 		assertNotNull(TokensCarga.icone("ACUCAR", 22));
 		assertEquals(22, TokensCarga.icone("ACUCAR", 22).getIconWidth());
-		assertNotNull(TokensCarga.icone("COMIDA", 22), "mercadoria sem token usa selo de reserva");
+		assertNotNull(TokensCarga.icone("COMIDA", 22), "comida usa token da folha de carga");
+		assertNotNull(TokensCarga.icone("PIMENTA", 22), "mercadoria sem token usa selo de reserva");
 		Icon desconhecida = TokensCarga.icone("", 22);
 		assertNotNull(desconhecida, "carga sem mercadoria conhecida ainda exibe selo de reserva");
 		assertEquals(22, desconhecida.getIconWidth());

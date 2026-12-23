@@ -75,7 +75,8 @@ final class ArtesMermar {
 	private static final int PORTO_RAIO = 236;
 
 	// carga.jpeg: grade 4x3 de tokens de demanda nas três primeiras linhas
-	// (Cacau, Algodão, Tabaco, Açúcar / Rum, Madeira, Especiarias, Tecido).
+	// (Cacau, Algodão, Tabaco, Açúcar / Rum, Madeira, Especiarias, Tecido /
+	// Cacau, Açúcar, Comida, Tabaco).
 	private static final int[] CARGA_TOKENS_X = { 35, 237, 440, 642 };
 	private static final int[] CARGA_TOKENS_Y = { 129, 330, 530 };
 	private static final int CARGA_TOKEN_LADO = 187;
@@ -221,6 +222,7 @@ final class ArtesMermar {
 			case "madeira" -> new int[] { 1, 1 };
 			case "especiarias" -> new int[] { 1, 2 };
 			case "tecido", "tecidos" -> new int[] { 1, 3 };
+			case "comida" -> new int[] { 2, 2 };
 			default -> null;
 		};
 	}
