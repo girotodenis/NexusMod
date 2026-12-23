@@ -2,6 +2,7 @@ package com.dsg.nexusmod.mermar;
 
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -17,14 +18,17 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -50,13 +54,17 @@ import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
+import com.dsg.nexusmod.mermar.rede.Envelope;
+import com.dsg.nexusmod.mermar.rede.TipoMensagem;
 
 /**
  * Tela dedicada do estaleiro no porto. Segue o visual das telas de comércio
  * (madeira, pergaminho e fichas recortadas das folhas de arte) e permite
- * reparar danos, comprar embarcação, instalar modificações e negociar armas
- * especiais. Cada serviço é enviado ao servidor ao clicar no respectivo botão
- * e a tela permanece aberta para os demais serviços da mesma ação de porto.
+ * reparar danos, contratar tripulação, comprar embarcação com comparativo de
+ * troca, instalar modificações e negociar armas especiais. Os serviços
+ * escolhidos ficam no carrinho, com total e saldo no rodapé, e são aplicados em
+ * sequência ao confirmar; a tela permanece aberta para os demais serviços da
+ * mesma ação de porto.
  */
 final class TelaEstaleiro extends TelaComercioPorto {
 
@@ -70,6 +78,42 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			LocalImpacto.CASCO, LocalImpacto.MASTROS, LocalImpacto.CARGA, LocalImpacto.CANHOES);
 	private static final List<TipoNavio> NAVIOS_COMPRAVEIS = List.of(
 			TipoNavio.ESCUNA, TipoNavio.CARAVELA, TipoNavio.FRAGATA, TipoNavio.GALEAO);
+	private static final String CHAVE_COMPRAR_NAVIO = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_COMPRAR_NAVIO);
+	private static final String CHAVE_REPARAR = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REPARAR);
+	private static final String CHAVE_MODIFICACAO = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_MODIFICACAO);
+	private static final String CHAVE_REATIVAR_CASCO = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO);
+	private static final String CHAVE_ARMA_ESPECIAL = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_ARMA_ESPECIAL);
+	private static final String CHAVE_TRIPULACAO = AcaoPorto.ATIVIDADE_RECRUTAR;
+	private static final int ORDEM_NAVIO = 0;
+	private static final int ORDEM_REPARO = 1;
+	private static final int ORDEM_TRIPULACAO = 2;
+	private static final int ORDEM_MODIFICACAO = 3;
+	private static final int ORDEM_REATIVACAO = 4;
+	private static final int ORDEM_ARMA = 5;
+
+	private static final class ItemCarrinho {
+
+		final String chaveServico;
+		final String chaveSelecao;
+		final String rotulo;
+		final int custo;
+		final int ordem;
+		final String referencia;
+		final int quantidade;
+		final JsonObject comando;
+
+		ItemCarrinho(String chaveServico, String chaveSelecao, String rotulo, int custo, int ordem,
+				String referencia, int quantidade, JsonObject comando) {
+			this.chaveServico = chaveServico;
+			this.chaveSelecao = chaveSelecao;
+			this.rotulo = rotulo;
+			this.custo = custo;
+			this.ordem = ordem;
+			this.referencia = referencia;
+			this.quantidade = quantidade;
+			this.comando = comando;
+		}
+	}
 
 	private final Map<LocalImpacto, CartaoReparo> cartoesReparo = new EnumMap<>(LocalImpacto.class);
 	private final Map<TipoModificacao, CartaoModificacao> cartoesModificacao = new EnumMap<>(TipoModificacao.class);
@@ -78,7 +122,19 @@ final class TelaEstaleiro extends TelaComercioPorto {
 	private final Map<TipoNavio, Navio> modelosNavio = new EnumMap<>(TipoNavio.class);
 	private final Map<String, Carta> cartasArmaPorId = new HashMap<>();
 	private final Map<ArmasEspeciais.Tipo, String> idCompraArma = new EnumMap<>(ArmasEspeciais.Tipo.class);
+	private final Map<String, ItemCarrinho> carrinho = new LinkedHashMap<>();
+	private final List<ItemCarrinho> filaEnvio = new ArrayList<>();
+	private final Set<String> servicosConcluidos = new java.util.HashSet<>();
 	private final PainelResumoNavio painelResumoNavio = new PainelResumoNavio();
+	private final PainelCarrinho painelCarrinho = new PainelCarrinho();
+	private final CardLayout cartasNavio = new CardLayout();
+	private final JPanel painelNavios = new JPanel(cartasNavio);
+	private final PainelDetalhesNavio painelDetalhesNavio = new PainelDetalhesNavio();
+	private CartaoTripulacao cartaoTripulacao;
+	private ItemCarrinho itemEmEnvio;
+	private boolean aplicando;
+	private boolean avisoDescarte;
+	private TipoNavio navioDetalhe;
 
 	private String navioTipo = "";
 	private int navioRigidez;
@@ -97,14 +153,18 @@ final class TelaEstaleiro extends TelaComercioPorto {
 	private int custoModificacao = CUSTO_MODIFICACAO_PADRAO;
 	private int custoReativacaoCasco = TipoModificacao.CUSTO_REATIVACAO_CASCO;
 	private int pontosGratuitosReparo;
+	private int pontosReparoGratuitosUsadosServidor;
 	private int valorVendaNavioAtual;
 
 	TelaEstaleiro(Catalogo catalogo, Enviador enviador, BarramentoRede barramento, Runnable aoVoltar) {
-		super(catalogo, enviador, barramento, aoVoltar, "SAIR DO ESTALEIRO");
+		super(catalogo, enviador, barramento, aoVoltar, "CONFIRMAR MODIFICAÇÕES");
+		botaoConfirmar.setName("confirmarEstaleiro");
+		botaoConfirmar.setFont(EstiloComercioPorto.fonte(Font.BOLD, 13f));
+		botaoConfirmar.setToolTipText("Aplica os serviços selecionados no carrinho");
 		botaoVoltar.setText("SAIR DO ESTALEIRO");
 		botaoVoltar.setName("sairEstaleiro");
 		botaoVoltar.setToolTipText("Volta ao tabuleiro");
-		feedbackLabel.setText("Cada serviço do estaleiro pode ser usado uma vez por ação de porto.");
+		feedbackLabel.setText("Escolha os serviços, confira o total no rodapé e confirme as modificações.");
 		prepararCatalogos();
 
 		JPanel colunas = new JPanel(new GridLayout(1, 3, 8, 0));
@@ -119,13 +179,16 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		centro.add(criarSecaoArmas(), BorderLayout.SOUTH);
 		definirCentro(centro);
 
-		JPanel rodape = new JPanel(new BorderLayout(16, 0));
+		JPanel rodape = new JPanel(new BorderLayout(12, 0));
 		rodape.setOpaque(false);
 		rodape.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
-		painelResumoNavio.setPreferredSize(new Dimension(700, 64));
-		rodape.add(painelResumoNavio, BorderLayout.CENTER);
-		JPanel botoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 14));
+		painelResumoNavio.setPreferredSize(new Dimension(400, 64));
+		painelCarrinho.setPreferredSize(new Dimension(340, 64));
+		rodape.add(painelResumoNavio, BorderLayout.WEST);
+		rodape.add(painelCarrinho, BorderLayout.CENTER);
+		JPanel botoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 14));
 		botoes.setOpaque(false);
+		botoes.add(botaoConfirmar);
 		botoes.add(botaoVoltar);
 		rodape.add(botoes, BorderLayout.EAST);
 		definirRodape(rodape);
@@ -166,6 +229,11 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			CartaoReparo cartao = new CartaoReparo(local);
 			cartoesReparo.put(local, cartao);
 			cartoes.add(cartao);
+			if (local == LocalImpacto.MASTROS) {
+				cartoes.add(Box.createVerticalStrut(5));
+				cartaoTripulacao = new CartaoTripulacao();
+				cartoes.add(cartaoTripulacao);
+			}
 		}
 		return new SecaoEstaleiro("REPAROS E MANUTENÇÃO", rolagem(cartoes));
 	}
@@ -203,7 +271,10 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			cartoesNavio.put(tipo, cartao);
 			cartoes.add(cartao);
 		}
-		return new SecaoEstaleiro("COMPRAR EMBARCAÇÃO", rolagem(cartoes));
+		painelNavios.setOpaque(false);
+		painelNavios.add(rolagem(cartoes), "lista");
+		painelNavios.add(painelDetalhesNavio, "detalhes");
+		return new SecaoEstaleiro("COMPRAR EMBARCAÇÃO", painelNavios);
 	}
 
 	private JPanel criarSecaoArmas() {
@@ -237,12 +308,12 @@ final class TelaEstaleiro extends TelaComercioPorto {
 
 	@Override
 	protected String textoLegenda() {
-		return "Reparos custam 2 Ouro por ponto  •  Cada serviço pode ser usado uma vez por ação de porto";
+		return "Reparos: 2 Ouro por ponto  •  Repare quantos pontos e locais desejar";
 	}
 
 	@Override
 	String statusRodape() {
-		return "Estaleiro no porto — use os serviços ou saia para voltar ao tabuleiro.";
+		return "Estaleiro no porto — monte o carrinho e confirme as modificações.";
 	}
 
 	@Override
@@ -288,10 +359,12 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		custoReativacaoCasco = parametroModificacaoInteiro(TipoModificacao.CASCO_REFORCADO,
 				"custo-reativacao", TipoModificacao.CUSTO_REATIVACAO_CASCO);
 		pontosGratuitosReparo = calcularPontosGratuitosReparo();
+		pontosReparoGratuitosUsadosServidor = Math.max(0,
+				inteiro(portoPrivado, "pontosReparoGratuitosUtilizados"));
 		corJogador = ArtesMermar.corJogador(publica, meuId);
 		valorVendaNavioAtual = calcularValorVendaNavioAtual();
 
-		atualizarCartoes();
+		atualizarInterface();
 		painelResumoNavio.repaint();
 		revalidate();
 		repaint();
@@ -299,17 +372,147 @@ final class TelaEstaleiro extends TelaComercioPorto {
 
 	@Override
 	protected boolean aoResultadoAplicado(JsonObject resultado) {
+		if (!aplicando || itemEmEnvio == null) {
+			return false;
+		}
+		ItemCarrinho aplicado = itemEmEnvio;
+		carrinho.remove(chaveCarrinho(aplicado), aplicado);
+		if (!CHAVE_REPARAR.equals(aplicado.chaveServico)) {
+			servicosConcluidos.add(aplicado.chaveServico);
+		}
+		if (!filaEnvio.isEmpty()) {
+			filaEnvio.remove(0);
+		}
+		itemEmEnvio = null;
+		if (filaEnvio.isEmpty()) {
+			aplicando = false;
+			filaEnvio.clear();
+			atualizarInterface();
+		} else {
+			enviarProxima();
+		}
 		return false;
 	}
 
 	@Override
-	protected void confirmar() {
-		// Os serviços são enviados diretamente pelos botões de cada cartão.
+	void aoReceber(Envelope envelope) {
+		super.aoReceber(envelope);
+		if (envelope == null || !aplicando) {
+			return;
+		}
+		if (envelope.tipo() == TipoMensagem.ERRO) {
+			interromperEnvio();
+			return;
+		}
+		if (envelope.tipo() == TipoMensagem.RESULTADO_COMANDO) {
+			JsonObject resposta = envelope.payload();
+			boolean aplicado = resposta.getBoolean("aplicado").orElse(false);
+			boolean duplicado = resposta.getBoolean("duplicado").orElse(false);
+			if (duplicado && itemEmEnvio != null) {
+				ItemCarrinho item = itemEmEnvio;
+				carrinho.remove(chaveCarrinho(item), item);
+				if (!CHAVE_REPARAR.equals(item.chaveServico)) {
+					servicosConcluidos.add(item.chaveServico);
+				}
+				if (!filaEnvio.isEmpty()) {
+					filaEnvio.remove(0);
+				}
+				itemEmEnvio = null;
+				if (filaEnvio.isEmpty()) {
+					aplicando = false;
+					filaEnvio.clear();
+					atualizarInterface();
+				} else {
+					enviarProxima();
+				}
+			} else if (!aplicado) {
+				interromperEnvio();
+			}
+		}
 	}
 
-	private void atualizarCartoes() {
+	@Override
+	protected void confirmar() {
+		if (aplicando) {
+			return;
+		}
+		if (!podeOperar()) {
+			mostrarErro(motivoIndisponivel());
+			return;
+		}
+		if (carrinho.isEmpty()) {
+			mostrarErro("Selecione ao menos um serviço para confirmar.");
+			return;
+		}
+		int total = somaCarrinho();
+		if (total > ouro) {
+			mostrarErro("Ouro insuficiente: total de " + total + " Ouro, disponível " + ouro + " Ouro.");
+			return;
+		}
+		avisoDescarte = false;
+		fecharDetalhesNavio();
+		filaEnvio.clear();
+		List<ItemCarrinho> selecionados = new ArrayList<>(carrinho.values());
+		selecionados.sort(Comparator.comparingInt(item -> item.ordem));
+		filaEnvio.addAll(selecionados);
+		aplicando = true;
+		atualizarInterface();
+		enviarProxima();
+	}
+
+	@Override
+	protected void aoFalhaEnvio(String mensagem) {
+		if (aplicando) {
+			interromperEnvio();
+		}
+	}
+
+	@Override
+	protected void cancelar() {
+		if (aplicando) {
+			mostrarErro("Aguarde as operações do carrinho terminarem antes de sair.");
+			return;
+		}
+		if (!carrinho.isEmpty() && !avisoDescarte) {
+			avisoDescarte = true;
+			atualizarInterface();
+			mostrarFeedback("Há alterações pendentes no carrinho. Clique novamente em DESCARTAR E SAIR "
+					+ "para descartar ou em CONFIRMAR MODIFICAÇÕES para aplicar.",
+					EstiloComercioPorto.CREME);
+			return;
+		}
+		avisoDescarte = false;
+		carrinho.clear();
+		super.cancelar();
+	}
+
+	private void enviarProxima() {
+		if (filaEnvio.isEmpty()) {
+			aplicando = false;
+			atualizarInterface();
+			return;
+		}
+		itemEmEnvio = filaEnvio.get(0);
+		atualizarInterface();
+		enviar(itemEmEnvio.comando, itemEmEnvio.rotulo);
+	}
+
+	private void interromperEnvio() {
+		aplicando = false;
+		filaEnvio.clear();
+		itemEmEnvio = null;
+		atualizarInterface();
+	}
+
+	private void atualizarInterface() {
+		if (!aplicando) {
+			podarCarrinho();
+		}
 		for (CartaoReparo cartao : cartoesReparo.values()) {
 			cartao.atualizarEstado();
+		}
+		if (cartaoTripulacao != null) {
+			cartaoTripulacao.atualizarEstado();
 		}
 		for (CartaoModificacao cartao : cartoesModificacao.values()) {
 			cartao.atualizarEstado();
@@ -317,8 +520,269 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		for (CartaoNavio cartao : cartoesNavio.values()) {
 			cartao.atualizarEstado();
 		}
+		painelDetalhesNavio.atualizar();
 		for (CartaoArma cartao : cartoesArma.values()) {
 			cartao.atualizarEstado();
+		}
+		boolean podeConfirmar = podeOperar() && !aplicando && !carrinho.isEmpty()
+				&& somaCarrinho() <= ouro;
+		botaoConfirmar.setEnabled(podeConfirmar);
+		botaoConfirmar.setText(aplicando ? "APLICANDO..." : "CONFIRMAR MODIFICAÇÕES");
+		if (aplicando) {
+			botaoConfirmar.setToolTipText("Aplicando os serviços selecionados...");
+		} else if (carrinho.isEmpty()) {
+			botaoConfirmar.setToolTipText("Selecione serviços no estaleiro para confirmar");
+		} else if (somaCarrinho() > ouro) {
+			botaoConfirmar.setToolTipText("Ouro insuficiente para o total do carrinho");
+		} else {
+			botaoConfirmar.setToolTipText("Aplica os serviços selecionados no carrinho");
+		}
+		botaoVoltar.setText(avisoDescarte ? "DESCARTAR E SAIR" : "SAIR DO ESTALEIRO");
+		botaoVoltar.setToolTipText(avisoDescarte ? "Clique novamente para descartar o carrinho e sair"
+				: "Volta ao tabuleiro");
+		if (carrinho.isEmpty()) {
+			painelCarrinho.setToolTipText(null);
+		} else {
+			StringBuilder itens = new StringBuilder("<html>");
+			for (ItemCarrinho item : carrinho.values()) {
+				int custo = custoAtualItem(item);
+				itens.append("• ").append(item.rotulo).append(" (")
+						.append(custo < 0 ? "venda +" + (-custo) : custo + " Ouro")
+						.append(")<br>");
+			}
+			itens.append("</html>");
+			painelCarrinho.setToolTipText(itens.toString());
+		}
+		painelCarrinho.repaint();
+		painelResumoNavio.repaint();
+		revalidate();
+		repaint();
+	}
+
+	private void podarCarrinho() {
+		if (carrinho.isEmpty()) {
+			return;
+		}
+		carrinho.entrySet().removeIf(entrada -> {
+			ItemCarrinho item = entrada.getValue();
+			if (!CHAVE_REPARAR.equals(item.chaveServico) && servicoUsado(item.chaveServico)) {
+				return true;
+			}
+			if (CHAVE_REPARAR.equals(item.chaveServico)) {
+				LocalImpacto local = localPorNome(item.referencia);
+				return local == null || danoAtual(local) < item.quantidade;
+			}
+			if (CHAVE_COMPRAR_NAVIO.equals(item.chaveServico)) {
+				TipoNavio tipo = tipoNavioPorNome(item.referencia);
+				return tipo == null || tipo.name().equalsIgnoreCase(navioTipo);
+			}
+			if (CHAVE_MODIFICACAO.equals(item.chaveServico)) {
+				TipoModificacao tipo = modificacaoPorNome(item.referencia);
+				return tipo == null || modificacoes.contains(tipo) || !modificacaoDoPortoDisponivel(tipo);
+			}
+			if (CHAVE_REATIVAR_CASCO.equals(item.chaveServico)) {
+				return !modificacoes.contains(TipoModificacao.CASCO_REFORCADO) || !cascoReforcadoUsado;
+			}
+			if (CHAVE_TRIPULACAO.equals(item.chaveServico)) {
+				return faltantesTripulacao() <= 0;
+			}
+			if (CHAVE_ARMA_ESPECIAL.equals(item.chaveServico)) {
+				return tipoArmaPorNome(item.referencia) == null;
+			}
+			return false;
+		});
+	}
+
+	private boolean servicoUsado(String chaveServico) {
+		if (CHAVE_REPARAR.equals(chaveServico)) {
+			return false;
+		}
+		return servicosConcluidos.contains(chaveServico) || atividadeUsada(chaveServico);
+	}
+
+	private static String chaveCarrinho(ItemCarrinho item) {
+		if (item != null && CHAVE_REPARAR.equals(item.chaveServico)) {
+			return CHAVE_REPARAR + ":" + item.referencia;
+		}
+		return item == null ? "" : item.chaveServico;
+	}
+
+	private Map<String, ItemCarrinho> carrinhoCom(ItemCarrinho item) {
+		Map<String, ItemCarrinho> copia = new LinkedHashMap<>(carrinho);
+		copia.put(chaveCarrinho(item), item);
+		return copia;
+	}
+
+	private int somaItens(Collection<ItemCarrinho> itens) {
+		int gratuitosRestantes = Math.max(0,
+				pontosGratuitosReparo - pontosReparoGratuitosUsadosServidor);
+		int total = 0;
+		for (ItemCarrinho item : itens) {
+			if (CHAVE_REPARAR.equals(item.chaveServico)) {
+				int gratuitos = Math.min(Math.max(0, item.quantidade), gratuitosRestantes);
+				gratuitosRestantes -= gratuitos;
+				total += (item.quantidade - gratuitos) * CUSTO_REPARO_POR_PONTO;
+			} else {
+				total += item.custo;
+			}
+		}
+		return total;
+	}
+
+	private int custoReparoEm(ItemCarrinho alvo, Collection<ItemCarrinho> itens) {
+		int gratuitosRestantes = Math.max(0,
+				pontosGratuitosReparo - pontosReparoGratuitosUsadosServidor);
+		for (ItemCarrinho item : itens) {
+			if (!CHAVE_REPARAR.equals(item.chaveServico)) {
+				continue;
+			}
+			int gratuitos = Math.min(Math.max(0, item.quantidade), gratuitosRestantes);
+			gratuitosRestantes -= gratuitos;
+			if (item == alvo) {
+				return (item.quantidade - gratuitos) * CUSTO_REPARO_POR_PONTO;
+			}
+		}
+		return alvo.custo;
+	}
+
+	private int custoAtualItem(ItemCarrinho item) {
+		if (CHAVE_REPARAR.equals(item.chaveServico)) {
+			return custoReparoEm(item, carrinho.values());
+		}
+		return item.custo;
+	}
+
+	private int custoReparoPrevisto(LocalImpacto local, int pontos) {
+		ItemCarrinho novo = itemReparo(local, pontos);
+		return custoReparoEm(novo, carrinhoCom(novo).values());
+	}
+
+	private int somaCarrinho() {
+		return somaItens(carrinho.values());
+	}
+
+	private int totalAPagar() {
+		return Math.max(0, somaCarrinho());
+	}
+
+	private int saldoAposCompra() {
+		return ouro - somaCarrinho();
+	}
+
+	private int custoNoCarrinho(String chaveServico) {
+		ItemCarrinho item = carrinho.get(chaveServico);
+		return item == null ? 0 : custoAtualItem(item);
+	}
+
+	private boolean cabeNoOuro(String chaveServico, int custo) {
+		if (custo <= 0) {
+			return true;
+		}
+		int totalSemSlot = somaCarrinho() - custoNoCarrinho(chaveServico);
+		return totalSemSlot + custo <= ouro;
+	}
+
+	private boolean cabeNoOuroReparo(LocalImpacto local, int pontos) {
+		ItemCarrinho novo = itemReparo(local, pontos);
+		return somaItens(carrinhoCom(novo).values()) <= ouro;
+	}
+
+	private boolean estaNoCarrinho(String chaveServico, String chaveSelecao) {
+		for (ItemCarrinho item : carrinho.values()) {
+			if (Objects.equals(item.chaveServico, chaveServico)
+					&& Objects.equals(item.chaveSelecao, chaveSelecao)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean temNoCarrinho(String chaveServico) {
+		for (ItemCarrinho item : carrinho.values()) {
+			if (Objects.equals(item.chaveServico, chaveServico)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean removerServicoDoCarrinho(String chaveServico) {
+		return carrinho.values().removeIf(item -> Objects.equals(item.chaveServico, chaveServico));
+	}
+
+	private void alternarItem(ItemCarrinho item) {
+		if (!podeOperar()) {
+			mostrarErro(motivoIndisponivel());
+			return;
+		}
+		if (aplicando) {
+			mostrarErro("Aguarde as operações do carrinho terminarem.");
+			return;
+		}
+		avisoDescarte = false;
+		String chave = chaveCarrinho(item);
+		ItemCarrinho atual = carrinho.get(chave);
+		if (atual != null && Objects.equals(atual.chaveSelecao, item.chaveSelecao)) {
+			carrinho.remove(chave);
+			atualizarInterface();
+			mostrarFeedback("Serviço removido do carrinho.", EstiloComercioPorto.CREME);
+			return;
+		}
+		if (servicoUsado(item.chaveServico)) {
+			mostrarErro("Este serviço já foi utilizado nesta ação de porto.");
+			return;
+		}
+		if (CHAVE_REPARAR.equals(item.chaveServico) && temNoCarrinho(CHAVE_COMPRAR_NAVIO)) {
+			mostrarErro("A nova embarcação vem sem avarias; remova a compra de navio para reparar.");
+			return;
+		}
+		int total = somaItens(carrinhoCom(item).values());
+		if (total > ouro) {
+			mostrarErro("Ouro insuficiente para adicionar " + item.rotulo + " (total "
+					+ total + " Ouro, disponível " + ouro + " Ouro).");
+			return;
+		}
+		boolean removeuReparo = false;
+		if (CHAVE_COMPRAR_NAVIO.equals(item.chaveServico)) {
+			removeuReparo = removerServicoDoCarrinho(CHAVE_REPARAR);
+			carrinho.remove(CHAVE_REATIVAR_CASCO);
+		}
+		carrinho.put(chave, item);
+		atualizarInterface();
+		mostrarFeedback(item.rotulo + " adicionado ao carrinho"
+				+ (removeuReparo ? " (reparo removido: a nova embarcação vem sem avarias)" : "")
+				+ ". Confirme para aplicar.", EstiloComercioPorto.CREME);
+	}
+
+	private static LocalImpacto localPorNome(String nome) {
+		try {
+			return LocalImpacto.valueOf(nome);
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	private static TipoNavio tipoNavioPorNome(String nome) {
+		try {
+			return TipoNavio.valueOf(nome);
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	private static TipoModificacao modificacaoPorNome(String nome) {
+		try {
+			return TipoModificacao.valueOf(nome);
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	private static ArmasEspeciais.Tipo tipoArmaPorNome(String nome) {
+		try {
+			return ArmasEspeciais.Tipo.valueOf(nome);
+		} catch (RuntimeException e) {
+			return null;
 		}
 	}
 
@@ -444,13 +908,8 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		if (atual == null || !atual.podeVender()) {
 			return 0;
 		}
-		int danoTotal = 0;
-		for (LocalImpacto local : LocalImpacto.values()) {
-			if (local != LocalImpacto.TRIPULACAO) {
-				danoTotal += danoAtual(local);
-			}
-		}
-		return PoliticaTrocaNavio.PADRAO.valorVendaNavio(atual.precoVenda(), modificacoes.size(), danoTotal);
+		return PoliticaTrocaNavio.PADRAO.valorVendaNavio(atual.precoVenda(), modificacoes.size(),
+				danoTotalNaoTripulacao());
 	}
 
 	private TipoNavio tipoNavioAtual() {
@@ -511,6 +970,204 @@ final class TelaEstaleiro extends TelaComercioPorto {
 
 	private boolean modificacaoDoPortoDisponivel(TipoModificacao tipo) {
 		return modificacaoDoPortoRevelada && modificacaoDoPorto == tipo;
+	}
+
+	private int faltantesTripulacao() {
+		int atual = Math.max(0, navioTripulacao - danoAtual(LocalImpacto.TRIPULACAO));
+		return Math.max(0, navioTripulacao - atual);
+	}
+
+	private TipoNavio tipoNavioNoCarrinho() {
+		ItemCarrinho item = carrinho.get(CHAVE_COMPRAR_NAVIO);
+		return item == null ? null : tipoNavioPorNome(item.referencia);
+	}
+
+	private int atributoParaModificacao(TipoModificacao tipo) {
+		Navio modelo = null;
+		if (temNoCarrinho(CHAVE_COMPRAR_NAVIO)) {
+			modelo = modelosNavio.get(tipoNavioNoCarrinho());
+		}
+		return switch (tipo) {
+			case DORMITORIOS_EXTRAS -> modelo != null ? modelo.tripulacao() : navioTripulacao;
+			case VELAS_E_AMARRACOES_AVANCADAS -> modelo != null ? modelo.manobrabilidade()
+					: navioManobrabilidade;
+			case PORAO_ESTENDIDO -> modelo != null ? modelo.carga() : navioCarga;
+			case ABERTURA_PARA_CANHAO_EXTRA -> modelo != null ? modelo.canhoes() : navioCanhoes;
+			default -> -1;
+		};
+	}
+
+	private boolean modificacaoNoLimiteDeAtributo(TipoModificacao tipo) {
+		int valor = atributoParaModificacao(tipo);
+		return valor >= Navio.VALOR_MAXIMO;
+	}
+
+	private int custoNavio(TipoNavio tipo) {
+		return Math.max(0, tipo.precoCompra() - valorVendaNavioAtual);
+	}
+
+	private ItemCarrinho itemReparo(LocalImpacto local, int pontos) {
+		JsonObject comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_REPARAR)
+				.put("local", local.name())
+				.put("pontos", BigDecimal.valueOf(pontos))
+				.build();
+		return new ItemCarrinho(CHAVE_REPARAR, "REPARAR:" + local.name() + ":" + pontos,
+				"Reparar " + rotuloLocal(local) + " (+" + pontos + ")", custoReparo(pontos),
+				ORDEM_REPARO, local.name(), pontos, comando);
+	}
+
+	private ItemCarrinho itemTripulacao() {
+		JsonObject comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.build();
+		return new ItemCarrinho(CHAVE_TRIPULACAO, "RECRUTAR", "Contratar tripulação", 0,
+				ORDEM_TRIPULACAO, "", faltantesTripulacao(), comando);
+	}
+
+	private ItemCarrinho itemModificacao(TipoModificacao tipo) {
+		JsonObject comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_MODIFICACAO)
+				.build();
+		return new ItemCarrinho(CHAVE_MODIFICACAO, "MOD:" + tipo.name(),
+				"Instalar " + tipo.rotulo(), custoModificacao, ORDEM_MODIFICACAO, tipo.name(), 1, comando);
+	}
+
+	private ItemCarrinho itemReativarCasco() {
+		JsonObject comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_REATIVAR_CASCO)
+				.build();
+		return new ItemCarrinho(CHAVE_REATIVAR_CASCO, "REATIVAR", "Reativar Casco reforçado",
+				custoReativacaoCasco, ORDEM_REATIVACAO, TipoModificacao.CASCO_REFORCADO.name(), 1, comando);
+	}
+
+	private ItemCarrinho itemNavio(TipoNavio tipo) {
+		JsonObject comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_COMPRAR_NAVIO)
+				.put("navio", tipo.name())
+				.build();
+		return new ItemCarrinho(CHAVE_COMPRAR_NAVIO, "NAVIO:" + tipo.name(),
+				"Comprar " + tipo.rotulo(), custoNavio(tipo), ORDEM_NAVIO, tipo.name(), 1, comando);
+	}
+
+	private ItemCarrinho itemArmaEspecial(ArmasEspeciais.Tipo tipo) {
+		String possuida = idArmaPossuida(tipo);
+		if (possuida != null) {
+			JsonObject comando = JsonObject.builder()
+					.put("acao", Partida.ACAO_PORTO)
+					.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+					.put("servico", AcaoPorto.SERVICO_ARMA_ESPECIAL)
+					.put("operacao", "VENDER")
+					.put("arma", possuida)
+					.build();
+			return new ItemCarrinho(CHAVE_ARMA_ESPECIAL,
+					"ARMA:" + tipo.name() + ":VENDER:" + possuida,
+					"Vender arma " + tipo.rotulo(), -VALOR_VENDA_ARMA, ORDEM_ARMA, tipo.name(), 1, comando);
+		}
+		String compra = idCompraArma.get(tipo);
+		if (compra == null) {
+			return null;
+		}
+		JsonObject comando = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
+				.put("servico", AcaoPorto.SERVICO_ARMA_ESPECIAL)
+				.put("operacao", "COMPRAR")
+				.put("arma", compra)
+				.build();
+		return new ItemCarrinho(CHAVE_ARMA_ESPECIAL,
+				"ARMA:" + tipo.name() + ":COMPRAR:" + compra,
+				"Comprar arma " + tipo.rotulo(), CUSTO_COMPRA_ARMA, ORDEM_ARMA, tipo.name(), 1, comando);
+	}
+
+	private void alternarReparo(LocalImpacto local, int pontos) {
+		if (danoAtual(local) <= 0 || pontos <= 0) {
+			mostrarErro("Não há dano suficiente em " + rotuloLocal(local) + ".");
+			return;
+		}
+		alternarItem(itemReparo(local, pontos));
+	}
+
+	private void alternarTripulacao() {
+		if (faltantesTripulacao() <= 0) {
+			mostrarErro("A tripulação já está completa.");
+			return;
+		}
+		alternarItem(itemTripulacao());
+	}
+
+	private void alternarModificacao(TipoModificacao tipo) {
+		boolean possui = modificacoes.contains(tipo);
+		if (possui && tipo == TipoModificacao.CASCO_REFORCADO && cascoReforcadoUsado) {
+			alternarItem(itemReativarCasco());
+			return;
+		}
+		if (possui) {
+			mostrarErro("O navio já possui a modificação " + tipo.rotulo() + ".");
+			return;
+		}
+		if (!modificacaoDoPortoDisponivel(tipo)) {
+			mostrarErro("A modificação " + tipo.rotulo() + " não está disponível neste porto.");
+			return;
+		}
+		if (modificacaoNoLimiteDeAtributo(tipo)) {
+			mostrarErro("Limite máximo atingido para o atributo afetado por " + tipo.rotulo() + ".");
+			return;
+		}
+		int modificacoesEfetivas = temNoCarrinho(CHAVE_COMPRAR_NAVIO) ? 0 : modificacoes.size();
+		if (modificacoesEfetivas >= LIMITE_MODIFICACOES) {
+			mostrarErro("Limite de " + LIMITE_MODIFICACOES + " modificações por embarcação.");
+			return;
+		}
+		alternarItem(itemModificacao(tipo));
+	}
+
+	private void alternarNavio(TipoNavio tipo) {
+		if (!tipo.podeComprar()) {
+			mostrarErro("A embarcação " + tipo.rotulo() + " não pode ser comprada no estaleiro.");
+			return;
+		}
+		if (tipo.name().equalsIgnoreCase(navioTipo)) {
+			mostrarErro("Esta já é a sua embarcação atual.");
+			return;
+		}
+		alternarItem(itemNavio(tipo));
+	}
+
+	private void alternarArmaEspecial(ArmasEspeciais.Tipo tipo) {
+		ItemCarrinho item = itemArmaEspecial(tipo);
+		if (item == null) {
+			mostrarErro("Nenhuma carta de " + tipo.rotulo() + " disponível no catálogo.");
+			return;
+		}
+		alternarItem(item);
+	}
+
+	private void abrirDetalhesNavio(TipoNavio tipo) {
+		if (tipo == null) {
+			return;
+		}
+		navioDetalhe = tipo;
+		cartasNavio.show(painelNavios, "detalhes");
+		painelDetalhesNavio.atualizar();
+		painelNavios.revalidate();
+		painelNavios.repaint();
+	}
+
+	private void fecharDetalhesNavio() {
+		navioDetalhe = null;
+		cartasNavio.show(painelNavios, "lista");
+		painelNavios.revalidate();
+		painelNavios.repaint();
 	}
 
 	@Override
@@ -650,124 +1307,6 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		};
 	}
 
-	private void enviarServico(String servico, Consumer<JsonObject.Builder> preencher, String descricao) {
-		if (!podeOperar()) {
-			mostrarErro(motivoIndisponivel());
-			return;
-		}
-		JsonObject.Builder comando = JsonObject.builder()
-				.put("acao", Partida.ACAO_PORTO)
-				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
-				.put("servico", servico);
-		if (preencher != null) {
-			preencher.accept(comando);
-		}
-		enviar(comando.build(), descricao);
-	}
-
-	private void enviarReparo(LocalImpacto local, int pontos) {
-		if (!podeOperar()) {
-			mostrarErro(motivoIndisponivel());
-			return;
-		}
-		if (atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REPARAR))) {
-			mostrarErro("O reparo já foi realizado nesta ação de porto.");
-			return;
-		}
-		int dano = danoAtual(local);
-		if (pontos <= 0 || pontos > dano) {
-			mostrarErro("Não há dano suficiente em " + rotuloLocal(local) + ".");
-			return;
-		}
-		enviarServico(AcaoPorto.SERVICO_REPARAR, comando -> comando
-				.put("local", local.name())
-				.put("pontos", BigDecimal.valueOf(pontos)),
-				"Reparar " + rotuloLocal(local) + " (" + pontos + " ponto(s))");
-	}
-
-	private void enviarCompraNavio(TipoNavio tipo) {
-		if (!podeOperar()) {
-			mostrarErro(motivoIndisponivel());
-			return;
-		}
-		if (atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_COMPRAR_NAVIO))) {
-			mostrarErro("A compra de embarcação já foi realizada nesta ação de porto.");
-			return;
-		}
-		if (!tipo.podeComprar()) {
-			mostrarErro("A embarcação " + tipo.rotulo() + " não pode ser comprada no estaleiro.");
-			return;
-		}
-		if (tipo.name().equalsIgnoreCase(navioTipo)) {
-			mostrarErro("Esta já é a sua embarcação atual.");
-			return;
-		}
-		enviarServico(AcaoPorto.SERVICO_COMPRAR_NAVIO,
-				comando -> comando.put("navio", tipo.name()),
-				"Comprar " + tipo.rotulo());
-	}
-
-	private void enviarModificacao(TipoModificacao tipo) {
-		if (!podeOperar()) {
-			mostrarErro(motivoIndisponivel());
-			return;
-		}
-		boolean possui = modificacoes.contains(tipo);
-		if (possui && tipo == TipoModificacao.CASCO_REFORCADO && cascoReforcadoUsado) {
-			if (atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO))) {
-				mostrarErro("A reativação do Casco reforçado já foi realizada nesta ação de porto.");
-				return;
-			}
-			enviarServico(AcaoPorto.SERVICO_REATIVAR_CASCO, null, "Reativar Casco reforçado");
-			return;
-		}
-		if (atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_MODIFICACAO))) {
-			mostrarErro("A compra de modificação já foi realizada nesta ação de porto.");
-			return;
-		}
-		if (possui) {
-			mostrarErro("O navio já possui a modificação " + tipo.rotulo() + ".");
-			return;
-		}
-		if (!modificacaoDoPortoDisponivel(tipo)) {
-			mostrarErro("A modificação " + tipo.rotulo() + " não está disponível neste porto.");
-			return;
-		}
-		if (modificacoes.size() >= LIMITE_MODIFICACOES) {
-			mostrarErro("Limite de " + LIMITE_MODIFICACOES + " modificações por embarcação.");
-			return;
-		}
-		enviarServico(AcaoPorto.SERVICO_MODIFICACAO, null, "Instalar " + tipo.rotulo());
-	}
-
-	private void enviarArmaEspecial(ArmasEspeciais.Tipo tipo) {
-		if (!podeOperar()) {
-			mostrarErro(motivoIndisponivel());
-			return;
-		}
-		if (atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_ARMA_ESPECIAL))) {
-			mostrarErro("A operação de arma especial já foi realizada nesta ação de porto.");
-			return;
-		}
-		String possuida = idArmaPossuida(tipo);
-		if (possuida != null) {
-			enviarServico(AcaoPorto.SERVICO_ARMA_ESPECIAL, comando -> comando
-					.put("operacao", "VENDER")
-					.put("arma", possuida),
-					"Vender " + tipo.rotulo());
-			return;
-		}
-		String compra = idCompraArma.get(tipo);
-		if (compra == null) {
-			mostrarErro("Nenhuma carta de " + tipo.rotulo() + " disponível no catálogo.");
-			return;
-		}
-		enviarServico(AcaoPorto.SERVICO_ARMA_ESPECIAL, comando -> comando
-				.put("operacao", "COMPRAR")
-				.put("arma", compra),
-				"Comprar " + tipo.rotulo());
-	}
-
 	private static void desenharImagem(Graphics2D g2, BufferedImage imagem, int x, int y, int larguraMax,
 			int alturaMax) {
 		if (imagem == null) {
@@ -850,8 +1389,8 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			setAlignmentX(Component.LEFT_ALIGNMENT);
 			botaoUm.setName("reparar-" + local.name());
 			botaoTudo.setName("repararTudo-" + local.name());
-			botaoUm.addActionListener(evento -> enviarReparo(local, 1));
-			botaoTudo.addActionListener(evento -> enviarReparo(local, danoAtual(local)));
+			botaoUm.addActionListener(evento -> alternarReparo(local, 1));
+			botaoTudo.addActionListener(evento -> alternarReparo(local, danoAtual(local)));
 			add(botaoUm);
 			add(botaoTudo);
 		}
@@ -860,22 +1399,43 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		public void doLayout() {
 			int largura = getWidth();
 			int y = getHeight() - 31;
-			int larguraUm = Math.min(124, Math.max(112, (largura - 24) / 3));
+			int larguraUm = Math.min(140, Math.max(112, (largura - 24) / 3 + 20));
 			botaoUm.setBounds(10, y, larguraUm, 26);
 			botaoTudo.setBounds(10 + larguraUm + 8, y, Math.max(110, largura - (10 + larguraUm + 8) - 10), 26);
 		}
 
 		void atualizarEstado() {
 			int dano = danoAtual(local);
-			boolean usado = atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REPARAR));
-			boolean pode = podeOperar() && !usado && dano > 0;
-			botaoUm.setEnabled(pode);
-			botaoTudo.setEnabled(pode);
-			botaoTudo.setText(dano > 0 ? "REPARAR TUDO: " + custoReparo(dano) + " Ouro" : "SEM DANO");
-			botaoUm.setToolTipText(dano > 0 ? "Repara 1 ponto de " + rotuloLocal(local) + " por "
-					+ CUSTO_REPARO_POR_PONTO + " Ouro" : "Sem dano neste local");
-			botaoTudo.setToolTipText(dano > 0 ? "Repara todos os " + dano + " ponto(s) de "
-					+ rotuloLocal(local) : "Sem dano neste local");
+			boolean usado = servicoUsado(CHAVE_REPARAR);
+			boolean navioNoCarrinho = temNoCarrinho(CHAVE_COMPRAR_NAVIO);
+			boolean selecionadoUm = estaNoCarrinho(CHAVE_REPARAR, "REPARAR:" + local.name() + ":1");
+			boolean selecionadoTudo = dano > 0
+					&& estaNoCarrinho(CHAVE_REPARAR, "REPARAR:" + local.name() + ":" + dano);
+			boolean pode = podeOperar() && !aplicando && !usado && dano > 0 && !navioNoCarrinho;
+			int custoUm = custoReparoPrevisto(local, 1);
+			int custoTudo = custoReparoPrevisto(local, dano);
+			botaoUm.setText(selecionadoUm ? "NO CARRINHO ✓" : "REPARAR +1");
+			botaoTudo.setText(dano > 0
+					? (selecionadoTudo ? "NO CARRINHO ✓" : "REPARAR TUDO: " + custoTudo + " Ouro")
+					: "SEM DANO");
+			botaoUm.setEnabled(pode && (selecionadoUm || cabeNoOuroReparo(local, 1)));
+			botaoTudo.setEnabled(pode && (selecionadoTudo || cabeNoOuroReparo(local, dano)));
+			String bloqueio = !podeOperar() ? motivoIndisponivel()
+					: aplicando ? "Aguarde as operações do carrinho terminarem."
+							: usado ? "O reparo já foi realizado nesta ação de porto."
+									: navioNoCarrinho ? "A nova embarcação vem sem avarias."
+											: dano <= 0 ? "Sem dano neste local" : "";
+			botaoUm.setToolTipText(!bloqueio.isBlank() ? bloqueio
+					: selecionadoUm ? "Clique para remover do carrinho"
+							: !cabeNoOuroReparo(local, 1)
+									? "Ouro insuficiente para este reparo"
+									: "Repara 1 ponto de " + rotuloLocal(local) + " por "
+											+ CUSTO_REPARO_POR_PONTO + " Ouro");
+			botaoTudo.setToolTipText(!bloqueio.isBlank() ? bloqueio
+					: selecionadoTudo ? "Clique para remover do carrinho"
+							: !cabeNoOuroReparo(local, dano)
+									? "Ouro insuficiente para este reparo"
+									: "Repara todos os " + dano + " ponto(s) de " + rotuloLocal(local));
 			repaint();
 		}
 
@@ -903,6 +1463,83 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		}
 	}
 
+	private final class CartaoTripulacao extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+		private final EstiloComercioPorto.BotaoPorto botao = new EstiloComercioPorto.BotaoPorto(
+				"CONTRATAR", true, 12f);
+
+		CartaoTripulacao() {
+			setLayout(null);
+			setOpaque(false);
+			setPreferredSize(new Dimension(300, 76));
+			setMaximumSize(new Dimension(Integer.MAX_VALUE, 76));
+			setMinimumSize(new Dimension(220, 76));
+			setAlignmentX(Component.LEFT_ALIGNMENT);
+			botao.setName("contratarTripulacao");
+			botao.addActionListener(evento -> alternarTripulacao());
+			add(botao);
+		}
+
+		@Override
+		public void doLayout() {
+			int largura = getWidth();
+			int altura = getHeight();
+			botao.setBounds(largura - 138, altura - 31, 128, 26);
+		}
+
+		void atualizarEstado() {
+			int faltantes = faltantesTripulacao();
+			boolean usado = servicoUsado(CHAVE_TRIPULACAO);
+			boolean selecionado = temNoCarrinho(CHAVE_TRIPULACAO);
+			boolean pode = podeOperar() && !aplicando && !usado && faltantes > 0;
+			botao.setText(selecionado ? "NO CARRINHO ✓"
+					: faltantes <= 0 ? "TRIPULAÇÃO CHEIA" : usado ? "JÁ CONTRATADO" : "CONTRATAR");
+			botao.setEnabled(pode);
+			String tooltip;
+			if (!podeOperar()) {
+				tooltip = motivoIndisponivel();
+			} else if (aplicando) {
+				tooltip = "Aguarde as operações do carrinho terminarem.";
+			} else if (usado) {
+				tooltip = "O recrutamento já foi realizado nesta ação de porto.";
+			} else if (faltantes <= 0) {
+				tooltip = "A tripulação já está completa.";
+			} else if (selecionado) {
+				tooltip = "Clique para remover do carrinho";
+			} else {
+				tooltip = "Contrata " + faltantes + " tripulante(s): grátis com sucesso em Liderança; "
+						+ "2 Ouro por tripulante em caso de falha";
+			}
+			botao.setToolTipText(tooltip);
+			repaint();
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			int largura = getWidth();
+			int altura = getHeight();
+			EstiloComercioPorto.pintarCartaoPergaminho(g2, largura, altura);
+			desenharBadge(g2, "TP", 10, 8, 38);
+			int textoX = 56;
+			int larguraTexto = Math.max(60, largura - textoX - 136);
+			Font fonteNome = EstiloComercioPorto.fonte(Font.BOLD, 13f);
+			g2.setFont(fonteNome);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "TRIPULAÇÃO", fonteNome,
+					larguraTexto), textoX, 21);
+			Font fonteInfo = EstiloComercioPorto.fonteSans(Font.BOLD, 10f);
+			g2.setFont(fonteInfo);
+			int atual = Math.max(0, navioTripulacao - danoAtual(LocalImpacto.TRIPULACAO));
+			g2.setColor(faltantesTripulacao() > 0 ? new Color(0x8B2E1E)
+					: EstiloComercioPorto.TINTA_SUAVE);
+			String info = atual + "/" + navioTripulacao + "  •  Liderança";
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, info, fonteInfo, larguraTexto), textoX, 37);
+			g2.dispose();
+		}
+	}
+
 	private final class CartaoModificacao extends JPanel {
 
 		private static final long serialVersionUID = 1L;
@@ -918,8 +1555,9 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
 			setMinimumSize(new Dimension(220, 64));
 			setAlignmentX(Component.LEFT_ALIGNMENT);
+			setToolTipText(tipo.rotulo() + " — " + tipo.efeito());
 			botao.setName("modificacao-" + tipo.name());
-			botao.addActionListener(evento -> enviarModificacao(tipo));
+			botao.addActionListener(evento -> alternarModificacao(tipo));
 			add(botao);
 		}
 
@@ -932,29 +1570,69 @@ final class TelaEstaleiro extends TelaComercioPorto {
 
 		void atualizarEstado() {
 			boolean possui = modificacoes.contains(tipo);
-			boolean reativar = tipo == TipoModificacao.CASCO_REFORCADO && possui && cascoReforcadoUsado
-					&& !atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REATIVAR_CASCO));
+			boolean reativar = tipo == TipoModificacao.CASCO_REFORCADO && possui && cascoReforcadoUsado;
+			boolean selecionadoReativar = reativar && temNoCarrinho(CHAVE_REATIVAR_CASCO);
+			int modificacoesEfetivas = temNoCarrinho(CHAVE_COMPRAR_NAVIO) ? 0 : modificacoes.size();
+			boolean noLimite = modificacaoNoLimiteDeAtributo(tipo);
 			boolean disponivel = !possui && modificacaoDoPortoDisponivel(tipo)
-					&& !atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_MODIFICACAO))
-					&& modificacoes.size() < LIMITE_MODIFICACOES;
-			boolean pode = podeOperar();
+					&& !servicoUsado(CHAVE_MODIFICACAO)
+					&& modificacoesEfetivas < LIMITE_MODIFICACOES && !noLimite;
+			boolean selecionada = estaNoCarrinho(CHAVE_MODIFICACAO, "MOD:" + tipo.name());
+			boolean podeBase = podeOperar() && !aplicando;
 			if (reativar) {
-				botao.setText("REATIVAR");
-				botao.setEnabled(pode);
-				botao.setToolTipText("Reativa o Casco reforçado por " + custoReativacaoCasco + " Ouro");
+				boolean usado = servicoUsado(CHAVE_REATIVAR_CASCO);
+				botao.setText(selecionadoReativar ? "NO CARRINHO ✓" : "REATIVAR");
+				botao.setEnabled(podeBase && !usado && (selecionadoReativar
+						|| cabeNoOuro(CHAVE_REATIVAR_CASCO, custoReativacaoCasco)));
+				String tooltip;
+				if (!podeOperar()) {
+					tooltip = motivoIndisponivel();
+				} else if (aplicando) {
+					tooltip = "Aguarde as operações do carrinho terminarem.";
+				} else if (usado) {
+					tooltip = "A reativação já foi realizada nesta ação de porto.";
+				} else if (selecionadoReativar) {
+					tooltip = "Clique para remover do carrinho";
+				} else if (!cabeNoOuro(CHAVE_REATIVAR_CASCO, custoReativacaoCasco)) {
+					tooltip = "Ouro insuficiente para reativar o Casco reforçado";
+				} else {
+					tooltip = "Reativa o Casco reforçado por " + custoReativacaoCasco + " Ouro";
+				}
+				botao.setToolTipText(tooltip);
 			} else if (possui) {
 				botao.setText("COMPRADO ✓");
 				botao.setEnabled(false);
 				botao.setToolTipText("Modificação já instalada");
 			} else if (disponivel) {
-				botao.setText("INSTALAR");
-				botao.setEnabled(pode);
-				botao.setToolTipText("Instala a modificação por " + custoModificacao + " Ouro");
+				boolean cabe = cabeNoOuro(CHAVE_MODIFICACAO, custoModificacao);
+				botao.setText(selecionada ? "NO CARRINHO ✓" : "INSTALAR");
+				botao.setEnabled(podeBase && (selecionada || cabe));
+				String tooltip;
+				if (!podeOperar()) {
+					tooltip = motivoIndisponivel();
+				} else if (aplicando) {
+					tooltip = "Aguarde as operações do carrinho terminarem.";
+				} else if (selecionada) {
+					tooltip = "Clique para remover do carrinho";
+				} else if (!cabe) {
+					tooltip = "Ouro insuficiente para instalar a modificação";
+				} else {
+					tooltip = "Instala a modificação por " + custoModificacao + " Ouro";
+				}
+				botao.setToolTipText(tooltip);
 			} else {
-				botao.setText(modificacaoDoPortoDisponivel(tipo) && modificacoes.size() >= LIMITE_MODIFICACOES
-						? "LIMITE" : "INDISPONÍVEL");
+				boolean limiteMods = modificacaoDoPortoDisponivel(tipo)
+						&& modificacoesEfetivas >= LIMITE_MODIFICACOES;
+				boolean limiteAtributo = modificacaoDoPortoDisponivel(tipo) && noLimite;
+				boolean usado = servicoUsado(CHAVE_MODIFICACAO);
+				botao.setText(limiteMods ? "LIMITE" : limiteAtributo ? "MÁXIMO" : "INDISPONÍVEL");
 				botao.setEnabled(false);
-				botao.setToolTipText("Modificação não disponível neste porto");
+				botao.setToolTipText(!podeOperar() ? motivoIndisponivel()
+						: usado ? "A compra de modificação já foi realizada nesta ação de porto."
+								: limiteAtributo ? "Limite máximo atingido"
+										: limiteMods ? "Limite de " + LIMITE_MODIFICACOES
+												+ " modificações por embarcação"
+												: "Modificação não disponível neste porto");
 			}
 			repaint();
 		}
@@ -985,12 +1663,22 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		}
 
 		private String statusModificacao() {
+			if (estaNoCarrinho(CHAVE_MODIFICACAO, "MOD:" + tipo.name())) {
+				return "No carrinho · " + custoModificacao + " Ouro";
+			}
+			if (tipo == TipoModificacao.CASCO_REFORCADO && modificacoes.contains(tipo)
+					&& cascoReforcadoUsado && temNoCarrinho(CHAVE_REATIVAR_CASCO)) {
+				return "Reativação no carrinho · " + custoReativacaoCasco + " Ouro";
+			}
 			if (modificacoes.contains(tipo)) {
 				return tipo == TipoModificacao.CASCO_REFORCADO && cascoReforcadoUsado
 						? "Inativo · reative por " + custoReativacaoCasco + " Ouro"
 						: "Instalada no navio";
 			}
 			if (modificacaoDoPortoDisponivel(tipo)) {
+				if (modificacaoNoLimiteDeAtributo(tipo)) {
+					return "Limite máximo atingido";
+				}
 				return "Disponível por " + custoModificacao + " Ouro";
 			}
 			return modificacaoDoPortoRevelada ? "Não disponível neste porto"
@@ -1003,7 +1691,7 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		private static final long serialVersionUID = 1L;
 		private final transient TipoNavio tipo;
 		private final EstiloComercioPorto.BotaoPorto botao = new EstiloComercioPorto.BotaoPorto(
-				"COMPRAR", true, 12.5f);
+				"VER DETALHES", true, 12f);
 
 		CartaoNavio(TipoNavio tipo) {
 			this.tipo = tipo;
@@ -1013,8 +1701,8 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			setMaximumSize(new Dimension(Integer.MAX_VALUE, 78));
 			setMinimumSize(new Dimension(220, 78));
 			setAlignmentX(Component.LEFT_ALIGNMENT);
-			botao.setName("comprarNavio-" + tipo.name());
-			botao.addActionListener(evento -> enviarCompraNavio(tipo));
+			botao.setName("detalhesNavio-" + tipo.name());
+			botao.addActionListener(evento -> abrirDetalhesNavio(tipo));
 			add(botao);
 		}
 
@@ -1022,24 +1710,29 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		public void doLayout() {
 			int largura = getWidth();
 			int altura = getHeight();
-			botao.setBounds(largura - 126, altura - 30, 116, 25);
+			botao.setBounds(largura - 138, altura - 30, 128, 25);
 		}
 
 		void atualizarEstado() {
 			boolean atual = tipo.name().equalsIgnoreCase(navioTipo);
-			boolean usado = atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_COMPRAR_NAVIO));
-			boolean pode = podeOperar() && !usado && !atual && tipo.podeComprar();
+			boolean usado = servicoUsado(CHAVE_COMPRAR_NAVIO);
+			boolean selecionado = temNoCarrinho(CHAVE_COMPRAR_NAVIO)
+					&& estaNoCarrinho(CHAVE_COMPRAR_NAVIO, "NAVIO:" + tipo.name());
+			boolean pode = podeOperar() && !aplicando && !usado && !atual && tipo.podeComprar();
 			botao.setEnabled(pode);
 			if (atual) {
 				botao.setText("SEU NAVIO");
+				botao.setToolTipText("Esta é a sua embarcação atual");
 			} else if (usado) {
 				botao.setText("JÁ COMPRADO");
+				botao.setToolTipText("A compra de embarcação já foi realizada nesta ação de porto.");
+			} else if (selecionado) {
+				botao.setText("NO CARRINHO ✓");
+				botao.setToolTipText("Clique para abrir os detalhes ou remover do carrinho");
 			} else {
-				botao.setText("COMPRAR");
+				botao.setText("VER DETALHES");
+				botao.setToolTipText("Compara a embarcação atual com " + tipo.rotulo());
 			}
-			int custoLiquido = tipo.precoCompra() - valorVendaNavioAtual;
-			botao.setToolTipText("Compra " + tipo.rotulo() + " por " + tipo.precoCompra()
-					+ " Ouro; custo líquido " + custoLiquido + " Ouro");
 			repaint();
 		}
 
@@ -1056,7 +1749,7 @@ final class TelaEstaleiro extends TelaComercioPorto {
 				EstiloComercioPorto.desenharAncora(g2, 38, 35, 26);
 			}
 			int textoX = 74;
-			int larguraTexto = Math.max(60, largura - textoX - 126);
+			int larguraTexto = Math.max(60, largura - textoX - 138);
 			Font fonteNome = EstiloComercioPorto.fonte(Font.BOLD, 13f);
 			g2.setFont(fonteNome);
 			g2.setColor(EstiloComercioPorto.TINTA);
@@ -1106,7 +1799,7 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		private static final long serialVersionUID = 1L;
 		private final transient ArmasEspeciais.Tipo tipo;
 		private final EstiloComercioPorto.BotaoPorto botao = new EstiloComercioPorto.BotaoPorto(
-				"COMPRAR", true, 13f);
+				"COMPRAR", true, 12f);
 
 		CartaoArma(ArmasEspeciais.Tipo tipo) {
 			this.tipo = tipo;
@@ -1114,7 +1807,7 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			setOpaque(false);
 			setPreferredSize(new Dimension(300, 82));
 			botao.setName("arma-" + tipo.name());
-			botao.addActionListener(evento -> enviarArmaEspecial(tipo));
+			botao.addActionListener(evento -> alternarArmaEspecial(tipo));
 			add(botao);
 		}
 
@@ -1122,21 +1815,39 @@ final class TelaEstaleiro extends TelaComercioPorto {
 		public void doLayout() {
 			int largura = getWidth();
 			int altura = getHeight();
-			botao.setBounds(largura - 122, altura - 29, 112, 25);
+			botao.setBounds(largura - 142, altura - 29, 132, 25);
 		}
 
 		void atualizarEstado() {
 			boolean possui = idArmaPossuida(tipo) != null;
-			boolean usado = atividadeUsada(AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_ARMA_ESPECIAL));
-			boolean pode = podeOperar() && !usado;
+			boolean usado = servicoUsado(CHAVE_ARMA_ESPECIAL);
+			boolean podeBase = podeOperar() && !aplicando && !usado;
+			String possuida = idArmaPossuida(tipo);
+			String chaveSelecao = possui && possuida != null
+					? "ARMA:" + tipo.name() + ":VENDER:" + possuida
+					: "ARMA:" + tipo.name() + ":COMPRAR:" + idCompraArma.get(tipo);
+			boolean selecionado = estaNoCarrinho(CHAVE_ARMA_ESPECIAL, chaveSelecao);
 			if (possui) {
-				botao.setText("VENDER");
-				botao.setEnabled(pode);
-				botao.setToolTipText("Vende a arma possuída por " + VALOR_VENDA_ARMA + " Ouro");
+				botao.setText(selecionado ? "NO CARRINHO ✓" : usado ? "JÁ NEGOCIADO" : "VENDER");
+				botao.setEnabled(podeBase);
+				botao.setToolTipText(!podeOperar() ? motivoIndisponivel()
+						: aplicando ? "Aguarde as operações do carrinho terminarem."
+								: usado ? "A operação de arma especial já foi realizada nesta ação de porto."
+										: selecionado ? "Clique para remover do carrinho"
+												: "Vende a arma possuída por " + VALOR_VENDA_ARMA + " Ouro");
 			} else {
-				botao.setText("COMPRAR");
-				botao.setEnabled(pode && idCompraArma.get(tipo) != null);
-				botao.setToolTipText("Compra a arma especial por " + CUSTO_COMPRA_ARMA + " Ouro");
+				boolean existe = idCompraArma.get(tipo) != null;
+				boolean cabe = cabeNoOuro(CHAVE_ARMA_ESPECIAL, CUSTO_COMPRA_ARMA);
+				botao.setText(selecionado ? "NO CARRINHO ✓" : usado ? "JÁ NEGOCIADO" : "COMPRAR");
+				botao.setEnabled(podeBase && existe && (selecionado || cabe));
+				botao.setToolTipText(!podeOperar() ? motivoIndisponivel()
+						: aplicando ? "Aguarde as operações do carrinho terminarem."
+								: usado ? "A operação de arma especial já foi realizada nesta ação de porto."
+										: !existe ? "Nenhuma carta desta arma disponível no catálogo."
+												: selecionado ? "Clique para remover do carrinho"
+														: !cabe ? "Ouro insuficiente para comprar a arma especial"
+																: "Compra a arma especial por "
+																		+ CUSTO_COMPRA_ARMA + " Ouro");
 			}
 			repaint();
 		}
@@ -1165,7 +1876,7 @@ final class TelaEstaleiro extends TelaComercioPorto {
 			g2.setColor(EstiloComercioPorto.TINTA_SUAVE);
 			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, tipo.descricao(), fonteDesc, larguraTexto),
 					textoX, 34);
-			int larguraStatus = Math.max(60, largura - textoX - 128);
+			int larguraStatus = Math.max(60, largura - textoX - 140);
 			String situacao = idArmaPossuida(tipo) != null
 					? "Possuída · venda " + VALOR_VENDA_ARMA + " Ouro"
 					: "Disponível · compra " + CUSTO_COMPRA_ARMA + " Ouro";
@@ -1173,6 +1884,243 @@ final class TelaEstaleiro extends TelaComercioPorto {
 					textoX, 49);
 			g2.dispose();
 		}
+	}
+
+	private final class PainelCarrinho extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+
+		PainelCarrinho() {
+			setOpaque(false);
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			int largura = getWidth();
+			int altura = getHeight();
+			RoundRectangle2D fundo = new RoundRectangle2D.Double(1, 1, largura - 2, altura - 2, 12, 12);
+			g2.setColor(EstiloComercioPorto.cor(0x1B1008, 205));
+			g2.fill(fundo);
+			g2.setColor(EstiloComercioPorto.OURO_ESCURO);
+			g2.setStroke(new BasicStroke(1.6f));
+			g2.draw(fundo);
+
+			Font fonteTitulo = EstiloComercioPorto.fonte(Font.BOLD, 13f);
+			g2.setFont(fonteTitulo);
+			g2.setColor(EstiloComercioPorto.OURO_CLARO);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "CARRINHO DO ESTALEIRO", fonteTitulo,
+					largura - 28), 14, 22);
+
+			Font fonteValor = EstiloComercioPorto.fonteSans(Font.BOLD, 11f);
+			g2.setFont(fonteValor);
+			if (carrinho.isEmpty()) {
+				g2.setColor(new Color(0xE2D3B2));
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "Nenhum serviço selecionado",
+						fonteValor, largura - 28), 14, 42);
+				g2.setColor(new Color(0xBFAE8C));
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+						"Escolha os serviços e confirme.", fonteValor, largura - 28), 14, 57);
+			} else {
+				int total = totalAPagar();
+				int saldo = saldoAposCompra();
+				g2.setColor(new Color(0xE2D3B2));
+				String linhaTotal = "Total a pagar: " + total + " Ouro  •  " + carrinho.size()
+						+ (carrinho.size() == 1 ? " item" : " itens");
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, linhaTotal, fonteValor,
+						largura - 28), 14, 42);
+				g2.setColor(saldo < 0 ? EstiloComercioPorto.VERMELHO_ERRO : EstiloComercioPorto.OURO_CLARO);
+				String linhaSaldo = "Saldo após compra: " + saldo + " Ouro";
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, linhaSaldo, fonteValor,
+						largura - 28), 14, 57);
+			}
+			g2.dispose();
+		}
+	}
+
+	private final class PainelDetalhesNavio extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+		private final EstiloComercioPorto.BotaoPorto botaoVoltarLista = new EstiloComercioPorto.BotaoPorto(
+				"VOLTAR à LISTA", false, 11f);
+		private final EstiloComercioPorto.BotaoPorto botaoComprar = new EstiloComercioPorto.BotaoPorto(
+				"ADICIONAR AO CARRINHO", true, 11f);
+
+		PainelDetalhesNavio() {
+			setLayout(null);
+			setOpaque(false);
+			setPreferredSize(new Dimension(300, 300));
+			botaoVoltarLista.setName("voltarDetalhesNavio");
+			botaoVoltarLista.addActionListener(evento -> fecharDetalhesNavio());
+			botaoComprar.addActionListener(evento -> {
+				if (navioDetalhe != null) {
+					alternarNavio(navioDetalhe);
+				}
+			});
+			add(botaoVoltarLista);
+			add(botaoComprar);
+		}
+
+		@Override
+		public void doLayout() {
+			int largura = getWidth();
+			int altura = getHeight();
+			int y = Math.max(0, altura - 32);
+			int larguraVoltar = Math.min(126, Math.max(110, largura / 2 - 12));
+			botaoVoltarLista.setBounds(10, y, larguraVoltar, 26);
+			botaoComprar.setBounds(16 + larguraVoltar, y,
+					Math.max(120, largura - (16 + larguraVoltar) - 10), 26);
+		}
+
+		void atualizar() {
+			TipoNavio tipo = navioDetalhe;
+			if (tipo == null) {
+				setVisible(false);
+				return;
+			}
+			setVisible(true);
+			botaoComprar.setName("comprarNavio-" + tipo.name());
+			boolean atual = tipo.name().equalsIgnoreCase(navioTipo);
+			boolean usado = servicoUsado(CHAVE_COMPRAR_NAVIO);
+			boolean selecionado = estaNoCarrinho(CHAVE_COMPRAR_NAVIO, "NAVIO:" + tipo.name());
+			int custo = custoNavio(tipo);
+			boolean cabe = cabeNoOuro(CHAVE_COMPRAR_NAVIO, custo);
+			if (selecionado) {
+				botaoComprar.setText("REMOVER DO CARRINHO");
+			} else if (atual) {
+				botaoComprar.setText("SEU NAVIO");
+			} else if (usado) {
+				botaoComprar.setText("JÁ COMPRADO");
+			} else {
+				botaoComprar.setText("ADICIONAR AO CARRINHO");
+			}
+			boolean pode = podeOperar() && !aplicando && !atual && !usado
+					&& (selecionado || cabe) && tipo.podeComprar();
+			botaoComprar.setEnabled(pode);
+			String tooltip;
+			if (!podeOperar()) {
+				tooltip = motivoIndisponivel();
+			} else if (aplicando) {
+				tooltip = "Aguarde as operações do carrinho terminarem.";
+			} else if (atual) {
+				tooltip = "Esta é a sua embarcação atual";
+			} else if (usado) {
+				tooltip = "A compra de embarcação já foi realizada nesta ação de porto.";
+			} else if (selecionado) {
+				tooltip = "Clique para remover do carrinho";
+			} else if (!cabe) {
+				tooltip = "Ouro insuficiente: custo líquido " + custo + " Ouro";
+			} else {
+				tooltip = "Adiciona " + tipo.rotulo() + " ao carrinho por " + custo + " Ouro líquidos";
+			}
+			botaoComprar.setToolTipText(tooltip);
+			repaint();
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			int largura = getWidth();
+			int altura = getHeight();
+			EstiloComercioPorto.pintarCartaoPergaminho(g2, largura, altura);
+			TipoNavio tipo = navioDetalhe;
+			if (tipo == null) {
+				g2.dispose();
+				return;
+			}
+			int x = 14;
+			int limite = Math.max(120, largura - 28);
+
+			Font fonteTitulo = EstiloComercioPorto.fonte(Font.BOLD, 13f);
+			g2.setFont(fonteTitulo);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "COMPARAR EMBARCAÇÕES", fonteTitulo,
+					limite), x, 22);
+
+			Font fonteNome = EstiloComercioPorto.fonte(Font.BOLD, 11.5f);
+			Font fonteInfo = EstiloComercioPorto.fonteSans(Font.BOLD, 9.5f);
+			TipoNavio atualTipo = tipoNavioAtual();
+			String atualRotulo = atualTipo == null ? "SEM EMBARCAÇÃO" : atualTipo.rotulo().toUpperCase(Locale.ROOT);
+			g2.setFont(fonteNome);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "NAVIO ATUAL: " + atualRotulo, fonteNome,
+					limite), x, 44);
+			g2.setFont(fonteInfo);
+			g2.setColor(EstiloComercioPorto.TINTA_SUAVE);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"Casco " + (navioRigidez - danoAtual(LocalImpacto.CASCO)) + "/" + navioRigidez
+							+ " · Velame " + (navioRigidez - danoAtual(LocalImpacto.MASTROS)) + "/"
+							+ navioRigidez + " · Carga "
+							+ (navioCarga - danoAtual(LocalImpacto.CARGA)) + "/" + navioCarga,
+					fonteInfo, limite), x, 59);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"Canhões " + (navioCanhoes - danoAtual(LocalImpacto.CANHOES)) + "/" + navioCanhoes
+							+ " · Tripulação "
+							+ (navioTripulacao - danoAtual(LocalImpacto.TRIPULACAO)) + "/"
+							+ navioTripulacao + " · Manobra " + navioManobrabilidade,
+					fonteInfo, limite), x, 72);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"Modificações: " + modificacoes.size() + " · Dano total: " + danoTotalNaoTripulacao(),
+					fonteInfo, limite), x, 85);
+
+			g2.setColor(EstiloComercioPorto.cor(0x6E5233, 140));
+			g2.setStroke(new BasicStroke(1f));
+			g2.drawLine(x, 95, largura - 14, 95);
+
+			g2.setFont(fonteNome);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"NOVO NAVIO: " + tipo.rotulo().toUpperCase(Locale.ROOT), fonteNome, limite), x, 114);
+			Navio modelo = modelosNavio.get(tipo);
+			g2.setFont(fonteInfo);
+			g2.setColor(EstiloComercioPorto.TINTA_SUAVE);
+			if (modelo != null) {
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+						"Casco " + modelo.rigidez() + " · Velame " + modelo.rigidez() + " · Carga "
+								+ modelo.carga(),
+						fonteInfo, limite), x, 129);
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+						"Canhões " + modelo.canhoes() + " · Tripulação " + modelo.tripulacao()
+								+ " · Manobra " + modelo.manobrabilidade(),
+						fonteInfo, limite), x, 142);
+			}
+			int valorCompra = tipo.precoCompra();
+			int valorTroca = valorVendaNavioAtual;
+			int custoLiquido = custoNavio(tipo);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "Preço base: " + valorCompra + " Ouro",
+					fonteInfo, limite), x, 160);
+			String trocaTexto = atualTipo == null ? "Valor de troca: sem embarcação"
+					: atualTipo.podeVender() ? "Valor de troca: +" + valorTroca + " Ouro"
+							: "Abandona " + atualTipo.rotulo() + " (sem troca em Ouro)";
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, trocaTexto, fonteInfo, limite), x, 174);
+			g2.setFont(fonteNome);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"Custo líquido: " + custoLiquido + " Ouro", fonteNome, limite), x, 192);
+
+			g2.setFont(fonteInfo);
+			g2.setColor(EstiloComercioPorto.TINTA_SUAVE);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"Modificações do navio atual voltam aos portos", fonteInfo, limite), x, 212);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"e não são transferidas para a nova embarcação.", fonteInfo, limite), x, 225);
+			int tripulacaoAtual = Math.max(0, navioTripulacao - danoAtual(LocalImpacto.TRIPULACAO));
+			int transferida = modelo == null ? 0 : Math.min(tripulacaoAtual, modelo.tripulacao());
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
+					"Tripulação transferida: " + transferida + " · Navio novo sem avarias",
+					fonteInfo, limite), x, 240);
+			g2.dispose();
+		}
+	}
+
+	private int danoTotalNaoTripulacao() {
+		int total = 0;
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (local != LocalImpacto.TRIPULACAO) {
+				total += danoAtual(local);
+			}
+		}
+		return total;
 	}
 
 	private final class PainelResumoNavio extends JPanel {

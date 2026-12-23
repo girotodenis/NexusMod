@@ -170,6 +170,29 @@ class HabilidadeCapitaoTest {
 		assertTrue(semGratuidade.aplicado());
 		assertEquals(8, espanhol.ouro("J1"), "Havana é espanhola; cobra 2 ouros");
 		assertTrue(semGratuidade.resultado().getNumber("pontosGratuitos").isEmpty());
+
+		Partida multiplos = FixtureFase07.partida();
+		definirCapitao(multiplos, "J1", capitaoComHabilidade("CAP-HAB-03C",
+				HabilidadeCapitao.REPARO_GRATUITO_PORTO_INGLES,
+				parametros("nacao", "INGLATERRA", "pontos", "1")));
+		definirEstado(multiplos, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(10))
+				.put("danos", JsonObject.builder()
+						.put("casco", BigDecimal.valueOf(1))
+						.put("mastros", BigDecimal.valueOf(1))
+						.build())
+				.build());
+
+		Partida.ResultadoComando primeiro = enviar(multiplos, "J1", reparar("CASCO", 1));
+		assertTrue(primeiro.aplicado());
+		assertEquals(10, multiplos.ouro("J1"), "ponto gratuito vale na primeira reparação da ação");
+		assertEquals(1, primeiro.resultado().getNumber("pontosGratuitos").orElseThrow().intValue());
+		Partida.ResultadoComando segundo = enviar(multiplos, "J1", reparar("MASTROS", 1));
+		assertTrue(segundo.aplicado());
+		assertEquals(8, multiplos.ouro("J1"), "a segunda reparação já cobra 2 ouros");
+		assertTrue(segundo.resultado().getNumber("pontosGratuitos").isEmpty());
+		assertEquals(0, multiplos.dano("J1", LocalImpacto.CASCO));
+		assertEquals(0, multiplos.dano("J1", LocalImpacto.MASTROS));
 	}
 
 	@Test

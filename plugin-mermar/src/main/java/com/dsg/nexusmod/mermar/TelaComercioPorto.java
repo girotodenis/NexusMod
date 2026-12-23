@@ -405,6 +405,9 @@ abstract class TelaComercioPorto extends JPanel {
 	protected void aoErroRecebido(String codigo, String mensagem) {
 	}
 
+	protected void aoFalhaEnvio(String mensagem) {
+	}
+
 	protected void enviar(JsonObject comando, String descricao) {
 		if (enviador == null) {
 			mostrarErro("Sem conexão ativa para enviar comandos.");
@@ -418,7 +421,10 @@ abstract class TelaComercioPorto extends JPanel {
 				String mensagem = e.getMessage() == null || e.getMessage().isBlank()
 						? e.getClass().getSimpleName() : e.getMessage();
 				LOG.debug("Falha ao enviar comando da tela de comércio do porto", e);
-				SwingUtilities.invokeLater(() -> mostrarErro("Falha ao enviar: " + mensagem));
+				SwingUtilities.invokeLater(() -> {
+					aoFalhaEnvio(mensagem);
+					mostrarErro("Falha ao enviar: " + mensagem);
+				});
 			}
 		});
 	}

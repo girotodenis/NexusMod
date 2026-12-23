@@ -252,6 +252,37 @@ class EstaleiroTest {
 	}
 
 	@Test
+	void permiteRepararVariosLocaisEPontosNaMesmaAcaoDePorto() {
+		Partida partida = FixtureFase07.partida();
+		definir(partida, "J1", JsonObject.builder()
+				.put("ouro", BigDecimal.valueOf(20))
+				.put("danos", JsonObject.builder()
+						.put("casco", BigDecimal.valueOf(2))
+						.put("mastros", BigDecimal.valueOf(1))
+						.put("carga", BigDecimal.valueOf(1))
+						.put("tripulacao", BigDecimal.valueOf(1))
+						.build())
+				.build());
+
+		assertTrue(enviar(partida, "J1", reparar("CASCO", 1)).aplicado());
+		assertTrue(enviar(partida, "J1", reparar("CASCO", 1)).aplicado());
+		assertTrue(enviar(partida, "J1", reparar("MASTROS", null)).aplicado());
+		assertTrue(enviar(partida, "J1", reparar("CARGA", 1)).aplicado());
+
+		assertEquals(0, partida.dano("J1", LocalImpacto.CASCO));
+		assertEquals(0, partida.dano("J1", LocalImpacto.MASTROS));
+		assertEquals(0, partida.dano("J1", LocalImpacto.CARGA));
+		assertEquals(1, partida.dano("J1", LocalImpacto.TRIPULACAO), "tripulação não é reparada");
+		assertEquals(12, partida.ouro("J1"), "quatro pontos reparados custam 8 ouros");
+		assertEquals(2, partida.acoesRestantes(), "reparos são gratuitos em ação extra");
+		assertTrue(partida.acaoPortoAtual().utilizada(
+				AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REPARAR)));
+
+		RegraJogoException semDano = recusar(partida, "J1", reparar("CASCO", 1));
+		assertEquals(RegraJogoException.REPARO_INVALIDO, semDano.codigo());
+	}
+
+	@Test
 	void modificacaoDoPortoAplicaEfeitoLimiteEDuplicidade() {
 		Partida partida = FixtureFase07.partida();
 		definir(partida, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(20)).build());

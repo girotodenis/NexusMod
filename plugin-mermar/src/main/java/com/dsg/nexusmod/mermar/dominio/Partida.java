@@ -673,9 +673,11 @@ public final class Partida {
 						"Não existe decisão pendente para resolver");
 			}
 			boolean acaoLivre = ACAO_DECLARAR_VITORIA.equals(acao) || ACAO_APLICAR_SAQUE.equals(acao);
+			boolean permiteSemAcoes = sessaoAportarAtiva(jogadorId)
+					&& (ACAO_PASSAR.equals(acao) || comandoDeAtividadePortuaria(acao, comando));
 			if (!acaoLivre
 					&& !(ACAO_USAR_CARTA_GLORIA.equals(acao) && contextoUso != ContextoUso.FORA_COMBATE)) {
-				exigirTurnoDe(jogadorId, sequencia);
+				exigirTurnoDe(jogadorId, sequencia, permiteSemAcoes);
 			}
 			ResultadoAcao resultadoAcao = switch (acao) {
 				case ACAO_MOVER -> executarMovimento(jogadorId, sequencia, comando);
@@ -719,7 +721,8 @@ public final class Partida {
 			}
 		}
 		if (acaoDeTurnoExecutada && decisaoPendente == null
-				&& (encerrarTurno || (turnoAtual != null && turnoAtual.acoesRestantes() == 0))) {
+				&& (encerrarTurno || (turnoAtual != null && turnoAtual.acoesRestantes() == 0
+						&& !sessaoAportarAtiva(turnoAtual.jogadorId())))) {
 			encerrarTurnoAtual();
 		}
 		if (decisaoResolvida && continuacaoARetomar != null) {
@@ -750,7 +753,7 @@ public final class Partida {
 		return builder.build();
 	}
 
-	private void exigirTurnoDe(String jogadorId, long sequencia) {
+	private void exigirTurnoDe(String jogadorId, long sequencia, boolean permiteSemAcoes) {
 		if (turnoAtual == null) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.FORA_DO_TURNO,
 					"Não há turno ativo para " + jogadorId);
@@ -759,10 +762,26 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.FORA_DO_TURNO,
 					"Não é o turno de " + jogadorId + " (jogador ativo: " + turnoAtual.jogadorId() + ")");
 		}
-		if (!turnoAtual.possuiAcoes()) {
+		if (!turnoAtual.possuiAcoes() && !permiteSemAcoes) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.SEM_ACOES,
 					"Sem ações restantes no turno de " + jogadorId);
 		}
+	}
+
+	private boolean sessaoAportarAtiva(String jogadorId) {
+		if (acaoPortoAtual == null || turnoAtual == null || !acaoPortoAtual.jogadorId().equals(jogadorId)) {
+			return false;
+		}
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		return posicao != null && posicao.emPorto()
+				&& acaoPortoAtual.pertenceA(jogadorId, posicao.portoId());
+	}
+
+	private boolean comandoDeAtividadePortuaria(String acao, JsonObject comando) {
+		if (ACAO_ENTERRAR_OURO.equals(acao)) {
+			return true;
+		}
+		return ACAO_PORTO.equals(acao) && textoObrigatorio(comando, "atividade") != null;
 	}
 
 	private ResultadoAcao executarMovimento(String jogadorId, long sequencia, JsonObject comando) {
@@ -2468,6 +2487,8 @@ public final class Partida {
 				.put("porto", acaoPortoAtual.portoId())
 				.put("zona", acaoPortoAtual.zonaId())
 				.putStrings("atividadesUtilizadas", acaoPortoAtual.atividadesUtilizadas())
+				.put("pontosReparoGratuitosUtilizados",
+						BigDecimal.valueOf(acaoPortoAtual.pontosReparoGratuitosUtilizados()))
 				.put("vendasBloqueadas", acaoPortoAtual.vendasBloqueadas())
 				.put("compraEmAndamento", acaoPortoAtual.compraEmAndamento())
 				.put("interpretacaoPreco", interpretacaoPreco.name());
@@ -2576,7 +2597,6 @@ public final class Partida {
 
 	private ResultadoAcao executarReparo(String jogadorId, long sequencia, JsonObject comando) {
 		String chave = AcaoPorto.chaveEstaleiro(AcaoPorto.SERVICO_REPARAR);
-		exigirAtividadeNaoUsada(jogadorId, sequencia, chave);
 		String localTexto = textoObrigatorio(comando, "local");
 		if (localTexto == null) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
@@ -2612,9 +2632,11 @@ public final class Partida {
 			Porto porto = tabuleiro == null ? null : tabuleiro.porto(acaoPortoAtual.portoId());
 			Nacao nacaoAlvo = nacaoHabilidade(habilidadeReparo.get().parametro("nacao"));
 			int gratuitos = Math.max(0, habilidadeReparo.get().parametroInteiro("pontos", 1));
+			int gratuitosRestantes = Math.max(0,
+					gratuitos - acaoPortoAtual.pontosReparoGratuitosUtilizados());
 			if (porto != null && nacaoAlvo != null && porto.nacao() == nacaoAlvo
-					&& gratuitos > 0) {
-				pontosGratuitos = Math.min(pontos, gratuitos);
+					&& gratuitosRestantes > 0) {
+				pontosGratuitos = Math.min(pontos, gratuitosRestantes);
 				custo = (pontos - pontosGratuitos) * 2;
 				habilidadeAplicada = habilidadeReparo.get().codigo();
 			}
@@ -2628,6 +2650,7 @@ public final class Partida {
 		definirDano(jogadorId, local, danoAtual - pontos);
 		int ouroDepois = debitarOuroNoPorto(jogadorId, custo);
 		acaoPortoAtual.registrar(chave);
+		acaoPortoAtual.registrarPontosReparoGratuitos(pontosGratuitos);
 		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_ESTALEIRO)
 				.put("servico", AcaoPorto.SERVICO_REPARAR)
@@ -4652,7 +4675,8 @@ public final class Partida {
 	}
 
 	private void avancarTurnoSeSemAcoes() {
-		if (!encerrada && turnoAtual != null && turnoAtual.acoesRestantes() == 0) {
+		if (!encerrada && turnoAtual != null && turnoAtual.acoesRestantes() == 0
+				&& !sessaoAportarAtiva(turnoAtual.jogadorId())) {
 			encerrarTurnoAtual();
 		}
 	}

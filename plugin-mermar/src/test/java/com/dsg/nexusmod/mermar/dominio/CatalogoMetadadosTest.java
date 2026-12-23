@@ -34,11 +34,11 @@ class CatalogoMetadadosTest {
 		assertEquals("SO", nassau.adjacenciaPara("Z02").orElseThrow().borda());
 		assertEquals(DirecaoMapa.SUDOESTE, nassau.adjacenciaPara("Z02").orElseThrow().direcao());
 		assertTrue(nassau.efeitoConfirmado());
-		assertEquals(408.0, nassau.posicaoX().doubleValue(), 1e-9);
-		assertEquals(120.0, nassau.posicaoY().doubleValue(), 1e-9);
-		assertEquals(312.0, nassau.portoX().doubleValue(), 1e-9);
-		assertEquals(187.0, nassau.portoY().doubleValue(), 1e-9);
-		assertEquals(0.75, nassau.transparencia(), 1e-9);
+		assertEquals(196.0, nassau.posicaoX().doubleValue(), 1e-9);
+		assertEquals(235.0, nassau.posicaoY().doubleValue(), 1e-9);
+		assertEquals(73.0, nassau.portoX().doubleValue(), 1e-9);
+		assertEquals(195.0, nassau.portoY().doubleValue(), 1e-9);
+		assertEquals(0.01, nassau.transparencia(), 1e-9);
 		ZonaMapa marCaribe = mapa.zona("Z17").orElseThrow();
 		assertTrue(marCaribe.possuiLayout());
 		assertFalse(marCaribe.possuiLayoutPorto());

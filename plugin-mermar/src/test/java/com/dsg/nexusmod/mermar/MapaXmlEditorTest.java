@@ -41,10 +41,10 @@ class MapaXmlEditorTest {
 		assertEquals("INGLATERRA", z01.nacionalidade());
 		assertEquals("P01", z01.portoId());
 		assertTrue(z01.possuiPorto());
-		assertEquals(370, z01.x(), 1e-9);
+		assertEquals(196, z01.x(), 1e-9);
 		assertEquals(235, z01.y(), 1e-9);
-		assertEquals(300, z01.portoX(), 1e-9);
-		assertEquals(275, z01.portoY(), 1e-9);
+		assertEquals(73, z01.portoX(), 1e-9);
+		assertEquals(195, z01.portoY(), 1e-9);
 		assertFalse(z01.alterada());
 
 		MapaXmlEditor.ZonaEditor z02 = editor.zona("Z02");
@@ -55,14 +55,14 @@ class MapaXmlEditorTest {
 		assertFalse(z17.possuiPorto());
 		assertEquals("", z17.portoId());
 		assertNull(z17.portoX());
-		assertEquals(590, z17.x(), 1e-9);
+		assertEquals(570, z17.x(), 1e-9);
 	}
 
 	@Test
 	void moverESalvarAlteraSomenteOsAtributosDaZonaEscolhida() throws Exception {
 		Path arquivo = copiarMapaXml();
 		String original = Files.readString(arquivo, StandardCharsets.UTF_8);
-		assertTrue(original.contains("x=\"370\" y=\"235\" porto-x=\"300\" porto-y=\"275\""));
+		assertTrue(original.contains("x=\"196\" y=\"235\" porto-x=\"73\" porto-y=\"195\""));
 		MapaXmlEditor editor = new MapaXmlEditor(arquivo);
 
 		assertTrue(editor.moverZona("Z01", 123, 234));
@@ -73,7 +73,7 @@ class MapaXmlEditorTest {
 		editor.salvar();
 		assertFalse(editor.alterado());
 		String salvo = Files.readString(arquivo, StandardCharsets.UTF_8);
-		String esperado = original.replace("x=\"370\" y=\"235\" porto-x=\"300\" porto-y=\"275\"",
+		String esperado = original.replace("x=\"196\" y=\"235\" porto-x=\"73\" porto-y=\"195\"",
 				"x=\"123\" y=\"234\" porto-x=\"345\" porto-y=\"456\"");
 		assertEquals(esperado, salvo, "o restante do XML deve permanecer intacto");
 		assertTrue(salvo.contains("Catálogo estruturado do mapa"));

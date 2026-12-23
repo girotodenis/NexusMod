@@ -112,11 +112,11 @@ class TabuleiroTest {
 		assertFalse(tabuleiro.zona("Z17").possuiPorto());
 
 		JsonObject z01 = zona(tabuleiro.visaoPublicaJson(), "Z01");
-		assertEquals(408, z01.getNumber("x").orElseThrow().intValue());
-		assertEquals(120, z01.getNumber("y").orElseThrow().intValue());
-		assertEquals(312, z01.getNumber("portoX").orElseThrow().intValue());
-		assertEquals(187, z01.getNumber("portoY").orElseThrow().intValue());
-		assertEquals(0.75, z01.getNumber("transparencia").orElseThrow().doubleValue(), 1e-9);
+		assertEquals(196, z01.getNumber("x").orElseThrow().intValue());
+		assertEquals(235, z01.getNumber("y").orElseThrow().intValue());
+		assertEquals(73, z01.getNumber("portoX").orElseThrow().intValue());
+		assertEquals(195, z01.getNumber("portoY").orElseThrow().intValue());
+		assertEquals(0.01, z01.getNumber("transparencia").orElseThrow().doubleValue(), 1e-9);
 	}
 
 	@Test

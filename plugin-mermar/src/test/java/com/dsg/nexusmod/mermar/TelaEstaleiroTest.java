@@ -32,12 +32,12 @@ import com.dsg.nexusmod.mermar.rede.TipoMensagem;
 
 class TelaEstaleiroTest {
 
-	private static JsonObject danos(int casco, int mastros, int carga, int canhoes) {
+	private static JsonObject danos(int casco, int mastros, int carga, int canhoes, int tripulacao) {
 		return JsonObject.builder()
 				.put("casco", BigDecimal.valueOf(casco))
 				.put("mastros", BigDecimal.valueOf(mastros))
 				.put("carga", BigDecimal.valueOf(carga))
-				.put("tripulacao", BigDecimal.ZERO)
+				.put("tripulacao", BigDecimal.valueOf(tripulacao))
 				.put("canhoes", BigDecimal.valueOf(canhoes))
 				.build();
 	}
@@ -56,6 +56,13 @@ class TelaEstaleiroTest {
 	private static JsonObject payload(String jogadorAtivo, int ouro, int acoes, boolean portoAberto,
 			List<String> modificacoes, List<String> armas, String modificacaoPorto, boolean modificacaoRevelada,
 			List<String> atividades, boolean cascoUsado) {
+		return payload(jogadorAtivo, ouro, acoes, portoAberto, modificacoes, armas, modificacaoPorto,
+				modificacaoRevelada, atividades, cascoUsado, 0);
+	}
+
+	private static JsonObject payload(String jogadorAtivo, int ouro, int acoes, boolean portoAberto,
+			List<String> modificacoes, List<String> armas, String modificacaoPorto, boolean modificacaoRevelada,
+			List<String> atividades, boolean cascoUsado, int danoTripulacao) {
 		JsonObject publica = JsonObject.builder()
 				.put("estado", "EM_ANDAMENTO")
 				.put("jogadorAtivo", jogadorAtivo)
@@ -87,7 +94,7 @@ class TelaEstaleiroTest {
 						.put("canhoes", BigDecimal.valueOf(4))
 						.put("manobrabilidade", BigDecimal.valueOf(2))
 						.build())
-				.put("danos", danos(2, 1, 0, 0))
+				.put("danos", danos(2, 1, 0, 0, danoTripulacao))
 				.put("locaisImpacto", JsonObject.builder()
 						.put("casco", BigDecimal.valueOf(4))
 						.put("mastros", BigDecimal.valueOf(4))
@@ -124,6 +131,22 @@ class TelaEstaleiroTest {
 	private static JsonObject padrao() {
 		return payload("J1", 100, 2, true, List.of(), List.of(), "CASCO_REFORCADO", true,
 				List.of(), false);
+	}
+
+	private static JsonObject resultadoAplicado(String detalhe, String servico) {
+		return JsonObject.builder()
+				.put("aplicado", true)
+				.put("duplicado", false)
+				.put("resultado", JsonObject.builder()
+						.put("detalhe", detalhe)
+						.put("servico", servico)
+						.build())
+				.build();
+	}
+
+	private static void aplicarResultado(TelaEstaleiro tela, String detalhe, String servico) {
+		tela.aoReceber(new Envelope(TipoMensagem.RESULTADO_COMANDO, "P1", "J1", 1,
+				resultadoAplicado(detalhe, servico)));
 	}
 
 	private static JsonObject aguardarComando(List<JsonObject> enviados, Predicate<JsonObject> condicao) {
@@ -167,6 +190,13 @@ class TelaEstaleiroTest {
 		assertEquals(servico, comando.getString("servico").orElse(""));
 	}
 
+	private static void confirmar(TelaEstaleiro tela) {
+		JButton confirmar = tela.botaoConfirmar();
+		assertNotNull(confirmar);
+		assertTrue(confirmar.isEnabled(), "confirmação deveria estar habilitada");
+		confirmar.doClick();
+	}
+
 	@Test
 	void iniciarSemPortoAbertoNaoEnviaComando() throws Exception {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
@@ -174,11 +204,12 @@ class TelaEstaleiroTest {
 		});
 		tela.iniciar(padrao());
 		Thread.sleep(60);
-		assertTrue(enviados.isEmpty(), "o estaleiro só envia comando ao clicar em um serviço");
+		assertTrue(enviados.isEmpty(), "o estaleiro só envia comando ao confirmar o carrinho");
+		assertFalse(tela.botaoConfirmar().isEnabled(), "carrinho vazio não pode ser confirmado");
 	}
 
 	@Test
-	void reparaUmPontoETudoEnviaComandos() {
+	void reparoSelecionaNoCarrinhoEEnviaApenasAoConfirmar() throws Exception {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
 		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
 		});
@@ -192,18 +223,17 @@ class TelaEstaleiroTest {
 		assertTrue(repararTudoCasco.getText().contains("4 Ouro"), "2 pontos de dano custam 4 Ouro");
 
 		repararCasco.doClick();
+		Thread.sleep(60);
+		assertTrue(enviados.isEmpty(), "adicionar ao carrinho não envia comando");
+		assertTrue(repararCasco.getText().contains("NO CARRINHO"));
+		assertTrue(tela.botaoConfirmar().isEnabled());
+
+		confirmar(tela);
 		JsonObject um = aguardarComando(enviados,
 				comando -> "REPARAR".equals(comando.getString("servico").orElse("")));
 		assertComandoEstaleiro(um, AcaoPorto.SERVICO_REPARAR);
 		assertEquals("CASCO", um.getString("local").orElse(""));
 		assertEquals(1, um.getNumber("pontos").orElseThrow().intValue());
-
-		enviados.clear();
-		repararTudoCasco.doClick();
-		JsonObject tudo = aguardarComando(enviados,
-				comando -> "REPARAR".equals(comando.getString("servico").orElse(""))
-						&& comando.getNumber("pontos").map(numero -> numero.intValue() == 2).orElse(false));
-		assertEquals("CASCO", tudo.getString("local").orElse(""));
 
 		JButton repararTudoCarga = achar(tela, JButton.class, "repararTudo-CARGA");
 		assertNotNull(repararTudoCarga);
@@ -212,7 +242,41 @@ class TelaEstaleiroTest {
 	}
 
 	@Test
-	void reparoJaUsadoNaAcaoDePortoDesabilitaBotoes() throws Exception {
+	void repararTudoUsaTotalDePontosDoLocal() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
+		});
+		tela.iniciar(padrao());
+
+		JButton repararTudoCasco = achar(tela, JButton.class, "repararTudo-CASCO");
+		assertNotNull(repararTudoCasco);
+		repararTudoCasco.doClick();
+		confirmar(tela);
+		JsonObject tudo = aguardarComando(enviados,
+				comando -> "REPARAR".equals(comando.getString("servico").orElse("")));
+		assertEquals("CASCO", tudo.getString("local").orElse(""));
+		assertEquals(2, tudo.getNumber("pontos").orElseThrow().intValue());
+	}
+
+	@Test
+	void selecionarMesmoReparoNovamenteRemoveDoCarrinho() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
+		});
+		tela.iniciar(padrao());
+
+		JButton repararCasco = achar(tela, JButton.class, "reparar-CASCO");
+		assertNotNull(repararCasco);
+		repararCasco.doClick();
+		assertTrue(repararCasco.getText().contains("NO CARRINHO"));
+		repararCasco.doClick();
+		assertFalse(repararCasco.getText().contains("NO CARRINHO"));
+		assertFalse(tela.botaoConfirmar().isEnabled(), "carrinho ficou vazio");
+		assertTrue(enviados.isEmpty());
+	}
+
+	@Test
+	void reparoJaRealizadoPermiteContinuarReparandoNaMesmaAcaoDePorto() throws Exception {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
 		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
 		});
@@ -221,33 +285,78 @@ class TelaEstaleiroTest {
 
 		JButton repararCasco = achar(tela, JButton.class, "reparar-CASCO");
 		assertNotNull(repararCasco);
-		assertFalse(repararCasco.isEnabled());
+		assertTrue(repararCasco.isEnabled(), "reparo pode ser repetido enquanto houver dano");
 		repararCasco.doClick();
-		Thread.sleep(60);
-		assertTrue(enviados.isEmpty());
+		assertTrue(repararCasco.getText().contains("NO CARRINHO"));
+		confirmar(tela);
+		JsonObject reparo = aguardarComando(enviados,
+				enviado -> "REPARAR".equals(enviado.getString("servico").orElse("")));
+		assertEquals("CASCO", reparo.getString("local").orElse(""));
 	}
 
 	@Test
-	void compraNavioEnviaTipoEAtualFicaBloqueado() {
+	void reparoSelecionaVariosLocaisNoCarrinhoEEnviaEmSequencia() throws Exception {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
 		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
 		});
 		tela.iniciar(padrao());
 
-		JButton fragata = achar(tela, JButton.class, "comprarNavio-FRAGATA");
-		assertNotNull(fragata);
-		assertTrue(fragata.isEnabled());
-		fragata.doClick();
+		JButton repararCasco = achar(tela, JButton.class, "repararTudo-CASCO");
+		JButton repararMastros = achar(tela, JButton.class, "reparar-MASTROS");
+		assertNotNull(repararCasco);
+		assertNotNull(repararMastros);
+		repararCasco.doClick();
+		repararMastros.doClick();
+		assertTrue(repararCasco.getText().contains("NO CARRINHO"));
+		assertTrue(repararMastros.getText().contains("NO CARRINHO"));
+
+		confirmar(tela);
+		JsonObject primeiro = aguardarComando(enviados,
+				enviado -> "REPARAR".equals(enviado.getString("servico").orElse(""))
+						&& "CASCO".equals(enviado.getString("local").orElse("")));
+		assertEquals(2, primeiro.getNumber("pontos").orElseThrow().intValue());
+		aplicarResultado(tela, "Reparou 2 pontos", AcaoPorto.SERVICO_REPARAR);
+
+		JsonObject segundo = aguardarComando(enviados,
+				enviado -> "REPARAR".equals(enviado.getString("servico").orElse(""))
+						&& "MASTROS".equals(enviado.getString("local").orElse("")));
+		assertEquals(1, segundo.getNumber("pontos").orElseThrow().intValue());
+		aplicarResultado(tela, "Reparou 1 ponto", AcaoPorto.SERVICO_REPARAR);
+		assertFalse(tela.botaoConfirmar().isEnabled(), "carrinho foi concluído");
+	}
+
+	@Test
+	void detalhesDoNavioComparaEAdicionaAoCarrinho() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
+		});
+		tela.iniciar(padrao());
+
+		JButton galeao = achar(tela, JButton.class, "detalhesNavio-GALEAO");
+		assertNotNull(galeao);
+		assertFalse(galeao.isEnabled(), "a embarcação atual não pode ser comprada");
+		assertEquals("SEU NAVIO", galeao.getText());
+		assertNull(achar(tela, JButton.class, "detalhesNavio-MAN_O_WAR"));
+
+		JButton detalhesFragata = achar(tela, JButton.class, "detalhesNavio-FRAGATA");
+		assertNotNull(detalhesFragata);
+		assertTrue(detalhesFragata.isEnabled());
+		assertEquals("VER DETALHES", detalhesFragata.getText());
+		detalhesFragata.doClick();
+		assertNotNull(achar(tela, JButton.class, "voltarDetalhesNavio"));
+
+		JButton comprarFragata = achar(tela, JButton.class, "comprarNavio-FRAGATA");
+		assertNotNull(comprarFragata);
+		assertTrue(comprarFragata.isEnabled());
+		comprarFragata.doClick();
+		assertTrue(enviados.isEmpty(), "adicionar ao carrinho não envia comando");
+		assertTrue(comprarFragata.getText().contains("REMOVER DO CARRINHO"));
+
+		confirmar(tela);
 		JsonObject comando = aguardarComando(enviados,
 				enviado -> "COMPRAR_NAVIO".equals(enviado.getString("servico").orElse("")));
 		assertComandoEstaleiro(comando, AcaoPorto.SERVICO_COMPRAR_NAVIO);
 		assertEquals("FRAGATA", comando.getString("navio").orElse(""));
-
-		JButton galeao = achar(tela, JButton.class, "comprarNavio-GALEAO");
-		assertNotNull(galeao);
-		assertFalse(galeao.isEnabled(), "a embarcação atual não pode ser comprada");
-		assertEquals("SEU NAVIO", galeao.getText());
-		assertNull(achar(tela, JButton.class, "comprarNavio-MAN_O_WAR"));
 	}
 
 	@Test
@@ -266,6 +375,8 @@ class TelaEstaleiroTest {
 		assertFalse(puas.isEnabled(), "apenas a modificação do porto pode ser instalada");
 
 		casco.doClick();
+		assertTrue(casco.getText().contains("NO CARRINHO"));
+		confirmar(tela);
 		JsonObject comando = aguardarComando(enviados,
 				enviado -> "COMPRAR_MODIFICACAO".equals(enviado.getString("servico").orElse("")));
 		assertComandoEstaleiro(comando, AcaoPorto.SERVICO_MODIFICACAO);
@@ -287,7 +398,10 @@ class TelaEstaleiroTest {
 		tela.iniciar(payload("J1", 100, 2, true, List.of("CASCO_REFORCADO"), List.of(),
 				"CASCO_REFORCADO", true, List.of(), true));
 		assertTrue(casco.isEnabled(), "casco reforçado inativo pode ser reativado no porto");
+		assertEquals("REATIVAR", casco.getText());
 		casco.doClick();
+		assertTrue(casco.getText().contains("NO CARRINHO"));
+		confirmar(tela);
 		JsonObject comando = aguardarComando(enviados,
 				enviado -> "REATIVAR_CASCO".equals(enviado.getString("servico").orElse("")));
 		assertComandoEstaleiro(comando, AcaoPorto.SERVICO_REATIVAR_CASCO);
@@ -311,23 +425,171 @@ class TelaEstaleiroTest {
 		assertNotNull(ganchos);
 		assertTrue(ganchos.getText().contains("COMPRAR"));
 		ganchos.doClick();
+		assertTrue(ganchos.getText().contains("NO CARRINHO"));
+		confirmar(tela);
 		JsonObject compra = aguardarComando(enviados,
 				enviado -> "ARMA_ESPECIAL".equals(enviado.getString("servico").orElse("")));
 		assertComandoEstaleiro(compra, AcaoPorto.SERVICO_ARMA_ESPECIAL);
 		assertEquals("COMPRAR", compra.getString("operacao").orElse(""));
 		assertEquals(ganchosId, compra.getString("arma").orElse(""));
 
-		enviados.clear();
-		tela.iniciar(payload("J1", 100, 2, true, List.of(), List.of("CARTA-ARMA_ESPECIAL-05"),
+		List<JsonObject> vendidos = new CopyOnWriteArrayList<>();
+		TelaEstaleiro telaVenda = new TelaEstaleiro(catalogo, vendidos::add, null, () -> {
+		});
+		telaVenda.iniciar(payload("J1", 100, 2, true, List.of(), List.of("CARTA-ARMA_ESPECIAL-05"),
 				"CASCO_REFORCADO", true, List.of(), false));
-		JButton corrente = achar(tela, JButton.class, "arma-TIROS_DE_CORRENTE");
+		JButton corrente = achar(telaVenda, JButton.class, "arma-TIROS_DE_CORRENTE");
 		assertNotNull(corrente);
 		assertTrue(corrente.getText().contains("VENDER"));
 		corrente.doClick();
-		JsonObject venda = aguardarComando(enviados,
+		confirmar(telaVenda);
+		JsonObject venda = aguardarComando(vendidos,
 				enviado -> "ARMA_ESPECIAL".equals(enviado.getString("servico").orElse("")));
 		assertEquals("VENDER", venda.getString("operacao").orElse(""));
 		assertEquals("CARTA-ARMA_ESPECIAL-05", venda.getString("arma").orElse(""));
+	}
+
+	@Test
+	void tripulacaoUsaAtividadePropriaDeRecrutamento() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
+		});
+		tela.iniciar(payload("J1", 100, 2, true, List.of(), List.of(), "CASCO_REFORCADO", true,
+				List.of(), false, 2));
+
+		JButton contratar = achar(tela, JButton.class, "contratarTripulacao");
+		assertNotNull(contratar);
+		assertTrue(contratar.isEnabled(), "há tripulantes faltando");
+		contratar.doClick();
+		assertTrue(contratar.getText().contains("NO CARRINHO"));
+		confirmar(tela);
+		JsonObject comando = aguardarComando(enviados,
+				enviado -> AcaoPorto.ATIVIDADE_RECRUTAR.equals(enviado.getString("atividade").orElse("")));
+		assertEquals(Partida.ACAO_PORTO, comando.getString("acao").orElse(""));
+		assertFalse(comando.getString("servico").isPresent(),
+				"recrutamento é atividade própria, sem serviço do estaleiro");
+	}
+
+	@Test
+	void confirmacaoAplicaCarrinhoEmSequenciaEMantemEstaleiroAberto() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
+		});
+		tela.iniciar(padrao());
+
+		achar(tela, JButton.class, "reparar-CASCO").doClick();
+		achar(tela, JButton.class, "modificacao-CASCO_REFORCADO").doClick();
+		achar(tela, JButton.class, "arma-GANCHOS").doClick();
+		confirmar(tela);
+
+		JsonObject primeiro = aguardarComando(enviados,
+				enviado -> "REPARAR".equals(enviado.getString("servico").orElse("")));
+		assertComandoEstaleiro(primeiro, AcaoPorto.SERVICO_REPARAR);
+		assertTrue(tela.botaoConfirmar().getText().contains("APLICANDO"));
+		assertFalse(tela.botaoConfirmar().isEnabled());
+
+		aplicarResultado(tela, "Reparou 1 ponto", AcaoPorto.SERVICO_REPARAR);
+		JsonObject segundo = aguardarComando(enviados,
+				enviado -> "COMPRAR_MODIFICACAO".equals(enviado.getString("servico").orElse("")));
+		assertComandoEstaleiro(segundo, AcaoPorto.SERVICO_MODIFICACAO);
+
+		aplicarResultado(tela, "Comprou modificação", AcaoPorto.SERVICO_MODIFICACAO);
+		JsonObject terceiro = aguardarComando(enviados,
+				enviado -> "ARMA_ESPECIAL".equals(enviado.getString("servico").orElse("")));
+		assertComandoEstaleiro(terceiro, AcaoPorto.SERVICO_ARMA_ESPECIAL);
+
+		aplicarResultado(tela, "Comprou arma", AcaoPorto.SERVICO_ARMA_ESPECIAL);
+		assertFalse(tela.operacaoConfirmada());
+		assertTrue(tela.textoFeedback().contains("Comprou arma"));
+		assertFalse(tela.botaoConfirmar().isEnabled(), "carrinho foi concluído");
+	}
+
+	@Test
+	void erroDuranteAConfirmacaoInterrompeFilaEMantemPendentes() throws Exception {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), enviados::add, null, () -> {
+		});
+		tela.iniciar(padrao());
+
+		achar(tela, JButton.class, "reparar-CASCO").doClick();
+		achar(tela, JButton.class, "modificacao-CASCO_REFORCADO").doClick();
+		confirmar(tela);
+		aguardarComando(enviados, enviado -> "REPARAR".equals(enviado.getString("servico").orElse("")));
+
+		JsonObject erro = JsonObject.builder()
+				.put("codigo", "OURO_INSUFICIENTE")
+				.put("mensagem", "Ouro insuficiente para reparar")
+				.build();
+		tela.aoReceber(new Envelope(TipoMensagem.ERRO, "P1", "J1", 1, erro));
+		Thread.sleep(40);
+
+		assertTrue(tela.textoFeedback().contains("OURO_INSUFICIENTE"));
+		assertFalse(tela.botaoConfirmar().getText().contains("APLICANDO"));
+		assertTrue(tela.botaoConfirmar().isEnabled(), "o serviço que falhou permanece no carrinho");
+		assertEquals(1, enviados.size(), "a fila não deve continuar após o erro");
+	}
+
+	@Test
+	void ouroInsuficienteDesabilitaServicosEAConfirmacao() {
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), comando -> {
+		}, null, () -> {
+		});
+		tela.iniciar(payload("J1", 3, 2, true, List.of(), List.of(), "CASCO_REFORCADO", true,
+				List.of(), false));
+
+		JButton repararTudo = achar(tela, JButton.class, "repararTudo-CASCO");
+		JButton repararUm = achar(tela, JButton.class, "reparar-CASCO");
+		assertNotNull(repararTudo);
+		assertNotNull(repararUm);
+		assertFalse(repararTudo.isEnabled(), "reparo de 4 Ouro não cabe em 3 Ouro");
+		assertTrue(repararUm.isEnabled(), "reparo de 2 Ouro cabe em 3 Ouro");
+
+		repararUm.doClick();
+		JButton casco = achar(tela, JButton.class, "modificacao-CASCO_REFORCADO");
+		JButton arma = achar(tela, JButton.class, "arma-GANCHOS");
+		assertNotNull(casco);
+		assertNotNull(arma);
+		assertFalse(casco.isEnabled(), "2 + 3 Ouro excede os 3 Ouro disponíveis");
+		assertFalse(arma.isEnabled(), "2 + 3 Ouro excede os 3 Ouro disponíveis");
+		assertTrue(tela.botaoConfirmar().isEnabled(), "o reparo selecionado ainda cabe no ouro");
+
+		JButton detalhes = achar(tela, JButton.class, "detalhesNavio-FRAGATA");
+		detalhes.doClick();
+		JButton comprar = achar(tela, JButton.class, "comprarNavio-FRAGATA");
+		assertNotNull(comprar);
+		assertFalse(comprar.isEnabled(), "custo líquido da Fragata excede o ouro disponível");
+	}
+
+	@Test
+	void modificacaoComAtributoNoLimiteFicaDesabilitada() {
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), comando -> {
+		}, null, () -> {
+		});
+		tela.iniciar(payload("J1", 100, 2, true, List.of(), List.of(), "PORAO_ESTENDIDO", true,
+				List.of(), false));
+
+		JButton porao = achar(tela, JButton.class, "modificacao-PORAO_ESTENDIDO");
+		assertNotNull(porao);
+		assertFalse(porao.isEnabled(), "carga já está em 5");
+		assertTrue(porao.getToolTipText().contains("Limite máximo atingido"));
+	}
+
+	@Test
+	void sairComCarrinhoPedeConfirmacaoAntesDeDescartar() {
+		List<Integer> voltas = new ArrayList<>();
+		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), comando -> {
+		}, null, () -> voltas.add(1));
+		tela.iniciar(padrao());
+
+		achar(tela, JButton.class, "reparar-CASCO").doClick();
+		JButton sair = tela.botaoVoltar();
+		sair.doClick();
+		assertTrue(voltas.isEmpty(), "primeiro clique apenas avisa");
+		assertTrue(sair.getText().contains("DESCARTAR"));
+		assertTrue(tela.textoFeedback().contains("DESCARTAR E SAIR"));
+
+		sair.doClick();
+		assertEquals(1, voltas.size());
 	}
 
 	@Test
@@ -336,20 +598,23 @@ class TelaEstaleiroTest {
 		}, null, () -> {
 		});
 		tela.iniciar(payload("J2", 100, 2, false, List.of(), List.of(), "CASCO_REFORCADO", true,
-				List.of(), false));
+				List.of(), false, 2));
 
 		JButton repararCasco = achar(tela, JButton.class, "reparar-CASCO");
-		JButton fragata = achar(tela, JButton.class, "comprarNavio-FRAGATA");
+		JButton fragata = achar(tela, JButton.class, "detalhesNavio-FRAGATA");
 		JButton casco = achar(tela, JButton.class, "modificacao-CASCO_REFORCADO");
 		JButton ganchos = achar(tela, JButton.class, "arma-GANCHOS");
+		JButton tripulacao = achar(tela, JButton.class, "contratarTripulacao");
 		assertNotNull(repararCasco);
 		assertNotNull(fragata);
 		assertNotNull(casco);
 		assertNotNull(ganchos);
+		assertNotNull(tripulacao);
 		assertFalse(repararCasco.isEnabled());
 		assertFalse(fragata.isEnabled());
 		assertFalse(casco.isEnabled());
 		assertFalse(ganchos.isEnabled());
+		assertFalse(tripulacao.isEnabled());
 	}
 
 	@Test
@@ -368,49 +633,6 @@ class TelaEstaleiroTest {
 		tela.iniciar(payload("J1", 100, 0, false, List.of(), List.of(), "CASCO_REFORCADO", true,
 				List.of(), false));
 		assertFalse(repararCasco.isEnabled(), "sem ação de porto aberta e sem ações, não pode iniciar serviço");
-	}
-
-	@Test
-	void resultadoAplicadoMantemEstaleiroAbertoESairVoltaAoTabuleiro() {
-		List<Integer> voltas = new ArrayList<>();
-		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), comando -> {
-		}, null, () -> voltas.add(1));
-		tela.iniciar(padrao());
-
-		JsonObject resultado = JsonObject.builder()
-				.put("aplicado", true)
-				.put("duplicado", false)
-				.put("resultado", JsonObject.builder()
-						.put("detalhe", "Reparou 1 ponto(s) em CASCO no porto P02 (2 ouros)")
-						.put("servico", AcaoPorto.SERVICO_REPARAR)
-						.build())
-				.build();
-		tela.aoReceber(new Envelope(TipoMensagem.RESULTADO_COMANDO, "P1", "J1", 1, resultado));
-
-		assertTrue(voltas.isEmpty(), "cada serviço não deve fechar o estaleiro");
-		assertFalse(tela.operacaoConfirmada());
-		assertTrue(tela.textoFeedback().contains("Reparou 1 ponto"));
-
-		tela.botaoVoltar().doClick();
-		assertEquals(1, voltas.size());
-	}
-
-	@Test
-	void erroDeComandoMantemATelaComFeedback() {
-		List<Integer> voltas = new ArrayList<>();
-		TelaEstaleiro tela = new TelaEstaleiro(Catalogo.carregar(), comando -> {
-		}, null, () -> voltas.add(1));
-		tela.iniciar(padrao());
-
-		JsonObject erro = JsonObject.builder()
-				.put("codigo", "OURO_INSUFICIENTE")
-				.put("mensagem", "Ouro insuficiente para reparar")
-				.build();
-		tela.aoReceber(new Envelope(TipoMensagem.ERRO, "P1", "J1", 1, erro));
-
-		assertTrue(tela.textoFeedback().contains("OURO_INSUFICIENTE"));
-		assertTrue(voltas.isEmpty());
-		assertFalse(tela.operacaoConfirmada());
 	}
 
 	@Test

@@ -54,6 +54,7 @@ public final class AcaoPorto {
 	private final String zonaId;
 	private final String portoId;
 	private final Set<String> atividadesUtilizadas = new LinkedHashSet<>();
+	private int pontosReparoGratuitosUtilizados;
 	private boolean vendasBloqueadas;
 	private boolean preferirOuroEnterrado;
 	private List<ItemOferta> ofertaAberta;
@@ -101,6 +102,16 @@ public final class AcaoPorto {
 
 	public Set<String> atividadesUtilizadas() {
 		return Set.copyOf(atividadesUtilizadas);
+	}
+
+	public int pontosReparoGratuitosUtilizados() {
+		return pontosReparoGratuitosUtilizados;
+	}
+
+	public void registrarPontosReparoGratuitos(int pontos) {
+		if (pontos > 0) {
+			pontosReparoGratuitosUtilizados += pontos;
+		}
 	}
 
 	public boolean vendasBloqueadas() {
