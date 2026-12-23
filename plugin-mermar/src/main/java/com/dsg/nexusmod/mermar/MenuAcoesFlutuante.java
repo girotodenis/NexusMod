@@ -114,6 +114,9 @@ final class MenuAcoesFlutuante {
 			if (!podeAgir()) {
 				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
 			}
+			if (emPorto) {
+				return "Indisponível enquanto atracado no porto";
+			}
 			if (alvosRastrear.isEmpty()) {
 				return "Nenhum alvo disponível nesta zona";
 			}
@@ -459,7 +462,7 @@ final class MenuAcoesFlutuante {
 		itens.add(new ItemPrincipal(AcaoPrincipal.ATRACAR, rotuloAncoragem, subtituloAncoragem,
 				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
 		String dicaRastrear = ctx.motivoRastrear();
-		boolean rastrearHabilitado = ctx.podeAgir() && ctx.temAlvoRastrearHabilitado();
+		boolean rastrearHabilitado = ctx.podeAgir() && !ctx.emPorto() && ctx.temAlvoRastrearHabilitado();
 		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", dicaRastrear,
 				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
 				dicaRastrear));

@@ -291,6 +291,11 @@ class AcoesPanelTest {
 	}
 
 	private static JsonObject payloadComPosicoesEAlvos() {
+		return payloadComPosicoesEAlvos("PORTO");
+	}
+
+	private static JsonObject payloadComPosicoesEAlvos(String localJ1) {
+		String portoJ1 = "PORTO".equals(localJ1) ? "P01" : "";
 		return JsonObject.builder()
 				.put("visaoPublica", JsonObject.builder()
 						.put("estado", "EM_ANDAMENTO")
@@ -299,8 +304,8 @@ class AcoesPanelTest {
 						.putStrings("jogadores", List.of("J1", "J2"))
 						.put("zonas", JsonArray.of(JsonObject.builder().put("id", "Z01").build()))
 						.put("posicoes", JsonObject.builder()
-								.put("J1", JsonObject.builder().put("zona", "Z01").put("porto", "P01")
-										.put("local", "PORTO").build())
+								.put("J1", JsonObject.builder().put("zona", "Z01").put("porto", portoJ1)
+										.put("local", localJ1).build())
 								.put("J2", JsonObject.builder().put("zona", "Z01").put("porto", "")
 										.put("local", "MAR").build())
 								.build())
@@ -366,7 +371,16 @@ class AcoesPanelTest {
 		assertEquals(4, alvoCombo.getItemCount(), "Sem alvo + jogador + NPC + mercador");
 		JButton rastrear = achar(painel, JButton.class, "Rastrear");
 		assertNotNull(rastrear);
-		assertTrue(rastrear.isEnabled());
+		assertFalse(rastrear.isEnabled(), "atracado no porto não pode rastrear");
+		assertFalse(alvoCombo.isEnabled(), "alvos de rastreio ficam bloqueados no porto");
+
+		painel.atualizar(payloadComPosicoesEAlvos("MAR"));
+		alvoCombo = achar(painel, JComboBox.class, "alvoCombo");
+		rastrear = achar(painel, JButton.class, "Rastrear");
+		assertNotNull(alvoCombo);
+		assertNotNull(rastrear);
+		assertTrue(rastrear.isEnabled(), "no mar o rastreio fica disponível");
+		assertTrue(alvoCombo.isEnabled());
 
 		for (String[] caso : List.of(new String[] { "Jogador J2", "J2" }, new String[] { "NPC-1", "NPC-1" },
 				new String[] { "Ficha de mercador", "MERCADOR-Z01" })) {

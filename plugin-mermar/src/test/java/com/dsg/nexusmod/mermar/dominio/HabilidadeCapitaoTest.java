@@ -208,6 +208,7 @@ class HabilidadeCapitaoTest {
 				HabilidadeCapitao.DADO_ADICIONAL_NAVEGACAO_NAO_PIRATAS,
 				parametros("pericia", "NAVEGACAO", "dados", "1", "alvo", "nao-piratas",
 						"ataqueMercante", "true")));
+		partida.registrarMovimento("J1", "Z01", "");
 
 		assertTrue(enviar(partida, "J1", JsonObject.builder()
 				.put("acao", Partida.ACAO_RASTREAR)

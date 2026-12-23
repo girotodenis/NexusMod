@@ -85,9 +85,25 @@ class RastreioMercanteTest {
 	}
 
 	@Test
+	void rastreioRejeitadoQuandoNavioAtracadoNoPorto() {
+		Partida partida = FixtureFase09.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		assertTrue(partida.posicaoNavio("J1").emPorto(), "J1 inicia atracado no porto");
+
+		RegraJogoException atracado = recusar(partida, "J1", rastrear("MERCADOR-Z01"));
+		assertEquals(RegraJogoException.COMANDO_INVALIDO, atracado.codigo());
+		assertEquals(3, partida.acoesRestantes(), "recusa atracado não consome ação");
+		assertNull(partida.decisaoPendente());
+
+		partida.registrarMovimento("J1", "Z01", "");
+		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado(),
+				"no mar da zona o rastreio é aceito");
+	}
+
+	@Test
 	void rastreioValidaAlvosDaMesmaZonaEFalhaConsomeAcao() {
 		FaceDado[] faces = { FaceDado.UM, FaceDado.DOIS, FaceDado.UM, FaceDado.DOIS, FaceDado.UM, FaceDado.DOIS };
 		Partida partida = FixtureFase09.partida(Dado.comResultadosFixos(faces));
+		partida.registrarMovimento("J1", "Z01", "");
 		partida.registrarMovimento("J2", "Z02", "");
 
 		RegraJogoException outraZona = recusar(partida, "J1", rastrear("MERCADOR-Z02"));
@@ -120,6 +136,7 @@ class RastreioMercanteTest {
 	@Test
 	void rastreioMercadorRevelaFichaEscolheNacionalidadeEPermiteDeixarPartir() {
 		Partida partida = FixtureFase09.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		partida.registrarMovimento("J1", "Z01", "");
 		partida.tabuleiro().definirNacaoPorto("P01", Nacao.FRANCA);
 		partida.tabuleiro().definirNacaoZona("Z01", Nacao.FRANCA);
 
@@ -155,6 +172,7 @@ class RastreioMercanteTest {
 				"ficha segue para a trilha em qualquer decisão");
 
 		Partida unica = FixtureFase09.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		unica.registrarMovimento("J1", "Z01", "");
 		assertTrue(enviar(unica, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		assertNotNull(unica.decisaoPendente());
 		assertTrue(unica.decisaoPendente().id().startsWith("MERCANTE_ATAQUE_"),
@@ -166,6 +184,7 @@ class RastreioMercanteTest {
 		Partida partida = FixtureFase09.partida(dadoRastreioSucessoNavegacaoSemSucessos(),
 				FixtureFase09.CargaTeste.simples(4), FixtureFase09.CargaTeste.simples(4),
 				FixtureFase09.CargaTeste.simples(4));
+		partida.registrarMovimento("J1", "Z01", "");
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
 		assertNull(partida.decisaoPendente());
@@ -189,6 +208,7 @@ class RastreioMercanteTest {
 		Partida partida = FixtureFase09.partida(dadoRastreioSucessoNavegacaoSemSucessos(),
 				FixtureFase09.CargaTeste.simples(4), FixtureFase09.CargaTeste.simples(4),
 				FixtureFase09.CargaTeste.simples(3));
+		partida.registrarMovimento("J1", "Z01", "");
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
 
@@ -205,6 +225,7 @@ class RastreioMercanteTest {
 				FixtureFase09.CargaTeste.simples(1), FixtureFase09.CargaTeste.simples(2),
 				FixtureFase09.CargaTeste.simples(3), FixtureFase09.CargaTeste.simples(10),
 				FixtureFase09.CargaTeste.simples(1));
+		partida.registrarMovimento("J1", "Z01", "");
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
 
@@ -248,6 +269,7 @@ class RastreioMercanteTest {
 				.build());
 		assertEquals(List.of("ARMA-01"), partida.armasEspeciais("J1"));
 		assertEquals(7, partida.ouro("J1"), "10 iniciais − 3 pela arma especial");
+		partida.registrarMovimento("J1", "Z01", "");
 
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
@@ -277,6 +299,7 @@ class RastreioMercanteTest {
 				FixtureFase09.CargaTeste.comFuga(5, 2, 1, 1, 1),
 				FixtureFase09.CargaTeste.comFuga(5, 1, 0, 0, 0),
 				FixtureFase09.CargaTeste.comFuga(5, 1, 0, 0, 0));
+		partida.registrarMovimento("J1", "Z01", "");
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
 		assertNull(partida.decisaoPendente());
@@ -297,6 +320,7 @@ class RastreioMercanteTest {
 		Partida partida = FixtureFase09.partida(dadoRastreioSucessoNavegacaoSemSucessos(),
 				new FixtureFase09.CargaTeste(4, 0, 1, 0, 0, 0, 0),
 				FixtureFase09.CargaTeste.simples(4), FixtureFase09.CargaTeste.simples(4));
+		partida.registrarMovimento("J1", "Z01", "");
 		comDanos(partida, "J1", LocalImpacto.CASCO, 1);
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
@@ -311,6 +335,7 @@ class RastreioMercanteTest {
 	@Test
 	void ataqueBloqueadoQuandoLocalDoAtacanteEstaDestruido() {
 		Partida partida = FixtureFase09.partida();
+		partida.registrarMovimento("J1", "Z01", "");
 		comDanos(partida, "J1", LocalImpacto.CASCO, 2);
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		assertNotNull(partida.decisaoPendente());
@@ -364,6 +389,7 @@ class RastreioMercanteTest {
 	@Test
 	void rastreioContraJogadorNoMarAcionaGanchoDeCombate() {
 		Partida partida = FixtureFase09.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		partida.registrarMovimento("J1", "Z01", "");
 		partida.registrarMovimento("J2", "Z01", "");
 		partida.definirGanchos(new GanchosPartida() {
 			@Override
@@ -386,6 +412,7 @@ class RastreioMercanteTest {
 	void ataqueComCargasEmPlaceholderFicaBloqueadoSemInventarIcones() {
 		Partida partida = FixtureFase09.partidaComCargasPlaceholder(
 				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		partida.registrarMovimento("J1", "Z01", "");
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
 		assertNotNull(partida.decisaoPendente());
 		RegraJogoException bloqueio = recusarOpcao(partida, Partida.OPCAO_ATACAR_MERCANTE);
@@ -401,6 +428,7 @@ class RastreioMercanteTest {
 		Partida partida = FixtureFase09.partidaComCargasOficiais(
 				Dado.comSorteio(() -> FaceDado.SUCESSO_1));
 		String zona = partida.posicaoNavio("J1").zonaId();
+		partida.registrarMovimento("J1", zona, "");
 		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-" + zona)).aplicado());
 
 		Partida.DecisaoPendente nacionalidade = partida.decisaoPendente();
@@ -481,6 +509,7 @@ class RastreioMercanteTest {
 		String zona = partida.posicaoNavio("J1").zonaId();
 		assertEquals("Z14", zona);
 		assertNotNull(partida.tabuleiro().mercadorDaZona(zona), "esperava ficha de mercador na zona do J1");
+		partida.registrarMovimento("J1", zona, "");
 
 		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-" + zona));
 
@@ -547,6 +576,7 @@ class RastreioMercanteTest {
 		String zona = partida.posicaoNavio("J1").zonaId();
 		assertEquals(Nacao.INGLATERRA, partida.tabuleiro().nacaoDaZona(zona));
 		assertNotNull(partida.tabuleiro().mercadorDaZona(zona));
+		partida.registrarMovimento("J1", zona, "");
 
 		Partida.ResultadoComando rastreio = enviar(partida, "J1", rastrear("MERCADOR-" + zona));
 

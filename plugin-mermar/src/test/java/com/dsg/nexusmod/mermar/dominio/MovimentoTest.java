@@ -195,6 +195,7 @@ class MovimentoTest {
 			}
 		});
 		assertEquals(2, partida.preparacao().capitao("J1").valor(Pericia.RASTREAR));
+		partida.registrarMovimento("J1", "Z01", "");
 		partida.definirEstadoPrivado("J1", JsonObject.builder()
 				.put("segredo", "SEGREDO_TESTE")
 				.put("carga", JsonArray.ofStrings(List.of("CARGA_PRIVADA")))
@@ -244,6 +245,7 @@ class MovimentoTest {
 		assertEquals(1, partida.testesPericia().size());
 
 		Partida falha = FixtureFase06.partida(Dado.comResultadosFixos(FaceDado.UM, FaceDado.DOIS));
+		falha.registrarMovimento("J1", "Z01", "");
 		Partida.ResultadoComando resultadoFalha = falha.aplicarComando("J1", 1, comando(Partida.ACAO_RASTREAR));
 		assertTrue(resultadoFalha.aplicado(), "falha no teste ainda consome a ação");
 		assertEquals(2, falha.acoesRestantes());
@@ -328,6 +330,7 @@ class MovimentoTest {
 
 		// nenhum resultado fixo restante no Dado: qualquer nova rolagem falharia,
 		// confirmando que a retomada não repetiu a rolagem já registrada
+		partida.registrarMovimento("J2", "Z01", "");
 		assertThrows(IllegalStateException.class,
 				() -> partida.aplicarComando("J2", 2, comando(Partida.ACAO_RASTREAR)));
 	}

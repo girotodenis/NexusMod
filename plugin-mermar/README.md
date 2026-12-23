@@ -217,7 +217,10 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     agrupados em **Outro Jogador** (somente quem está no mar, nunca atracado),
     **NPC** e **Mercador** (ficha de mercador presente na zona); clicar em um
     alvo envia `RASTREAR` com o campo `alvo`, consome uma ação e, em caso de
-    sucesso com mercador, abre a tela de ataque mercante. Alvos já rastreados
+    sucesso com mercador, abre a tela de ataque mercante. Com o navio atracado
+    no porto, **Rastrear** (menu flutuante e aba Turno) fica desabilitado com a
+    indicação **Indisponível enquanto atracado no porto**, e o servidor também
+    recusa o comando `RASTREAR` fora do mar. Alvos já rastreados
     neste turno (segundo `turno.alvosRastreados` da visão pública) aparecem
     desabilitados com o motivo **Já rastreado neste turno**; sem alvos ou com
     todos bloqueados, **Rastrear** fica desabilitado explicando o motivo em

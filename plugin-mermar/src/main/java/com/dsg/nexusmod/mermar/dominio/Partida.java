@@ -1301,6 +1301,11 @@ public final class Partida {
 		if (investigarRumor) {
 			return executarInvestigacaoRumorNoMar(jogadorId, sequencia, comando);
 		}
+		PosicaoNavio posicaoRastreio = posicoesNavios.get(jogadorId);
+		if (posicaoRastreio == null || posicaoRastreio.emPorto()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Rastrear exige que o navio esteja no mar");
+		}
 		String alvo = comando.getString("alvo").map(String::trim).filter(texto -> !texto.isEmpty()).orElse(null);
 		String chaveAlvo = chaveAlvoRastreio(jogadorId, alvo);
 		if (alvo != null && (turnoAtual.alvoRastreado(alvo) || turnoAtual.alvoRastreado(chaveAlvo))) {

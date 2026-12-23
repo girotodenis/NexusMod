@@ -1130,7 +1130,7 @@ final class AcoesPanel extends JPanel {
 		boolean emPartida = clientePronto && !meuId.isBlank() && !encerrada;
 		boolean podeAgir = podeAgirAgora();
 		moverButton.setEnabled(podeAgir);
-		rastrearButton.setEnabled(podeAgir);
+		rastrearButton.setEnabled(podeAgir && !emPorto());
 		investigarRumorMarButton.setEnabled(podeAgir);
 		passarButton.setEnabled(podeAgir);
 		aposentarButton.setEnabled(podeAgir);
@@ -1140,7 +1140,7 @@ final class AcoesPanel extends JPanel {
 				&& payload.getString("aguardandoJogador").orElse("").isBlank());
 		zonaCombo.setEnabled(podeAgir);
 		portoCombo.setEnabled(podeAgir);
-		alvoCombo.setEnabled(podeAgir);
+		alvoCombo.setEnabled(podeAgir && !emPorto());
 		responderDecisaoButton.setEnabled(decisaoMinha && emPartida);
 		decisaoOpcoesCombo.setEnabled(decisaoMinha);
 		decisaoDadosList.setEnabled(decisaoMinha && decisaoDadosModel.getSize() > 0);

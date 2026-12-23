@@ -652,6 +652,26 @@ class MenuAcoesFlutuanteTest {
 	}
 
 	@Test
+	void rastrearFicaDesabilitadoQuandoNavioAtracadoNoPorto() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelCom(partida);
+		List<String> rastreios = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(ouvinteRastreio(rastreios));
+		abrirMenuPeloNavio(panel);
+
+		MenuAcoesFlutuante.ItemPrincipal rastrear = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertFalse(rastrear.habilitado(), "atracado no porto não pode rastrear");
+		assertEquals("Indisponível enquanto atracado no porto", rastrear.subtitulo());
+		assertEquals("Indisponível enquanto atracado no porto", rastrear.dica());
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertNull(panel.menuAcoes().submenuAtivo(), "Rastrear desabilitado no porto não expande submenu");
+		clicarEm(panel, rastrear.area().centroX(), rastrear.area().centroY());
+		assertTrue(rastreios.isEmpty(), "clique no Rastrear desabilitado não envia comando");
+		panel.liberarRecursos();
+	}
+
+	@Test
 	void submenuRastrearAgrupaAlvosDaZonaEFiltraJogadorNoPorto() {
 		Partida partida = partida();
 		String[] zonaPorto = zonaComMercadorEPorto(partida);
