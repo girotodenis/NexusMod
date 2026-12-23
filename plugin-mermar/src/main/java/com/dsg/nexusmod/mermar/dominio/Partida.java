@@ -7114,6 +7114,9 @@ public final class Partida {
 		String id = cartaId.trim();
 		for (Carta carta : preparacao.catalogo().cartas()) {
 			if (carta.id().equalsIgnoreCase(id)) {
+				if (carta.tipo() != TipoCarta.EVENTO && carta.tipo() != TipoCarta.MISSAO) {
+					return "";
+				}
 				String nome = carta.detalhes().nome();
 				if (nome != null && !nome.isBlank()) {
 					return nome;

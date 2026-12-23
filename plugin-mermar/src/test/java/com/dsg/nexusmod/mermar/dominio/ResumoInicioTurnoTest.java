@@ -120,12 +120,16 @@ class ResumoInicioTurnoTest {
 		partida.registrarEventoPublico("J2", Partida.ACAO_PORTO,
 				"Rumor verdadeiro resolvido: RUMOR-01");
 		partida.registrarEventoPublico("J2", Partida.ACAO_PORTO,
+				"Rumor CARTA-RUMOR-01 resolvido");
+		partida.registrarEventoPublico("J2", Partida.ACAO_PORTO,
 				"Missão MISSAO-01 concluída por J2");
 		partida.registrarMensagemPrivada("J2", "SEGREDO_PRIVADO_DE_J2");
 		assertTrue(enviar(partida, "J2", passar()).aplicado());
 
 		String texto = resumo(partida, "J1").toString();
 		assertFalse(texto.contains("RUMOR-01"), "resumo não pode expor carta de rumor");
+		assertFalse(texto.contains("CARTA-RUMOR-01"), "resumo não pode expor id da carta de rumor");
+		assertFalse(texto.contains("O covarde"), "resumo não pode expor o nome secreto do rumor");
 		assertFalse(texto.contains("MISSAO-01"), "resumo não pode expor carta de missão");
 		assertFalse(texto.contains("SEGREDO_PRIVADO_DE_J2"), "resumo não pode expor mensagem privada");
 		assertTrue(texto.contains("Resolveu um rumor"));

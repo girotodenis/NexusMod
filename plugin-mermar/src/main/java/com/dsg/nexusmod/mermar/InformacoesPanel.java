@@ -389,6 +389,10 @@ final class InformacoesPanel extends JPanel {
 		if (carta == null) {
 			return "";
 		}
+		if (carta.tipo() != com.dsg.nexusmod.mermar.dominio.TipoCarta.EVENTO
+				&& carta.tipo() != com.dsg.nexusmod.mermar.dominio.TipoCarta.MISSAO) {
+			return "";
+		}
 		String nome = carta.detalhes().nome();
 		if (nome != null && !nome.isBlank()) {
 			return nome;

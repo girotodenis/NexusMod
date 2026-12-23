@@ -215,8 +215,12 @@ public final class ResumoEventosPublicos {
 		limpo = substituir(limpo, ID_PORTO,
 				achado -> nomeOu(achado,
 						nomes == null ? null : nomes.porto(achado.toUpperCase(Locale.ROOT))));
-		limpo = substituir(limpo, ID_CARTA,
-				achado -> nomes == null ? "" : nomes.carta(achado));
+		limpo = substituir(limpo, ID_CARTA, achado -> {
+			if (achado.toUpperCase(Locale.ROOT).contains("RUMOR")) {
+				return "";
+			}
+			return nomes == null ? "" : nomes.carta(achado);
+		});
 		if (nomes != null) {
 			for (Map.Entry<String, String> entrada : nomes.nomesJogadores().entrySet()) {
 				if (entrada.getKey() == null || entrada.getKey().isBlank()) {

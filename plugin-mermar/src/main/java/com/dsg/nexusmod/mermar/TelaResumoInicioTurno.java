@@ -47,6 +47,7 @@ import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.ResumoEventosPublicos;
+import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.dominio.Turno;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
@@ -307,6 +308,9 @@ final class TelaResumoInicioTurno extends JPanel {
 		}
 		for (Carta carta : catalogo.cartas()) {
 			if (carta.id().equalsIgnoreCase(id.trim())) {
+				if (carta.tipo() != TipoCarta.EVENTO && carta.tipo() != TipoCarta.MISSAO) {
+					return "";
+				}
 				String nome = carta.detalhes().nome();
 				if (nome != null && !nome.isBlank()) {
 					return nome;
