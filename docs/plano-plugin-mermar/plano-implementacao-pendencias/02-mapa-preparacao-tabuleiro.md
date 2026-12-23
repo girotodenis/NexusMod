@@ -66,8 +66,8 @@ com base no mapa confirmado.
   4. Substituir a topologia placeholder por `Tabuleiro.criarTopologiaOficial()`,
      mantendo a placeholder apenas como fixture de testes; derivar
      `mapaPlaceholder`/`avisoMapa` da origem do catálogo.
-  5. Incorporar os efeitos locais já parciais de Nassau, Havana, Old Providence,
-     Tortuga e Port Royal e registrar os 12 "não confirmados" até obter fonte.
+  5. Incorporar todos os 17 efeitos locais confirmados no catálogo
+     (`efeitoConfirmado=true`).
   6. Fazer `nacaoDaZona`/`definirNacaoZona` e a proibição de porto por recompensa
      consumirem nacionalidades oficiais, mantendo o gancho de exceções.
 - **Testes e aceite:** `TabuleiroTest` cobre simetria de adjacências, zona sem
@@ -148,9 +148,8 @@ com base no mapa confirmado.
 ## Backlog de conferência — Zonas (parte de §7.6)
 
 - **Zonas (CM-01):** conferir as 17 adjacências/direções e portos; efeitos
-  locais confirmados só em Nassau, Havana, Old Providence, Tortuga e Port Royal
-  (parcial); 12 zonas "não confirmadas"; corrigir grafias e Maracaibo (§2.1 do
-  plano mestre).
+  locais das 17 zonas confirmados no catálogo; corrigir grafias e Maracaibo
+  (§2.1 do plano mestre).
 - Detalhar cada zona com: vizinhos por lado, letra N/S/L/O em cada borda, zona
   alcançada ao sair pela borda, porto associado e nacionalidade. A ausência ou
   ilegibilidade bloqueia o fechamento, sem preencher lacuna por suposição.
@@ -179,13 +178,12 @@ uso em produção.
   testes enquanto `conferido()` for falso. `mapaPlaceholder` e `avisoMapa` do
   tabuleiro e da preparação derivam da origem do catálogo; os painéis leem a
   visão e não exibem `MAPA PLACEHOLDER` com mapa oficial (testado).
-- Passo 5: os efeitos locais parciais (Nassau, Havana, Old Providence, Tortuga
-  e Port Royal) e o estado `efeitoConfirmado` são expostos na visão pública
-  das zonas; as 12 zonas sem confirmação continuam pendentes.
-- Implementação provisória posterior: as habilidades de `Z01`..`Z16` são
-  aplicadas em `Partida` (`Z17` não tem porto/habilidade) e testadas por
-  `EfeitosZonasMapaTest`; a conferência visual dos textos em `mapa.xml` segue
-  pendente e os metadados `efeitoConfirmado` não foram alterados.
+- Passo 5: os efeitos locais e o estado `efeitoConfirmado` são expostos na
+  visão pública das zonas; todas as 17 zonas estão confirmadas no catálogo.
+- Implementação posterior: as habilidades de `Z01`..`Z16` são aplicadas em
+  `Partida` (`Z17` não tem porto/habilidade) e testadas por
+  `EfeitosZonasMapaTest`; os textos e `efeitoConfirmado` das 17 zonas estão
+  registrados em `mapa.xml`.
 - Passo 6/IM-19: com mapa conferido, portos e zonas usam a nacionalidade
   oficial em `nacaoDaZona` e na proibição de porto por recompensa, mantendo
   `definirNacaoZona`/`definirNacaoPorto` como ajustes explícitos.

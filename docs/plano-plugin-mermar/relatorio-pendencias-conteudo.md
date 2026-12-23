@@ -760,7 +760,7 @@ placeholders e bloqueios explícitos foram preservados.
 
 | ID | Família | Resultado | Conferido / observado | Bloqueio |
 |---|---|---|---|---|
-| CM-01 | Mapa (17 zonas/16 portos) | `divergente`/`ausente` | 17 zonas e 16 portos listados em [zonas-e-vizinhos.md](plano-jogo/zonas-e-vizinhos.md); `Mar do Caribe` é a zona sem porto. Efeitos confirmados apenas para Nassau, Havana, Old Providence, Tortuga e Port Royal. | Adjacências/direções sem conferência visual; grafias (`Trinidade`, `Mar do Carige`, `Mar do caribe`, `Totuga`, `Base-Terre`); `O - Petite Goave` repetida em Santo Domingo; `Maracaibo` nos portos espanhóis, mas fora das 17 zonas. |
+| CM-01 | Mapa (17 zonas/16 portos) | `divergente`/`ausente` | 17 zonas e 16 portos listados em [zonas-e-vizinhos.md](plano-jogo/zonas-e-vizinhos.md); `Mar do Caribe` é a zona sem porto. Efeitos locais confirmados para as 17 zonas. | Adjacências/direções sem conferência visual; grafias (`Trinidade`, `Mar do Carige`, `Mar do caribe`, `Totuga`, `Base-Terre`); `O - Petite Goave` repetida em Santo Domingo; `Maracaibo` nos portos espanhóis, mas fora das 17 zonas. |
 | CM-02 | Capitães (16) | `divergente` | 16 capitães com porto, 4 atributos e habilidade resumida em [capitaes.md](plano-jogo/capitaes.md); nacionalidade deve derivar do porto, não da cor da carta. | Gaspar de Rivera diverge entre versões (“vantagem” vs “recompensas”); janelas/detalhes de habilidades e direitos pendentes. |
 | CM-03 | Embarcações (20) | `divergente`/`ausente` | 5 tipos com atributos e 20 cartas (4 por tipo) descritos em [navios.md](plano-jogo/navios.md). | Correspondência com o jogo base, distribuição por carta e disponibilidade de miniaturas não confirmadas; direitos pendentes. |
 | CM-04 | Eventos (34) | `divergente` | 16 eventos (E01–E16) e 18 NPCs (N01–N18) em [eventos.md](plano-jogo/eventos.md), com movimentos e atributos de NPCs. | N05/N09 com o mesmo nome “Laurens de Graaf” e locais/atributos diferentes; pendências de duração, aninhamento, dano e “final do turno”; direitos. |
@@ -962,12 +962,10 @@ itens oficiais em placeholder.
   catálogo; com mapa oficial o aviso fica vazio e os painéis não exibem
   `MAPA PLACEHOLDER` (testado em `TabuleiroPanelVisaoTest` e
   `InformacoesPanelTest`).
-- Efeitos locais parciais (Nassau, Havana, Old Providence, Tortuga e Port
-  Royal) e `efeitoConfirmado` são expostos na visão pública das zonas; as 12
-  zonas pendentes seguem marcadas. Grafias canônicas (`Trinidad`, `Mar do
-  Caribe`, `Tortuga`, `Basse-Terre`), deduplicação de Santo Domingo e
-  `Maracaibo` fora das 17 zonas continuam como divergência registrada
-  (CM-15), sem alterar a planilha-fonte.
+- Efeitos locais das 17 zonas e `efeitoConfirmado` são expostos na visão
+  pública das zonas. Grafias canônicas (`Trinidad`, `Mar do Caribe`, `Tortuga`,
+  `Basse-Terre`), deduplicação de Santo Domingo e `Maracaibo` fora das 17 zonas
+  continuam como divergência registrada (CM-15), sem alterar a planilha-fonte.
 - Nacionalidades oficiais do mapa alimentam `nacaoDaZona` e a proibição de
   porto por recompensa; `definirNacaoZona`/`definirNacaoPorto` permanecem como
   ajustes explícitos.

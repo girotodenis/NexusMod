@@ -92,11 +92,10 @@ Estado do catálogo:
   das zonas (`Tortuga`, `Mar do Caribe`, `Basse-Terre`, `Trinidad`).
 - `Maracaibo` permanece registrado como pendência: consta nos portos espanhóis,
   mas não entre as 17 zonas.
-- Efeitos locais parciais confirmados em Nassau, Havana, Old Providence, Tortuga
-  e Port Royal; as 12 demais zonas seguem com efeito não confirmado. As
-  habilidades dos 16 portos constam na folha de referência rápida
+- Todos os 17 efeitos locais estão marcados como confirmados no catálogo
+  (`efeitoConfirmado=true`). As habilidades dos 16 portos constam na folha de
+  referência rápida
   ([PDF](merchants_marauder_referencia_rapida_das_habili_30001.pdf)).
-- Os efeitos locais de `Z01`..`Z16` estão aplicados de forma provisória em
-  `Partida`, sem alterar os metadados `efeitoConfirmado`/`data-placeholder` do
-  catálogo, e cobertos por `EfeitosZonasMapaTest` (uma zona por teste; `Z17`
-  Mar do Caribe não possui porto nem habilidade).
+- Os efeitos locais de `Z01`..`Z16` estão aplicados em `Partida` e cobertos por
+  `EfeitosZonasMapaTest` (uma zona por teste; `Z17` Mar do Caribe não possui
+  porto nem habilidade).

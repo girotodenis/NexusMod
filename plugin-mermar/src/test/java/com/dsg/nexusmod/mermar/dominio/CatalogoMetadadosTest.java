@@ -43,9 +43,9 @@ class CatalogoMetadadosTest {
 		assertTrue(marCaribe.possuiLayout());
 		assertFalse(marCaribe.possuiLayoutPorto());
 
-		assertEquals(5, mapa.zonas().stream().filter(ZonaMapa::efeitoConfirmado).count(),
-				"apenas Nassau, Havana, Old Providence, Tortuga e Port Royal têm efeito parcialmente confirmado");
-		assertFalse(mapa.zona("Z05").orElseThrow().efeitoConfirmado());
+		assertEquals(17, mapa.zonas().stream().filter(ZonaMapa::efeitoConfirmado).count(),
+				"todas as 17 zonas têm efeito local confirmado");
+		assertTrue(mapa.zona("Z05").orElseThrow().efeitoConfirmado());
 
 		assertTrue(mapa.simetriaValida(), "o mapa conferido deve ser simétrico nos dois sentidos");
 		assertTrue(mapa.divergenciasSimetria().isEmpty());
