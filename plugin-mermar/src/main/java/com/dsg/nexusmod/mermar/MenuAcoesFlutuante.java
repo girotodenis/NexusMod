@@ -23,7 +23,7 @@ import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 final class MenuAcoesFlutuante {
 
 	enum AcaoPrincipal {
-		MOVER, ATRACAR, RASTREAR, PORTO, PASSAR
+		MOVER, ATRACAR, RASTREAR, PORTO, PASSAR, DECISAO
 	}
 
 	enum TipoAlvoRastrear {
@@ -135,10 +135,36 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
+	/**
+	 * Decisão pendente do próprio jogador exposta ao menu: enquanto ela existe o
+	 * servidor recusa qualquer outra ação, portanto o menu oferece as opções da
+	 * decisão no lugar de deixar as ações apenas desabilitadas.
+	 */
+	record DecisaoMenu(String id, String descricao, List<String> opcoes, List<Integer> dadosSelecionaveis) {
+
+		DecisaoMenu {
+			id = id == null ? "" : id.trim();
+			descricao = descricao == null ? "" : descricao.trim();
+			opcoes = opcoes == null ? List.of() : opcoes.stream()
+					.filter(opcao -> opcao != null && !opcao.isBlank())
+					.map(String::trim)
+					.toList();
+			dadosSelecionaveis = dadosSelecionaveis == null ? List.of() : List.copyOf(dadosSelecionaveis);
+		}
+
+		boolean resolvivel() {
+			return !id.isBlank() && !opcoes.isEmpty();
+		}
+
+		boolean selecionaDados() {
+			return !dadosSelecionaveis.isEmpty();
+		}
+	}
+
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
-			RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis) {
+			RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis, DecisaoMenu decisaoMenu) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -155,9 +181,18 @@ final class MenuAcoesFlutuante {
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
+				RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, acoesDisponiveis,
+					null);
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
+				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
 				RumorMenu rumorMenu, MissaoMenu missaoMenu) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, true);
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, true, null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -165,27 +200,27 @@ final class MenuAcoesFlutuante {
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
 				RumorMenu rumorMenu) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null, true);
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null, true, null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, null, null, true);
+					missoesPorto, motivoMissao, motivoRecrutar, null, null, true, null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, "", null, null, true);
+					missoesPorto, motivoMissao, "", null, null, true, null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					List.of(), "", "", null, null, true);
+					List.of(), "", "", null, null, true, null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -199,6 +234,30 @@ final class MenuAcoesFlutuante {
 
 		static Contexto vazio() {
 			return new Contexto(false, false, "Aguardando partida", List.of(), "", "", "", List.of());
+		}
+
+		boolean mostrarDecisao() {
+			return decisaoMenu != null && !decisaoMenu.id().isBlank();
+		}
+
+		boolean podeResolverDecisao() {
+			return decisaoMenu != null && decisaoMenu.resolvivel();
+		}
+
+		String motivoDecisao() {
+			if (decisaoMenu == null) {
+				return "";
+			}
+			if (decisaoMenu.id().isBlank()) {
+				return "Decisão pendente sem identificação";
+			}
+			if (!decisaoMenu.resolvivel()) {
+				return "Use a aba Decisão do painel de ações";
+			}
+			if (decisaoMenu.selecionaDados()) {
+				return "Vazio repete todos os dados; use a aba Decisão para escolher dados";
+			}
+			return "";
 		}
 
 		boolean temPortoNaZona() {
@@ -378,6 +437,9 @@ final class MenuAcoesFlutuante {
 
 		default void aoPassar() {
 		}
+
+		default void aoResolverDecisao(String decisaoId, String opcao) {
+		}
 	}
 
 	record Retangulo(double x, double y, double largura, double altura) {
@@ -404,10 +466,20 @@ final class MenuAcoesFlutuante {
 	}
 
 	record ItemSubmenu(String atividade, OpcaoMover destino, OpcaoRastrear alvo, String rotulo,
-			String detalhe, Retangulo area, boolean habilitado, boolean cabecalho, String missaoId) {
+			String detalhe, Retangulo area, boolean habilitado, boolean cabecalho, String missaoId,
+			String opcaoDecisao) {
+
+		ItemSubmenu(String atividade, OpcaoMover destino, OpcaoRastrear alvo, String rotulo, String detalhe,
+				Retangulo area, boolean habilitado, boolean cabecalho, String missaoId) {
+			this(atividade, destino, alvo, rotulo, detalhe, area, habilitado, cabecalho, missaoId, null);
+		}
 
 		ItemSubmenu(String atividade, OpcaoMover destino, String rotulo, Retangulo area, boolean habilitado) {
-			this(atividade, destino, null, rotulo, "", area, habilitado, false, null);
+			this(atividade, destino, null, rotulo, "", area, habilitado, false, null, null);
+		}
+
+		static ItemSubmenu decisao(String opcao, String rotulo, boolean habilitado) {
+			return new ItemSubmenu(null, null, null, rotulo, "", null, habilitado, false, null, opcao);
 		}
 
 		static ItemSubmenu atividade(String atividade, String rotulo, String detalhe, boolean habilitado) {
@@ -588,7 +660,10 @@ final class MenuAcoesFlutuante {
 				return true;
 			}
 			if (ouvinte != null) {
-				if (ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade())) {
+				if (item.opcaoDecisao() != null && !item.opcaoDecisao().isBlank()) {
+					ouvinte.aoResolverDecisao(ctx.decisaoMenu() == null ? "" : ctx.decisaoMenu().id(),
+							item.opcaoDecisao());
+				} else if (ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade())) {
 					ouvinte.aoResolverRumor();
 				} else if (ATIVIDADE_RESOLVER_MISSAO.equals(item.atividade())) {
 					ouvinte.aoResolverMissao();
@@ -667,7 +742,8 @@ final class MenuAcoesFlutuante {
 				AcaoPrincipal acao = item.acao();
 				principalSobMouse = acao;
 				boolean abreSubmenu = acao == AcaoPrincipal.MOVER || acao == AcaoPrincipal.PORTO
-						|| (acao == AcaoPrincipal.RASTREAR && item.habilitado());
+						|| (acao == AcaoPrincipal.RASTREAR && item.habilitado())
+						|| (acao == AcaoPrincipal.DECISAO && item.habilitado());
 				submenuAtivo = abreSubmenu ? acao : null;
 			} else {
 				principalSobMouse = null;
@@ -686,7 +762,8 @@ final class MenuAcoesFlutuante {
 
 	Layout calcularLayout(int largura, int altura, int anchorX, int anchorY, Contexto contexto) {
 		Contexto ctx = contexto == null ? Contexto.vazio() : contexto;
-		int quantidadeItens = 5;
+		boolean mostrarDecisao = ctx.mostrarDecisao();
+		int quantidadeItens = 5 + (mostrarDecisao ? 1 : 0);
 		double alturaPrincipal = PADDING_PRINCIPAL * 2 + quantidadeItens * ALTURA_ITEM_PRINCIPAL
 				+ (quantidadeItens - 1) * ESPACO_PRINCIPAL;
 		double larguraPainel = Math.max(1, largura);
@@ -716,28 +793,46 @@ final class MenuAcoesFlutuante {
 		}
 
 		List<ItemPrincipal> itens = new ArrayList<>(quantidadeItens);
+		int indiceItem = 0;
+		if (mostrarDecisao) {
+			String descricaoDecisao = ctx.decisaoMenu().descricao().isBlank() ? "Escolha uma opção"
+					: ctx.decisaoMenu().descricao();
+			itens.add(new ItemPrincipal(AcaoPrincipal.DECISAO, "DECISÃO PENDENTE", descricaoDecisao,
+					areaItem(x, y, indiceItem++, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL),
+					ctx.podeResolverDecisao(), ctx.motivoDecisao()));
+		}
 		itens.add(new ItemPrincipal(AcaoPrincipal.MOVER, "MOVER", "Zonas adjacentes",
-				areaItem(x, y, 0, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL),
+				areaItem(x, y, indiceItem++, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL),
 				ctx.podeConsumirAcao() && !ctx.emPorto() && !ctx.destinos().isEmpty()));
 		itens.add(new ItemPrincipal(AcaoPrincipal.ATRACAR, rotuloAncoragem, subtituloAncoragem,
-				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
+				areaItem(x, y, indiceItem++, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
 		String dicaRastrear = ctx.motivoRastrear();
 		boolean rastrearHabilitado = ctx.podeConsumirAcao() && !ctx.emPorto()
 				&& (ctx.temAlvoRastrearHabilitado() || ctx.temRumorNoMar() || ctx.temMissaoNoMar());
 		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", dicaRastrear,
-				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
+				areaItem(x, y, indiceItem++, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
 				dicaRastrear));
 		itens.add(new ItemPrincipal(AcaoPrincipal.PORTO, "PORTO", "Ações do porto",
-				areaItem(x, y, 3, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+				areaItem(x, y, indiceItem++, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
 		itens.add(new ItemPrincipal(AcaoPrincipal.PASSAR, "PASSAR A VEZ", "Encerrar o turno",
-				areaItem(x, y, 4, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+				areaItem(x, y, indiceItem++, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
 
 		if (submenuAtivo == null) {
 			return new Layout(caixaPrincipal, List.copyOf(itens), null, List.of(), null);
 		}
 
 		List<ItemSubmenu> submenus = new ArrayList<>();
-		if (submenuAtivo == AcaoPrincipal.MOVER) {
+		if (submenuAtivo == AcaoPrincipal.DECISAO) {
+			if (ctx.decisaoMenu() != null) {
+				boolean habilitado = ctx.podeResolverDecisao();
+				for (String opcao : ctx.decisaoMenu().opcoes()) {
+					submenus.add(ItemSubmenu.decisao(opcao, rotuloOpcao(opcao), habilitado));
+				}
+				if (!habilitado) {
+					submenus.add(new ItemSubmenu(null, null, ctx.motivoDecisao(), null, false));
+				}
+			}
+		} else if (submenuAtivo == AcaoPrincipal.MOVER) {
 			if (ctx.destinos().isEmpty()) {
 				submenus.add(new ItemSubmenu(null, null, "Sem destinos disponíveis", null, false));
 			} else {
@@ -815,7 +910,8 @@ final class MenuAcoesFlutuante {
 					ySub + PADDING_SUBMENU + i * (ALTURA_ITEM_SUBMENU + ESPACO_SUBMENU),
 					larguraSub - PADDING_SUBMENU * 2, ALTURA_ITEM_SUBMENU);
 			submenusComArea.add(new ItemSubmenu(item.atividade(), item.destino(), item.alvo(), item.rotulo(),
-					item.detalhe(), area, item.habilitado(), item.cabecalho(), item.missaoId()));
+					item.detalhe(), area, item.habilitado(), item.cabecalho(), item.missaoId(),
+					item.opcaoDecisao()));
 		}
 		return new Layout(caixaPrincipal, List.copyOf(itens), caixaSubmenu, List.copyOf(submenusComArea),
 				submenuAtivo);
@@ -852,6 +948,17 @@ final class MenuAcoesFlutuante {
 			submenus.add(itemResolverMissao(ctx, ctx.podeResolverMissaoNoPorto(),
 					ctx.rotuloResolverMissao()));
 		}
+	}
+
+	static String rotuloOpcao(String opcao) {
+		String limpo = opcao == null ? "" : opcao.trim();
+		if (limpo.isEmpty()) {
+			return "";
+		}
+		String chave = limpo.startsWith("OPCAO_") ? limpo.substring("OPCAO_".length()) : limpo;
+		String rotulo = chave.replace('_', ' ').trim();
+		rotulo = rotulo.replace("NAO", "NÃO");
+		return rotulo.toUpperCase(java.util.Locale.ROOT);
 	}
 
 	private static Retangulo areaItem(double x, double y, int indice, double largura, double alturaItem) {
@@ -953,7 +1060,8 @@ final class MenuAcoesFlutuante {
 		Font fonteTitulo = new Font(Font.SANS_SERIF, Font.BOLD, 15);
 		g.setFont(fonteTitulo);
 		FontMetrics fmTitulo = g.getFontMetrics();
-		g.setColor(item.habilitado() ? COR_TEXTO : COR_DESABILITADO);
+		boolean decisaoAtiva = item.acao() == AcaoPrincipal.DECISAO && item.habilitado();
+		g.setColor(decisaoAtiva ? COR_BORDA : item.habilitado() ? COR_TEXTO : COR_DESABILITADO);
 		g.drawString(limitar(g, item.titulo(), larguraTexto), (float) textoX,
 				(float) (area.centroY() - 4));
 		Font fonteSubtitulo = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
@@ -962,7 +1070,8 @@ final class MenuAcoesFlutuante {
 		g.drawString(limitar(g, item.subtitulo(), larguraTexto), (float) textoX,
 				(float) (area.centroY() + fmTitulo.getAscent() * 0.2 + 12));
 		if (item.acao() == AcaoPrincipal.MOVER || item.acao() == AcaoPrincipal.PORTO
-				|| item.acao() == AcaoPrincipal.RASTREAR) {
+				|| item.acao() == AcaoPrincipal.RASTREAR
+				|| (item.acao() == AcaoPrincipal.DECISAO && item.habilitado())) {
 			g.setColor(new Color(242, 208, 138, 200));
 			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
 			g.drawString("›", (float) (area.x() + area.largura() - 17), (float) (area.centroY() + 5));
@@ -1237,6 +1346,17 @@ final class MenuAcoesFlutuante {
 						cy + r * 0.7));
 				g.draw(new java.awt.geom.Line2D.Double(cx + r * 0.85, cy - r * 0.7, cx + r * 0.85,
 						cy + r * 0.7));
+			}
+			case DECISAO -> {
+				Path2D.Double losango = new Path2D.Double();
+				losango.moveTo(cx, cy - r);
+				losango.lineTo(cx + r * 0.85, cy);
+				losango.lineTo(cx, cy + r);
+				losango.lineTo(cx - r * 0.85, cy);
+				losango.closePath();
+				g.draw(losango);
+				g.draw(new java.awt.geom.Line2D.Double(cx, cy - r * 0.45, cx, cy + r * 0.15));
+				g.fill(new Ellipse2D.Double(cx - r * 0.13, cy + r * 0.36, r * 0.26, r * 0.26));
 			}
 			}
 		} finally {

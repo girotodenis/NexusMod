@@ -26,6 +26,8 @@ import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Dado;
+import com.dsg.nexusmod.mermar.dominio.FaceDado;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.PosicaoNavio;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
@@ -60,6 +62,14 @@ class MenuAcoesFlutuanteTest {
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
 		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
 		return new Partida("M-MENU", List.of("J1", "J2"), preparacao);
+	}
+
+	private static Partida partidaComDado(Dado dado) {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new AleatoriedadeFixa());
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		return new Partida("M-MENU-DECISAO", List.of("J1", "J2"), preparacao, dado);
 	}
 
 	private static Aleatoriedade aleatoriedadeMissoesPrimeiro(String... ids) {
@@ -1840,6 +1850,98 @@ class MenuAcoesFlutuanteTest {
 		assertEquals(zona, panel.menuZona().zonaId());
 		assertFalse(panel.abrirMenuZona("Z99"), "zona desconhecida não abre o menu");
 		assertFalse(panel.abrirMenuZona(" "), "zona em branco não abre o menu");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void rastreioBemSucedidoContraJogadorAbreDecisaoResolvivelNoMenu() {
+		Partida partida = partidaComDado(Dado.comResultadosFixos(FaceDado.SUCESSO_1, FaceDado.SUCESSO_2));
+		partida.registrarMovimento("J1", "Z01", "");
+		partida.registrarMovimento("J2", "Z01", "");
+		partida.rodada();
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_RASTREAR).put("alvo", "J2").build());
+		assertTrue(partida.emCombate(), "rastreio bem-sucedido inicia o combate naval");
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao);
+		assertEquals("J1", decisao.jogadorId());
+
+		JsonObject payload = partida.visaoPara("J1");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(payload.getObject("visaoPublica").orElseThrow(), "J1", Map.of(),
+				Set.of(), payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
+
+		assertTrue(panel.menuAcoes().isAberto(), "decisão pendente abre o menu flutuante");
+		MenuAcoesFlutuante.ItemPrincipal itemDecisao = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.DECISAO);
+		assertEquals("DECISÃO PENDENTE", itemDecisao.titulo());
+		assertTrue(itemDecisao.habilitado());
+		assertFalse(itemPrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER).habilitado());
+		assertFalse(itemPrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PASSAR).habilitado());
+
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.DECISAO);
+		MenuAcoesFlutuante.Layout layout = layoutAtual(panel);
+		List<String> opcoes = layout.submenus().stream()
+				.map(MenuAcoesFlutuante.ItemSubmenu::opcaoDecisao)
+				.filter(opcao -> opcao != null && !opcao.isBlank())
+				.toList();
+		assertEquals(decisao.opcoes(), opcoes);
+		MenuAcoesFlutuante.ItemSubmenu itemOpcao = layout.submenus().stream()
+				.filter(sub -> "ATIRAR".equals(sub.opcaoDecisao())).findFirst().orElseThrow();
+
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoResolverDecisao(String decisaoId, String opcao) {
+				eventos.add(decisaoId + ":" + opcao);
+			}
+		});
+		clicarEm(panel, itemOpcao.area().centroX(), itemOpcao.area().centroY());
+		assertEquals(List.of(decisao.id() + ":ATIRAR"), eventos);
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void decisaoPendenteDeOutroJogadorNaoOfereceResolucaoNoMenu() {
+		Partida partida = partidaComDado(Dado.comResultadosFixos(FaceDado.SUCESSO_1, FaceDado.SUCESSO_2));
+		partida.registrarMovimento("J1", "Z01", "");
+		partida.registrarMovimento("J2", "Z01", "");
+		partida.rodada();
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_RASTREAR).put("alvo", "J2").build());
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", partida.decisaoPendente().id())
+				.put("opcao", "ATIRAR").build());
+		assertEquals("J2", partida.decisaoPendente().jogadorId(),
+				"após a declaração do agressor a decisão passa para o defensor");
+
+		JsonObject payload = partida.visaoPara("J1");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(payload.getObject("visaoPublica").orElseThrow(), "J1", Map.of(),
+				Set.of(), payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
+
+		MenuAcoesFlutuante.Layout layout = layoutAtual(panel);
+		assertTrue(layout.itens().stream()
+				.noneMatch(item -> item.acao() == MenuAcoesFlutuante.AcaoPrincipal.DECISAO),
+				"menu não oferece decisão de outro jogador");
+		assertTrue(layout.itens().stream().noneMatch(MenuAcoesFlutuante.ItemPrincipal::habilitado),
+				"todas as ações ficam desabilitadas aguardando a decisão do outro jogador");
 		panel.liberarRecursos();
 	}
 }

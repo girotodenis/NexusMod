@@ -1355,4 +1355,46 @@ class AcoesPanelTest {
 		assertEquals(1, contarPorNome(abas.getComponentAt(3), "cartaPequena"),
 				"rumor aparece como carta pequena");
 	}
+
+	@Test
+	void menuDeDecisaoEnviaResolucaoComIdEOpcao() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+
+		painel.acionarResolverDecisaoMenu("COMBATE_DECLARACAO_1", "ATIRAR");
+
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_RESOLVER_DECISAO.equals(c.getString("acao").orElse("")));
+		assertEquals("COMBATE_DECLARACAO_1", comando.getString("decisaoId").orElse(""));
+		assertEquals("ATIRAR", comando.getString("opcao").orElse(""));
+	}
+
+	@Test
+	void decisaoPendenteSelecionaAbaDecisaoNaAbaJogador() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.abasPrincipais().setSelectedIndex(1);
+		painel.abas().setSelectedIndex(0);
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.put("aguardandoJogador", "J1")
+						.build())
+				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
+				.put("decisaoPendente", JsonObject.builder()
+						.put("id", "COMBATE_DECLARACAO_1")
+						.put("descricao", "Combate naval (rodada 1): J1 declara sua ação")
+						.putStrings("opcoes", List.of("ATIRAR"))
+						.build())
+				.build();
+
+		painel.atualizar(payload);
+
+		assertEquals(0, painel.abasPrincipais().getSelectedIndex(),
+				"decisão pendente traz o jogador para a aba Jogador");
+		assertEquals(2, painel.abas().getSelectedIndex(),
+				"decisão pendente abre a aba Decisão");
+		assertTrue(painel.zonaVisivel() == false, "área de ações fica visível para responder");
+	}
 }

@@ -225,6 +225,28 @@ public final class Partida {
 			this(id, jogadorId, descricao, opcoes, List.of());
 		}
 
+		/**
+		 * Tipo da decisão derivado do id (prefixo antes do contador numérico),
+		 * como em {@code COMBATE_DECLARACAO} ou {@code MERCANTE_ATAQUE}.
+		 */
+		public String tipo() {
+			int corte = id.lastIndexOf('_');
+			if (corte > 0 && corte < id.length() - 1) {
+				String sufixo = id.substring(corte + 1);
+				boolean numerico = true;
+				for (int i = 0; i < sufixo.length(); i++) {
+					if (!Character.isDigit(sufixo.charAt(i))) {
+						numerico = false;
+						break;
+					}
+				}
+				if (numerico) {
+					return id.substring(0, corte);
+				}
+			}
+			return id;
+		}
+
 		public JsonObject paraJson() {
 			List<JsonValue> valores = new ArrayList<>(opcoes.size());
 			for (String opcao : opcoes) {
@@ -232,6 +254,7 @@ public final class Partida {
 			}
 			JsonObject.Builder builder = JsonObject.builder()
 					.put("id", id)
+					.put("tipo", tipo())
 					.put("jogador", jogadorId)
 					.put("descricao", descricao)
 					.put("opcoes", JsonArray.of(valores.toArray(JsonValue[]::new)));
@@ -7413,7 +7436,7 @@ public final class Partida {
 		builder.put("posicoes", posicoesPublicasJson());
 		builder.put("npcs", npcsPublicosJson());
 		builder.put("emCombate", emCombate());
-		builder.put("combate", combateAtual == null ? JsonNull.INSTANCE : combateAtual.paraJson());
+		builder.put("combate", combateAtual == null ? JsonNull.INSTANCE : combatePublicoJson(jogadorId));
 		builder.put("combateTripulacao",
 				tripulacaoCombateAtual == null ? JsonNull.INSTANCE : tripulacaoCombateAtual.paraJson());
 		builder.put("eventosResolvidos", JsonArray.of(resolucoesEvento.stream()
@@ -7444,6 +7467,163 @@ public final class Partida {
 			builder.put("ataqueMercante", ataqueMercanteJson());
 		}
 		return new VisaoPublica(builder.build());
+	}
+
+	/**
+	 * Visão pública do combate naval com o estado atual dos dois participantes
+	 * (casco, velame, tripulação, canhões, carga e destruídos), fase corrente,
+	 * impactos já aplicados e o papel do destinatário (agressor, defensor,
+	 * controlador de NPC ou espectador). Não expõe mão, carga nem cartas
+	 * privadas de qualquer jogador.
+	 */
+	private JsonObject combatePublicoJson(String visualizadorId) {
+		Combate combate = combateAtual;
+		if (combate == null) {
+			return JsonObject.empty();
+		}
+		JsonObject.Builder builder = JsonObject.builder();
+		JsonObject base = combate.paraJson();
+		for (String chave : base.keys()) {
+			builder.put(chave, base.get(chave));
+		}
+		builder.put("numero", BigDecimal.valueOf(combates.indexOf(combate) + 1));
+		builder.put("fase", combate.encerrado() || etapaCombate == null ? "" : etapaCombate.name());
+		String papel = "ESPECTADOR";
+		String controlado = "";
+		if (visualizadorId != null && visualizadorId.equals(combate.agressorId())) {
+			papel = "AGRESSOR";
+		} else if (visualizadorId != null && visualizadorId.equals(combate.defensorId())) {
+			papel = "DEFENSOR";
+		} else if (visualizadorId != null) {
+			for (String participante : List.of(combate.agressorId(), combate.defensorId())) {
+				ControleNpc controle = controlesNpc.get(participante);
+				if (controle != null && visualizadorId.equals(controle.controladorId())) {
+					papel = "CONTROLADOR_NPC";
+					controlado = participante;
+					break;
+				}
+			}
+		}
+		builder.put("papel", papel);
+		if (!controlado.isBlank()) {
+			builder.put("participanteControlado", controlado);
+		}
+		String zonaId = zonaDoParticipanteCombate(combate.agressorId());
+		if (zonaId.isBlank()) {
+			zonaId = zonaDoParticipanteCombate(combate.defensorId());
+		}
+		String zonaNome = nomeZona(zonaId);
+		builder.put("zonaId", zonaId);
+		builder.put("zonaNome", zonaNome == null || zonaNome.isBlank() ? "Mar das Antilhas" : zonaNome);
+		builder.put("participantes", JsonArray.of(
+				participanteCombateJson(combate.agressorId(), "AGRESSOR"),
+				participanteCombateJson(combate.defensorId(), "DEFENSOR")));
+		List<JsonValue> impactos = new ArrayList<>(impactosCombateAtual.size());
+		for (ImpactoCombate impacto : impactosCombateAtual) {
+			impactos.add(impacto.paraJson());
+		}
+		builder.put("impactos", JsonArray.of(impactos.toArray(JsonValue[]::new)));
+		builder.put("impactosPendentes", BigDecimal.valueOf(impactosPendentesCombate.size()));
+		return builder.build();
+	}
+
+	private String zonaDoParticipanteCombate(String participanteId) {
+		if (jogadores.contains(participanteId)) {
+			return zonaDoJogador(participanteId);
+		}
+		return npcPorId(participanteId).map(Npc::zonaId).orElse("");
+	}
+
+	private JsonObject participanteCombateJson(String participanteId, String papel) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("id", participanteId)
+				.put("papel", papel)
+				.put("tipo", tipoParticipanteCombate(participanteId).name())
+				.put("nome", participanteId);
+		int casco;
+		int cascoMax;
+		int velame;
+		int velameMax;
+		int tripulacao;
+		int tripulacaoMax;
+		int canhoes;
+		int canhoesMax;
+		int carga;
+		int cargaMax;
+		int manobrabilidade;
+		int navegacao;
+		int lideranca;
+		if (jogadores.contains(participanteId)) {
+			Capitao capitao = preparacao == null ? null : preparacao.capitao(participanteId);
+			Navio navio = preparacao == null ? null : preparacao.navio(participanteId);
+			String nacionalidade = capitao == null || capitao.nacionalidade() == null
+					? "" : capitao.nacionalidade().name();
+			builder.put("capitaoId", capitao == null || capitao.id() == null ? "" : capitao.id());
+			builder.put("capitaoNome", capitao == null || capitao.nome() == null ? "" : capitao.nome());
+			builder.put("nacionalidade", nacionalidade);
+			builder.put("categoria", "");
+			builder.put("navioTipo", navio == null ? "" : navio.tipo().name());
+			builder.put("navioTipoRotulo", navio == null ? "" : navio.tipo().rotulo());
+			int rigidez = navio == null ? 0 : navio.rigidez();
+			cascoMax = rigidez;
+			casco = Math.max(0, rigidez - danoDe(participanteId, LocalImpacto.CASCO));
+			velameMax = rigidez;
+			velame = Math.max(0, rigidez - danoDe(participanteId, LocalImpacto.MASTROS));
+			tripulacaoMax = navio == null ? 0 : navio.tripulacao();
+			tripulacao = tripulacaoAtualDe(participanteId);
+			canhoesMax = navio == null ? 0 : navio.canhoes();
+			canhoes = canhoesAtuaisParticipante(participanteId);
+			cargaMax = navio == null ? 0 : navio.carga();
+			carga = Math.max(0, cargaMax - danoDe(participanteId, LocalImpacto.CARGA));
+			manobrabilidade = navio == null ? 0 : navio.manobrabilidade();
+			navegacao = capitao == null ? 0 : capitao.valor(Pericia.NAVEGACAO);
+			lideranca = liderancaParticipante(participanteId);
+		} else {
+			Npc npc = npcPorId(participanteId).orElse(null);
+			Navio navio = npc == null ? null : npc.navioBase();
+			builder.put("capitaoId", "");
+			builder.put("capitaoNome", npc == null || npc.capitao() == null ? "" : npc.capitao());
+			builder.put("nacionalidade", npc == null || npc.nacao() == null ? "" : npc.nacao().name());
+			builder.put("categoria", npc == null || npc.categoria() == null ? "" : npc.categoria().name());
+			builder.put("navioTipo", npc == null || npc.embarcacao() == null ? "" : npc.embarcacao().name());
+			builder.put("navioTipoRotulo",
+					npc == null || npc.embarcacao() == null ? "" : npc.embarcacao().rotulo());
+			cascoMax = navio == null ? 0 : navio.rigidez();
+			casco = Math.max(0, cascoMax - (npc == null ? 0 : npc.dano(LocalImpacto.CASCO)));
+			velameMax = cascoMax;
+			velame = Math.max(0, velameMax - (npc == null ? 0 : npc.dano(LocalImpacto.MASTROS)));
+			tripulacaoMax = navio == null ? 0 : navio.tripulacao();
+			tripulacao = npc == null ? 0 : npc.tripulacaoAtual();
+			canhoesMax = navio == null ? 0 : navio.canhoes();
+			canhoes = npc == null ? 0 : npc.canhoesAtuais();
+			cargaMax = navio == null ? 0 : navio.carga();
+			carga = Math.max(0, cargaMax - (npc == null ? 0 : npc.dano(LocalImpacto.CARGA)));
+			manobrabilidade = navio == null ? 0 : navio.manobrabilidade();
+			navegacao = npc == null ? 0 : npc.pericias().navegacao();
+			lideranca = npc == null ? 0 : npc.pericias().lideranca();
+		}
+		List<String> destruidos = new ArrayList<>();
+		for (LocalImpacto local : LocalImpacto.values()) {
+			if (localDestruidoParticipante(participanteId, local)) {
+				destruidos.add(local.name());
+			}
+		}
+		builder.put("casco", BigDecimal.valueOf(casco))
+				.put("cascoMax", BigDecimal.valueOf(cascoMax))
+				.put("velame", BigDecimal.valueOf(velame))
+				.put("velameMax", BigDecimal.valueOf(velameMax))
+				.put("tripulacao", BigDecimal.valueOf(tripulacao))
+				.put("tripulacaoMax", BigDecimal.valueOf(tripulacaoMax))
+				.put("canhoes", BigDecimal.valueOf(canhoes))
+				.put("canhoesMax", BigDecimal.valueOf(canhoesMax))
+				.put("carga", BigDecimal.valueOf(carga))
+				.put("cargaMax", BigDecimal.valueOf(cargaMax))
+				.put("manobrabilidade", BigDecimal.valueOf(manobrabilidade))
+				.put("navegacao", BigDecimal.valueOf(navegacao))
+				.put("lideranca", BigDecimal.valueOf(lideranca))
+				.put("afundado", localDestruidoParticipante(participanteId, LocalImpacto.CASCO))
+				.put("destruidos", JsonArray.ofStrings(destruidos));
+		return builder.build();
 	}
 
 	private JsonObject ataqueMercanteJson() {

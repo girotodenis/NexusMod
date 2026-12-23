@@ -208,6 +208,8 @@ public class TabuleiroPanel extends JPanel {
 	private Set<String> atividadesPortoUtilizadas = Set.of();
 	private JsonObject rumorAtivo = JsonObject.empty();
 	private JsonObject missaoAtiva = JsonObject.empty();
+	private JsonObject decisaoPendente = JsonObject.empty();
+	private String decisaoAnteriorId = "";
 	private boolean tripulacaoDisponivel;
 	private int tripulacaoAtual;
 	private int capacidadeTripulacao;
@@ -474,6 +476,7 @@ public class TabuleiroPanel extends JPanel {
 		lerTripulacao(visaoPrivada);
 		lerRumor(visaoPrivada);
 		lerMissao(visaoPrivada);
+		lerDecisao(visaoPrivada);
 		sessaoPortoAtiva = visaoPrivada != null && visaoPrivada.getObject("porto")
 				.flatMap(porto -> porto.getString("porto"))
 				.filter(id -> !id.isBlank()).isPresent();
@@ -614,9 +617,13 @@ public class TabuleiroPanel extends JPanel {
 		npcsRender.addAll(novosNpcs);
 
 		boolean temNavioProprio = naviosRender.stream().anyMatch(NavioRender::proprio);
+		String decisaoId = decisaoPendente.getString("id").orElse("");
+		boolean novaDecisao = !decisaoId.isBlank() && !decisaoId.equals(decisaoAnteriorId);
+		decisaoAnteriorId = decisaoId;
 		if (menuAcoes.isAberto() && !temNavioProprio) {
 			menuAcoes.fechar();
-		} else if (temNavioProprio && entrouNaMinhaVez(jogadorAtivoAnterior, meuJogadorAnterior)) {
+		} else if (temNavioProprio
+				&& (novaDecisao || entrouNaMinhaVez(jogadorAtivoAnterior, meuJogadorAnterior))) {
 			menuZona.fechar();
 			menuAcoes.abrir();
 		}
@@ -653,6 +660,8 @@ public class TabuleiroPanel extends JPanel {
 		atividadesPortoUtilizadas = Set.of();
 		rumorAtivo = JsonObject.empty();
 		missaoAtiva = JsonObject.empty();
+		decisaoPendente = JsonObject.empty();
+		decisaoAnteriorId = "";
 		tripulacaoDisponivel = false;
 		tripulacaoAtual = 0;
 		capacidadeTripulacao = 0;
@@ -1552,7 +1561,7 @@ public class TabuleiroPanel extends JPanel {
 		MenuAcoesFlutuante.MissaoMenu missaoMenu = montarMissaoMenu(emPorto, portoAtualId, zonaId);
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
 				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao,
-				motivoRecrutar, rumorMenu, missaoMenu, acoesRestantes > 0);
+				motivoRecrutar, rumorMenu, missaoMenu, acoesRestantes > 0, montarDecisaoMenu());
 	}
 
 	private void lerRumor(JsonObject visaoPrivada) {
@@ -1603,6 +1612,45 @@ public class TabuleiroPanel extends JPanel {
 				: visaoPrivada.getObject("recursos")
 						.flatMap(recursos -> recursos.getObject("missao")).orElse(null);
 		missaoAtiva = missao == null ? JsonObject.empty() : missao;
+	}
+
+	private void lerDecisao(JsonObject visaoPrivada) {
+		JsonObject decisao = visaoPrivada == null ? null
+				: visaoPrivada.getObject("decisaoPendente").orElse(null);
+		decisaoPendente = decisao == null ? JsonObject.empty() : decisao;
+	}
+
+	private MenuAcoesFlutuante.DecisaoMenu montarDecisaoMenu() {
+		if (decisaoPendente == null || decisaoPendente.isEmpty()) {
+			return null;
+		}
+		String id = decisaoPendente.getString("id").orElse("");
+		if (id.isBlank()) {
+			return null;
+		}
+		List<String> opcoes = new ArrayList<>();
+		for (JsonValue valor : decisaoPendente.getArray("opcoes").orElse(JsonArray.empty()).values()) {
+			String opcao = valor instanceof JsonString texto ? texto.value()
+					: valor == null ? "" : String.valueOf(valor.toJavaObject());
+			if (!opcao.isBlank()) {
+				opcoes.add(opcao.trim());
+			}
+		}
+		List<Integer> dados = new ArrayList<>();
+		for (JsonValue valor : decisaoPendente.getArray("dadosSelecionaveis")
+				.orElse(JsonArray.empty()).values()) {
+			if (valor instanceof com.dsg.nexusmod.json.JsonNumber numero) {
+				dados.add(numero.value().intValue());
+			} else if (valor != null) {
+				try {
+					dados.add(Integer.parseInt(String.valueOf(valor.toJavaObject()).trim()));
+				} catch (NumberFormatException ignorada) {
+					// índice inválido ignorado
+				}
+			}
+		}
+		return new MenuAcoesFlutuante.DecisaoMenu(id,
+				decisaoPendente.getString("descricao").orElse(""), opcoes, dados);
 	}
 
 	private MenuAcoesFlutuante.MissaoMenu montarMissaoMenu(boolean emPorto, String portoAtualId,

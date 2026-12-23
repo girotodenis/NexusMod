@@ -1048,6 +1048,7 @@ final class AcoesPanel extends JPanel {
 				}
 			}
 			selecionarAba(2);
+			selecionarAbaPrincipal(0);
 			mostrarAcoes();
 		} else if (!aguardando.isBlank()) {
 			decisaoStatusLabel.setText("Aguardando decisão de " + aguardando + " (sem avançar automaticamente).");
@@ -1268,6 +1269,12 @@ final class AcoesPanel extends JPanel {
 	private void selecionarAba(int indice) {
 		if (indice >= 0 && indice < abas.getTabCount()) {
 			abas.setSelectedIndex(indice);
+		}
+	}
+
+	private void selecionarAbaPrincipal(int indice) {
+		if (indice >= 0 && indice < abasPrincipais.getTabCount()) {
+			abasPrincipais.setSelectedIndex(indice);
 		}
 	}
 
@@ -1754,6 +1761,18 @@ final class AcoesPanel extends JPanel {
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", "INVESTIGAR")
 				.build(), "Resolver rumor (porto)");
+	}
+
+	void acionarResolverDecisaoMenu(String decisaoId, String opcao) {
+		if (decisaoId == null || decisaoId.isBlank() || opcao == null || opcao.isBlank()) {
+			mostrarFeedback("Selecione uma opção da decisão pendente.", EstiloComercioPorto.VERMELHO_ERRO);
+			return;
+		}
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisaoId.trim())
+				.put("opcao", opcao.trim())
+				.build(), "Resolver decisão");
 	}
 
 	void acionarResolverMissaoMenu(String conclusao, String missaoId) {

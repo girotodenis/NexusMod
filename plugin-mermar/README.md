@@ -226,7 +226,17 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     desabilitados com o motivo **Já rastreado neste turno**; sem alvos ou com
     todos bloqueados, **Rastrear** fica desabilitado explicando o motivo em
     dica. Se o submenu expandido ficar sem o mouse, ele recolhe após um pequeno
-    atraso para não fechar em movimentos diagonais. A ação de ancoragem muda
+    atraso para não fechar em movimentos diagonais. Quando há uma **decisão
+    pendente** para o próprio jogador (por exemplo, a declaração de combate
+    naval aberta por um rastreio bem-sucedido contra outro jogador), o menu
+    abre/foca o item **DECISÃO PENDENTE** com as opções legais no submenu
+    (`RESOLVER_DECISAO` com `decisaoId` e `opcao`), mantendo as demais ações
+    desabilitadas; quando a decisão é de outro jogador, o menu apenas aguarda
+    desabilitado. Para decisões de **combate naval** (`COMBATE_*`) a tela
+    dedicada de combate abre automaticamente para os dois participantes (ver
+    abaixo); o item do menu e a aba **Decisão** do painel lateral continuam
+    como alternativa (inclusive para escolher dados específicos). A ação de
+    ancoragem muda
     conforme o contexto: com o barco no porto mostra **Desatracar** (volta ao
     mar da própria zona) e, no mar, mostra **Atracar** (entra no porto da zona
     atual, quando houver). Os submenus ficam encostados ao menu (sem vão que
@@ -314,6 +324,30 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     recompensa/hostilidade, afundamento/morte) e o estado da ficha devolvida à
     trilha. Só o botão **CONFIRMAR** fecha a tela e volta ao tabuleiro;
     Fora da vez do jogador o menu fica desabilitado;
+  - **tela dedicada de combate naval:** quando um combate naval começa (por
+    exemplo, após um **Rastrear** bem-sucedido contra outro jogador ou NPC, ou
+    uma abordagem), a tela abre automaticamente no lugar do tabuleiro para o
+    agressor, o defensor e o controlador do NPC (espectadores continuam no
+    mapa). O cabeçalho pintado mostra a zona, a rodada, a fase (`DECLARACAO`,
+    `GANCHOS`, `IMPACTOS` etc.) e o papel do jogador (**AGRESSOR**,
+    **DEFENSOR** ou **CONTROLADOR_NPC**); a mesa traz os dois navios com
+    sprites, casco/velame/tripulação/canhões/carga atuais, declarações da
+    rodada, teste de Navegação com os dados e resultado da última rodada; a
+    coluna da esquerda lista as opções legais da decisão `COMBATE_*` (Atirar,
+    Abordar, Fugir, puas, ganchos, habilidades, local do impacto, arma especial,
+    casco reforçado) e permite marcar dados específicos (`dados` no
+    `RESOLVER_DECISAO`) quando a decisão aceita seleção; a coluna da direita
+    mostra os impactos aplicados e o registro público do combate. Enquanto a
+    decisão é do adversário a tela aguarda com o botão principal desabilitado
+    (**AGUARDANDO <jogador>**); a visão pública do combate
+    (`visaoPublica.combate`) passa a trazer `numero`, `fase`, `papel`,
+    `participantes` (atributos atuais), `impactos` e `impactosPendentes`, e a
+    decisão pendente expõe `tipo` (ex.: `COMBATE_DECLARACAO`). O botão
+    **OCULTAR / VOLTAR AO MAPA** (ou Esc) devolve o tabuleiro sem resolver a
+    decisão e a tela não reabre sozinha até surgir uma nova decisão; ao encerrar
+    o combate a tela mostra o resultado (**VITÓRIA NAVAL**, **FUGA**,
+    **ABORDAGEM**, **EMPATE** etc.), vencedor/perdedor/motivo e **SEU
+    RESULTADO**, mantendo-se até **VOLTAR AO TABULEIRO**;
   - **resumo do turno — início da sua vez (UC-10):** quando o servidor entrega
     `visaoPrivada.resumoTurno` não lido para o jogador da vez, o cliente abre a
     **tela dedicada de Resumo do Turno** no lugar do tabuleiro, em três blocos:
@@ -526,6 +560,14 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
 - `MermarTemaProviderTest` — contribuição do tema `mermar-estaleiro`, carga do
   `MermarLookAndFeel` por reflexão (como o host faz) e cores principais do
   tema (madeira, ouro, pergaminho);
+- `TelaCombateTest` — decisão de declaração do agressor com opções e envio de
+  `RESOLVER_DECISAO`, aguardo do defensor sem poder confirmar, seleção de dados
+  em `COMBATE_GANCHOS`, troca de decisão para `COMBATE_LOCAL` com rótulo do
+  local, resultado encerrado com retorno ao tabuleiro, ocultar durante combate
+  e pintura headless da tela ativa/encerrada;
+- `MermarTelaControllerTest` — abertura automática da tela de combate para
+  agressor e defensor (não para espectador), resultado encerrado com retorno
+  ao tabuleiro sem reabrir, e ocultar sem reabrir até a próxima decisão;
 - `MenuAcoesFlutuanteTest` — abertura pelo clique no próprio navio e pelos
   atalhos do painel lateral, submenu de
   Mover com destinos legais, submenu de Porto com as sete atividades,

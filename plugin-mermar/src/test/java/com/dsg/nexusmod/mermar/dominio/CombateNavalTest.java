@@ -9,12 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonNumber;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 
 class CombateNavalTest {
 
@@ -609,5 +611,82 @@ class CombateNavalTest {
 				"tripulação do adversário não fica negativa");
 		assertEquals(2, partida.tripulacaoAtual("J1"));
 		assertEquals(1, partida.combatesTripulacao().size());
+	}
+
+	@Test
+	void visaoPublicaDoCombateTrazParticipantesFasePapelEImpactos() {
+		Partida partida = partida(navio(4, 2, 3, 2, 4), navio(4, 4, 1, 1, 4),
+				FaceDado.SUCESSO_1, FaceDado.SUCESSO_2, FaceDado.UM,
+				FaceDado.SUCESSO_1, FaceDado.DOIS,
+				FaceDado.UM, FaceDado.DOIS, FaceDado.TRES);
+
+		partida.iniciarCombateNaval("J1", "J2");
+		JsonObject visaoJ1 = partida.visaoPublicaPara("J1").paraJson();
+		assertTrue(visaoJ1.getBoolean("emCombate").orElse(false));
+		JsonObject combateJ1 = visaoJ1.getObject("combate").orElseThrow();
+		assertEquals("AGRESSOR", combateJ1.getString("papel").orElse(""));
+		assertEquals("DECLARACAO", combateJ1.getString("fase").orElse(""));
+		assertEquals(1, combateJ1.getNumber("numero").map(BigDecimal::intValue).orElse(0));
+		assertFalse(combateJ1.getString("zonaNome").orElse("").isBlank());
+		assertEquals(2, combateJ1.getArray("participantes").orElse(JsonArray.empty()).size());
+		JsonObject agressor = participantesDoCombate(combateJ1).get("J1");
+		assertEquals("AGRESSOR", agressor.getString("papel").orElse(""));
+		assertEquals("JOGADOR", agressor.getString("tipo").orElse(""));
+		assertEquals(4, agressor.getNumber("casco").orElse(BigDecimal.ZERO).intValue());
+		assertEquals(4, agressor.getNumber("cascoMax").orElse(BigDecimal.ZERO).intValue());
+		assertEquals(3, agressor.getNumber("tripulacao").orElse(BigDecimal.ZERO).intValue());
+		assertEquals(2, agressor.getNumber("canhoes").orElse(BigDecimal.ZERO).intValue());
+		assertEquals(2, agressor.getNumber("carga").orElse(BigDecimal.ZERO).intValue());
+
+		JsonObject visaoJ2 = partida.visaoPublicaPara("J2").paraJson();
+		JsonObject combateJ2 = visaoJ2.getObject("combate").orElseThrow();
+		assertEquals("DEFENSOR", combateJ2.getString("papel").orElse(""));
+
+		JsonObject decisao = partida.visaoPara("J1").getObject("decisaoPendente").orElseThrow();
+		assertEquals("COMBATE_DECLARACAO", decisao.getString("tipo").orElse(""));
+
+		declarar(partida, "ATIRAR", "ATIRAR");
+
+		JsonObject combateDepois = partida.visaoPublicaPara("J2").paraJson()
+				.getObject("combate").orElseThrow();
+		Map<String, JsonObject> depois = participantesDoCombate(combateDepois);
+		assertEquals(2, depois.get("J1").getNumber("tripulacao").orElse(BigDecimal.ZERO).intValue(),
+				"dano de tripulação de J1 aparece na visão pública do combate");
+		assertEquals(3, depois.get("J2").getNumber("velame").orElse(BigDecimal.ZERO).intValue(),
+				"mastro destruído reduz o velame no estado público do combate");
+		assertEquals(3, depois.get("J2").getNumber("carga").orElse(BigDecimal.ZERO).intValue());
+		assertEquals(3, combateDepois.getArray("impactos").orElse(JsonArray.empty()).size());
+		assertTrue(combateDepois.getString("fase").orElse("").startsWith("DECLARACAO"));
+	}
+
+	@Test
+	void visaoPublicaDoCombateIdentificaControladorDeNpc() {
+		Partida partida = FixtureFase11.partida(Dado.comResultadosFixos(
+				FaceDado.UM, FaceDado.DOIS, FaceDado.TRES, FaceDado.UM, FaceDado.DOIS));
+		partida.inserirNpc(FixtureFase11.npcPirata("NPC-PI", "Z01"));
+
+		partida.iniciarCombateNaval("NPC-PI", "J1");
+
+		JsonObject combateControlador = partida.visaoPublicaPara("J2").paraJson()
+				.getObject("combate").orElseThrow();
+		assertEquals("CONTROLADOR_NPC", combateControlador.getString("papel").orElse(""));
+		assertEquals("NPC-PI", combateControlador.getString("participanteControlado").orElse(""));
+		Map<String, JsonObject> participantes = participantesDoCombate(combateControlador);
+		JsonObject npc = participantes.get("NPC-PI");
+		assertEquals("NPC", npc.getString("tipo").orElse(""));
+		assertEquals("AGRESSOR", npc.getString("papel").orElse(""));
+		assertFalse(npc.getString("capitaoNome").orElse("").isBlank());
+		assertEquals("DEFENSOR", partida.visaoPublicaPara("J1").paraJson()
+				.getObject("combate").orElseThrow().getString("papel").orElse(""));
+	}
+
+	private static Map<String, JsonObject> participantesDoCombate(JsonObject combate) {
+		Map<String, JsonObject> mapa = new java.util.LinkedHashMap<>();
+		for (JsonValue valor : combate.getArray("participantes").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject objeto) {
+				mapa.put(objeto.getString("id").orElse(""), objeto);
+			}
+		}
+		return mapa;
 	}
 }
