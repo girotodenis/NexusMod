@@ -184,8 +184,9 @@ dependem deles.
 ### IM-05 — Revelação de demanda/modificação
 
 - **Fonte:** relatório §07.
-- **Estado:** abrir ação de porto revela demanda e modificação publicamente;
-  pendência: confirmar se demanda deve permanecer oculta até a venda.
+- **Estado:** atracar no porto e abrir ação de porto revelam a modificação
+  publicamente para todos os jogadores; a demanda é revelada ao abrir a ação.
+  Pendência: confirmar se demanda deve permanecer oculta até a venda.
 - **Decisão necessária:** regra de revelação (S00).
 - **Plano:** aplicar a política confirmada no ponto isolado na S01 e testar as
   duas hipóteses; ajustar visão privada/pública.

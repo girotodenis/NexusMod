@@ -190,7 +190,7 @@ O procedimento físico de mostrar cartas a outro jogador para conferir preço se
 
 ### 8.4 Modificações
 
-O porto pode ter uma modificação disponível; sua ficha é revelada ao realizar uma ação de porto. Não é permitido ter duas modificações do mesmo tipo. Após a compra, aquele porto fica sem essa ficha.
+O porto pode ter uma modificação disponível; sua ficha é revelada publicamente assim que um capitão atraca no porto (e também ao abrir uma ação de porto). Não é permitido ter duas modificações do mesmo tipo. Após a compra, aquele porto fica sem essa ficha.
 
 | Modificação | Efeito geral |
 |---|---|

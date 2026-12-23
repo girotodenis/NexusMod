@@ -7722,7 +7722,10 @@ public final class Partida {
 			return;
 		}
 		for (String jogador : jogadores) {
-			posicoesNavios.computeIfAbsent(jogador, this::posicaoInicialDe);
+			PosicaoNavio posicao = posicoesNavios.computeIfAbsent(jogador, this::posicaoInicialDe);
+			if (posicao.emPorto()) {
+				revelarModificacaoDoPorto(posicao.portoId());
+			}
 		}
 		aplicarEfeitosIniciaisDeHabilidade();
 		sincronizarMissoes();
@@ -10281,6 +10284,7 @@ public final class Partida {
 		salvarEstado(jogadorId, estado);
 		posicoesNavios.put(jogadorId, PosicaoNavio.emPorto(zonaDoPorto(novo.portoOrigem()),
 				novo.portoOrigem()));
+		revelarModificacaoDoPorto(novo.portoOrigem());
 		aplicarEfeitosIniciaisDeHabilidade();
 		capitaesMortos.remove(jogadorId);
 		String detalhe = "Sucessão: " + novo.id() + " assume em " + novo.portoOrigem()

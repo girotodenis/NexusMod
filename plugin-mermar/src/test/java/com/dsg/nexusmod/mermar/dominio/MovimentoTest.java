@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 
 class MovimentoTest {
 
@@ -40,6 +41,15 @@ class MovimentoTest {
 	private static PosicaoNavio parsePosicao(JsonObject posicao) {
 		return new PosicaoNavio(posicao.getString("zona").orElse(""), posicao.getString("porto").orElse(""),
 				posicao.getString("local").orElse(""));
+	}
+
+	private static JsonObject portoPublico(JsonObject publica, String portoId) {
+		for (JsonValue valor : publica.getArray("portos").orElseThrow().values()) {
+			if (valor instanceof JsonObject porto && portoId.equals(porto.getString("id").orElse(""))) {
+				return porto;
+			}
+		}
+		throw new AssertionError("porto ausente na visão pública: " + portoId);
 	}
 
 	@Test
@@ -73,21 +83,61 @@ class MovimentoTest {
 	}
 
 	@Test
+	void modificacoesDosPortosIniciaisJaEstaoReveladasParaTodosOsJogadores() {
+		Partida partida = FixtureFase07.partida();
+		Carta modificacaoP01 = partida.preparacao().modificacaoPorPorto().get("P01");
+		Carta modificacaoP02 = partida.preparacao().modificacaoPorPorto().get("P02");
+		Carta modificacaoP04 = partida.preparacao().modificacaoPorPorto().get("P04");
+		assertNotNull(modificacaoP01);
+		assertNotNull(modificacaoP02);
+		assertNotNull(modificacaoP04);
+
+		for (String jogador : List.of("J1", "J2")) {
+			JsonObject publica = partida.visaoPublicaPara(jogador).paraJson();
+			assertModificacaoRevelada(publica, "P01", modificacaoP01);
+			assertModificacaoRevelada(publica, "P02", modificacaoP02);
+			JsonObject oculta = portoPublico(publica, "P04").getObject("modificacao").orElseThrow();
+			assertFalse(oculta.getBoolean("revelada").orElse(true));
+			assertTrue(oculta.getBoolean("viradaParaBaixo").orElse(false));
+			assertTrue(oculta.getString("id").orElse("").isEmpty());
+		}
+	}
+
+	@Test
 	void atracarNoPortoRevelaModificacaoParaTodosOsJogadores() {
 		Partida partida = FixtureFase07.partida();
-		Carta modificacaoP02 = partida.preparacao().modificacaoPorPorto().get("P02");
-		assertNotNull(modificacaoP02);
-		assertFalse(partida.tabuleiro().modificacaoRevelada("P02"));
-		assertFalse(partida.visaoPublicaPara("J2").paraJson().toString().contains(modificacaoP02.id()));
+		Carta modificacaoP04 = partida.preparacao().modificacaoPorPorto().get("P04");
+		assertNotNull(modificacaoP04);
+		assertFalse(partida.tabuleiro().modificacaoRevelada("P04"));
+		for (String jogador : List.of("J1", "J2")) {
+			JsonObject publica = partida.visaoPublicaPara(jogador).paraJson();
+			assertFalse(publica.toString().contains(modificacaoP04.id()));
+			JsonObject modificacao = portoPublico(publica, "P04").getObject("modificacao").orElseThrow();
+			assertFalse(modificacao.getBoolean("revelada").orElse(true));
+			assertTrue(modificacao.getBoolean("viradaParaBaixo").orElse(false));
+			assertTrue(modificacao.getString("id").orElse("").isEmpty());
+		}
 
 		assertTrue(partida.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
-		assertTrue(partida.aplicarComando("J1", 2, mover("Z02", "")).aplicado());
-		assertTrue(partida.aplicarComando("J1", 3, mover("Z02", "P02")).aplicado());
+		assertTrue(partida.aplicarComando("J1", 2, mover("Z04", "")).aplicado());
+		assertTrue(partida.aplicarComando("J1", 3, mover("Z04", "P04")).aplicado());
 
-		assertEquals(PosicaoNavio.emPorto("Z02", "P02"), partida.posicaoNavio("J1"));
-		assertTrue(partida.tabuleiro().modificacaoRevelada("P02"));
-		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(modificacaoP02.id()),
-				"modificação revelada para todos os jogadores assim que alguém atraca no porto");
+		assertEquals(PosicaoNavio.emPorto("Z04", "P04"), partida.posicaoNavio("J1"));
+		assertTrue(partida.tabuleiro().modificacaoRevelada("P04"));
+		for (String jogador : List.of("J1", "J2")) {
+			JsonObject publica = partida.visaoPublicaPara(jogador).paraJson();
+			assertTrue(publica.toString().contains(modificacaoP04.id()),
+					"modificação revelada para todos os jogadores assim que alguém atraca no porto");
+			assertModificacaoRevelada(publica, "P04", modificacaoP04);
+		}
+	}
+
+	private static void assertModificacaoRevelada(JsonObject publica, String portoId, Carta modificacao) {
+		JsonObject json = portoPublico(publica, portoId).getObject("modificacao").orElseThrow();
+		assertTrue(json.getBoolean("revelada").orElse(false));
+		assertFalse(json.getBoolean("viradaParaBaixo").orElse(true));
+		assertEquals(modificacao.id(), json.getString("id").orElse(""));
+		assertFalse(json.getString("rotulo").orElse("").isBlank());
 	}
 
 	@Test

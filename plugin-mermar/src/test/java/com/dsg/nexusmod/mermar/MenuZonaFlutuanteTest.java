@@ -236,6 +236,11 @@ class MenuZonaFlutuanteTest {
 		assertFalse(demanda.clicavel(), "token de demanda não abre submenu");
 		assertFalse(demanda.oculto());
 
+		ItensZona.Item modificacao = menu.itens().stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.MODIFICACAO).findFirst().orElseThrow();
+		assertEquals("Casco reforçado", modificacao.titulo());
+		assertFalse(modificacao.oculto(), "modificação revelada não aparece virada para baixo");
+
 		ItensZona.Item evento = menu.itens().stream()
 				.filter(item -> item.tipo() == ItensZona.Tipo.EVENTO).findFirst().orElseThrow();
 		assertEquals("Guerra e paz", evento.titulo());
