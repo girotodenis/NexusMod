@@ -59,7 +59,9 @@ O ajuste fino das posições de zonas e portos em
 `src/main/resources/mermar/catalogos/mapa.xml` pode ser feito pelo editor de
 desenvolvimento [`EditorMapaMermar`](src/main/java/com/dsg/nexusmod/mermar/EditorMapaMermar.java).
 Ele abre em uma **janela separada** ao executar o `main` pela IDE (ou via
-`java` com o classpath do módulo) e não é exposto no menu do host:
+`java` com o classpath do módulo) e não é exposto no menu do host. Na raiz do
+repositório, o script `./editor-mapa.sh` compila o módulo e abre o editor
+(aceita o caminho do `mapa.xml` como argumento opcional):
 
 1. Selecione uma zona na lista (ex.: `Z01 — Nassau`).
 2. Escolha **Posicionar zona** e clique no tabuleiro no ponto desejado; a
