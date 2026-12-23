@@ -580,7 +580,7 @@ final class PainelAcaoPortoModal extends JPanel {
 			comando.put("arma", arma.id())
 					.put("operacao", String.valueOf(operacaoArmaCombo.getSelectedItem()));
 		}
-		enviar(comando.build(), "Estaleiro: " + servico);
+		enviar(comando.build(), "Estaleiro: " + AcoesPanel.rotuloServicoEstaleiro(servico));
 	}
 
 	private void enviarRecrutamento() {
@@ -604,15 +604,16 @@ final class PainelAcaoPortoModal extends JPanel {
 				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
 				.put("operacao", String.valueOf(operacaoMissaoCombo.getSelectedItem()))
 				.put("missao", missao.id())
-				.build(), "Missão: " + missao.id());
+				.build(), "Missão: " + missao.rotulo());
 	}
 
 	private void enviarAtividadeRumor(String operacao) {
+		String rotulo = "INVESTIGAR".equalsIgnoreCase(operacao) ? "Investigar rumor" : "Obter rumor";
 		enviar(JsonObject.builder()
 				.put("acao", Partida.ACAO_PORTO)
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", operacao)
-				.build(), "Rumor: " + operacao);
+				.build(), "Rumor: " + rotulo);
 	}
 
 	private void enviarEspecialista() {
@@ -624,7 +625,7 @@ final class PainelAcaoPortoModal extends JPanel {
 				.put("acao", Partida.ACAO_PORTO)
 				.put("atividade", AcaoPorto.ATIVIDADE_ESPECIALISTA)
 				.put("carta", especialista.id())
-				.build(), "Contratar especialista " + especialista.id());
+				.build(), "Contratar especialista " + especialista.rotulo());
 	}
 
 	private void enviarEnterro() {

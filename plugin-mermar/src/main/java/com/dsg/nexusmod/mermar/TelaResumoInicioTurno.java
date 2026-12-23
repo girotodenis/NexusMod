@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Map;
 
@@ -43,7 +44,10 @@ import org.slf4j.LoggerFactory;
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ResumoEventosPublicos;
+import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.dominio.Turno;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
@@ -195,12 +199,13 @@ final class TelaResumoInicioTurno extends JPanel {
 
 	private void lerMesa(JsonArray mesa) {
 		List<String> linhas = new ArrayList<>();
+		ResumoEventosPublicos.Nomes nomes = resolvedorNomes();
 		for (JsonValue valor : mesa.values()) {
 			if (!(valor instanceof JsonObject item)) {
 				continue;
 			}
 			String tipo = item.getString("tipo").orElse("");
-			String texto = item.getString("texto").orElse("");
+			String texto = ResumoEventosPublicos.humanizar(item.getString("texto").orElse(""), nomes);
 			if (texto.isBlank()) {
 				continue;
 			}
@@ -208,6 +213,108 @@ final class TelaResumoInicioTurno extends JPanel {
 		}
 		mesaAtualizada = !linhas.isEmpty();
 		linhasMesa = linhas.isEmpty() ? List.of(TEXTO_SEM_MESA) : List.copyOf(linhas);
+	}
+
+	private ResumoEventosPublicos.Nomes resolvedorNomes() {
+		return new ResumoEventosPublicos.Nomes() {
+			@Override
+			public String porto(String id) {
+				return rotuloPorto(id);
+			}
+
+			@Override
+			public String zona(String id) {
+				return rotuloZona(id);
+			}
+
+			@Override
+			public String npc(String id) {
+				return rotuloNpc(id);
+			}
+
+			@Override
+			public String jogador(String id) {
+				return rotuloJogador(id);
+			}
+
+			@Override
+			public String carta(String id) {
+				return rotuloCarta(id);
+			}
+
+			@Override
+			public Map<String, String> nomesJogadores() {
+				Map<String, String> nomes = new LinkedHashMap<>();
+				if (!meuId.isBlank() && !capitaoNome.isBlank()) {
+					nomes.put(meuId, capitaoNome);
+				}
+				for (GrupoOutro grupo : gruposOutros) {
+					if (grupo.jogador() != null && !grupo.jogador().isBlank()
+							&& grupo.capitao() != null && !grupo.capitao().isBlank()) {
+						nomes.put(grupo.jogador(), grupo.capitao());
+					}
+				}
+				return nomes;
+			}
+		};
+	}
+
+	private String rotuloJogador(String id) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		if (id.equals(meuId)) {
+			return capitaoNome.isBlank() ? "Capitão" : capitaoNome;
+		}
+		for (GrupoOutro grupo : gruposOutros) {
+			if (id.equals(grupo.jogador())) {
+				return grupo.capitao() == null || grupo.capitao().isBlank() ? "Capitão" : grupo.capitao();
+			}
+		}
+		JsonObject preparacao = payload.getObject("preparacao").orElse(JsonObject.empty());
+		String nome = preparacao.getObject("publica").flatMap(publicaPrep -> publicaPrep.getObject("capitaes"))
+				.flatMap(capitaes -> capitaes.getObject(id))
+				.flatMap(capitao -> capitao.getString("nome")).orElse("");
+		return nome.isBlank() ? "Capitão" : nome;
+	}
+
+	private String rotuloNpc(String id) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		for (JsonValue valor : publica.getArray("npcs").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject npc && id.equalsIgnoreCase(npc.getString("id").orElse(""))) {
+				String capitao = npc.getString("capitao").orElse("");
+				if (!capitao.isBlank()) {
+					return capitao;
+				}
+			}
+		}
+		if (catalogo != null) {
+			for (Carta carta : catalogo.cartas()) {
+				var entrada = carta.detalhes().evento().entradaNpc();
+				if (entrada != null && id.equalsIgnoreCase(entrada.id())) {
+					return entrada.capitao();
+				}
+			}
+		}
+		return id;
+	}
+
+	private String rotuloCarta(String id) {
+		if (id == null || id.isBlank() || catalogo == null) {
+			return "";
+		}
+		for (Carta carta : catalogo.cartas()) {
+			if (carta.id().equalsIgnoreCase(id.trim())) {
+				String nome = carta.detalhes().nome();
+				if (nome != null && !nome.isBlank()) {
+					return nome;
+				}
+				return limparPlaceholder(carta.texto());
+			}
+		}
+		return "";
 	}
 
 	private static String prefixoTipo(String tipo) {
@@ -230,9 +337,10 @@ final class TelaResumoInicioTurno extends JPanel {
 			String capitao = grupo.getString("capitao").orElse(jogador);
 			String nacao = grupo.getString("nacao").orElse("");
 			List<String> acoes = new ArrayList<>();
+			ResumoEventosPublicos.Nomes nomes = resolvedorNomes();
 			for (JsonValue acaoValor : grupo.getArray("acoes").orElse(JsonArray.empty()).values()) {
 				if (acaoValor instanceof JsonObject acao) {
-					String texto = acao.getString("texto").orElse("");
+					String texto = ResumoEventosPublicos.humanizar(acao.getString("texto").orElse(""), nomes);
 					if (!texto.isBlank()) {
 						acoes.add(texto);
 					}
@@ -248,8 +356,8 @@ final class TelaResumoInicioTurno extends JPanel {
 	private void atualizarCabecalho() {
 		capitaoNome = recursos.getObject("capitao").flatMap(capitao -> capitao.getString("nome")).orElse("");
 		JsonObject navio = recursos.getObject("navio").orElse(JsonObject.empty());
-		navioTipo = navio.getString("tipoRotulo").orElse(navio.getString("tipo").orElse(""));
-		navioNome = navio.getString("nome").orElse(navio.getString("id").orElse(""));
+		navioTipo = rotuloTipoNavio(navio);
+		navioNome = nomeExibicaoNavio(navio);
 		posicaoRotulo = posicaoAtualRotulo();
 		int ouroValor = recursos.getNumber("ouro").map(BigDecimal::intValue).orElse(0);
 		ouro = EstiloComercioPorto.numero(ouroValor);
@@ -277,18 +385,59 @@ final class TelaResumoInicioTurno extends JPanel {
 		return zona.isBlank() ? "" : rotuloZona(zona);
 	}
 
+	private static String rotuloTipoNavio(JsonObject navio) {
+		String rotulo = navio.getString("tipoRotulo").orElse("");
+		if (!rotulo.isBlank()) {
+			return rotulo;
+		}
+		String tipo = navio.getString("tipo").orElse("");
+		if (tipo.isBlank()) {
+			return "";
+		}
+		try {
+			return TipoNavio.valueOf(tipo.trim().toUpperCase(Locale.ROOT)).rotulo();
+		} catch (IllegalArgumentException e) {
+			return "";
+		}
+	}
+
+	/** Nome de exibição do navio; ids técnicos como NAVIO-J1 nunca vão para a tela. */
+	private static String nomeExibicaoNavio(JsonObject navio) {
+		String id = navio.getString("id").orElse("");
+		String nome = navio.getString("nome").orElse("");
+		if (nome.isBlank()) {
+			return "";
+		}
+		String limpo = nome.trim();
+		if (limpo.equalsIgnoreCase(id) || limpo.toUpperCase(Locale.ROOT).startsWith("NAVIO-")) {
+			return "";
+		}
+		return limpo;
+	}
+
+	private static String limparPlaceholder(String texto) {
+		String limpo = texto == null ? "" : texto.trim();
+		if (limpo.startsWith("[placeholder]")) {
+			limpo = limpo.substring("[placeholder]".length()).trim();
+		}
+		return limpo;
+	}
+
 	private void atualizarStatus() {
 		List<String> linhas = new ArrayList<>();
 		JsonObject navio = recursos.getObject("navio").orElse(JsonObject.empty());
-		String tipo = navio.getString("tipoRotulo").orElse(navio.getString("tipo").orElse(""));
-		String nome = navio.getString("nome").orElse(navio.getString("id").orElse(""));
+		String tipo = rotuloTipoNavio(navio);
+		String nome = nomeExibicaoNavio(navio);
 		int danos = somarDanos(recursos.getObject("danos").orElse(JsonObject.empty()));
 		String estadoCasco = danos <= 0 ? "Intacto" : "Com danos (" + danos + ")";
 		StringBuilder embarcacao = new StringBuilder("Embarcação: ");
 		if (!tipo.isBlank()) {
-			embarcacao.append(tipo).append(' ');
+			embarcacao.append(tipo);
 		}
 		if (!nome.isBlank()) {
+			if (!tipo.isBlank()) {
+				embarcacao.append(' ');
+			}
 			embarcacao.append('"').append(nome).append('"');
 		}
 		if (tipo.isBlank() && nome.isBlank()) {
@@ -321,7 +470,7 @@ final class TelaResumoInicioTurno extends JPanel {
 
 		JsonObject missao = recursos.getObject("missao").orElse(null);
 		if (missao != null && !missao.isEmpty()) {
-			String nomeMissao = missao.getString("nome").orElse(missao.getString("id").orElse(""));
+			String nomeMissao = missao.getString("nome").orElse("");
 			String portoMissao = missao.getString("porto").orElse("");
 			String portoNome = portoMissao.isBlank() ? "" : rotuloPorto(portoMissao);
 			StringBuilder linhaMissao = new StringBuilder("Notificação: Você tem 1 Missão Ativa");

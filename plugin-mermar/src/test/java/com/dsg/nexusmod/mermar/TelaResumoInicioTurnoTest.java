@@ -38,6 +38,17 @@ class TelaResumoInicioTurnoTest {
 	}
 
 	private static JsonObject payload(JsonArray mesa, JsonArray outros) {
+		return payload(mesa, outros, "Sea Rover");
+	}
+
+	private static JsonObject payload(JsonArray mesa, JsonArray outros, String navioNome) {
+		JsonObject.Builder navio = JsonObject.builder()
+				.put("id", "NAVIO-J1")
+				.put("tipoRotulo", "Galeão")
+				.put("tripulacao", BigDecimal.valueOf(4));
+		if (navioNome != null && !navioNome.isBlank()) {
+			navio.put("nome", navioNome);
+		}
 		JsonObject publica = JsonObject.builder()
 				.put("estado", "EM_ANDAMENTO")
 				.put("jogadorAtivo", "J1")
@@ -56,9 +67,7 @@ class TelaResumoInicioTurnoTest {
 				.build();
 		JsonObject recursos = JsonObject.builder()
 				.put("capitao", JsonObject.builder().put("nome", "Edward Taylor").build())
-				.put("navio", JsonObject.builder()
-						.put("tipoRotulo", "Galeão").put("nome", "Sea Rover")
-						.put("tripulacao", BigDecimal.valueOf(4)).build())
+				.put("navio", navio.build())
 				.put("posicao", JsonObject.builder()
 						.put("zona", "Z02").put("porto", "P02").put("local", "PORTO").build())
 				.put("danos", JsonObject.builder()
@@ -162,6 +171,23 @@ class TelaResumoInicioTurnoTest {
 		assertEquals("Sem alterações na mesa desde o seu último turno", tela.textoEventosMesa());
 		assertEquals("Nenhuma ação registrada ainda", tela.textoOutrosJogadores());
 		assertFalse(tela.mesaAtualizada());
+		pintar(tela);
+	}
+
+	@Test
+	void naoExibeIdTecnicoDoNavioNemMarcadorPlaceholder() {
+		List<Boolean> confirmacoes = new ArrayList<>();
+		TelaResumoInicioTurno tela = tela(confirmacoes);
+		tela.iniciar(payload(
+				JsonArray.of(itemMesa("EVENTO_ATIVO",
+						"[placeholder] Pierre LeMoyne — capitão naval entra em Basse-Terre.")),
+				JsonArray.empty(), null));
+
+		assertFalse(tela.textoSubcabecalho().contains("NAVIO-J1"));
+		assertFalse(tela.textoStatus().contains("NAVIO-J1"));
+		assertTrue(tela.textoStatus().contains("Embarcação: Galeão (Intacto • Havana)"));
+		assertFalse(tela.textoEventosMesa().contains("[placeholder]"));
+		assertTrue(tela.textoEventosMesa().contains("Pierre LeMoyne"));
 		pintar(tela);
 	}
 

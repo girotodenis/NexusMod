@@ -1275,7 +1275,7 @@ final class AcoesPanel extends JPanel {
 		if (portoCombo.getSelectedItem() instanceof Opcao porto && !porto.id().isBlank()) {
 			comando.put("porto", porto.id());
 		}
-		enviar(comando.build(), "Mover para " + zona.id());
+		enviar(comando.build(), "Mover para " + zona.rotulo());
 	}
 
 	private void enviarRastreio(boolean investigarRumor) {
@@ -1378,7 +1378,19 @@ final class AcoesPanel extends JPanel {
 			comando.put("arma", arma.id())
 					.put("operacao", String.valueOf(operacaoArmaCombo.getSelectedItem()));
 		}
-		enviar(comando.build(), "Estaleiro: " + servico);
+		enviar(comando.build(), "Estaleiro: " + rotuloServicoEstaleiro(servico));
+	}
+
+	static String rotuloServicoEstaleiro(String servico) {
+		String codigo = servico == null ? "" : servico.trim().toUpperCase(Locale.ROOT);
+		return switch (codigo) {
+			case AcaoPorto.SERVICO_COMPRAR_NAVIO -> "Comprar navio";
+			case AcaoPorto.SERVICO_REPARAR -> "Reparar";
+			case AcaoPorto.SERVICO_MODIFICACAO -> "Comprar modificação";
+			case AcaoPorto.SERVICO_REATIVAR_CASCO -> "Reativar casco";
+			case AcaoPorto.SERVICO_ARMA_ESPECIAL -> "Arma especial";
+			default -> "Serviço";
+		};
 	}
 
 	private void enviarRecrutamento() {
@@ -1402,15 +1414,16 @@ final class AcoesPanel extends JPanel {
 				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
 				.put("operacao", String.valueOf(operacaoMissaoCombo.getSelectedItem()))
 				.put("missao", missao.id())
-				.build(), "Missão: " + missao.id());
+				.build(), "Missão: " + missao.rotulo());
 	}
 
 	private void enviarAtividadeRumor(String operacao) {
+		String rotulo = "INVESTIGAR".equalsIgnoreCase(operacao) ? "Investigar rumor" : "Obter rumor";
 		enviar(JsonObject.builder()
 				.put("acao", Partida.ACAO_PORTO)
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", operacao)
-				.build(), "Rumor: " + operacao);
+				.build(), "Rumor: " + rotulo);
 	}
 
 	private void enviarEspecialista() {
@@ -1422,7 +1435,7 @@ final class AcoesPanel extends JPanel {
 				.put("acao", Partida.ACAO_PORTO)
 				.put("atividade", AcaoPorto.ATIVIDADE_ESPECIALISTA)
 				.put("carta", especialista.id())
-				.build(), "Contratar especialista " + especialista.id());
+				.build(), "Contratar especialista " + especialista.rotulo());
 	}
 
 	private void enviarEnterroPorto() {

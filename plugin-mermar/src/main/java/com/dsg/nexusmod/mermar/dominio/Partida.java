@@ -7030,9 +7030,6 @@ public final class Partida {
 		if (eventoAtivo != null) {
 			eventoAtivoId = eventoAtivo.id();
 			eventoAtivoNome = eventoAtivo.detalhes().nome();
-			if (eventoAtivoNome == null || eventoAtivoNome.isBlank()) {
-				eventoAtivoNome = eventoAtivo.id();
-			}
 			eventoAtivoTexto = eventoAtivo.texto();
 			for (int i = resolucoesEvento.size() - 1; i >= 0; i--) {
 				ResolucaoEvento resolucao = resolucoesEvento.get(i);
@@ -7062,7 +7059,73 @@ public final class Partida {
 			public String zona(String id) {
 				return nomeZona(id);
 			}
+
+			@Override
+			public String npc(String id) {
+				return nomeNpc(id);
+			}
+
+			@Override
+			public String jogador(String id) {
+				return nomeCapitao(id);
+			}
+
+			@Override
+			public String carta(String id) {
+				return nomeCarta(id);
+			}
+
+			@Override
+			public Map<String, String> nomesJogadores() {
+				Map<String, String> nomes = new LinkedHashMap<>();
+				for (String jogador : jogadores) {
+					nomes.put(jogador, nomeCapitao(jogador));
+				}
+				return nomes;
+			}
 		};
+	}
+
+	private String nomeNpc(String npcId) {
+		if (npcId == null || npcId.isBlank()) {
+			return "";
+		}
+		String id = npcId.trim().toUpperCase(Locale.ROOT);
+		for (Npc ativo : npcsAtivos.values()) {
+			if (ativo.id().equalsIgnoreCase(id) && ativo.capitao() != null && !ativo.capitao().isBlank()) {
+				return ativo.capitao();
+			}
+		}
+		if (preparacao != null) {
+			for (Carta carta : preparacao.catalogo().cartas()) {
+				EntradaNpc entrada = carta.detalhes().evento().entradaNpc();
+				if (entrada != null && id.equalsIgnoreCase(entrada.id())) {
+					return entrada.capitao();
+				}
+			}
+		}
+		return id;
+	}
+
+	private String nomeCarta(String cartaId) {
+		if (cartaId == null || cartaId.isBlank() || preparacao == null) {
+			return "";
+		}
+		String id = cartaId.trim();
+		for (Carta carta : preparacao.catalogo().cartas()) {
+			if (carta.id().equalsIgnoreCase(id)) {
+				String nome = carta.detalhes().nome();
+				if (nome != null && !nome.isBlank()) {
+					return nome;
+				}
+				String texto = carta.texto() == null ? "" : carta.texto().trim();
+				if (texto.startsWith("[placeholder]")) {
+					texto = texto.substring("[placeholder]".length()).trim();
+				}
+				return texto;
+			}
+		}
+		return "";
 	}
 
 	private String nomePorto(String portoId) {

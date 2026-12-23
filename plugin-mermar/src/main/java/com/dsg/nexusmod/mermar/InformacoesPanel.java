@@ -11,8 +11,10 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -31,6 +33,7 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ResumoEventosPublicos;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
@@ -56,6 +59,8 @@ final class InformacoesPanel extends JPanel {
 	private final JTextArea mensagensArea = criarArea(3);
 	private CardSecao secaoMesa;
 	private List<String> nomesMissoes = List.of();
+	private Map<String, String> nomesJogadores = Map.of();
+	private String meuId = "";
 
 	InformacoesPanel() {
 		this(Catalogo.carregar());
@@ -224,11 +229,175 @@ final class InformacoesPanel extends JPanel {
 		if (privada.isEmpty() && payloadCompleto != null) {
 			privada = payloadCompleto.getObject("visaoPrivada").orElse(JsonObject.empty());
 		}
-		atualizarIndicadores(publica, privada);
+		meuId = privada.getString("jogador").orElse("");
+		nomesJogadores = extrairNomesJogadores(privada, payloadCompleto);
+		ResumoEventosPublicos.Nomes nomes = criarNomes(publica);
+		atualizarIndicadores(publica, privada, nomes);
 		atualizarMesa(publica, payloadCompleto);
 		atualizarTestes(publica);
-		atualizarHistorico(publica, payloadCompleto);
+		atualizarHistorico(publica, payloadCompleto, nomes);
 		atualizarMensagensPrivadas(privada);
+	}
+
+	private Map<String, String> extrairNomesJogadores(JsonObject privada, JsonObject payloadCompleto) {
+		Map<String, String> nomes = new LinkedHashMap<>();
+		JsonObject payload = payloadCompleto == null ? JsonObject.empty() : payloadCompleto;
+		payload.getObject("preparacao").flatMap(prep -> prep.getObject("publica"))
+				.flatMap(pub -> pub.getObject("capitaes")).ifPresent(capitaes -> {
+					for (String id : capitaes.keys()) {
+						String nome = capitaes.getObject(id).flatMap(capitao -> capitao.getString("nome"))
+								.map(String::trim).orElse("");
+						if (!nome.isBlank()) {
+							nomes.put(id, nome);
+						}
+					}
+				});
+		payload.getObject("sala").ifPresent(sala -> {
+			for (JsonValue valor : sala.getArray("participantes").orElse(JsonArray.empty()).values()) {
+				if (valor instanceof JsonObject participante) {
+					String id = participante.getString("id").orElse("");
+					String nome = participante.getString("nome").orElse("");
+					if (!id.isBlank() && !nome.isBlank()) {
+						nomes.put(id, nome);
+					}
+				}
+			}
+		});
+		String dono = privada.getString("jogador").orElse("");
+		String nomeDono = privada.getObject("recursos").flatMap(recursos -> recursos.getObject("capitao"))
+				.flatMap(capitao -> capitao.getString("nome")).map(String::trim).orElse("");
+		if (!dono.isBlank() && !nomeDono.isBlank()) {
+			nomes.put(dono, nomeDono);
+		}
+		return Map.copyOf(nomes);
+	}
+
+	private ResumoEventosPublicos.Nomes criarNomes(JsonObject publica) {
+		return new ResumoEventosPublicos.Nomes() {
+			@Override
+			public String porto(String id) {
+				return rotuloPorto(id, publica);
+			}
+
+			@Override
+			public String zona(String id) {
+				return rotuloZona(id, publica);
+			}
+
+			@Override
+			public String npc(String id) {
+				return nomeNpc(id, publica);
+			}
+
+			@Override
+			public String jogador(String id) {
+				return nomeJogador(id);
+			}
+
+			@Override
+			public String carta(String id) {
+				return nomeCarta(id);
+			}
+
+			@Override
+			public Map<String, String> nomesJogadores() {
+				return nomesJogadores;
+			}
+		};
+	}
+
+	private String nomeJogador(String id) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		String nome = nomesJogadores.get(id);
+		return nome == null || nome.isBlank() ? "" : nome;
+	}
+
+	private String rotuloPorto(String id, JsonObject publica) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		if (catalogo != null && catalogo.mapa() != null) {
+			ZonaMapa zona = catalogo.mapa().portosPorId().get(id);
+			if (zona != null) {
+				String nome = zona.porto().isBlank() ? zona.nome() : zona.porto();
+				if (!nome.isBlank()) {
+					return nome.replaceAll("\\s+", " ").trim();
+				}
+			}
+		}
+		JsonObject mesa = publica.getObject("tabuleiro").orElse(publica);
+		for (JsonValue valor : mesa.getArray("portos").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject porto && id.equals(porto.getString("id").orElse(""))) {
+				String nome = porto.getString("nome").orElse("");
+				if (!nome.isBlank()) {
+					return nome.replaceAll("\\s+", " ").trim();
+				}
+			}
+		}
+		return id;
+	}
+
+	private String rotuloZona(String id, JsonObject publica) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		if (catalogo != null && catalogo.mapa() != null) {
+			ZonaMapa zona = catalogo.mapa().porId().get(id);
+			if (zona != null && !zona.nome().isBlank()) {
+				return zona.nome().replaceAll("\\s+", " ").trim();
+			}
+		}
+		JsonObject mesa = publica.getObject("tabuleiro").orElse(publica);
+		for (JsonValue valor : mesa.getArray("zonas").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject zona && id.equals(zona.getString("id").orElse(""))) {
+				String nome = zona.getString("nome").orElse("");
+				if (!nome.isBlank()) {
+					return nome.replaceAll("\\s+", " ").trim();
+				}
+			}
+		}
+		return id;
+	}
+
+	private String nomeNpc(String id, JsonObject publica) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		for (JsonValue valor : publica.getArray("npcs").orElse(JsonArray.empty()).values()) {
+			if (valor instanceof JsonObject npc && id.equalsIgnoreCase(npc.getString("id").orElse(""))) {
+				String capitao = npc.getString("capitao").orElse("");
+				if (!capitao.isBlank()) {
+					return capitao;
+				}
+			}
+		}
+		if (catalogo != null) {
+			for (Carta carta : catalogo.cartas()) {
+				var entrada = carta.detalhes().evento().entradaNpc();
+				if (entrada != null && id.equalsIgnoreCase(entrada.id())) {
+					return entrada.capitao();
+				}
+			}
+		}
+		return id;
+	}
+
+	private String nomeCarta(String id) {
+		Carta carta = buscarCarta(id);
+		if (carta == null) {
+			return "";
+		}
+		String nome = carta.detalhes().nome();
+		if (nome != null && !nome.isBlank()) {
+			return nome;
+		}
+		String texto = carta.texto() == null ? "" : carta.texto().trim();
+		if (texto.startsWith("[placeholder]")) {
+			texto = texto.substring("[placeholder]".length()).trim();
+		}
+		return texto;
 	}
 
 	void limpar() {
@@ -272,9 +441,11 @@ final class InformacoesPanel extends JPanel {
 		return testesArea.getText();
 	}
 
-	private void atualizarIndicadores(JsonObject publica, JsonObject privada) {
+	private void atualizarIndicadores(JsonObject publica, JsonObject privada,
+			ResumoEventosPublicos.Nomes nomes) {
 		int rodada = numeroInteiro(publica, "rodada");
 		String jogadorAtivo = publica.getString("jogadorAtivo").orElse("");
+		String nomeAtivo = nomeJogador(jogadorAtivo);
 		int acoes = numeroInteiro(publica, "acoesRestantes");
 		String aguardando = publica.getString("aguardandoDecisaoDe")
 				.filter(texto -> !texto.isBlank())
@@ -283,24 +454,25 @@ final class InformacoesPanel extends JPanel {
 
 		StringBuilder texto = new StringBuilder();
 		texto.append("Rodada: ").append(rodada)
-				.append(" | Jogador ativo: ").append(jogadorAtivo.isBlank() ? "—" : jogadorAtivo)
+				.append(" | Jogador ativo: ").append(nomeAtivo.isBlank() ? "—" : nomeAtivo)
 				.append("\nAções restantes: ").append(acoes);
 		boolean acaoPortoUtilizada = publica.getBoolean("acaoPortoUtilizada").orElse(false);
 		texto.append(" | Ação de porto: ").append(acaoPortoUtilizada ? "utilizada neste turno" : "disponível");
 		JsonObject evento = publica.getObject("eventoAtual").orElse(null);
 		if (evento != null && !evento.isEmpty()) {
-			texto.append("\nEvento: ").append(evento.getString("id").orElse("?"))
-					.append(evento.getBoolean("placeholder").orElse(false) ? " (placeholder)" : "");
-			String efeitoCodigo = evento.getString("efeitoCodigo").orElse("");
-			if (!efeitoCodigo.isBlank()) {
-				texto.append(" [").append(efeitoCodigo).append("]");
-				if (!evento.getBoolean("efeitoConfirmado").orElse(false)) {
-					texto.append(evento.getBoolean("placeholder").orElse(false)
-							? " (efeito provisório aplicado)"
-							: " (efeito não confirmado)");
-				}
+			String eventoId = evento.getString("id").orElse("");
+			String nomeEvento = nomeCarta(eventoId);
+			if (nomeEvento.isBlank()) {
+				nomeEvento = ResumoEventosPublicos.humanizar(evento.getString("texto").orElse(""), nomes);
 			}
-			String detalheEvento = detalheResolucaoEvento(publica, evento.getString("id").orElse(""));
+			texto.append("\nEvento: ").append(nomeEvento.isBlank() ? "Evento da rodada" : nomeEvento);
+			if (!evento.getBoolean("efeitoConfirmado").orElse(false)) {
+				texto.append(evento.getBoolean("placeholder").orElse(false)
+						? " (efeito provisório aplicado)"
+						: " (efeito não confirmado)");
+			}
+			String detalheEvento = ResumoEventosPublicos.humanizar(
+					detalheResolucaoEvento(publica, eventoId), nomes);
 			if (!detalheEvento.isBlank()) {
 				texto.append("\n  → ").append(detalheEvento);
 			}
@@ -311,9 +483,14 @@ final class InformacoesPanel extends JPanel {
 		if (capitaoPrivado != null) {
 			JsonObject habilidade = capitaoPrivado.getObject("habilidade").orElse(null);
 			if (habilidade != null) {
+				String nomeHabilidade = capitaoPrivado.getString("habilidadeEspecial").map(String::trim)
+						.orElse("");
+				if (nomeHabilidade.isBlank()) {
+					nomeHabilidade = habilidade.getString("codigo").orElse("");
+				}
 				String codigo = habilidade.getString("codigo").orElse("");
 				boolean aplicavel = habilidade.getBoolean("provisoriaAplicavel").orElse(false);
-				texto.append("\nHabilidade do capitão: ").append(codigo.isBlank() ? "—" : codigo)
+				texto.append("\nHabilidade do capitão: ").append(nomeHabilidade.isBlank() ? "—" : nomeHabilidade)
 						.append(aplicavel ? " (provisória aplicada)" : " (pendente)");
 				String motivo = habilidade.getString("motivoPlaceholder").orElse("");
 				if (!aplicavel && !motivo.isBlank()) {
@@ -332,17 +509,23 @@ final class InformacoesPanel extends JPanel {
 					.orElse(motivoEncerramento);
 			String desempate = resultado.getString("desempate").orElse("");
 			List<String> vencedores = textos(resultado.getArray("vencedores").orElse(JsonArray.empty()));
+			List<String> nomesVencedores = new ArrayList<>();
+			for (String vencedor : vencedores) {
+				String nomeVencedor = nomeJogador(vencedor);
+				nomesVencedores.add(nomeVencedor.isBlank() ? "Capitão" : nomeVencedor);
+			}
 			texto.append("\nCondição de encerramento: ").append(condicao.isBlank() ? "—" : condicao);
 			if (!desempate.isBlank()) {
 				texto.append("\nDesempate utilizado: ").append(desempate);
 			}
-			if (!vencedores.isEmpty()) {
-				texto.append("\nVencedores: ").append(String.join(", ", vencedores));
+			if (!nomesVencedores.isEmpty()) {
+				texto.append("\nVencedores: ").append(String.join(", ", nomesVencedores));
 			}
 			JsonArray pontuacoes = resultado.getArray("pontuacoes").orElse(JsonArray.empty());
 			for (JsonValue valor : pontuacoes.values()) {
 				if (valor instanceof JsonObject pontuacao) {
-					texto.append("\n  ").append(pontuacao.getString("jogador").orElse("?"))
+					String nomePontuador = nomeJogador(pontuacao.getString("jogador").orElse(""));
+					texto.append("\n  ").append(nomePontuador.isBlank() ? "Capitão" : nomePontuador)
 							.append(": pública ").append(numeroInteiro(pontuacao, "gloriaPublica"))
 							.append(" + secretos ").append(numeroInteiro(pontuacao, "pontosSecretos"))
 							.append(" = ").append(numeroInteiro(pontuacao, "pontosTotais"))
@@ -353,8 +536,9 @@ final class InformacoesPanel extends JPanel {
 		}
 		JsonObject declaracao = publica.getObject("declaracaoVitoria").orElse(null);
 		if (declaracao != null && !declaracao.isEmpty() && resultado == null) {
+			String declarante = nomeJogador(declaracao.getString("jogador").orElse(""));
 			texto.append("\nDeclaração de vitória: ")
-					.append(declaracao.getString("jogador").orElse("?"))
+					.append(declarante.isBlank() ? "Capitão" : declarante)
 					.append(" — glória pública ").append(numeroInteiro(declaracao, "gloriaPublica"))
 					.append(" + secretos ").append(numeroInteiro(declaracao, "pontosSecretos"))
 					.append(" = ").append(numeroInteiro(declaracao, "pontosTotais"))
@@ -364,8 +548,10 @@ final class InformacoesPanel extends JPanel {
 		JsonObject combate = publica.getObject("combate").orElse(null);
 		if (combate != null && !combate.isEmpty()) {
 			boolean encerrado = combate.getBoolean("encerrado").orElse(false);
-			texto.append("\nCombate: ").append(combate.getString("agressor").orElse("?"))
-					.append(" x ").append(combate.getString("defensor").orElse("?"))
+			String agressor = nomeJogador(combate.getString("agressor").orElse(""));
+			String defensor = nomeJogador(combate.getString("defensor").orElse(""));
+			texto.append("\nCombate: ").append(agressor.isBlank() ? "Capitão" : agressor)
+					.append(" x ").append(defensor.isBlank() ? "Capitão" : defensor)
 					.append(" | rodada ").append(numeroInteiro(combate, "rodada"))
 					.append(" | ").append(combate.getString("desfecho").orElse(""))
 					.append(encerrado ? " (encerrado)" : " (em andamento)");
@@ -379,7 +565,9 @@ final class InformacoesPanel extends JPanel {
 				texto.append(" (opções legais: ").append(String.join(", ", opcoes)).append(")");
 			}
 		} else if (!aguardando.isBlank()) {
-			texto.append("\nDecisão pendente: aguardando ").append(aguardando);
+			String nomeAguardando = nomeJogador(aguardando);
+			texto.append("\nDecisão pendente: aguardando ")
+					.append(nomeAguardando.isBlank() ? "Capitão" : nomeAguardando);
 		} else {
 			texto.append("\nDecisão pendente: nenhuma");
 		}
@@ -411,11 +599,11 @@ final class InformacoesPanel extends JPanel {
 		if (gloria == null) {
 			gloria = mesa.getObject("gloriaPublica").orElse(JsonObject.empty());
 		}
-		texto.append("Glória pública: ").append(mapaValores(gloria));
+		texto.append("Glória pública: ").append(mapaValoresNomes(gloria));
 
 		JsonObject trilhaRecompensas = mesa.getObject("trilhaRecompensas").orElse(JsonObject.empty());
 		JsonObject recompensas = trilhaRecompensas.getObject("porJogador").orElse(JsonObject.empty());
-		texto.append("\nRecompensas: ").append(mapaValores(recompensas));
+		texto.append("\nRecompensas: ").append(mapaValoresNomes(recompensas));
 		if (!trilhaRecompensas.isEmpty()) {
 			if (trilhaRecompensas.getBoolean("placeholder").orElse(false)) {
 				String motivo = trilhaRecompensas.getString("motivoPlaceholder")
@@ -442,13 +630,18 @@ final class InformacoesPanel extends JPanel {
 		publica.getArray("navios").ifPresent(array -> {
 			for (JsonValue valor : array.values()) {
 				if (valor instanceof JsonObject navio) {
-					String jogador = navio.getString("jogador").orElse("?");
+					String jogador = nomeJogador(navio.getString("jogador").orElse(""));
+					if (jogador.isBlank()) {
+						jogador = "Capitão";
+					}
 					JsonObject posicao = navio.getObject("posicao").orElse(JsonObject.empty());
-					String local = posicao.getString("local").orElse("?");
-					String zona = posicao.getString("zona").orElse("?");
+					String local = posicao.getString("local").orElse("MAR");
+					String zona = posicao.getString("zona").orElse("");
 					String porto = posicao.getString("porto").orElse("");
-					navios.add(jogador + "=" + local + (porto.isBlank() ? " em " + zona
-							: " em " + porto + "/" + (zona.isBlank() ? "?" : zona)));
+					String lugar = porto.isBlank() ? rotuloZona(zona, publica)
+							: rotuloPorto(porto, publica);
+					navios.add(jogador + (lugar.isBlank() ? ""
+							: ("PORTO".equalsIgnoreCase(local) ? " atracado em " : " no mar de ") + lugar));
 				}
 			}
 		});
@@ -459,9 +652,17 @@ final class InformacoesPanel extends JPanel {
 		publica.getArray("npcs").ifPresent(array -> {
 			for (JsonValue valor : array.values()) {
 				if (valor instanceof JsonObject npc) {
-					npcs.add(npc.getString("id").orElse("?") + "="
-							+ npc.getString("embarcacao").orElse("?") + " em "
-							+ npc.getString("zona").orElse("?"));
+					String id = npc.getString("id").orElse("");
+					String capitao = npc.getString("capitao").orElse("");
+					if (capitao.isBlank()) {
+						capitao = nomeNpc(id, publica);
+					}
+					String embarcacao = npc.getString("embarcacaoRotulo")
+							.orElse(npc.getString("embarcacao").orElse(""));
+					String zona = rotuloZona(npc.getString("zona").orElse(""), publica);
+					npcs.add((capitao.isBlank() ? "NPC" : capitao)
+							+ (embarcacao.isBlank() ? "" : " (" + embarcacao + ")")
+							+ (zona.isBlank() ? "" : " em " + zona));
 				}
 			}
 		});
@@ -469,6 +670,18 @@ final class InformacoesPanel extends JPanel {
 			texto.append("\nNPCs públicos: ").append(String.join(", ", npcs));
 		}
 		mesaArea.setText(texto.toString());
+	}
+
+	private String mapaValoresNomes(JsonObject objeto) {
+		if (objeto.isEmpty()) {
+			return "—";
+		}
+		List<String> partes = new ArrayList<>();
+		for (String chave : objeto.keys()) {
+			String nome = nomeJogador(chave);
+			partes.add((nome.isBlank() ? "Capitão" : nome) + "=" + formatarValor(objeto.get(chave)));
+		}
+		return String.join(", ", partes);
 	}
 
 	private void atualizarMissoesExpostas(JsonObject mesa) {
@@ -529,8 +742,7 @@ final class InformacoesPanel extends JPanel {
 		rotulo.setFont(rotulo.getFont().deriveFont(Font.BOLD));
 		rotulo.setForeground(PaletaInfo.atual().acento());
 		rotulo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		rotulo.setToolTipText(missao.id().isBlank() ? missao.rotulo()
-				: missao.rotulo() + " (" + missao.id() + ")");
+		rotulo.setToolTipText(missao.rotulo());
 		return rotulo;
 	}
 
@@ -655,8 +867,10 @@ final class InformacoesPanel extends JPanel {
 		for (JsonValue valor : testes.values()) {
 			if (valor instanceof JsonObject teste) {
 				StringBuilder linha = new StringBuilder();
-				linha.append(teste.getString("jogador").orElse("?")).append(" — ")
-						.append(teste.getString("pericia").orElse("?")).append(": ")
+				String nomeJogadorTeste = nomeJogador(teste.getString("jogador").orElse(""));
+				linha.append(nomeJogadorTeste.isBlank() ? "Capitão" : nomeJogadorTeste).append(" — ")
+						.append(TelaRelatorioMissao.rotuloPericia(teste.getString("pericia").orElse("")))
+						.append(": ")
 						.append(numeroInteiro(teste, "quantidadeDados")).append(" dado(s)");
 				JsonArray modificadores = teste.getArray("modificadores").orElse(JsonArray.empty());
 				if (!modificadores.isEmpty()) {
@@ -686,7 +900,8 @@ final class InformacoesPanel extends JPanel {
 		return detalhe;
 	}
 
-	private void atualizarHistorico(JsonObject publica, JsonObject payloadCompleto) {
+	private void atualizarHistorico(JsonObject publica, JsonObject payloadCompleto,
+			ResumoEventosPublicos.Nomes nomes) {
 		JsonArray eventos = publica.getArray("eventos").orElse(null);
 		if (eventos == null && payloadCompleto != null) {
 			eventos = payloadCompleto.getArray("eventos").orElse(null);
@@ -697,9 +912,11 @@ final class InformacoesPanel extends JPanel {
 		List<String> linhas = new ArrayList<>();
 		for (JsonValue valor : eventos.values()) {
 			if (valor instanceof JsonObject evento) {
-				String linha = evento.getString("jogador").orElse("?") + ": "
-						+ evento.getString("acao").orElse("?");
-				String detalhe = evento.getString("detalhe").orElse("");
+				String jogador = nomeJogador(evento.getString("jogador").orElse(""));
+				String acao = ResumoEventosPublicos.rotuloAcao(evento.getString("acao").orElse(""));
+				String linha = (jogador.isBlank() ? "Capitão" : jogador) + ": " + acao;
+				String detalhe = ResumoEventosPublicos.humanizar(
+						evento.getString("detalhe").orElse(""), nomes);
 				if (!detalhe.isBlank()) {
 					linha += " — " + detalhe;
 				}

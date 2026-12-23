@@ -72,7 +72,9 @@ class InformacoesPanelTest {
 				partida.visaoPrivadaPara("J1").paraJson(), partida.visaoPara("J1"));
 		String indicadores = painelJ1.textoIndicadores();
 		assertTrue(indicadores.contains("Rodada: 1"));
-		assertTrue(indicadores.contains("Jogador ativo: " + partida.preparacao().primeiroJogador()));
+		String primeiroId = partida.preparacao().primeiroJogador();
+		assertTrue(indicadores.contains("Jogador ativo: " + partida.preparacao().capitao(primeiroId).nome()));
+		assertFalse(indicadores.contains("Jogador ativo: " + primeiroId), "id do jogador não deve aparecer");
 		assertTrue(indicadores.contains("Ações restantes: 3"));
 		assertTrue(indicadores.contains("Decisão pendente: SUA"));
 		assertTrue(indicadores.contains("Norte, Sul"));
@@ -90,7 +92,9 @@ class InformacoesPanelTest {
 		assertTrue(mesa.contains("Navios públicos:"));
 
 		String historico = painelJ1.textoHistorico();
-		assertTrue(historico.contains("VENDA"));
+		assertTrue(historico.contains("Venda"));
+		assertFalse(historico.contains("VENDA"), "código interno da ação não deve aparecer");
+		assertFalse(historico.contains("J1"), "id do jogador não deve aparecer no histórico");
 		assertFalse(historico.contains("MENSAGEM_PRIVADA_J1"));
 		String mensagens = painelJ1.textoMensagensPrivadas();
 		assertTrue(mensagens.contains("MENSAGEM_PRIVADA_J1"));
@@ -100,7 +104,9 @@ class InformacoesPanelTest {
 		InformacoesPanel painelJ2 = new InformacoesPanel();
 		painelJ2.atualizar(partida.visaoPublicaPara("J2").paraJson(),
 				partida.visaoPrivadaPara("J2").paraJson(), partida.visaoPara("J2"));
-		assertTrue(painelJ2.textoIndicadores().contains("Decisão pendente: aguardando J1"));
+		assertTrue(painelJ2.textoIndicadores().contains(
+				"Decisão pendente: aguardando " + partida.preparacao().capitao("J1").nome()));
+		assertFalse(painelJ2.textoIndicadores().contains("aguardando J1"));
 		assertFalse(painelJ2.textoMensagensPrivadas().contains("MENSAGEM_PRIVADA_J1"));
 		assertTrue(painelJ2.textoMensagensPrivadas().contains("MENSAGEM_PRIVADA_J2"));
 
@@ -220,7 +226,7 @@ class InformacoesPanelTest {
 
 	private static JLabel encontrarRotuloMissao(Component componente, String rotuloMissao) {
 		if (componente instanceof JLabel label && label.getToolTipText() != null
-				&& label.getToolTipText().startsWith(rotuloMissao + " (") && label.getText() != null
+				&& label.getToolTipText().startsWith(rotuloMissao) && label.getText() != null
 				&& label.getText().contains(rotuloMissao)) {
 			return label;
 		}
@@ -258,7 +264,9 @@ class InformacoesPanelTest {
 		InformacoesPanel painel = new InformacoesPanel();
 		painel.atualizar(partida.visaoPublicaPara("J2").paraJson(),
 				partida.visaoPrivadaPara("J2").paraJson(), partida.visaoPara("J2"));
-		assertTrue(painel.textoIndicadores().contains("Declaração de vitória: J1"));
+		assertTrue(painel.textoIndicadores().contains(
+				"Declaração de vitória: " + partida.preparacao().capitao("J1").nome()));
+		assertFalse(painel.textoIndicadores().contains("Declaração de vitória: J1"));
 		assertTrue(painel.textoIndicadores().contains("ouro enterrado revelado 20"));
 
 		while (!partida.encerrada()) {
@@ -272,7 +280,8 @@ class InformacoesPanelTest {
 		String indicadores = painel.textoIndicadores();
 		assertTrue(indicadores.contains("Condição de encerramento: DECLARACAO_VITORIA"));
 		assertTrue(indicadores.contains("Desempate utilizado: OURO_ENTERRADO"));
-		assertTrue(indicadores.contains("Vencedores: J2"));
+		assertTrue(indicadores.contains("Vencedores: " + partida.preparacao().capitao("J2").nome()));
+		assertFalse(indicadores.contains("Vencedores: J2"));
 	}
 
 	@Test
@@ -284,9 +293,15 @@ class InformacoesPanelTest {
 
 		String indicadores = painel.textoIndicadores();
 		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
-		assertTrue(indicadores.contains("Evento: " + resolucao.eventoId()));
+		String nomeEvento = partida.preparacao().catalogo().cartas().stream()
+				.filter(carta -> carta.id().equals(resolucao.eventoId()))
+				.map(carta -> carta.detalhes().nome())
+				.filter(nome -> nome != null && !nome.isBlank())
+				.findFirst().orElseThrow();
+		assertTrue(indicadores.contains("Evento: " + nomeEvento));
+		assertFalse(indicadores.contains(resolucao.eventoId()), "id da carta de evento não deve aparecer");
 		assertTrue(indicadores.contains("efeito provisório aplicado"));
 		assertFalse(resolucao.detalhe().isBlank());
-		assertTrue(indicadores.contains(resolucao.detalhe()));
+		assertTrue(indicadores.contains("  → "));
 	}
 }

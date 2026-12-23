@@ -149,6 +149,37 @@ class ResumoInicioTurnoTest {
 	}
 
 	@Test
+	void resumoHumanizaIdsDeNpcZonaEPortoEmNomesCorretos() {
+		Partida partida = FixtureFase06.partida();
+		partida.visaoPrivadaPara("J1");
+		assertTrue(enviar(partida, "J1", passar()).aplicado());
+
+		partida.registrarEventoPublico("J2", "NPC_ENTRADA",
+				"NPC N14 (Pierre LeMoyne) entrou na zona Z06");
+		partida.registrarEventoPublico("J2", "EVENTO",
+				"Aportou em P02 e avistou NPC N14 em Z06");
+		assertTrue(enviar(partida, "J2", passar()).aplicado());
+
+		String texto = resumo(partida, "J1").toString();
+		assertFalse(texto.contains("N14"), "id de NPC não pode aparecer no resumo");
+		assertFalse(texto.contains("Z06"), "id de zona não pode aparecer no resumo");
+		assertFalse(texto.contains("P02"), "id de porto não pode aparecer no resumo");
+		assertFalse(texto.contains("[placeholder]"));
+		assertTrue(texto.contains("Pierre LeMoyne"));
+		assertTrue(texto.contains("Basse-Terre"));
+		assertTrue(texto.contains("Havana"));
+	}
+
+	@Test
+	void escolherNavioDaPreparacaoNaoEntraComoAcaoPublicaDoTurno() {
+		List<Partida.Evento> eventos = List.of(
+				new Partida.Evento(1, "J2", Preparacao.ACAO_ESCOLHER_NAVIO, ""));
+		JsonArray grupos = ResumoEventosPublicos.agruparOutrosJogadores(eventos, "J1",
+				id -> id, id -> "", ResumoEventosPublicos.Nomes.IDENTIDADE);
+		assertTrue(grupos.values().isEmpty());
+	}
+
+	@Test
 	void reivindicarMissaoRevelaNovaMissaoComEventoPublico() {
 		Partida partida = FixtureFase08.partida();
 		partida.registrarMovimento("J1", partida.preparacao().zonaDoPorto("P01"), "P01");

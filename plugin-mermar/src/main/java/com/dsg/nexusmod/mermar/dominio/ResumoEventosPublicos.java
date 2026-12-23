@@ -28,11 +28,16 @@ public final class ResumoEventosPublicos {
 
 	private static final Pattern ID_PORTO = Pattern.compile("\\b[Pp]\\d+\\b");
 	private static final Pattern ID_ZONA = Pattern.compile("\\b[Zz]\\d+\\b");
+	private static final Pattern ID_NPC = Pattern.compile("\\b[Nn]\\d+\\b");
+	private static final Pattern ID_CARTA = Pattern.compile(
+			"(?i)\\b(?:CARTA|FICHA|MOD|ARMA|NAVIO|CARGA|GLORIA|MISSAO|RUMOR)-[A-Z0-9-]+\\b");
+	private static final Pattern ESPACOS = Pattern.compile("\\s+");
+	private static final Pattern ESPACO_ANTES_PONTUACAO = Pattern.compile("\\s+([,.;:!?])");
 
 	private ResumoEventosPublicos() {
 	}
 
-	/** Resolve ids públicos de porto/zona para nomes exibíveis. */
+	/** Resolve ids públicos para nomes exibíveis, sem expor identificadores. */
 	public interface Nomes {
 
 		Nomes IDENTIDADE = new Nomes() {
@@ -50,6 +55,22 @@ public final class ResumoEventosPublicos {
 		String porto(String id);
 
 		String zona(String id);
+
+		default String npc(String id) {
+			return id == null ? "" : id;
+		}
+
+		default String jogador(String id) {
+			return id == null ? "" : id;
+		}
+
+		default String carta(String id) {
+			return "";
+		}
+
+		default Map<String, String> nomesJogadores() {
+			return Map.of();
+		}
 	}
 
 	public record ItemMesa(String tipo, String texto) {
@@ -66,21 +87,22 @@ public final class ResumoEventosPublicos {
 			String eventoAtivoNome, String eventoAtivoTexto, String detalheResolvido, Nomes nomes) {
 		List<JsonValue> itens = new ArrayList<>();
 		if (eventoAtivoId != null && !eventoAtivoId.isBlank()) {
+			String nome = humanizar(eventoAtivoNome, nomes);
+			String textoEvento = humanizar(eventoAtivoTexto, nomes);
+			String detalhe = humanizar(detalheResolvido, nomes);
 			StringBuilder texto = new StringBuilder();
-			if (eventoAtivoNome != null && !eventoAtivoNome.isBlank()) {
-				texto.append(eventoAtivoNome);
-				if (eventoAtivoTexto != null && !eventoAtivoTexto.isBlank()) {
+			if (!nome.isBlank() && !textoEvento.startsWith(nome)) {
+				texto.append(nome);
+				if (!textoEvento.isBlank()) {
 					texto.append(": ");
 				}
 			}
-			if (eventoAtivoTexto != null && !eventoAtivoTexto.isBlank()) {
-				texto.append(eventoAtivoTexto);
-			}
-			if (detalheResolvido != null && !detalheResolvido.isBlank()) {
+			texto.append(textoEvento);
+			if (!detalhe.isBlank()) {
 				if (texto.length() > 0) {
 					texto.append(" — ");
 				}
-				texto.append(detalheResolvido);
+				texto.append(detalhe);
 			}
 			if (texto.length() == 0) {
 				texto.append("Evento ativo da rodada");
@@ -119,6 +141,9 @@ public final class ResumoEventosPublicos {
 					continue;
 				}
 				if (tipoMesa(evento.acao()) != null) {
+					continue;
+				}
+				if (Preparacao.ACAO_ESCOLHER_NAVIO.equals(normalizarCodigo(evento.acao()))) {
 					continue;
 				}
 				String frase = fraseAcaoJogador(evento.acao(), evento.detalhePublico(), nomes);
@@ -163,10 +188,117 @@ public final class ResumoEventosPublicos {
 		String codigo = normalizarCodigo(acao);
 		String texto = detalhePublico == null ? "" : detalhePublico.trim();
 		return switch (codigo) {
-			case "DEMANDA_TROCADA" -> texto.isBlank() ? "Demanda trocada em um porto" : texto;
-			case "MISSAO_REVELADA" -> texto.isBlank() ? "Nova missão revelada" : texto;
+			case "DEMANDA_TROCADA" -> texto.isBlank() ? "Demanda trocada em um porto" : humanizar(texto, nomes);
+			case "MISSAO_REVELADA" -> texto.isBlank() ? "Nova missão revelada" : humanizar(texto, nomes);
 			case "MISSAO" -> fraseMissaoMesa(texto);
-			default -> texto;
+			default -> humanizar(texto, nomes);
+		};
+	}
+
+	/**
+	 * Remove marcadores técnicos e substitui ids públicos (NPC, zona, porto,
+	 * jogador, carta) pelos nomes correspondentes. Garante que o resumo e as
+	 * demais telas não exibam identificadores crus.
+	 */
+	public static String humanizar(String texto, Nomes nomes) {
+		if (texto == null || texto.isBlank()) {
+			return "";
+		}
+		String limpo = limparPlaceholder(texto);
+		limpo = limpo.replaceAll("(?i)\\bNPC\\s+[Nn]\\d+\\s+\\(([^)]+)\\)", "$1");
+		limpo = substituir(limpo, ID_NPC,
+				achado -> nomeOu(achado,
+						nomes == null ? null : nomes.npc(achado.toUpperCase(Locale.ROOT))));
+		limpo = substituir(limpo, ID_ZONA,
+				achado -> nomeOu(achado,
+						nomes == null ? null : nomes.zona(achado.toUpperCase(Locale.ROOT))));
+		limpo = substituir(limpo, ID_PORTO,
+				achado -> nomeOu(achado,
+						nomes == null ? null : nomes.porto(achado.toUpperCase(Locale.ROOT))));
+		limpo = substituir(limpo, ID_CARTA,
+				achado -> nomes == null ? "" : nomes.carta(achado));
+		if (nomes != null) {
+			for (Map.Entry<String, String> entrada : nomes.nomesJogadores().entrySet()) {
+				if (entrada.getKey() == null || entrada.getKey().isBlank()) {
+					continue;
+				}
+				String nome = entrada.getValue();
+				if (nome == null || nome.isBlank()) {
+					continue;
+				}
+				limpo = limpo.replaceAll("(?<![A-Za-z0-9])" + Pattern.quote(entrada.getKey())
+						+ "(?![A-Za-z0-9])", Matcher.quoteReplacement(nome));
+			}
+		}
+		limpo = ESPACOS.matcher(limpo).replaceAll(" ");
+		limpo = ESPACO_ANTES_PONTUACAO.matcher(limpo).replaceAll("$1");
+		return limpo.trim();
+	}
+
+	private static String limparPlaceholder(String texto) {
+		String limpo = texto == null ? "" : texto.trim();
+		if (limpo.startsWith("[placeholder]")) {
+			limpo = limpo.substring("[placeholder]".length()).trim();
+		}
+		return limpo;
+	}
+
+	private static String nomeOu(String id, String nome) {
+		return nome == null || nome.isBlank() ? id : nome;
+	}
+
+	private static String substituir(String texto, Pattern padrao, Function<String, String> resolvedor) {
+		Matcher matcher = padrao.matcher(texto);
+		StringBuilder resultado = new StringBuilder();
+		while (matcher.find()) {
+			String achado = matcher.group();
+			String substituto = resolvedor.apply(achado);
+			if (substituto == null) {
+				substituto = "";
+			}
+			matcher.appendReplacement(resultado, Matcher.quoteReplacement(substituto));
+		}
+		matcher.appendTail(resultado);
+		return resultado.toString();
+	}
+
+	/** Rótulo legível para o código de uma ação pública (sem expor o código). */
+	public static String rotuloAcao(String acao) {
+		String codigo = normalizarCodigo(acao);
+		return switch (codigo) {
+			case "MOVER" -> "Mover";
+			case "ACAO_PORTO" -> "Ação de porto";
+			case "RASTREAR" -> "Rastrear";
+			case "PASSAR" -> "Passar a vez";
+			case "USAR_CARTA_GLORIA" -> "Usar carta de glória";
+			case "APOSENTAR" -> "Aposentar";
+			case "DECLARAR_VITORIA" -> "Declarar vitória";
+			case "APLICAR_SAQUE", "SAQUE" -> "Saque";
+			case "ENTERRAR_OURO" -> "Enterrar ouro";
+			case "ATACAR_MERCANTE" -> "Ataque mercante";
+			case "MERCANTE" -> "Mercador";
+			case "MORTE" -> "Capitão morto";
+			case "SUCESSAO" -> "Sucessão";
+			case "APOSENTADORIA" -> "Aposentadoria";
+			case "GUERRA" -> "Guerra";
+			case "PREMIO" -> "Prêmio";
+			case "RECOMPENSA" -> "Recompensa";
+			case "PERDAO" -> "Perdão";
+			case "MALANDRAGEM" -> "Malandragem";
+			case "ATIVIDADE_NAVAL" -> "Atividade naval";
+			case "ESPECIALISTA" -> "Especialista";
+			case "TEMPESTADE" -> "Tempestade";
+			case "EVENTO" -> "Evento";
+			case "HABILIDADE_CAPITAO" -> "Habilidade do capitão";
+			case "DEMANDA_TROCADA" -> "Troca de demanda";
+			case "MISSAO", "MISSAO_REVELADA" -> "Missão";
+			case "NPC_ENTRADA", "NPC_RETORNO", "NPC_MOVIMENTO", "NPC_RASTREIO", "NPC_CONTROLE" -> "NPC";
+			case "ESCOLHER_NAVIO" -> "Escolha de embarcação";
+			case "VENDA" -> "Venda";
+			case "COMPRA" -> "Compra";
+			case "CONFIRMAR_RESUMO" -> "Confirmação do resumo";
+			case "" -> "Ação";
+			default -> "Ação pública";
 		};
 	}
 
