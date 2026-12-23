@@ -1470,6 +1470,20 @@ final class AcoesPanel extends JPanel {
 		enviar(JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build(), "Passar turno");
 	}
 
+	void acionarReivindicarMissaoMenu(String missaoId) {
+		if (missaoId == null || missaoId.isBlank()) {
+			mostrarFeedback("Missão inválida para reivindicar.", new Color(0xD9534F));
+			return;
+		}
+		String id = missaoId.trim();
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
+				.put("operacao", "REIVINDICAR")
+				.put("missao", id)
+				.build(), "Reivindicar missão " + id);
+	}
+
 	private void enviar(JsonObject comando, String descricao) {
 		if (enviador == null) {
 			mostrarFeedback("Sem conexão ativa para enviar comandos.", new Color(0xD9534F));

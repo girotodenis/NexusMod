@@ -47,6 +47,19 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
+	record OpcaoMissao(String id, String rotulo, String detalhe) {
+
+		OpcaoMissao {
+			id = id == null ? "" : id.trim();
+			rotulo = rotulo == null ? "" : rotulo.trim();
+			detalhe = detalhe == null ? "" : detalhe.trim();
+		}
+
+		String rotuloCompleto() {
+			return detalhe.isBlank() ? rotulo : rotulo + " — " + detalhe;
+		}
+	}
+
 	record OpcaoRastrear(TipoAlvoRastrear tipo, String alvo, String rotulo, String detalhe,
 			boolean habilitado) {
 
@@ -66,7 +79,8 @@ final class MenuAcoesFlutuante {
 	}
 
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
-			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
+			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
+			List<OpcaoMissao> missoesPorto, String motivoMissao) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -75,6 +89,14 @@ final class MenuAcoesFlutuante {
 			portoZona = portoZona == null ? "" : portoZona;
 			nomePortoZona = nomePortoZona == null ? "" : nomePortoZona;
 			alvosRastrear = alvosRastrear == null ? List.of() : List.copyOf(alvosRastrear);
+			missoesPorto = missoesPorto == null ? List.of() : List.copyOf(missoesPorto);
+			motivoMissao = motivoMissao == null ? "" : motivoMissao;
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
+					List.of(), "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -125,6 +147,26 @@ final class MenuAcoesFlutuante {
 			}
 			return "Jogadores, NPCs ou Mercador na mesma zona";
 		}
+
+		boolean podeReivindicarMissao() {
+			return podeAgir() && emPorto() && motivoMissao.isBlank() && !missoesPorto.isEmpty();
+		}
+
+		String motivoMissaoIndisponivel() {
+			if (!podeAgir()) {
+				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
+			}
+			if (!emPorto()) {
+				return "Indisponível fora do porto";
+			}
+			if (!motivoMissao.isBlank()) {
+				return motivoMissao;
+			}
+			if (missoesPorto.isEmpty()) {
+				return "Nenhuma missão disponível neste porto";
+			}
+			return "";
+		}
 	}
 
 	interface Ouvinte {
@@ -137,6 +179,10 @@ final class MenuAcoesFlutuante {
 		}
 
 		void aoPorto(String atividade);
+
+		default void aoPortoMissao(String missaoId) {
+			aoPorto(AcaoPorto.ATIVIDADE_MISSAO);
+		}
 
 		default void aoAtracar(String zona, String porto) {
 		}
@@ -172,18 +218,27 @@ final class MenuAcoesFlutuante {
 	}
 
 	record ItemSubmenu(String atividade, OpcaoMover destino, OpcaoRastrear alvo, String rotulo,
-			String detalhe, Retangulo area, boolean habilitado, boolean cabecalho) {
+			String detalhe, Retangulo area, boolean habilitado, boolean cabecalho, String missaoId) {
 
 		ItemSubmenu(String atividade, OpcaoMover destino, String rotulo, Retangulo area, boolean habilitado) {
-			this(atividade, destino, null, rotulo, "", area, habilitado, false);
+			this(atividade, destino, null, rotulo, "", area, habilitado, false, null);
+		}
+
+		static ItemSubmenu atividade(String atividade, String rotulo, String detalhe, boolean habilitado) {
+			return new ItemSubmenu(atividade, null, null, rotulo, detalhe, null, habilitado, false, null);
 		}
 
 		static ItemSubmenu rastrear(OpcaoRastrear alvo, String rotulo, String detalhe, boolean habilitado) {
-			return new ItemSubmenu(null, null, alvo, rotulo, detalhe, null, habilitado, false);
+			return new ItemSubmenu(null, null, alvo, rotulo, detalhe, null, habilitado, false, null);
+		}
+
+		static ItemSubmenu missao(String atividade, String missaoId, String rotulo, String detalhe,
+				Retangulo area, boolean habilitado) {
+			return new ItemSubmenu(atividade, null, null, rotulo, detalhe, area, habilitado, false, missaoId);
 		}
 
 		static ItemSubmenu cabecalho(String rotulo, Retangulo area) {
-			return new ItemSubmenu(null, null, null, rotulo, "", area, false, true);
+			return new ItemSubmenu(null, null, null, rotulo, "", area, false, true, null);
 		}
 	}
 
@@ -334,7 +389,9 @@ final class MenuAcoesFlutuante {
 				return true;
 			}
 			if (ouvinte != null) {
-				if (item.destino() != null) {
+				if (item.missaoId() != null && !item.missaoId().isBlank()) {
+					ouvinte.aoPortoMissao(item.missaoId());
+				} else if (item.destino() != null) {
 					ouvinte.aoMover(item.destino());
 				} else if (item.atividade() != null) {
 					ouvinte.aoPorto(item.atividade());
@@ -505,7 +562,11 @@ final class MenuAcoesFlutuante {
 		} else {
 			boolean habilitado = ctx.podeAgir() && ctx.emPorto();
 			for (DefinicaoPorto definicao : ACOES_PORTO) {
-				submenus.add(new ItemSubmenu(definicao.atividade(), null, definicao.rotulo(), null, habilitado));
+				if (AcaoPorto.ATIVIDADE_MISSAO.equals(definicao.atividade())) {
+					adicionarItensMissao(submenus, definicao, ctx);
+				} else {
+					submenus.add(new ItemSubmenu(definicao.atividade(), null, definicao.rotulo(), null, habilitado));
+				}
 			}
 		}
 
@@ -534,10 +595,29 @@ final class MenuAcoesFlutuante {
 					ySub + PADDING_SUBMENU + i * (ALTURA_ITEM_SUBMENU + ESPACO_SUBMENU),
 					larguraSub - PADDING_SUBMENU * 2, ALTURA_ITEM_SUBMENU);
 			submenusComArea.add(new ItemSubmenu(item.atividade(), item.destino(), item.alvo(), item.rotulo(),
-					item.detalhe(), area, item.habilitado(), item.cabecalho()));
+					item.detalhe(), area, item.habilitado(), item.cabecalho(), item.missaoId()));
 		}
 		return new Layout(caixaPrincipal, List.copyOf(itens), caixaSubmenu, List.copyOf(submenusComArea),
 				submenuAtivo);
+	}
+
+	private static void adicionarItensMissao(List<ItemSubmenu> submenus, DefinicaoPorto definicao,
+			Contexto ctx) {
+		if (!ctx.podeReivindicarMissao()) {
+			submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
+					ctx.motivoMissaoIndisponivel(), false));
+			return;
+		}
+		if (ctx.missoesPorto().size() == 1) {
+			submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(), "", true));
+			return;
+		}
+		submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
+				"Escolha a missão abaixo", false));
+		for (OpcaoMissao missao : ctx.missoesPorto()) {
+			submenus.add(ItemSubmenu.missao(definicao.atividade(), missao.id(), missao.rotuloCompleto(),
+					"", null, true));
+		}
 	}
 
 	private static Retangulo areaItem(double x, double y, int indice, double largura, double alturaItem) {
@@ -696,13 +776,23 @@ final class MenuAcoesFlutuante {
 				g.drawString(limitar(g, texto, (int) (area.largura() - 32)),
 						(float) (area.x() + 32), (float) (area.centroY() + 4));
 			} else if (porto) {
-				int indiceIcone = localizarIconePorto(item.atividade());
-				desenharIconePorto(g, indiceIcone, area.x() + 22, area.centroY(), 9,
-						item.habilitado() ? COR_BORDA : COR_DESABILITADO);
-				g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-				g.setColor(corTexto);
-				g.drawString(limitar(g, item.rotulo(), (int) (area.largura() - 48)),
-						(float) (area.x() + 42), (float) (area.centroY() + 4));
+				if (item.missaoId() != null && !item.missaoId().isBlank()) {
+					g.setColor(item.habilitado() ? COR_BORDA : COR_DESABILITADO);
+					g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+					g.drawString("•", (float) (area.x() + 32), (float) (area.centroY() + 4));
+					g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+					g.setColor(corTexto);
+					g.drawString(limitar(g, item.rotulo(), (int) (area.largura() - 58)),
+							(float) (area.x() + 46), (float) (area.centroY() + 4));
+				} else {
+					int indiceIcone = localizarIconePorto(item.atividade());
+					desenharIconePorto(g, indiceIcone, area.x() + 22, area.centroY(), 9,
+							item.habilitado() ? COR_BORDA : COR_DESABILITADO);
+					g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+					g.setColor(corTexto);
+					g.drawString(limitar(g, item.rotulo(), (int) (area.largura() - 48)),
+							(float) (area.x() + 42), (float) (area.centroY() + 4));
+				}
 			} else {
 				g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
 				g.setColor(item.habilitado() ? COR_BORDA : COR_DESABILITADO);

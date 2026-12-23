@@ -12,6 +12,8 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
@@ -21,9 +23,11 @@ import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
+import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
@@ -54,6 +58,51 @@ class MenuAcoesFlutuanteTest {
 		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
 		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
 		return new Partida("M-MENU", List.of("J1", "J2"), preparacao);
+	}
+
+	private static Aleatoriedade aleatoriedadeMissoesPrimeiro(String... ids) {
+		return new Aleatoriedade() {
+			@Override
+			public <T> void embaralhar(List<T> lista) {
+				if (lista.isEmpty() || !(lista.get(0) instanceof Carta primeira)
+						|| primeira.tipo() != TipoCarta.MISSAO) {
+					return;
+				}
+				List<Carta> originais = new ArrayList<>();
+				for (T item : lista) {
+					originais.add((Carta) item);
+				}
+				List<Carta> reordenadas = new ArrayList<>();
+				for (String id : ids) {
+					originais.stream().filter(carta -> carta.id().equals(id)).findFirst()
+							.ifPresent(reordenadas::add);
+				}
+				for (Carta carta : originais) {
+					if (!reordenadas.contains(carta)) {
+						reordenadas.add(carta);
+					}
+				}
+				@SuppressWarnings("unchecked")
+				List<Carta> destino = (List<Carta>) lista;
+				destino.clear();
+				destino.addAll(reordenadas);
+			}
+
+			@Override
+			public int proximoInt(int limite) {
+				return 0;
+			}
+		};
+	}
+
+	private static Partida partidaComMissoesEmPortoRoyal(String... missoes) {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				aleatoriedadeMissoesPrimeiro(missoes));
+		preparacao.escolherNavio("J1", TipoNavio.ESCUNA);
+		preparacao.escolherNavio("J2", TipoNavio.CARAVELA);
+		Partida partida = new Partida("M-MENU-MISSAO", List.of("J1", "J2"), preparacao);
+		partida.registrarMovimento("J1", "Z09", "P09");
+		return partida;
 	}
 
 	private static TabuleiroPanel painelCom(Partida partida) {
@@ -418,8 +467,13 @@ class MenuAcoesFlutuanteTest {
 				AcaoPorto.ATIVIDADE_ESTALEIRO, AcaoPorto.ATIVIDADE_RECRUTAR, AcaoPorto.ATIVIDADE_RUMOR,
 				AcaoPorto.ATIVIDADE_MISSAO, AcaoPorto.ATIVIDADE_ENTERRAR_OURO),
 				acoes.stream().map(MenuAcoesFlutuante.ItemSubmenu::atividade).toList());
-		assertTrue(acoes.stream().allMatch(MenuAcoesFlutuante.ItemSubmenu::habilitado),
-				"navio no porto em sua vez habilita todas as ações de porto");
+		assertTrue(acoes.stream()
+				.filter(item -> !AcaoPorto.ATIVIDADE_MISSAO.equals(item.atividade()))
+				.allMatch(MenuAcoesFlutuante.ItemSubmenu::habilitado),
+				"navio no porto em sua vez habilita as demais ações de porto");
+		MenuAcoesFlutuante.ItemSubmenu missao = itemSubmenu(panel, AcaoPorto.ATIVIDADE_MISSAO);
+		assertFalse(missao.habilitado(), "sem missão no porto atual a reivindicação fica desabilitada");
+		assertEquals("Nenhuma missão disponível neste porto", missao.detalhe());
 
 		MenuAcoesFlutuante.ItemSubmenu rumor = itemSubmenu(panel, AcaoPorto.ATIVIDADE_RUMOR);
 		clicarEm(panel, rumor.area().centroX(), rumor.area().centroY());
@@ -500,6 +554,182 @@ class MenuAcoesFlutuanteTest {
 					&& caixa.y() + caixa.altura() <= ALTURA, "menu principal deve caber no painel");
 		}
 		menu.fechar();
+	}
+
+	@Test
+	void menuDoPortoListaDuasMissoesComoSubitensEPassaAMissaoEscolhida() {
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-22");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		List<String> missoes = new ArrayList<>();
+		List<String> atividades = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				atividades.add(atividade);
+			}
+
+			@Override
+			public void aoPortoMissao(String missaoId) {
+				missoes.add(missaoId);
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		List<MenuAcoesFlutuante.ItemSubmenu> submenus = layoutAtual(panel).submenus();
+		MenuAcoesFlutuante.ItemSubmenu principal = itemSubmenu(panel, AcaoPorto.ATIVIDADE_MISSAO);
+		assertFalse(principal.habilitado(), "com duas missões no porto, o item principal pede a escolha");
+		assertEquals("Escolha a missão abaixo", principal.detalhe());
+		List<MenuAcoesFlutuante.ItemSubmenu> opcoes = submenus.stream()
+				.filter(item -> item.missaoId() != null).toList();
+		assertEquals(List.of("CARTA-MISSAO-17", "CARTA-MISSAO-22"),
+				opcoes.stream().map(MenuAcoesFlutuante.ItemSubmenu::missaoId).toList());
+		assertTrue(opcoes.stream().allMatch(MenuAcoesFlutuante.ItemSubmenu::habilitado));
+		for (MenuAcoesFlutuante.ItemSubmenu opcao : opcoes) {
+			assertTrue(opcao.rotulo().contains("Influência"));
+		}
+		MenuAcoesFlutuante.ItemSubmenu escolhida = opcoes.get(1);
+		clicarEm(panel, escolhida.area().centroX(), escolhida.area().centroY());
+		assertEquals(List.of("CARTA-MISSAO-22"), missoes);
+		assertTrue(atividades.isEmpty());
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void menuDoPortoReivindicaDiretoQuandoHáUmaMissaoNoPorto() {
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-01");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		List<String> atividades = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				atividades.add(atividade);
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu missao = itemSubmenu(panel, AcaoPorto.ATIVIDADE_MISSAO);
+		assertTrue(missao.habilitado());
+		assertEquals("", missao.detalhe());
+		clicarEm(panel, missao.area().centroX(), missao.area().centroY());
+		assertEquals(List.of(AcaoPorto.ATIVIDADE_MISSAO), atividades);
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void missaoFicaDesabilitadaDepoisDeTentativaNoTurno() {
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-01");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(),
+				Set.of("MISSAO"));
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu missao = itemSubmenu(panel, AcaoPorto.ATIVIDADE_MISSAO);
+		assertFalse(missao.habilitado());
+		assertEquals("Já tentou reivindicar missão neste turno", missao.detalhe());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmReivindicarMissaoUnicaAbreRelatorioEEnviaMissaoDoPorto() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-01");
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu missao = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_MISSAO);
+		assertTrue(missao.habilitado());
+		clicarEm(tabuleiro, missao.area().centroX(), missao.area().centroY());
+
+		assertTrue(controller.telaRelatorio() instanceof TelaRelatorioMissao);
+		JsonObject comando = aguardarComando(enviados,
+				c -> AcaoPorto.ATIVIDADE_MISSAO.equals(c.getString("atividade").orElse("")));
+		assertEquals("CARTA-MISSAO-17", comando.getString("missao").orElse(""));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void cliqueEmReivindicarMissaoAbreRelatorioEEnviaComandoDeReivindicacao() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-22");
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu escolhida = layoutAtual(tabuleiro).submenus().stream()
+				.filter(item -> "CARTA-MISSAO-22".equals(item.missaoId())).findFirst().orElseThrow();
+		clicarEm(tabuleiro, escolhida.area().centroX(), escolhida.area().centroY());
+
+		assertTrue(controller.telaRelatorio() instanceof TelaRelatorioMissao);
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_MISSAO.equals(c.getString("atividade").orElse("")));
+		assertEquals("REIVINDICAR", comando.getString("operacao").orElse(""));
+		assertEquals("CARTA-MISSAO-22", comando.getString("missao").orElse(""));
+
+		controller.telaRelatorio().botaoConfirmar().doClick();
+		assertNull(controller.telaRelatorio());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	private static boolean contem(java.awt.Container raiz, Class<?> tipo) {
+		for (java.awt.Component componente : raiz.getComponents()) {
+			if (tipo.isInstance(componente)) {
+				return true;
+			}
+			if (componente instanceof java.awt.Container container && contem(container, tipo)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static JsonObject aguardarComando(List<JsonObject> enviados, Predicate<JsonObject> condicao) {

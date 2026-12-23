@@ -73,6 +73,24 @@ class MovimentoTest {
 	}
 
 	@Test
+	void atracarNoPortoRevelaModificacaoParaTodosOsJogadores() {
+		Partida partida = FixtureFase07.partida();
+		Carta modificacaoP02 = partida.preparacao().modificacaoPorPorto().get("P02");
+		assertNotNull(modificacaoP02);
+		assertFalse(partida.tabuleiro().modificacaoRevelada("P02"));
+		assertFalse(partida.visaoPublicaPara("J2").paraJson().toString().contains(modificacaoP02.id()));
+
+		assertTrue(partida.aplicarComando("J1", 1, mover("Z01", "")).aplicado());
+		assertTrue(partida.aplicarComando("J1", 2, mover("Z02", "")).aplicado());
+		assertTrue(partida.aplicarComando("J1", 3, mover("Z02", "P02")).aplicado());
+
+		assertEquals(PosicaoNavio.emPorto("Z02", "P02"), partida.posicaoNavio("J1"));
+		assertTrue(partida.tabuleiro().modificacaoRevelada("P02"));
+		assertTrue(partida.visaoPublicaPara("J2").paraJson().toString().contains(modificacaoP02.id()),
+				"modificação revelada para todos os jogadores assim que alguém atraca no porto");
+	}
+
+	@Test
 	void destinosInvalidosSaoRecusadosSemConsumirAcaoNemMover() {
 		Partida partida = FixtureFase06.partida();
 

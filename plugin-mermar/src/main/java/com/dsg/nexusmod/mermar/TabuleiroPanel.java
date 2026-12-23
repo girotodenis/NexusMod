@@ -196,6 +196,7 @@ public class TabuleiroPanel extends JPanel {
 	private JsonObject ultimaVisaoPublica = JsonObject.empty();
 	private Map<String, String> nomesJogadores = Map.of();
 	private Set<String> alvosRastreadosTurno = Set.of();
+	private Set<String> atividadesPortoUtilizadas = Set.of();
 	private Catalogo catalogo;
 	private String meuJogadorId = "";
 	private boolean partidaEncerrada;
@@ -432,15 +433,22 @@ public class TabuleiroPanel extends JPanel {
 	 * Nenhum dado privado é aceito ou desenhado aqui.
 	 */
 	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId) {
-		atualizarVisaoPublica(visaoPublica, jogadorId, Map.of());
+		atualizarVisaoPublica(visaoPublica, jogadorId, Map.of(), Set.of());
 	}
 
 	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId,
 			Map<String, String> nomesJogadores) {
+		atualizarVisaoPublica(visaoPublica, jogadorId, nomesJogadores, Set.of());
+	}
+
+	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId,
+			Map<String, String> nomesJogadores, Set<String> atividadesPortoUtilizadas) {
 		if (visaoPublica == null) {
 			limparVisao();
 			return;
 		}
+		this.atividadesPortoUtilizadas = atividadesPortoUtilizadas == null ? Set.of()
+				: Set.copyOf(atividadesPortoUtilizadas);
 		String jogadorAtivoAnterior = this.jogadorAtivo;
 		String meuJogadorAnterior = this.meuJogadorId;
 		this.ultimaVisaoPublica = visaoPublica;
@@ -613,6 +621,7 @@ public class TabuleiroPanel extends JPanel {
 		ultimaVisaoPublica = JsonObject.empty();
 		nomesJogadores = Map.of();
 		alvosRastreadosTurno = Set.of();
+		atividadesPortoUtilizadas = Set.of();
 		menuAcoes.fechar();
 		menuZona.fechar();
 		inicializarMapaPadrao();
@@ -1402,8 +1411,77 @@ public class TabuleiroPanel extends JPanel {
 				nomePortoZona = rotuloPorto(portoDaZona);
 			}
 		}
+		String portoAtualId = portoAtualId(navio, emPorto);
+		List<MenuAcoesFlutuante.OpcaoMissao> missoesPorto = missoesDisponiveisNoPorto(portoAtualId);
+		String motivoMissao = motivoMissaoIndisponivel(missoesPorto);
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
-				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId));
+				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao);
+	}
+
+	private String portoAtualId(NavioRender navio, boolean emPorto) {
+		if (!emPorto) {
+			return "";
+		}
+		if (navio.porto() != null && !navio.porto().isBlank()) {
+			return navio.porto();
+		}
+		return ultimaVisaoPublica.getObject("posicoes")
+				.flatMap(posicoes -> posicoes.getObject(meuJogadorId))
+				.flatMap(posicao -> posicao.getString("porto"))
+				.orElse("");
+	}
+
+	private List<MenuAcoesFlutuante.OpcaoMissao> missoesDisponiveisNoPorto(String portoId) {
+		if (portoId == null || portoId.isBlank()) {
+			return List.of();
+		}
+		List<MenuAcoesFlutuante.OpcaoMissao> lista = new ArrayList<>();
+		for (JsonValue valor : ultimaVisaoPublica.getArray("missoes").orElse(JsonArray.empty()).values()) {
+			if (!(valor instanceof JsonObject missao)) {
+				continue;
+			}
+			if (!"DISPONIVEL".equalsIgnoreCase(missao.getString("status").orElse(""))) {
+				continue;
+			}
+			if (!portoId.equals(missao.getString("porto").orElse(""))) {
+				continue;
+			}
+			if (!missao.getBoolean("dadosProvisorios").orElse(true)) {
+				continue;
+			}
+			String id = missao.getString("id").orElse("");
+			if (id.isBlank()) {
+				continue;
+			}
+			String nome = missao.getString("nome").orElse("");
+			if (nome.isBlank()) {
+				nome = id;
+			}
+			String pericia = missao.getString("requisitoPericia").orElse("");
+			String detalhe = pericia.isBlank() ? "" : "Teste de " + rotuloPericia(pericia);
+			lista.add(new MenuAcoesFlutuante.OpcaoMissao(id, nome, detalhe));
+		}
+		return List.copyOf(lista);
+	}
+
+	private String motivoMissaoIndisponivel(List<MenuAcoesFlutuante.OpcaoMissao> missoesPorto) {
+		if (atividadesPortoUtilizadas.stream().anyMatch(chave -> chave.equalsIgnoreCase("MISSAO"))) {
+			return "Já tentou reivindicar missão neste turno";
+		}
+		if (missoesPorto.isEmpty()) {
+			return "Nenhuma missão disponível neste porto";
+		}
+		return "";
+	}
+
+	private static String rotuloPericia(String pericia) {
+		return switch (pericia == null ? "" : pericia.trim().toUpperCase(Locale.ROOT)) {
+			case "NAVEGACAO" -> "Navegação";
+			case "RASTREAR" -> "Rastrear";
+			case "LIDERANCA" -> "Liderança";
+			case "INFLUENCIA" -> "Influência";
+			default -> pericia == null ? "" : pericia;
+		};
 	}
 
 	private static Set<String> lerAlvosRastreados(JsonObject visaoPublica) {

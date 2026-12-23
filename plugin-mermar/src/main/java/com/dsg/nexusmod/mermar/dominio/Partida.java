@@ -818,6 +818,9 @@ public final class Partida {
 			}
 		}
 		posicoesNavios.put(jogadorId, destino);
+		if (destino.emPorto()) {
+			revelarModificacaoDoPorto(destino.portoId());
+		}
 		turnoAtual.consumirAcao();
 		String detalhe = destino.emPorto()
 				? "Zona " + destino.zonaId() + ", porto " + destino.portoId()
@@ -2148,11 +2151,18 @@ public final class Partida {
 		if (politicaRevelacaoPorto.revelarDemandaAoAbrir()) {
 			tabuleiro.revelarDemanda(posicao.portoId());
 		}
-		Porto porto = tabuleiro.porto(posicao.portoId());
-		if (porto != null && porto.possuiModificacao() && politicaRevelacaoPorto.revelarModificacaoAoAbrir()) {
-			tabuleiro.revelarModificacao(posicao.portoId());
-		}
+		revelarModificacaoDoPorto(posicao.portoId());
 		acaoPortoAtual = new AcaoPorto(jogadorId, posicao.zonaId(), posicao.portoId());
+	}
+
+	private void revelarModificacaoDoPorto(String portoId) {
+		if (tabuleiro == null || !politicaRevelacaoPorto.revelarModificacaoAoAbrir()) {
+			return;
+		}
+		Porto porto = tabuleiro.porto(portoId);
+		if (porto != null && porto.possuiModificacao()) {
+			tabuleiro.revelarModificacao(portoId);
+		}
 	}
 
 	private void finalizarAcaoPortoAtual() {
@@ -8515,6 +8525,9 @@ public final class Partida {
 			nova = PosicaoNavio.emPorto(zona.id(), porto.id());
 		}
 		posicoesNavios.put(jogadorId, nova);
+		if (nova.emPorto()) {
+			revelarModificacaoDoPorto(nova.portoId());
+		}
 		String detalhe = nova.emPorto()
 				? "Posição pública: zona " + nova.zonaId() + ", porto " + nova.portoId()
 				: "Posição pública: zona " + nova.zonaId() + ", no mar";
