@@ -53,6 +53,32 @@ O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega
 todos os itens como placeholder e só preenche perícias 2/2/2/2 em capitães
 placeholder sem valores; não são valores oficiais).
 
+## Editor visual do mapa (desenvolvimento)
+
+O ajuste fino das posições de zonas e portos em
+`src/main/resources/mermar/catalogos/mapa.xml` pode ser feito pelo editor de
+desenvolvimento [`EditorMapaMermar`](src/main/java/com/dsg/nexusmod/mermar/EditorMapaMermar.java).
+Ele abre em uma **janela separada** ao executar o `main` pela IDE (ou via
+`java` com o classpath do módulo) e não é exposto no menu do host:
+
+1. Selecione uma zona na lista (ex.: `Z01 — Nassau`).
+2. Escolha **Posicionar zona** e clique no tabuleiro no ponto desejado; a
+   prévia atualiza o marcador imediatamente.
+3. Escolha **Posicionar porto** (habilitado apenas para zonas com porto) e
+   clique no ponto do porto.
+4. Use **Salvar mapa.xml** para gravar as coordenadas; **Recarregar** relê o
+   arquivo do disco.
+
+As coordenadas gravadas são pixels da arte `arte_tabuleiro.jpeg` (1024×1024),
+nos atributos `x`, `y`, `porto-x` e `porto-y` da `<zona>` correspondente; o
+restante do XML (comentários, adjacências, efeitos e demais zonas) é
+preservado. Por padrão o editor procura
+`plugin-mermar/src/main/resources/mermar/catalogos/mapa.xml` a partir do
+diretório atual e do local das classes; também aceita o caminho como primeiro
+argumento do `main` ou a propriedade `-Dmermar.mapa.xml=/caminho/mapa.xml`.
+É uma ferramenta apenas de desenvolvimento: para o jogo usar as novas
+coordenadas, recompile/copie o plugin (ou reinicie a aplicação).
+
 ## Instalar no NexusMod (hot deploy)
 
 O host monitora a pasta `plugins/` e instala/inicia automaticamente qualquer
