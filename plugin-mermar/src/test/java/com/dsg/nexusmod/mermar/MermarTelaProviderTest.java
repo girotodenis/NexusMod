@@ -20,7 +20,7 @@ class MermarTelaProviderTest {
 		MermarTelaProvider provider = new MermarTelaProvider();
 		List<ScreenDefinition> screens = provider.screens();
 
-		assertEquals(10, screens.size());
+		assertEquals(9, screens.size());
 		Map<String, ScreenDefinition> porId = screens.stream()
 				.collect(Collectors.toMap(ScreenDefinition::id, Function.identity()));
 
@@ -35,20 +35,13 @@ class MermarTelaProviderTest {
 		assertEquals("Mermar", jogo.group());
 		assertEquals(10, jogo.order());
 		assertInstanceOf(MermarTelaController.class, jogo.create());
-
-		ScreenDefinition demanda = porId.get("mermar.demanda");
-		assertEquals("Demanda", demanda.title());
-		assertEquals("Mermar", demanda.group());
-		assertEquals(12, demanda.order());
-		assertTrue(demanda.order() > jogo.order());
-		assertInstanceOf(MermarDemandasController.class, demanda.create());
+		assertTrue(!porId.containsKey("mermar.demanda"), "Demanda saiu do menu e virou aba de Ações da partida");
 
 		ScreenDefinition capitaes = porId.get("mermar.capitaes");
 		assertEquals("Capitães", capitaes.title());
 		assertEquals("Mermar", capitaes.group());
 		assertEquals(15, capitaes.order());
 		assertInstanceOf(MermarCapitaesController.class, capitaes.create());
-		assertTrue(demanda.order() < capitaes.order());
 	}
 
 	@Test

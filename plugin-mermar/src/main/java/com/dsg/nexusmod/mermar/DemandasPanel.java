@@ -41,10 +41,11 @@ import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
- * Tela de menu "Demanda": lista as zonas do mapa e mostra a demanda vigente
- * em cada porto, com o token em tamanho grande e o nome da mercadoria. A lista
- * é atualizada a partir da visão pública da partida; sem partida ativa, exibe
- * as zonas do catálogo com o estado "Sem partida ativa".
+ * Aba "Demanda" do painel lateral de ações da partida: lista as zonas do mapa
+ * e mostra a demanda vigente em cada porto, com o token em tamanho grande e o
+ * nome da mercadoria. A lista é atualizada a partir da visão pública da
+ * partida; sem partida ativa, exibe as zonas do catálogo com o estado "Sem
+ * partida ativa".
  */
 final class DemandasPanel extends JPanel implements Scrollable {
 

@@ -131,8 +131,9 @@ cp plugin-mermar/target/plugin-mermar-1.0.0.jar \
    com as abas **Jogador** (cartões **Seu capitão**, **Sua embarcação** e
    **Zona atual**, além das abas **Turno**, **Porto**, **Decisão** e **Saque**
    acessíveis pelo botão **Abrir ações da partida**, abertas automaticamente
-   quando há decisão ou saque pendente) e **Partida** (indicadores, mesa,
-   testes de perícia, histórico público e mensagens privadas em cartões).
+   quando há decisão ou saque pendente), **Partida** (indicadores, mesa,
+   testes de perícia, histórico público e mensagens privadas em cartões) e
+   **Demanda** (zonas do mapa com o porto e a demanda vigente de cada uma).
 6. Use **Reconectar** (na tela **Sala de rede local**) para retomar a conexão
    com a mesma identidade/token enquanto a aplicação e o anfitrião estiverem
    ativos.
@@ -162,7 +163,7 @@ Observações de operação:
 
 ## O que a tela atual faz (e o que não faz)
 
-O plugin Mermar possui dez telas no grupo `Mermar`:
+O plugin Mermar possui nove telas no grupo `Mermar`:
 
 - **Sala de rede local** (`mermar.sala`): criação/entrada de sala, lista de
   participantes, prontidão, validação de início, reconexão, saída e resumo
@@ -173,14 +174,6 @@ O plugin Mermar possui dez telas no grupo `Mermar`:
   especial). Quando há partida ativa, os cartões dos capitães em jogo aparecem
   primeiro e mostram o nome do jogador; os demais ficam esmaecidos. Na
   preparação secreta, só o capitão do próprio jogador é destacado;
-- **Demanda** (`mermar.demanda`, logo abaixo de **Jogo**): lista as 17 zonas
-  do mapa com o porto e a demanda vigente de cada uma, atualizada pela visão
-  pública da partida. Cada demanda visível é exibida com o token da mercadoria
-  em tamanho grande (108 px; mercadorias sem token na folha usam um token
-  circular de reserva com iniciais) e o nome da mercadoria; demandas ocultas
-  mostram o token virado e as zonas sem porto ou sem partida ativa aparecem
-  com o estado correspondente. Sem partida ativa, as zonas do catálogo são
-  listadas com o aviso **Sem partida ativa**;
 - **Eventos** (`mermar.eventos`), **Glória** (`mermar.gloria`), **Carga**
   (`mermar.carga`), **Missões** (`mermar.missoes`), **Rumores**
   (`mermar.rumores`) e **Barcos** (`mermar.barcos`): catálogos visuais em
@@ -243,8 +236,8 @@ O plugin Mermar possui dez telas no grupo `Mermar`:
     como o token de demanda, não abrem submenu; no mapa, clicar em um NPC abre
     o mesmo menu da zona do NPC;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
-    redimensionável, rolagem vertical e duas abas superiores — **Jogador** e
-    **Partida** —, com cartões em fontes compactas:
+    redimensionável, rolagem vertical e três abas superiores — **Jogador**,
+    **Partida** e **Demanda** —, com cartões em fontes compactas:
     - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,
       nome, porto de origem, habilidade especial, perícias (Navegação,
       Rastrear, Liderança e Influência), situação de pirataria e nações que o
@@ -295,7 +288,15 @@ O plugin Mermar possui dez telas no grupo `Mermar`:
     cartões com indicadores, mesa pública, testes de perícia, histórico
     público, mensagens privadas, decisão pendente,
     declaração de vitória e resultado/encerramento, atualizadas pela visão
-    autorizada do servidor; o rodapé mantém apenas a ação **Ações da partida**.
+    autorizada do servidor; o rodapé mantém apenas a ação **Ações da partida**;
+  - **aba Demanda** do painel lateral fixo de ações: lista as 17 zonas do mapa
+    com o porto e a demanda vigente de cada uma, atualizada pela visão pública
+    da partida. Cada demanda visível é exibida com o token da mercadoria em
+    tamanho grande (108 px; mercadorias sem token na folha usam um token
+    circular de reserva com iniciais) e o nome da mercadoria; demandas ocultas
+    mostram o token virado e as zonas sem porto ou sem partida ativa aparecem
+    com o estado correspondente. Sem partida ativa, as zonas do catálogo são
+    listadas com o aviso **Sem partida ativa**.
 
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
@@ -403,7 +404,7 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   técnico, destaques, atributos, selo provisório, pintura headless), as seis
   ilustrações de topo, os sprites de NPC recortados de `arte_npc.jpeg` e os
   medalhões de porto recortados de `porto.jpeg`;
-- `DemandasPanelTest` e `MermarDemandasControllerTest` — tela **Demanda**
+- `DemandasPanelTest` e `AcoesPanelTest` — aba **Demanda** do painel de ações
   (zonas do catálogo sem partida, demanda vigente com nome/token, demanda
   oculta, zona sem porto, partida encerrada, resumo e sincronização com o
   estado da partida);

@@ -87,6 +87,7 @@ final class AcoesPanel extends JPanel {
 	private final JTabbedPane abasPrincipais = new JTabbedPane();
 	private final JTabbedPane abas = new JTabbedPane();
 	private final InformacoesPanel informacoesPanel;
+	private final DemandasPanel demandasPanel;
 	private final CardLayout areaLayout = new CardLayout();
 	private final JPanel areaInferior = new JPanel(areaLayout) {
 
@@ -205,6 +206,7 @@ final class AcoesPanel extends JPanel {
 		this.enviador = enviador;
 		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
 		this.informacoesPanel = new InformacoesPanel(this.catalogo);
+		this.demandasPanel = new DemandasPanel(this.catalogo);
 		this.cartasJogador = new CartasJogadorPanel(this.catalogo, this::enviarEscolhaNavio);
 		setLayout(new BorderLayout(4, 4));
 		setBorder(BorderFactory.createEmptyBorder(4, 8, 6, 8));
@@ -257,6 +259,7 @@ final class AcoesPanel extends JPanel {
 		abasPrincipais.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
 		abasPrincipais.addTab("Jogador", rolagemAba(abaJogador));
 		abasPrincipais.addTab("Partida", rolagemAba(informacoesPanel));
+		abasPrincipais.addTab("Demanda", rolagemAba(demandasPanel));
 		add(abasPrincipais, BorderLayout.CENTER);
 		mostrarZona();
 		conectarEventos();
@@ -645,6 +648,7 @@ final class AcoesPanel extends JPanel {
 			atualizarBarco();
 			cartasJogador.atualizar(publica, privada, payload, meuId);
 			informacoesPanel.atualizar(publica, privada, payload);
+			demandasPanel.atualizar(payload);
 		} finally {
 			atualizando = false;
 		}
@@ -1518,6 +1522,10 @@ final class AcoesPanel extends JPanel {
 
 	InformacoesPanel informacoesPanel() {
 		return informacoesPanel;
+	}
+
+	DemandasPanel demandasPanel() {
+		return demandasPanel;
 	}
 
 	CartasJogadorPanel cartasJogador() {

@@ -14,7 +14,7 @@ import com.dsg.nexusmod.ui.SidePanelMode;
 class MermarPainelProviderTest {
 
 	@Test
-	void expoeApenasAcoesDockedComAbasJogadorEPartida() {
+	void expoeApenasAcoesDockedComAbasJogadorPartidaEDemanda() {
 		MermarPainelProvider provider = new MermarPainelProvider();
 		List<SidePanelDefinition> paineis = provider.sidePanels();
 

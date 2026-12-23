@@ -506,14 +506,18 @@ class AcoesPanelTest {
 	}
 
 	@Test
-	void abasPrincipaisExibemJogadorEPartidaComInformacoesDaPartida() {
+	void abasPrincipaisExibemJogadorPartidaEDemandaComInformacoesDaPartida() {
 		AcoesPanel painel = new AcoesPanel(comando -> { });
-		assertEquals(2, painel.abasPrincipais().getTabCount());
+		assertEquals(3, painel.abasPrincipais().getTabCount());
 		assertEquals("Jogador", painel.abasPrincipais().getTitleAt(0));
 		assertEquals("Partida", painel.abasPrincipais().getTitleAt(1));
+		assertEquals("Demanda", painel.abasPrincipais().getTitleAt(2));
 		JScrollPane rolagem = assertInstanceOf(JScrollPane.class,
 				painel.abasPrincipais().getComponentAt(1));
 		assertSame(painel.informacoesPanel(), rolagem.getViewport().getView());
+		JScrollPane rolagemDemanda = assertInstanceOf(JScrollPane.class,
+				painel.abasPrincipais().getComponentAt(2));
+		assertSame(painel.demandasPanel(), rolagemDemanda.getViewport().getView());
 
 		painel.atualizar(JsonObject.builder()
 				.put("visaoPublica", JsonObject.builder()
@@ -526,6 +530,12 @@ class AcoesPanelTest {
 				.build());
 		assertTrue(painel.informacoesPanel().textoIndicadores().contains("Rodada: 3"));
 		assertTrue(painel.informacoesPanel().textoIndicadores().contains("Ações restantes: 2"));
+
+		painel.atualizar(DemandasPanelTest.payloadPartida("EM_ANDAMENTO",
+				List.of(DemandasPanelTest.zona("Z01", "Nassau", true, "INGLATERRA")),
+				List.of(DemandasPanelTest.porto("P01", "Nassau", "Z01", "INGLATERRA",
+						DemandasPanelTest.demandaRevelada("ACUCAR", "Demanda", true)))));
+		assertEquals("Açúcar", painel.demandasPanel().linha("Z01").demandaNome());
 	}
 
 	@Test

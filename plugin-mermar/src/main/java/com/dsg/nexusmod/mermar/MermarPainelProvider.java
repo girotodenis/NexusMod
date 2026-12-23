@@ -13,7 +13,7 @@ import com.dsg.nexusmod.ui.SidePanelProvider;
 
 /**
  * Contribui o painel lateral fixo (DOCKED, com split) da partida, com as abas
- * Jogador e Partida.
+ * Jogador, Partida e Demanda.
  */
 @Extension
 public class MermarPainelProvider implements SidePanelProvider {
