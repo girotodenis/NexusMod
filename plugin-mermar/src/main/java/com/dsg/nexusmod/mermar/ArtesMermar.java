@@ -22,11 +22,12 @@ import com.dsg.nexusmod.mermar.dominio.Capitao;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 
 /**
- * Recorta retratos, embarcações, sprites de NPCs e tokens de carga das folhas
- * de arte do plugin ({@code capitaes.jpeg}, {@code barcos.jpeg},
- * {@code arte_npc.jpeg} e {@code carga.jpeg}). Os recortes são cacheados por
- * posição da grade; se a arte não estiver disponível, os chamadores usam seus
- * desenhos vetoriais de reserva.
+ * Recorta retratos, embarcações, medalhões de porto, sprites de NPCs e tokens
+ * de carga das folhas de arte do plugin ({@code capitaes.jpeg},
+ * {@code barcos.jpeg}, {@code porto.jpeg}, {@code arte_npc.jpeg} e
+ * {@code carga.jpeg}). Os recortes são cacheados por posição da grade; se a
+ * arte não estiver disponível, os chamadores usam seus desenhos vetoriais de
+ * reserva.
  */
 final class ArtesMermar {
 
@@ -35,6 +36,7 @@ final class ArtesMermar {
 	private static final String RECURSO_CAPITAES = "mermar/arte/capitaes.jpeg";
 	private static final String RECURSO_BARCOS = "mermar/arte/barcos.jpeg";
 	private static final String RECURSO_NPCS = "mermar/arte/arte_npc.jpeg";
+	private static final String RECURSO_PORTOS = "mermar/arte/porto.jpeg";
 	private static final String RECURSO_CARGA = "mermar/arte/carga.jpeg";
 
 	// capitaes.jpeg: grade 4x4; colunas por nação (Inglaterra/Pirata, Espanha,
@@ -66,6 +68,12 @@ final class ArtesMermar {
 	private static final int NPC_COMPONENTE_MINIMO = 300;
 	private static final int NPC_DISTANCIA_COMPONENTES = 10;
 
+	// porto.jpeg: grade 2x2 de medalhões circulares por nacionalidade
+	// (Espanha/Inglaterra na linha 0; França/Holanda na linha 1).
+	private static final int[] PORTO_CENTROS_X = { 264, 759 };
+	private static final int[] PORTO_CENTROS_Y = { 266, 759 };
+	private static final int PORTO_RAIO = 236;
+
 	// carga.jpeg: grade 4x3 de tokens de demanda nas três primeiras linhas
 	// (Cacau, Algodão, Tabaco, Açúcar / Rum, Madeira, Especiarias, Tecido).
 	private static final int[] CARGA_TOKENS_X = { 35, 237, 440, 642 };
@@ -79,6 +87,7 @@ final class ArtesMermar {
 	private static final Map<String, BufferedImage> CACHE_RETRATOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_NAVIOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_SPRITES_NPC = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_PORTOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_TOKENS_CARGA = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_ARTES_CARTA = new ConcurrentHashMap<>();
 	private static final java.util.Set<String> ARTES_CARTA_TENTADAS = ConcurrentHashMap.newKeySet();
@@ -89,6 +98,8 @@ final class ArtesMermar {
 	private static volatile boolean folhaBarcosCarregada;
 	private static volatile BufferedImage folhaNpcs;
 	private static volatile boolean folhaNpcsCarregada;
+	private static volatile BufferedImage folhaPortos;
+	private static volatile boolean folhaPortosCarregada;
 	private static volatile BufferedImage folhaCarga;
 	private static volatile boolean folhaCargaCarregada;
 
@@ -321,6 +332,43 @@ final class ArtesMermar {
 		BufferedImage sprite = recortarNpc(folha, linha, coluna);
 		if (sprite != null) {
 			CACHE_SPRITES_NPC.put(chave, sprite);
+		}
+		return sprite;
+	}
+
+	/** Retorna o medalhão do porto conforme a nacionalidade, ou {@code null}. */
+	static BufferedImage porto(String nacionalidade) {
+		int[] posicao = posicaoPorto(nacionalidade);
+		return posicao == null ? null : porto(posicao[0], posicao[1]);
+	}
+
+	static int[] posicaoPorto(String nacionalidade) {
+		String nacao = normalizar(nacionalidade).toUpperCase(Locale.ROOT);
+		return switch (nacao) {
+			case "ESPANHA" -> new int[] { 0, 0 };
+			case "INGLATERRA" -> new int[] { 0, 1 };
+			case "FRANCA" -> new int[] { 1, 0 };
+			case "HOLANDA" -> new int[] { 1, 1 };
+			default -> null;
+		};
+	}
+
+	static BufferedImage porto(int linha, int coluna) {
+		if (linha < 0 || linha >= PORTO_CENTROS_Y.length || coluna < 0 || coluna >= PORTO_CENTROS_X.length) {
+			return null;
+		}
+		String chave = linha + ":" + coluna;
+		BufferedImage cache = CACHE_PORTOS.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaPortos();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage sprite = recortarPorto(folha, linha, coluna);
+		if (sprite != null) {
+			CACHE_PORTOS.put(chave, sprite);
 		}
 		return sprite;
 	}
@@ -749,6 +797,31 @@ final class ArtesMermar {
 		return cauda;
 	}
 
+	private static BufferedImage recortarPorto(BufferedImage folha, int linha, int coluna) {
+		int cx = PORTO_CENTROS_X[coluna];
+		int cy = PORTO_CENTROS_Y[linha];
+		int r = PORTO_RAIO;
+		int tamanho = r * 2;
+		BufferedImage porto = new BufferedImage(tamanho, tamanho, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < tamanho; y++) {
+			for (int x = 0; x < tamanho; x++) {
+				double dx = x + 0.5 - r;
+				double dy = y + 0.5 - r;
+				double distancia = Math.sqrt(dx * dx + dy * dy);
+				if (distancia > r + 0.5) {
+					continue;
+				}
+				double alpha = distancia <= r - 0.5 ? 255.0 : (r + 0.5 - distancia) * 255.0;
+				int a = (int) Math.round(Math.max(0, Math.min(255, alpha)));
+				int px = Math.max(0, Math.min(folha.getWidth() - 1, cx - r + x));
+				int py = Math.max(0, Math.min(folha.getHeight() - 1, cy - r + y));
+				int rgb = folha.getRGB(px, py) & 0xFFFFFF;
+				porto.setRGB(x, y, (a << 24) | rgb);
+			}
+		}
+		return porto;
+	}
+
 	private static BufferedImage obterFolhaCapitaes() {
 		if (!folhaCapitaesCarregada) {
 			folhaCapitaes = carregarFolha(RECURSO_CAPITAES);
@@ -771,6 +844,14 @@ final class ArtesMermar {
 			folhaNpcsCarregada = true;
 		}
 		return folhaNpcs;
+	}
+
+	private static BufferedImage obterFolhaPortos() {
+		if (!folhaPortosCarregada) {
+			folhaPortos = carregarFolha(RECURSO_PORTOS);
+			folhaPortosCarregada = true;
+		}
+		return folhaPortos;
 	}
 
 	private static BufferedImage obterFolhaCarga() {

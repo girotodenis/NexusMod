@@ -174,6 +174,37 @@ class ArtesMermarTest {
 		assertNull(ArtesMermar.spriteNpc(3, 0));
 	}
 
+	@Test
+	void portoPorNacionalidadeRecortaMedalhaoDaFolha() {
+		assertArrayEquals(new int[] { 0, 0 }, ArtesMermar.posicaoPorto("ESPANHA"));
+		assertArrayEquals(new int[] { 0, 1 }, ArtesMermar.posicaoPorto("inglaterra"));
+		assertArrayEquals(new int[] { 1, 0 }, ArtesMermar.posicaoPorto("França"));
+		assertArrayEquals(new int[] { 1, 1 }, ArtesMermar.posicaoPorto("HOLANDA"));
+		assertNull(ArtesMermar.posicaoPorto("DESCONHECIDA"));
+		assertNull(ArtesMermar.porto("PIRATA"));
+		assertNull(ArtesMermar.porto(2, 0));
+
+		List<BufferedImage> medalhoes = List.of(
+				ArtesMermar.porto("ESPANHA"),
+				ArtesMermar.porto("INGLATERRA"),
+				ArtesMermar.porto("FRANCA"),
+				ArtesMermar.porto("HOLANDA"));
+		for (BufferedImage medalhao : medalhoes) {
+			assertNotNull(medalhao);
+			assertEquals(472, medalhao.getWidth());
+			assertEquals(472, medalhao.getHeight());
+			assertEquals(0, medalhao.getRGB(0, 0) >>> 24, "canto do medalhão deve ser transparente");
+			assertTrue((medalhao.getRGB(236, 236) >>> 24) > 0, "centro do medalhão deve ser opaco");
+			assertTrue(contarOpacos(medalhao) > 100000, "medalhão do porto não deve ser vazio");
+		}
+		for (int i = 0; i < medalhoes.size(); i++) {
+			for (int j = i + 1; j < medalhoes.size(); j++) {
+				assertTrue(diferentes(medalhoes.get(i), medalhoes.get(j)),
+						"nações distintas devem gerar medalhões distintos");
+			}
+		}
+	}
+
 	private static int contarOpacos(BufferedImage imagem) {
 		int total = 0;
 		for (int y = 0; y < imagem.getHeight(); y++) {

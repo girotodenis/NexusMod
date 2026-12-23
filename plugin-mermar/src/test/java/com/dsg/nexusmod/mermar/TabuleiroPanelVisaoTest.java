@@ -256,6 +256,46 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
+	void pinturaComPortosDeTodasAsNacoesEGenericaNaoLancaExcecao() {
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("zonas", JsonArray.of())
+				.put("portos", JsonArray.of(
+						portoPublico("P01", "Z01", "ESPANHA"),
+						portoPublico("P02", "Z02", "INGLATERRA"),
+						portoPublico("P03", "Z03", "FRANCA"),
+						portoPublico("P04", "Z04", "HOLANDA"),
+						portoPublico("P05", "Z05", "DESCONHECIDA")))
+				.put("navios", JsonArray.of())
+				.build();
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+		assertEquals(5, panel.portosRenderizados().size());
+
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		assertNotEquals(0, imagem.getRGB(450, 300));
+		panel.liberarRecursos();
+	}
+
+	private static JsonObject portoPublico(String id, String zona, String nacionalidade) {
+		return JsonObject.builder()
+				.put("id", id)
+				.put("nome", "Porto " + id)
+				.put("zona", zona)
+				.put("nacionalidade", nacionalidade)
+				.put("placeholder", false)
+				.build();
+	}
+
+	@Test
 	void cliqueNoNpcAbreMenuDaZona() {
 		JsonObject visao = JsonObject.builder()
 				.put("mapaPlaceholder", false)

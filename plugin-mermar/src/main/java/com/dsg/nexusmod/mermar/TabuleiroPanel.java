@@ -820,13 +820,18 @@ public class TabuleiroPanel extends JPanel {
 			double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
 			double px = imagem.px(alvo[0]);
 			double py = imagem.py(alvo[1]);
-			double r = Math.max(8, base * 0.018);
-			Ellipse2D.Double anel = new Ellipse2D.Double(px - r, py - r, r * 2, r * 2);
-			g2.setColor(new Color(242, 208, 138, 35));
-			g2.fill(anel);
-			g2.setColor(new Color(242, 208, 138, 220));
-			g2.setStroke(new BasicStroke(1.6f));
-			g2.draw(anel);
+			double r = Math.max(12, base * 0.028);
+			BufferedImage medalhao = ArtesMermar.porto(porto.nacionalidade());
+			if (medalhao != null) {
+				desenharImagemQuadrado(g2, medalhao, px, py, (int) Math.round(r * 2));
+			} else {
+				Ellipse2D.Double anel = new Ellipse2D.Double(px - r, py - r, r * 2, r * 2);
+				g2.setColor(new Color(242, 208, 138, 35));
+				g2.fill(anel);
+				g2.setColor(new Color(242, 208, 138, 220));
+				g2.setStroke(new BasicStroke(1.6f));
+				g2.draw(anel);
+			}
 
 			g2.setFont(fontePorto);
 			FontMetrics fmPorto = g2.getFontMetrics();
@@ -845,6 +850,18 @@ public class TabuleiroPanel extends JPanel {
 			desenharTextoComSombra(g2, modificacao,
 					(float) (px - fmDetalhe.stringWidth(modificacao) / 2.0), yDetalhe + fmDetalhe.getHeight(),
 					corModificacao);
+		}
+	}
+
+	private static void desenharImagemQuadrado(Graphics2D g2, BufferedImage imagem, double px, double py,
+			int lado) {
+		Graphics2D tg = (Graphics2D) g2.create();
+		try {
+			tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			tg.drawImage(imagem, (int) Math.round(px - lado / 2.0), (int) Math.round(py - lado / 2.0), lado, lado,
+					null);
+		} finally {
+			tg.dispose();
 		}
 	}
 
