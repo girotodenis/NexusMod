@@ -49,6 +49,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	private TelaComercioPorto telaComercio;
 	private TelaAtaqueMercante telaAtaque;
 	private TelaRelatorioMissao telaRelatorio;
+	private TelaRecrutamentoTripulacao telaRecrutamento;
 	private String decisaoMercanteIgnorada = "";
 	private BarramentoRede.Ouvinte ouvintePartida;
 	private boolean ouvindo;
@@ -124,7 +125,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	@OnInit
 	public void onInit(UiHost host) {
 		this.host = host;
-		if (telaComercio != null || telaAtaque != null || telaRelatorio != null) {
+		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
+				|| telaRecrutamento != null) {
 			voltarAoTabuleiro();
 		}
 		estado.definirTelaJogoVisivel(true);
@@ -138,7 +140,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	@OnChange
 	public void onChange(UiHost host) {
 		this.host = host;
-		if (telaComercio != null || telaAtaque != null || telaRelatorio != null) {
+		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
+				|| telaRecrutamento != null) {
 			voltarAoTabuleiro();
 		}
 		estado.definirTelaJogoVisivel(true);
@@ -158,7 +161,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 					.orElse("");
 		}
 		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId, extrairNomesJogadores(payload),
-				extrairAtividadesPorto(payload));
+				extrairAtividadesPorto(payload),
+				payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
 		statusLabel.setText(STATUS_PADRAO);
 		atualizarTelaAtaque(payload);
 	}
@@ -211,7 +215,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			decisaoMercanteIgnorada = "";
 			return;
 		}
-		if (telaComercio != null || telaRelatorio != null) {
+		if (telaComercio != null || telaRelatorio != null || telaRecrutamento != null) {
 			return;
 		}
 		String id = decisao.getString("id").orElse("");
@@ -230,6 +234,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			telaRelatorio.desativar();
 			panel.remove(telaRelatorio);
 			telaRelatorio = null;
+		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
 		}
 		telaAtaque = new TelaAtaqueMercante(estado.catalogo(), estado.rede()::enviarComando,
 				estado.rede().barramento(), this::voltarAoTabuleiro);
@@ -400,6 +409,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			abrirTelaEstaleiro();
 			return;
 		}
+		if (AcaoPorto.ATIVIDADE_RECRUTAR.equals(normalizada)) {
+			abrirTelaRecrutamento();
+			return;
+		}
 		if (AcaoPorto.ATIVIDADE_MISSAO.equals(normalizada)) {
 			executarReivindicarMissaoMenu(null);
 			return;
@@ -448,6 +461,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaAtaque);
 			telaAtaque = null;
 		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
+		}
 		telaRelatorio = new TelaRelatorioMissao(estado.catalogo(), estado.rede()::enviarComando,
 				estado.rede().barramento(), this::voltarAoTabuleiro, missaoId);
 		tabuleiro.pararAnimacao();
@@ -459,6 +477,47 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		panel.revalidate();
 		panel.repaint();
 		statusLabel.setText(telaRelatorio.statusRodape());
+	}
+
+	void abrirTelaRecrutamento() {
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+		}
+		if (telaRelatorio != null) {
+			telaRelatorio.desativar();
+			panel.remove(telaRelatorio);
+			telaRelatorio = null;
+		}
+		if (telaComercio != null) {
+			telaComercio.desativar();
+			panel.remove(telaComercio);
+			telaComercio = null;
+		}
+		if (telaAtaque != null) {
+			telaAtaque.desativar();
+			panel.remove(telaAtaque);
+			telaAtaque = null;
+		}
+		telaRecrutamento = new TelaRecrutamentoTripulacao(estado.catalogo(), enviadorTela(),
+				estado.rede().barramento(), this::voltarAoTabuleiro);
+		tabuleiro.pararAnimacao();
+		if (tabuleiro.getParent() == panel) {
+			panel.remove(tabuleiro);
+		}
+		panel.add(telaRecrutamento, BorderLayout.CENTER);
+		telaRecrutamento.iniciar(estado.ultimoEstadoPartida());
+		panel.revalidate();
+		panel.repaint();
+		statusLabel.setText(telaRecrutamento.statusRodape());
+	}
+
+	private TelaRecrutamentoTripulacao.Enviador enviadorTela() {
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			return acoes::enviarComandoDireto;
+		}
+		return estado.rede()::enviarComando;
 	}
 
 	void abrirTelaCompra() {
@@ -494,6 +553,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaRelatorio);
 			telaRelatorio = null;
 		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
+		}
 		telaComercio = tela;
 		tabuleiro.pararAnimacao();
 		if (tabuleiro.getParent() == panel) {
@@ -513,6 +577,12 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		telaAtaque = null;
 		TelaRelatorioMissao relatorio = telaRelatorio;
 		telaRelatorio = null;
+		TelaRecrutamentoTripulacao recrutamento = telaRecrutamento;
+		telaRecrutamento = null;
+		if (recrutamento != null) {
+			recrutamento.desativar();
+			panel.remove(recrutamento);
+		}
 		if (relatorio != null) {
 			relatorio.desativar();
 			panel.remove(relatorio);
@@ -554,8 +624,13 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaRelatorio);
 			telaRelatorio = null;
 		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
+		}
 		if (telaComercio == null && telaAtaque == null && telaRelatorio == null
-				&& tabuleiro.getParent() != panel) {
+				&& telaRecrutamento == null && tabuleiro.getParent() != panel) {
 			panel.add(tabuleiro, BorderLayout.CENTER);
 		}
 		panel.revalidate();
@@ -572,6 +647,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 	TelaRelatorioMissao telaRelatorio() {
 		return telaRelatorio;
+	}
+
+	TelaRecrutamentoTripulacao telaRecrutamento() {
+		return telaRecrutamento;
 	}
 
 	void abrirModalAcaoPorto(String atividade) {

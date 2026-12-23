@@ -85,7 +85,8 @@ public final class Missao {
 			return "efeito não transcrito";
 		}
 		if (detalhes.conclusaoMissao() == TipoConclusaoMissao.RASTREAR_NO_MAR
-				&& metadado("conclusao-zona").isBlank()) {
+				&& metadado("conclusao-zona").isBlank()
+				&& !EfeitoCarta.SIGA_O_CAMINHO.equals(detalhes.efeito().codigo())) {
 			return "zona de conclusão (conclusao-zona) ausente";
 		}
 		if (detalhes.conclusaoMissao() == TipoConclusaoMissao.TRANSPORTE_ENTRE_PORTOS

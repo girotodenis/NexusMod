@@ -127,4 +127,113 @@ class RecrutamentoTest {
 		assertEquals(1, partida.testesPericia().size());
 		assertEquals(2, partida.acoesRestantes(), "atividades da mesma ação de porto não consomem nova ação");
 	}
+
+	private static JsonObject operacaoRecrutamento(String operacao, Integer tripulantes) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.put("operacao", operacao);
+		if (tripulantes != null) {
+			builder.put("tripulantes", BigDecimal.valueOf(tripulantes));
+		}
+		return builder.build();
+	}
+
+	@Test
+	void testeDeSucessoNaoAlteraTripulacaoNemMarcaAtividadeAteConfirmar() {
+		Partida partida = comTeste(FaceDado.SUCESSO_1, FaceDado.UM);
+		definir(partida, "J1", 0, 10);
+
+		Partida.ResultadoComando teste = enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_TESTAR, null));
+		assertTrue(teste.aplicado());
+		assertTrue(teste.resultado().getBoolean("sucesso").orElse(false));
+		assertEquals("TESTAR", teste.resultado().getString("operacao").orElse(""));
+		assertEquals(2, teste.resultado().getNumber("faltantes").orElseThrow().intValue());
+		assertEquals(0, partida.tripulacaoAtual("J1"));
+		assertEquals(10, partida.ouro("J1"));
+		assertEquals(1, partida.testesPericia().size());
+		assertFalse(partida.acaoPortoAtual().utilizada(AcaoPorto.ATIVIDADE_RECRUTAR));
+
+		Partida.ResultadoComando confirmado = enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CONFIRMAR, 2));
+		assertTrue(confirmado.aplicado());
+		assertEquals("CONFIRMAR", confirmado.resultado().getString("operacao").orElse(""));
+		assertEquals(2, confirmado.resultado().getNumber("contratados").orElseThrow().intValue());
+		assertEquals(0, confirmado.resultado().getNumber("custo").orElseThrow().intValue());
+		assertEquals(2, partida.tripulacaoAtual("J1"));
+		assertEquals(10, partida.ouro("J1"));
+		assertEquals(1, partida.testesPericia().size(), "confirmar não realiza novo teste");
+		assertTrue(partida.acaoPortoAtual().utilizada(AcaoPorto.ATIVIDADE_RECRUTAR));
+	}
+
+	@Test
+	void testeDeFalhaPermiteEscolherQuantidadeNoConfirmarComCustoPorTripulante() {
+		Partida partida = comTeste(FaceDado.UM, FaceDado.DOIS);
+		definir(partida, "J1", 0, 10);
+
+		Partida.ResultadoComando teste = enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_TESTAR, null));
+		assertTrue(teste.aplicado());
+		assertFalse(teste.resultado().getBoolean("sucesso").orElse(true));
+		assertEquals(0, partida.tripulacaoAtual("J1"));
+		assertEquals(10, partida.ouro("J1"));
+		assertFalse(partida.acaoPortoAtual().utilizada(AcaoPorto.ATIVIDADE_RECRUTAR));
+
+		Partida.ResultadoComando confirmado = enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CONFIRMAR, 1));
+		assertTrue(confirmado.aplicado());
+		assertFalse(confirmado.resultado().getBoolean("sucesso").orElse(true));
+		assertEquals(1, confirmado.resultado().getNumber("contratados").orElseThrow().intValue());
+		assertEquals(2, confirmado.resultado().getNumber("custo").orElseThrow().intValue());
+		assertEquals(1, partida.tripulacaoAtual("J1"));
+		assertEquals(8, partida.ouro("J1"));
+		assertEquals(1, partida.testesPericia().size());
+		assertTrue(partida.acaoPortoAtual().utilizada(AcaoPorto.ATIVIDADE_RECRUTAR));
+	}
+
+	@Test
+	void confirmarSemTestePendenteERecusadoECancelarLimpaPendencia() {
+		Partida partida = comTeste(FaceDado.UM, FaceDado.DOIS, FaceDado.SUCESSO_1, FaceDado.UM);
+		definir(partida, "J1", 0, 10);
+
+		RegraJogoException semPendencia = recusar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CONFIRMAR, 1));
+		assertEquals(RegraJogoException.COMANDO_INVALIDO, semPendencia.codigo());
+		assertEquals(0, partida.tripulacaoAtual("J1"));
+
+		assertTrue(enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_TESTAR, null)).aplicado());
+		Partida.ResultadoComando cancelado = enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CANCELAR, null));
+		assertTrue(cancelado.aplicado());
+		assertTrue(cancelado.resultado().getBoolean("cancelado").orElse(false));
+		assertFalse(partida.acaoPortoAtual().utilizada(AcaoPorto.ATIVIDADE_RECRUTAR));
+		RegraJogoException depoisCancelar = recusar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CONFIRMAR, 1));
+		assertEquals(RegraJogoException.COMANDO_INVALIDO, depoisCancelar.codigo());
+
+		assertTrue(enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_TESTAR, null)).aplicado());
+		assertEquals(2, partida.testesPericia().size(), "novo teste após cancelar");
+	}
+
+	@Test
+	void confirmarFalhaRespeitaTetoDeVagasESaldo() {
+		Partida partida = comTeste(FaceDado.UM, FaceDado.DOIS);
+		definir(partida, "J1", 0, 3);
+		assertTrue(enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_TESTAR, null)).aplicado());
+
+		RegraJogoException excesso = recusar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CONFIRMAR, 3));
+		assertEquals(RegraJogoException.LIMITE_TRIPULACAO, excesso.codigo());
+
+		Partida.ResultadoComando confirmado = enviar(partida, "J1",
+				operacaoRecrutamento(AcaoPorto.RECRUTAMENTO_CONFIRMAR, 2));
+		assertEquals(1, confirmado.resultado().getNumber("contratados").orElseThrow().intValue());
+		assertEquals(2, confirmado.resultado().getNumber("custo").orElseThrow().intValue());
+		assertEquals(1, partida.tripulacaoAtual("J1"));
+		assertEquals(1, partida.ouro("J1"));
+	}
 }

@@ -33,6 +33,10 @@ public final class AcaoPorto {
 	public static final String SERVICO_REATIVAR_CASCO = "REATIVAR_CASCO";
 	public static final String SERVICO_ARMA_ESPECIAL = "ARMA_ESPECIAL";
 
+	public static final String RECRUTAMENTO_TESTAR = "TESTAR";
+	public static final String RECRUTAMENTO_CONFIRMAR = "CONFIRMAR";
+	public static final String RECRUTAMENTO_CANCELAR = "CANCELAR";
+
 	public record ItemOferta(String id, String mercadoria) {
 
 		public ItemOferta {

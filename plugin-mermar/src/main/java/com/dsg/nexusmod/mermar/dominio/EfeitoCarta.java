@@ -66,6 +66,31 @@ public record EfeitoCarta(String codigo, boolean confirmado) {
 	public static final String NPC_ENTRADA = "NPC_ENTRADA";
 	public static final String DATA_PROIBIDA = "DATA_PROIBIDA";
 
+	public static final String CACADO = "CACADO";
+	public static final String FLORA_DE_FAUNA = "FLORA_DE_FAUNA";
+	public static final String CARTA_HOLANDESA_DE_CORSO = "CARTA_HOLANDESA_DE_CORSO";
+	public static final String O_PAI_DA_DESCULPA = "O_PAI_DA_DESCULPA";
+	public static final String CONTRABANDO_DE_ARMAS = "CONTRABANDO_DE_ARMAS";
+	public static final String MAGIA_NEGRA = "MAGIA_NEGRA";
+	public static final String CARTA_FRANCESA_DE_CORSO = "CARTA_FRANCESA_DE_CORSO";
+	public static final String MERCADORES_FRANCESES_DEVEM_MORRER = "MERCADORES_FRANCESES_DEVEM_MORRER";
+	public static final String REUNIR_PODER = "REUNIR_PODER";
+	public static final String CARTA_ESPANHOLA_DE_CORSO = "CARTA_ESPANHOLA_DE_CORSO";
+	public static final String MATE_A_ESCORIA_PIRATA = "MATE_A_ESCORIA_PIRATA";
+	public static final String REUNIR_INFORMACAO = "REUNIR_INFORMACAO";
+	public static final String SIGA_O_CAMINHO = "SIGA_O_CAMINHO";
+	public static final String CARTA_INGLESA_DE_CORSO = "CARTA_INGLESA_DE_CORSO";
+	public static final String POSTOS_COMERCIAIS_HOLANDESES = "POSTOS_COMERCIAIS_HOLANDESES";
+	public static final String FRAUDE_SUJA = "FRAUDE_SUJA";
+	public static final String COLONOS_EM_PERIGO = "COLONOS_EM_PERIGO";
+	public static final String CARGA_PRECIOSA = "CARGA_PRECIOSA";
+	public static final String LILLY_LIVRE = "LILLY_LIVRE";
+	public static final String CONTRATADOR_DE_NAVIO = "CONTRATADOR_DE_NAVIO";
+	public static final String TRANSPORTE_DE_PRISIONEIRO = "TRANSPORTE_DE_PRISIONEIRO";
+	public static final String ESCOLTA_REAL = "ESCOLTA_REAL";
+	public static final String INTIMIDAR_ESTALEIRO = "INTIMIDAR_ESTALEIRO";
+	public static final String O_PERITO = "O_PERITO";
+
 	public static final String RUMOR_TESTE = "RUMOR_TESTE";
 	public static final String O_COVARDE = "O_COVARDE";
 	public static final String ILHA_DO_TESOURO = "ILHA_DO_TESOURO";

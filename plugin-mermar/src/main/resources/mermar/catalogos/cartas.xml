@@ -1143,12 +1143,13 @@
 			<nome>Carga preciosa</nome>
 			<texto>[placeholder] Carga preciosa — pagar seguro de 15 ouros antes de reivindicar; transportar joias a Bridgetown rende 35 ouros, ou devolvê-las em porto francês rende 25 ouros e recompensa inglesa.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" local="P01" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" efeito="CARGA_PRECIOSA" efeito-confirmado="false">
+			<detalhes placeholder="true" local="P01" local-conclusao="P14" pericia="INFLUENCIA" conclusao="TRANSPORTE_ENTRE_PORTOS" efeito="CARGA_PRECIOSA" efeito-confirmado="false">
 				<meta nome="requisito" valor="influencia+sem-recompensa+seguro-15-ouros" />
 				<meta nome="confirmacao-pendente" valor="momento-cobranca-seguro,joias-capacidade-perda" />
 				<meta nome="seguro-ouro" valor="15" />
 				<meta nome="recompensa-opcao-a" valor="35" />
 				<meta nome="recompensa-opcao-b" valor="25" />
+				<meta nome="recompensa-opcao-b-nacao" valor="INGLATERRA" />
 			</detalhes>
 		</item>
 		<item id="CARTA-MISSAO-20" data-placeholder="true" fonte="missoes.md (transcrição provisória; conferência e direitos pendentes)">
@@ -1207,6 +1208,7 @@
 				<meta nome="requisito" valor="sem-recompensa-francesa" />
 				<meta nome="confirmacao-pendente" valor="venda-outras-cargas,pontuacao-demanda" />
 				<meta nome="valor-por-carta" valor="9" />
+				<meta nome="origem-carga" valor="P12" />
 			</detalhes>
 		</item>
 	</familia>

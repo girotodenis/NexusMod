@@ -1484,6 +1484,13 @@ final class AcoesPanel extends JPanel {
 				.build(), "Reivindicar missão " + id);
 	}
 
+	void enviarComandoDireto(JsonObject comando) throws IOException {
+		if (enviador == null) {
+			throw new IOException("Sem conexão ativa para enviar comandos.");
+		}
+		enviador.enviar(comando);
+	}
+
 	private void enviar(JsonObject comando, String descricao) {
 		if (enviador == null) {
 			mostrarFeedback("Sem conexão ativa para enviar comandos.", new Color(0xD9534F));

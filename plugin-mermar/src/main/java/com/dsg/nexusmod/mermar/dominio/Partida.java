@@ -233,6 +233,10 @@ public final class Partida {
 	private record UltimaCompra(String portoId, int turnoDoJogador) {
 	}
 
+	private record RecrutamentoPendente(String jogadorId, String portoId, TestePericia teste, boolean sucesso,
+			boolean abandonado, int capacidade, int tripulacaoAntes, int faltantes) {
+	}
+
 	private record EntradaNpcAgendada(int rodada, EntradaNpc entrada) {
 	}
 
@@ -452,6 +456,11 @@ public final class Partida {
 	private final Set<String> comprasComGloria = new HashSet<>();
 	private final List<TipoModificacao> modificacoesRedistribuidasPendentes = new ArrayList<>();
 	private final List<Missao> missoes = new ArrayList<>();
+	private final Map<String, Integer> contadorMissaoPorChave = new LinkedHashMap<>();
+	private final Map<String, Integer> prazoMissaoPorChave = new LinkedHashMap<>();
+	private final Map<String, Set<String>> portosMissaoPorChave = new LinkedHashMap<>();
+	private final Map<String, String> origemCargaPorChave = new LinkedHashMap<>();
+	private final Set<String> beneficiosMissao = new LinkedHashSet<>();
 	private final Map<String, Rumor> rumorSecretoPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<Rumor>> rumoresVisiveisPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<EfeitoRumorAtivo>> efeitosRumorTurnoPorJogador = new LinkedHashMap<>();
@@ -485,6 +494,7 @@ public final class Partida {
 	private Rodada rodadaAtual;
 	private Turno turnoAtual;
 	private AcaoPorto acaoPortoAtual;
+	private RecrutamentoPendente recrutamentoPendente;
 	private InterpretacaoPrecoCompra interpretacaoPreco = InterpretacaoPrecoCompra.OFERTA;
 	private PoliticaRevelacaoPorto politicaRevelacaoPorto = PoliticaRevelacaoPorto.PADRAO;
 	private int metaVitoria = DeclaracaoVitoria.META_PADRAO;
@@ -2049,6 +2059,9 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ATIVIDADE_EM_ANDAMENTO,
 					"Conclua a consulta de compra antes de iniciar outra atividade");
 		}
+		if (!AcaoPorto.ATIVIDADE_RECRUTAR.equals(atividade)) {
+			recrutamentoPendente = null;
+		}
 		atualizarPreferenciaOuro(comando);
 		return switch (atividade) {
 			case AcaoPorto.ATIVIDADE_VENDER -> executarVendaPorto(jogadorId, sequencia, comando, posicao);
@@ -2173,6 +2186,7 @@ public final class Partida {
 			preparacao.descartarCartaCarga(cartaCargaPorId(item.id()));
 		}
 		acaoPortoAtual = null;
+		recrutamentoPendente = null;
 	}
 
 	private JsonObject servicosPortoJson() {
@@ -2871,6 +2885,17 @@ public final class Partida {
 
 	private ResultadoAcao executarRecrutamento(String jogadorId, long sequencia, JsonObject comando,
 			PosicaoNavio posicao) {
+		String operacao = comando.getString("operacao").map(texto -> texto.trim().toUpperCase(Locale.ROOT))
+				.orElse("");
+		if (AcaoPorto.RECRUTAMENTO_TESTAR.equals(operacao)) {
+			return testarRecrutamento(jogadorId, sequencia, posicao);
+		}
+		if (AcaoPorto.RECRUTAMENTO_CONFIRMAR.equals(operacao)) {
+			return confirmarRecrutamento(jogadorId, sequencia, comando, posicao);
+		}
+		if (AcaoPorto.RECRUTAMENTO_CANCELAR.equals(operacao)) {
+			return cancelarRecrutamento(jogadorId, posicao);
+		}
 		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
 		Navio navio = preparacao.navio(jogadorId);
 		int capacidade = navio == null ? 0 : navio.tripulacao();
@@ -2931,6 +2956,7 @@ public final class Partida {
 		int ouroDepois = ouroDe(jogadorId);
 		int tripulacaoDepois = tripulacaoAtualDe(jogadorId);
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RECRUTAR);
+		recrutamentoPendente = null;
 		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
 				.put("sucesso", sucesso)
@@ -2954,6 +2980,144 @@ public final class Partida {
 			detalhe += " (" + custo + " ouros)";
 		}
 		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao testarRecrutamento(String jogadorId, long sequencia, PosicaoNavio posicao) {
+		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
+		Navio navio = preparacao.navio(jogadorId);
+		int capacidade = navio == null ? 0 : navio.tripulacao();
+		int atual = tripulacaoAtualDe(jogadorId);
+		int faltantes = PoliticaTripulantesPerdidos.PADRAO.vagasDisponiveis(capacidade, atual);
+		boolean abandonado = portoEhDoEfeitoVisivel(jogadorId, EfeitoCarta.ABANDONADO, posicao.portoId());
+		TestePericia teste = null;
+		boolean sucesso;
+		if (abandonado) {
+			sucesso = true;
+		} else {
+			Capitao capitao = preparacao.capitao(jogadorId);
+			int valorPericia = capitao == null ? 0 : capitao.valor(Pericia.LIDERANCA);
+			List<TestePericia.Modificador> modificadores = ganchos.modificadoresTeste(this, jogadorId,
+					Pericia.LIDERANCA, AcaoPorto.ATIVIDADE_RECRUTAR);
+			String idTeste = "T" + (proximoTesteId++);
+			teste = TestePericia.executar(idTeste, jogadorId, Pericia.LIDERANCA, valorPericia,
+					modificadores, TestePericia.Criterio.SUCESSO, AcaoPorto.ATIVIDADE_RECRUTAR, dado);
+			testesPericia.add(teste);
+			sucesso = teste.sucesso();
+		}
+		recrutamentoPendente = new RecrutamentoPendente(jogadorId, posicao.portoId(), teste, sucesso,
+				abandonado, capacidade, atual, faltantes);
+		JsonObject.Builder extraBuilder = JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.put("operacao", AcaoPorto.RECRUTAMENTO_TESTAR)
+				.put("sucesso", sucesso)
+				.put("capacidade", BigDecimal.valueOf(capacidade))
+				.put("tripulacaoAtual", BigDecimal.valueOf(atual))
+				.put("faltantes", BigDecimal.valueOf(faltantes))
+				.put("custoPorTripulante", BigDecimal.valueOf(2))
+				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+		if (teste != null) {
+			extraBuilder.put("teste", teste.paraJson());
+		}
+		if (abandonado) {
+			extraBuilder.put("efeitoRumor", EfeitoCarta.ABANDONADO);
+		}
+		JsonObject extra = extraPorto(extraBuilder.build());
+		String detalhe = "Teste de recrutamento em " + posicao.portoId() + ": "
+				+ (abandonado ? "ABANDONADO (sem teste)" : "LIDERANCA " + (sucesso ? "SUCESSO" : "FALHA"))
+				+ "; aguardando confirmação";
+		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao confirmarRecrutamento(String jogadorId, long sequencia, JsonObject comando,
+			PosicaoNavio posicao) {
+		exigirAtividadeNaoUsada(jogadorId, sequencia, AcaoPorto.ATIVIDADE_RECRUTAR);
+		RecrutamentoPendente pendente = recrutamentoPendente;
+		if (pendente == null || !pendente.jogadorId().equals(jogadorId)
+				|| !pendente.portoId().equals(posicao.portoId())) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Nenhum teste de recrutamento pendente para confirmação");
+		}
+		Navio navio = preparacao.navio(jogadorId);
+		int capacidade = navio == null ? 0 : navio.tripulacao();
+		int atual = tripulacaoAtualDe(jogadorId);
+		int faltantes = PoliticaTripulantesPerdidos.PADRAO.vagasDisponiveis(capacidade, atual);
+		int solicitados = faltantes;
+		if (!pendente.sucesso() && comando.contains("tripulantes")) {
+			Optional<BigDecimal> numero = comando.getNumber("tripulantes");
+			if (numero.isEmpty()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+						"Campo 'tripulantes' deve ser numérico");
+			}
+			solicitados = numero.get().intValue();
+			if (solicitados < 0) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.LIMITE_TRIPULACAO,
+						"Quantidade de tripulantes inválida: " + solicitados);
+			}
+			if (solicitados > faltantes) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.LIMITE_TRIPULACAO,
+						"Não é possível recrutar além da capacidade atual (" + capacidade + "); faltam "
+								+ faltantes);
+			}
+		}
+		int contratados = 0;
+		int custo = 0;
+		int disponivel = saldoDisponivelNoPorto(jogadorId);
+		if (pendente.sucesso()) {
+			contratados = faltantes;
+			if (contratados > 0) {
+				definirTripulacaoAtual(jogadorId, capacidade);
+				sincronizarDanoTripulacao(jogadorId);
+			}
+		} else if (solicitados > 0) {
+			contratados = Math.min(solicitados, disponivel / 2);
+			custo = contratados * 2;
+			if (contratados > 0) {
+				definirTripulacaoAtual(jogadorId, atual + contratados);
+				sincronizarDanoTripulacao(jogadorId);
+				debitarOuroNoPorto(jogadorId, custo);
+			}
+		}
+		int ouroDepois = ouroDe(jogadorId);
+		int tripulacaoDepois = tripulacaoAtualDe(jogadorId);
+		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RECRUTAR);
+		recrutamentoPendente = null;
+		JsonObject.Builder extraBuilder = JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.put("operacao", AcaoPorto.RECRUTAMENTO_CONFIRMAR)
+				.put("sucesso", pendente.sucesso())
+				.put("contratados", BigDecimal.valueOf(contratados))
+				.put("solicitados", BigDecimal.valueOf(solicitados))
+				.put("custo", BigDecimal.valueOf(custo))
+				.put("capacidade", BigDecimal.valueOf(capacidade))
+				.put("tripulacaoAtual", BigDecimal.valueOf(tripulacaoDepois))
+				.put("ouro", BigDecimal.valueOf(ouroDepois));
+		if (pendente.teste() != null) {
+			extraBuilder.put("teste", pendente.teste().paraJson());
+		}
+		if (pendente.abandonado()) {
+			extraBuilder.put("efeitoRumor", EfeitoCarta.ABANDONADO);
+		}
+		JsonObject extra = extraPorto(extraBuilder.build());
+		String detalhe = "Recrutar em " + posicao.portoId() + ": "
+				+ (pendente.abandonado() ? "ABANDONADO (sem teste)"
+						: "LIDERANCA " + (pendente.sucesso() ? "SUCESSO" : "FALHA"))
+				+ "; contratados " + contratados;
+		if (custo > 0) {
+			detalhe += " (" + custo + " ouros)";
+		}
+		return new ResultadoAcao(detalhe, extra, false);
+	}
+
+	private ResultadoAcao cancelarRecrutamento(String jogadorId, PosicaoNavio posicao) {
+		boolean cancelado = recrutamentoPendente != null && recrutamentoPendente.jogadorId().equals(jogadorId)
+				&& recrutamentoPendente.portoId().equals(posicao.portoId());
+		recrutamentoPendente = null;
+		JsonObject extra = extraPorto(JsonObject.builder()
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.put("operacao", AcaoPorto.RECRUTAMENTO_CANCELAR)
+				.put("cancelado", cancelado)
+				.build());
+		return new ResultadoAcao("Recrutamento cancelado sem consumir a atividade de porto", extra, false);
 	}
 
 	/**
@@ -3450,6 +3614,85 @@ public final class Partida {
 		return null;
 	}
 
+	private static String chaveMissao(String jogadorId, String missaoId) {
+		return jogadorId + "|" + missaoId;
+	}
+
+	private int contadorMissao(String jogadorId, String missaoId) {
+		return contadorMissaoPorChave.getOrDefault(chaveMissao(jogadorId, missaoId), 0);
+	}
+
+	private int incrementarContadorMissao(String jogadorId, String missaoId) {
+		String chave = chaveMissao(jogadorId, missaoId);
+		int novo = contadorMissaoPorChave.getOrDefault(chave, 0) + 1;
+		contadorMissaoPorChave.put(chave, novo);
+		return novo;
+	}
+
+	private Set<String> portosMissao(String jogadorId, String missaoId) {
+		return portosMissaoPorChave.computeIfAbsent(chaveMissao(jogadorId, missaoId),
+				chave -> new LinkedHashSet<>());
+	}
+
+	private void definirPrazoMissao(String jogadorId, String missaoId, int prazo) {
+		prazoMissaoPorChave.put(chaveMissao(jogadorId, missaoId), prazo);
+	}
+
+	private int prazoMissao(String jogadorId, String missaoId) {
+		return prazoMissaoPorChave.getOrDefault(chaveMissao(jogadorId, missaoId), 0);
+	}
+
+	private void limparEstadoMissao(String jogadorId, String missaoId) {
+		String chave = chaveMissao(jogadorId, missaoId);
+		contadorMissaoPorChave.remove(chave);
+		prazoMissaoPorChave.remove(chave);
+		portosMissaoPorChave.remove(chave);
+	}
+
+	private static String chaveCarga(String jogadorId, String cargaId) {
+		return jogadorId + "|" + cargaId;
+	}
+
+	private void registrarOrigemCarga(String jogadorId, String cargaId, String portoId) {
+		if (jogadorId != null && !jogadorId.isBlank() && cargaId != null && !cargaId.isBlank()
+				&& portoId != null && !portoId.isBlank()) {
+			origemCargaPorChave.put(chaveCarga(jogadorId, cargaId), portoId);
+		}
+	}
+
+	private String origemCarga(String jogadorId, String cargaId) {
+		return origemCargaPorChave.getOrDefault(chaveCarga(jogadorId, cargaId), "");
+	}
+
+	private void removerOrigemCarga(String jogadorId, String cargaId) {
+		origemCargaPorChave.remove(chaveCarga(jogadorId, cargaId));
+	}
+
+	private static String chaveBeneficio(String jogadorId, String codigo) {
+		return jogadorId + "|" + codigo;
+	}
+
+	private boolean possuiBeneficioMissao(String jogadorId, String codigo) {
+		return beneficiosMissao.contains(chaveBeneficio(jogadorId, codigo));
+	}
+
+	private void ativarBeneficioMissao(String jogadorId, String codigo) {
+		beneficiosMissao.add(chaveBeneficio(jogadorId, codigo));
+	}
+
+	private static Nacao nacaoCorsaria(Missao missao) {
+		if (missao == null) {
+			return null;
+		}
+		return switch (missao.detalhes().efeito().codigo()) {
+			case EfeitoCarta.CARTA_HOLANDESA_DE_CORSO -> Nacao.HOLANDA;
+			case EfeitoCarta.CARTA_FRANCESA_DE_CORSO -> Nacao.FRANCA;
+			case EfeitoCarta.CARTA_ESPANHOLA_DE_CORSO -> Nacao.ESPANHA;
+			case EfeitoCarta.CARTA_INGLESA_DE_CORSO -> Nacao.INGLATERRA;
+			default -> null;
+		};
+	}
+
 	private TestePericia executarTestePericia(String jogadorId, Pericia pericia, String contexto) {
 		return executarTestePericiaCriterio(jogadorId, pericia, contexto, TestePericia.Criterio.SUCESSO);
 	}
@@ -3483,6 +3726,10 @@ public final class Partida {
 
 	private void atribuirMissaoEExporNova(String jogadorId, Missao missao) {
 		missao.reivindicar(jogadorId);
+		int prazo = missao.parametroInteiro("prazo-acoes", 0);
+		if (prazo > 0) {
+			definirPrazoMissao(jogadorId, missao.id(), prazo);
+		}
 		if (preparacao != null) {
 			preparacao.revelarMissaoDoBaralho().ifPresent(nova -> missoes.add(new Missao(nova)));
 		}
@@ -3535,6 +3782,17 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MISSAO_TENTATIVA_MESMO_TURNO,
 					"Nova tentativa para a missão " + missaoId + " exige o próximo turno e outra ação de porto");
 		}
+		if (EfeitoCarta.FRAUDE_SUJA.equals(missao.detalhes().efeito().codigo())
+				&& ouroDe(jogadorId) < 12) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Fraude suja exige ao menos 12 ouros para reivindicar a missão " + missaoId);
+		}
+		if (EfeitoCarta.CARGA_PRECIOSA.equals(missao.detalhes().efeito().codigo())
+				&& ouroDe(jogadorId) < missao.parametroInteiro("seguro-ouro", 0)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Missão " + missaoId + " exige pagar seguro de "
+							+ missao.parametroInteiro("seguro-ouro", 0) + " ouros antes da reivindicação");
+		}
 		boolean visitaMarques = missao.requisito() == Pericia.INFLUENCIA
 				&& portoEhFrances(posicao.portoId())
 				&& possuiEfeitoRumorVisivel(jogadorId, EfeitoCarta.VISITA_AO_MARQUES);
@@ -3557,12 +3815,23 @@ public final class Partida {
 			}
 		}
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_MISSAO);
+		int seguroPago = 0;
+		if (EfeitoCarta.CARGA_PRECIOSA.equals(missao.detalhes().efeito().codigo())) {
+			seguroPago = missao.parametroInteiro("seguro-ouro", 0);
+			if (seguroPago > 0) {
+				definirOuro(jogadorId, Math.max(0, ouroDe(jogadorId) - seguroPago));
+			}
+		}
 		Missao atual = missaoAtivaDoJogador(jogadorId);
 		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
 				.put("operacao", "REIVINDICAR")
 				.put("missao", missao.id())
 				.put("sucesso", true);
+		if (seguroPago > 0) {
+			extraBuilder.put("seguroPago", BigDecimal.valueOf(seguroPago))
+					.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+		}
 		if (teste != null) {
 			extraBuilder.put("teste", teste.paraJson());
 		}

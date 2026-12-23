@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Graphics2D;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -715,6 +716,99 @@ class MenuAcoesFlutuanteTest {
 
 		controller.telaRelatorio().botaoConfirmar().doClick();
 		assertNull(controller.telaRelatorio());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+
+	@Test
+	void recrutarFicaDesabilitadoComTripulacaoCheiaOuAtividadeUsada() {
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-01");
+		JsonObject privadaCheia = JsonObject.builder()
+				.put("recursos", JsonObject.builder()
+						.put("navio", JsonObject.builder().put("tripulacao", BigDecimal.valueOf(2)).build())
+						.put("tripulacaoAtual", BigDecimal.valueOf(2))
+						.build())
+				.build();
+		TabuleiroPanel cheio = new TabuleiroPanel();
+		cheio.setSize(LARGURA, ALTURA);
+		cheio.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(), Set.of(),
+				privadaCheia);
+		abrirMenuPeloNavio(cheio);
+		pairarSobrePrincipal(cheio, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu recrutarCheio = itemSubmenu(cheio, AcaoPorto.ATIVIDADE_RECRUTAR);
+		assertFalse(recrutarCheio.habilitado());
+		assertEquals("Tripulação já está completa", recrutarCheio.detalhe());
+		cheio.liberarRecursos();
+
+		JsonObject privadaVazia = JsonObject.builder()
+				.put("recursos", JsonObject.builder()
+						.put("navio", JsonObject.builder().put("tripulacao", BigDecimal.valueOf(2)).build())
+						.put("tripulacaoAtual", BigDecimal.valueOf(0))
+						.build())
+				.build();
+		TabuleiroPanel usado = new TabuleiroPanel();
+		usado.setSize(LARGURA, ALTURA);
+		usado.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(), Set.of("RECRUTAR"),
+				privadaVazia);
+		abrirMenuPeloNavio(usado);
+		pairarSobrePrincipal(usado, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu recrutarUsado = itemSubmenu(usado, AcaoPorto.ATIVIDADE_RECRUTAR);
+		assertFalse(recrutarUsado.habilitado());
+		assertEquals("Já recrutou tripulação neste turno", recrutarUsado.detalhe());
+		usado.liberarRecursos();
+
+		TabuleiroPanel disponivel = new TabuleiroPanel();
+		disponivel.setSize(LARGURA, ALTURA);
+		disponivel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(), Set.of(),
+				privadaVazia);
+		abrirMenuPeloNavio(disponivel);
+		pairarSobrePrincipal(disponivel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu recrutarDisponivel = itemSubmenu(disponivel,
+				AcaoPorto.ATIVIDADE_RECRUTAR);
+		assertTrue(recrutarDisponivel.habilitado());
+		assertEquals("", recrutarDisponivel.detalhe());
+		disponivel.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmRecrutarAbreTelaENviaTesteDeLideranca() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-01");
+		partida.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("tripulacaoAtual", BigDecimal.valueOf(0))
+				.build());
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu recrutar = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_RECRUTAR);
+		assertTrue(recrutar.habilitado());
+		clicarEm(tabuleiro, recrutar.area().centroX(), recrutar.area().centroY());
+
+		assertTrue(controller.telaRecrutamento() instanceof TelaRecrutamentoTripulacao);
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_RECRUTAR.equals(c.getString("atividade").orElse("")));
+		assertEquals(AcaoPorto.RECRUTAMENTO_TESTAR, comando.getString("operacao").orElse(""));
+
+		controller.telaRecrutamento().botaoFecharTela().doClick();
+		aguardarComando(enviados,
+				c -> AcaoPorto.RECRUTAMENTO_CANCELAR.equals(c.getString("operacao").orElse("")));
+		assertNull(controller.telaRecrutamento());
 		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
 		controller.onDispose();
 		estado.encerrar();

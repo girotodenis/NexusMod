@@ -80,7 +80,7 @@ final class MenuAcoesFlutuante {
 
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
-			List<OpcaoMissao> missoesPorto, String motivoMissao) {
+			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -91,12 +91,20 @@ final class MenuAcoesFlutuante {
 			alvosRastrear = alvosRastrear == null ? List.of() : List.copyOf(alvosRastrear);
 			missoesPorto = missoesPorto == null ? List.of() : List.copyOf(missoesPorto);
 			motivoMissao = motivoMissao == null ? "" : motivoMissao;
+			motivoRecrutar = motivoRecrutar == null ? "" : motivoRecrutar;
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
+				List<OpcaoMissao> missoesPorto, String motivoMissao) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
+					missoesPorto, motivoMissao, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					List.of(), "");
+					List.of(), "", "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -166,6 +174,20 @@ final class MenuAcoesFlutuante {
 				return "Nenhuma missão disponível neste porto";
 			}
 			return "";
+		}
+
+		boolean podeRecrutar() {
+			return podeAgir() && emPorto() && motivoRecrutar.isBlank();
+		}
+
+		String motivoRecrutarIndisponivel() {
+			if (!podeAgir()) {
+				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
+			}
+			if (!emPorto()) {
+				return "Indisponível fora do porto";
+			}
+			return motivoRecrutar;
 		}
 	}
 
@@ -564,6 +586,9 @@ final class MenuAcoesFlutuante {
 			for (DefinicaoPorto definicao : ACOES_PORTO) {
 				if (AcaoPorto.ATIVIDADE_MISSAO.equals(definicao.atividade())) {
 					adicionarItensMissao(submenus, definicao, ctx);
+				} else if (AcaoPorto.ATIVIDADE_RECRUTAR.equals(definicao.atividade())) {
+					submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
+							ctx.motivoRecrutarIndisponivel(), ctx.podeRecrutar()));
 				} else {
 					submenus.add(new ItemSubmenu(definicao.atividade(), null, definicao.rotulo(), null, habilitado));
 				}

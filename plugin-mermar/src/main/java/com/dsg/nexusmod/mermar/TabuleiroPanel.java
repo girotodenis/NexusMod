@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
@@ -197,6 +198,9 @@ public class TabuleiroPanel extends JPanel {
 	private Map<String, String> nomesJogadores = Map.of();
 	private Set<String> alvosRastreadosTurno = Set.of();
 	private Set<String> atividadesPortoUtilizadas = Set.of();
+	private boolean tripulacaoDisponivel;
+	private int tripulacaoAtual;
+	private int capacidadeTripulacao;
 	private Catalogo catalogo;
 	private String meuJogadorId = "";
 	private boolean partidaEncerrada;
@@ -443,12 +447,20 @@ public class TabuleiroPanel extends JPanel {
 
 	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId,
 			Map<String, String> nomesJogadores, Set<String> atividadesPortoUtilizadas) {
+		atualizarVisaoPublica(visaoPublica, jogadorId, nomesJogadores, atividadesPortoUtilizadas,
+				JsonObject.empty());
+	}
+
+	public void atualizarVisaoPublica(JsonObject visaoPublica, String jogadorId,
+			Map<String, String> nomesJogadores, Set<String> atividadesPortoUtilizadas,
+			JsonObject visaoPrivada) {
 		if (visaoPublica == null) {
 			limparVisao();
 			return;
 		}
 		this.atividadesPortoUtilizadas = atividadesPortoUtilizadas == null ? Set.of()
 				: Set.copyOf(atividadesPortoUtilizadas);
+		lerTripulacao(visaoPrivada);
 		String jogadorAtivoAnterior = this.jogadorAtivo;
 		String meuJogadorAnterior = this.meuJogadorId;
 		this.ultimaVisaoPublica = visaoPublica;
@@ -622,6 +634,9 @@ public class TabuleiroPanel extends JPanel {
 		nomesJogadores = Map.of();
 		alvosRastreadosTurno = Set.of();
 		atividadesPortoUtilizadas = Set.of();
+		tripulacaoDisponivel = false;
+		tripulacaoAtual = 0;
+		capacidadeTripulacao = 0;
 		menuAcoes.fechar();
 		menuZona.fechar();
 		inicializarMapaPadrao();
@@ -1414,8 +1429,41 @@ public class TabuleiroPanel extends JPanel {
 		String portoAtualId = portoAtualId(navio, emPorto);
 		List<MenuAcoesFlutuante.OpcaoMissao> missoesPorto = missoesDisponiveisNoPorto(portoAtualId);
 		String motivoMissao = motivoMissaoIndisponivel(missoesPorto);
+		String motivoRecrutar = motivoRecrutarIndisponivel();
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
-				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao);
+				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao,
+				motivoRecrutar);
+	}
+
+	private void lerTripulacao(JsonObject visaoPrivada) {
+		tripulacaoDisponivel = false;
+		tripulacaoAtual = 0;
+		capacidadeTripulacao = 0;
+		if (visaoPrivada == null) {
+			return;
+		}
+		JsonObject recursos = visaoPrivada.getObject("recursos").orElse(JsonObject.empty());
+		JsonObject navio = recursos.getObject("navio").orElse(JsonObject.empty());
+		int capacidade = navio.getNumber("tripulacao").map(numero -> numero.intValue()).orElse(0);
+		Optional<Integer> atual = recursos.getNumber("tripulacaoAtual")
+				.map(numero -> numero.intValue());
+		if (capacidade <= 0 && atual.isEmpty()) {
+			return;
+		}
+		capacidadeTripulacao = Math.max(0, capacidade);
+		tripulacaoAtual = atual.orElse(capacidadeTripulacao);
+		tripulacaoDisponivel = true;
+	}
+
+	private String motivoRecrutarIndisponivel() {
+		if (atividadesPortoUtilizadas.stream().anyMatch(chave -> chave.equalsIgnoreCase("RECRUTAR"))) {
+			return "Já recrutou tripulação neste turno";
+		}
+		if (tripulacaoDisponivel && capacidadeTripulacao > 0
+				&& tripulacaoAtual >= capacidadeTripulacao) {
+			return "Tripulação já está completa";
+		}
+		return "";
 	}
 
 	private String portoAtualId(NavioRender navio, boolean emPorto) {
