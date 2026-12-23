@@ -159,6 +159,10 @@ abstract class TelaComercioPorto extends JPanel {
 
 	protected abstract String textoLegenda();
 
+	String statusRodape() {
+		return "Comércio no porto — confirme a operação ou volte ao tabuleiro.";
+	}
+
 	void iniciar(JsonObject estadoInicial) {
 		iniciado = true;
 		registrarOuvinte();

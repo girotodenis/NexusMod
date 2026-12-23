@@ -662,6 +662,36 @@ class MenuAcoesFlutuanteTest {
 	}
 
 	@Test
+	void cliqueEmEstaleiroAbreTelaDedicadaDoEstaleiro() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partida();
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu estaleiro = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_ESTALEIRO);
+		clicarEm(tabuleiro, estaleiro.area().centroX(), estaleiro.area().centroY());
+
+		assertTrue(controller.telaComercio() instanceof TelaEstaleiro);
+		assertTrue(enviados.isEmpty(), "abrir a tela do estaleiro não pode enviar comando");
+		controller.telaComercio().botaoVoltar().doClick();
+		assertNull(controller.telaComercio());
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
 	void rastrearFicaDesabilitadoQuandoNavioAtracadoNoPorto() {
 		Partida partida = partida();
 		TabuleiroPanel panel = painelCom(partida);

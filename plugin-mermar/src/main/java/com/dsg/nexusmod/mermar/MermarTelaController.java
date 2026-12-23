@@ -357,6 +357,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			abrirTelaVenda();
 			return;
 		}
+		if (AcaoPorto.ATIVIDADE_ESTALEIRO.equals(normalizada)) {
+			abrirTelaEstaleiro();
+			return;
+		}
 		abrirModalAcaoPorto(atividade);
 	}
 
@@ -367,6 +371,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 	void abrirTelaVenda() {
 		mostrarTelaComercio(new TelaVendaMercadoria(estado.catalogo(), estado.rede()::enviarComando,
+				estado.rede().barramento(), this::voltarAoTabuleiro));
+	}
+
+	void abrirTelaEstaleiro() {
+		mostrarTelaComercio(new TelaEstaleiro(estado.catalogo(), estado.rede()::enviarComando,
 				estado.rede().barramento(), this::voltarAoTabuleiro));
 	}
 
@@ -392,7 +401,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		telaComercio.iniciar(estado.ultimoEstadoPartida());
 		panel.revalidate();
 		panel.repaint();
-		statusLabel.setText("Comércio no porto — confirme a operação ou volte ao tabuleiro.");
+		statusLabel.setText(telaComercio.statusRodape());
 	}
 
 	void voltarAoTabuleiro() {

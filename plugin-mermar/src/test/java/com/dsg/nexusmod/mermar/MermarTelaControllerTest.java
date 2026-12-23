@@ -188,6 +188,26 @@ class MermarTelaControllerTest {
 		estado.encerrar();
 	}
 
+	@Test
+	void estaleiroAbreTelaDedicadaEVoltaAoTabuleiro() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadPortoComOferta()));
+
+		controller.abrirTelaEstaleiro();
+		assertTrue(controller.telaComercio() instanceof TelaEstaleiro);
+		assertTrue(contem(controller.getPanel(), TelaEstaleiro.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.telaComercio().botaoVoltar().doClick();
+		assertNull(controller.telaComercio());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+
+		controller.onDispose();
+		estado.encerrar();
+	}
+
 	private static JsonObject payloadDecisaoMercante(String decisaoId, List<String> opcoes) {
 		JsonObject.Builder privada = JsonObject.builder()
 				.put("jogador", "J1")

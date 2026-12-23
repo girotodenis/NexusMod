@@ -18,8 +18,10 @@ import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.ArmasEspeciais;
 import com.dsg.nexusmod.mermar.dominio.Capitao;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 
 /**
  * Recorta retratos, embarcações, medalhões de porto, sprites de NPCs e tokens
@@ -38,6 +40,7 @@ final class ArtesMermar {
 	private static final String RECURSO_NPCS = "mermar/arte/arte_npc.jpeg";
 	private static final String RECURSO_PORTOS = "mermar/arte/porto.jpeg";
 	private static final String RECURSO_CARGA = "mermar/arte/carga.jpeg";
+	private static final String RECURSO_ESPECIAIS = "mermar/arte/especiais.jpeg";
 
 	// capitaes.jpeg: grade 4x4; colunas por nação (Inglaterra/Pirata, Espanha,
 	// França, Holanda) e linhas por ordem dos capitães da mesma nação.
@@ -74,12 +77,20 @@ final class ArtesMermar {
 	private static final int[] PORTO_CENTROS_Y = { 266, 759 };
 	private static final int PORTO_RAIO = 236;
 
-	// carga.jpeg: grade 4x3 de tokens de demanda nas três primeiras linhas
+	// carga.jpeg: grade 4x5; as três primeiras linhas são tokens de demanda
 	// (Cacau, Algodão, Tabaco, Açúcar / Rum, Madeira, Especiarias, Tecido /
-	// Cacau, Açúcar, Comida, Tabaco).
+	// Cacau, Açúcar, Comida, Tabaco) e as duas últimas são fichas de
+	// modificação de embarcação.
 	private static final int[] CARGA_TOKENS_X = { 35, 237, 440, 642 };
 	private static final int[] CARGA_TOKENS_Y = { 129, 330, 530 };
+	private static final int[] CARGA_MODIFICACAO_Y = { 731, 932 };
 	private static final int CARGA_TOKEN_LADO = 187;
+
+	// especiais.jpeg: três medalhões circulares com as armas especiais
+	// (Ganchos, Tiro de Corrente, Tiro de Estilhaços).
+	private static final int[] ESPECIAIS_CENTROS_X = { 232, 672, 1111 };
+	private static final int ESPECIAIS_CENTRO_Y = 381;
+	private static final int ESPECIAIS_RAIO = 208;
 
 	/** Cores das embarcações na ordem das linhas de {@code barcos.jpeg}. */
 	private static final Color[] CORES_BARCOS = {
@@ -90,6 +101,8 @@ final class ArtesMermar {
 	private static final Map<String, BufferedImage> CACHE_SPRITES_NPC = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_PORTOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_TOKENS_CARGA = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_TOKENS_MODIFICACAO = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_ARMAS_ESPECIAIS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_ARTES_CARTA = new ConcurrentHashMap<>();
 	private static final java.util.Set<String> ARTES_CARTA_TENTADAS = ConcurrentHashMap.newKeySet();
 
@@ -103,6 +116,8 @@ final class ArtesMermar {
 	private static volatile boolean folhaPortosCarregada;
 	private static volatile BufferedImage folhaCarga;
 	private static volatile boolean folhaCargaCarregada;
+	private static volatile BufferedImage folhaEspeciais;
+	private static volatile boolean folhaEspeciaisCarregada;
 
 	private ArtesMermar() {
 	}
@@ -225,6 +240,83 @@ final class ArtesMermar {
 			case "comida" -> new int[] { 2, 2 };
 			default -> null;
 		};
+	}
+
+	/** Retorna a ficha de modificação recortada de {@code carga.jpeg}, ou {@code null}. */
+	static BufferedImage tokenModificacao(TipoModificacao tipo) {
+		int[] posicao = posicaoTokenModificacao(tipo);
+		return posicao == null ? null : tokenModificacao(posicao[0], posicao[1]);
+	}
+
+	static int[] posicaoTokenModificacao(TipoModificacao tipo) {
+		if (tipo == null) {
+			return null;
+		}
+		return switch (tipo) {
+			case DORMITORIOS_EXTRAS -> new int[] { 0, 0 };
+			case VELAS_E_AMARRACOES_AVANCADAS -> new int[] { 0, 1 };
+			case CASCO_REFORCADO -> new int[] { 0, 2 };
+			case PORAO_ESTENDIDO -> new int[] { 0, 3 };
+			case PUAS -> new int[] { 1, 0 };
+			case ABERTURA_PARA_CANHAO_EXTRA -> new int[] { 1, 1 };
+			case CANHOES_GIRATORIOS -> new int[] { 1, 2 };
+			case ARMAS_DE_LONGO_ALCANCE -> new int[] { 1, 3 };
+		};
+	}
+
+	static BufferedImage tokenModificacao(int linha, int coluna) {
+		int linhaEfetiva = Math.floorMod(linha, CARGA_MODIFICACAO_Y.length);
+		int colunaEfetiva = Math.floorMod(coluna, CARGA_TOKENS_X.length);
+		String chave = linhaEfetiva + ":" + colunaEfetiva;
+		BufferedImage cache = CACHE_TOKENS_MODIFICACAO.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaCarga();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage token = recortarTokenCarga(folha, CARGA_TOKENS_X[colunaEfetiva],
+				CARGA_MODIFICACAO_Y[linhaEfetiva], CARGA_TOKEN_LADO);
+		CACHE_TOKENS_MODIFICACAO.put(chave, token);
+		return token;
+	}
+
+	/** Retorna o medalhão de arma especial recortado de {@code especiais.jpeg}, ou {@code null}. */
+	static BufferedImage tokenArmaEspecial(ArmasEspeciais.Tipo tipo) {
+		int coluna = colunaArmaEspecial(tipo);
+		return coluna < 0 ? null : tokenArmaEspecial(coluna);
+	}
+
+	static int colunaArmaEspecial(ArmasEspeciais.Tipo tipo) {
+		if (tipo == null) {
+			return -1;
+		}
+		return switch (tipo) {
+			case GANCHOS -> 0;
+			case TIROS_DE_CORRENTE -> 1;
+			case TIROS_DE_ESTILHACOS -> 2;
+		};
+	}
+
+	static BufferedImage tokenArmaEspecial(int coluna) {
+		if (coluna < 0 || coluna >= ESPECIAIS_CENTROS_X.length) {
+			return null;
+		}
+		String chave = String.valueOf(coluna);
+		BufferedImage cache = CACHE_ARMAS_ESPECIAIS.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaEspeciais();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage token = recortarArmaEspecial(folha, coluna);
+		if (token != null) {
+			CACHE_ARMAS_ESPECIAIS.put(chave, token);
+		}
+		return token;
 	}
 
 	/** Retorna o sprite do navio (linha de cor e coluna de tipo) ou {@code null}. */
@@ -864,10 +956,44 @@ final class ArtesMermar {
 		return folhaCarga;
 	}
 
+	private static BufferedImage obterFolhaEspeciais() {
+		if (!folhaEspeciaisCarregada) {
+			folhaEspeciais = carregarFolha(RECURSO_ESPECIAIS);
+			folhaEspeciaisCarregada = true;
+		}
+		return folhaEspeciais;
+	}
+
 	private static BufferedImage recortarTokenCarga(BufferedImage folha, int linha, int coluna) {
-		int x0 = CARGA_TOKENS_X[coluna];
-		int y0 = CARGA_TOKENS_Y[linha];
-		int lado = CARGA_TOKEN_LADO;
+		return recortarTokenCarga(folha, CARGA_TOKENS_X[coluna], CARGA_TOKENS_Y[linha], CARGA_TOKEN_LADO);
+	}
+
+	private static BufferedImage recortarArmaEspecial(BufferedImage folha, int coluna) {
+		int cx = ESPECIAIS_CENTROS_X[coluna];
+		int cy = ESPECIAIS_CENTRO_Y;
+		int r = ESPECIAIS_RAIO;
+		int lado = r * 2;
+		BufferedImage token = new BufferedImage(lado, lado, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < lado; y++) {
+			for (int x = 0; x < lado; x++) {
+				double dx = x + 0.5 - r;
+				double dy = y + 0.5 - r;
+				double distancia = Math.sqrt(dx * dx + dy * dy);
+				if (distancia > r + 0.5) {
+					continue;
+				}
+				double alpha = distancia <= r - 0.5 ? 255.0 : (r + 0.5 - distancia) * 255.0;
+				int a = (int) Math.round(Math.max(0, Math.min(255, alpha)));
+				int px = Math.max(0, Math.min(folha.getWidth() - 1, cx - r + x));
+				int py = Math.max(0, Math.min(folha.getHeight() - 1, cy - r + y));
+				int rgb = folha.getRGB(px, py) & 0xFFFFFF;
+				token.setRGB(x, y, (a << 24) | rgb);
+			}
+		}
+		return token;
+	}
+
+	private static BufferedImage recortarTokenCarga(BufferedImage folha, int x0, int y0, int lado) {
 		double raio = lado / 2.0;
 		BufferedImage token = new BufferedImage(lado, lado, BufferedImage.TYPE_INT_ARGB);
 		for (int y = 0; y < lado; y++) {

@@ -15,7 +15,9 @@ import javax.swing.Icon;
 import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.ArmasEspeciais;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 
 class ArtesMermarTest {
 
@@ -104,6 +106,62 @@ class ArtesMermarTest {
 		Icon desconhecida = TokensCarga.icone("", 22);
 		assertNotNull(desconhecida, "carga sem mercadoria conhecida ainda exibe selo de reserva");
 		assertEquals(22, desconhecida.getIconWidth());
+	}
+
+	@Test
+	void fichasDeModificacaoRecortamAsDuasUltimasLinhasDeCarga() {
+		assertArrayEquals(new int[] { 0, 0 },
+				ArtesMermar.posicaoTokenModificacao(TipoModificacao.DORMITORIOS_EXTRAS));
+		assertArrayEquals(new int[] { 0, 3 },
+				ArtesMermar.posicaoTokenModificacao(TipoModificacao.PORAO_ESTENDIDO));
+		assertArrayEquals(new int[] { 1, 0 }, ArtesMermar.posicaoTokenModificacao(TipoModificacao.PUAS));
+		assertArrayEquals(new int[] { 1, 3 },
+				ArtesMermar.posicaoTokenModificacao(TipoModificacao.ARMAS_DE_LONGO_ALCANCE));
+		assertNull(ArtesMermar.posicaoTokenModificacao(null));
+
+		List<BufferedImage> fichas = new java.util.ArrayList<>();
+		for (TipoModificacao tipo : TipoModificacao.values()) {
+			BufferedImage ficha = ArtesMermar.tokenModificacao(tipo);
+			assertNotNull(ficha, "ficha de " + tipo);
+			assertEquals(187, ficha.getWidth());
+			assertEquals(187, ficha.getHeight());
+			assertEquals(0, ficha.getRGB(0, 0) >>> 24, "canto da ficha deve ser transparente");
+			assertTrue((ficha.getRGB(93, 93) >>> 24) > 0, "centro da ficha deve ser opaco");
+			fichas.add(ficha);
+		}
+		for (int i = 0; i < fichas.size(); i++) {
+			for (int j = i + 1; j < fichas.size(); j++) {
+				assertTrue(diferentes(fichas.get(i), fichas.get(j)),
+						"fichas de modificação distintas devem usar artes distintas");
+			}
+		}
+	}
+
+	@Test
+	void armasEspeciaisRecortamOsTresMedalhoesDeEspeciais() {
+		assertEquals(0, ArtesMermar.colunaArmaEspecial(ArmasEspeciais.Tipo.GANCHOS));
+		assertEquals(1, ArtesMermar.colunaArmaEspecial(ArmasEspeciais.Tipo.TIROS_DE_CORRENTE));
+		assertEquals(2, ArtesMermar.colunaArmaEspecial(ArmasEspeciais.Tipo.TIROS_DE_ESTILHACOS));
+		assertEquals(-1, ArtesMermar.colunaArmaEspecial(null));
+		assertNull(ArtesMermar.tokenArmaEspecial(-1));
+		assertNull(ArtesMermar.tokenArmaEspecial(3));
+
+		List<BufferedImage> medalhoes = new java.util.ArrayList<>();
+		for (ArmasEspeciais.Tipo tipo : ArmasEspeciais.Tipo.values()) {
+			BufferedImage medalhao = ArtesMermar.tokenArmaEspecial(tipo);
+			assertNotNull(medalhao, "medalhão de " + tipo);
+			assertEquals(416, medalhao.getWidth());
+			assertEquals(416, medalhao.getHeight());
+			assertEquals(0, medalhao.getRGB(0, 0) >>> 24, "canto do medalhão deve ser transparente");
+			assertTrue((medalhao.getRGB(208, 208) >>> 24) > 0, "centro do medalhão deve ser opaco");
+			medalhoes.add(medalhao);
+		}
+		for (int i = 0; i < medalhoes.size(); i++) {
+			for (int j = i + 1; j < medalhoes.size(); j++) {
+				assertTrue(diferentes(medalhoes.get(i), medalhoes.get(j)),
+						"armas especiais distintas devem gerar medalhões distintos");
+			}
+		}
 	}
 
 	@Test

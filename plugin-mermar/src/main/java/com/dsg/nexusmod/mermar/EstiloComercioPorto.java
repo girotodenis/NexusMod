@@ -401,10 +401,18 @@ final class EstiloComercioPorto {
 		private final boolean compacto;
 
 		BotaoPorto(String texto, boolean primario) {
-			this(texto, primario, false);
+			this(texto, primario, false, 14f);
 		}
 
 		BotaoPorto(String texto, boolean primario, boolean compacto) {
+			this(texto, primario, compacto, 14f);
+		}
+
+		BotaoPorto(String texto, boolean primario, float tamanhoFonte) {
+			this(texto, primario, false, tamanhoFonte);
+		}
+
+		BotaoPorto(String texto, boolean primario, boolean compacto, float tamanhoFonte) {
 			super(texto);
 			this.primario = primario;
 			this.compacto = compacto;
@@ -414,7 +422,7 @@ final class EstiloComercioPorto {
 			setOpaque(false);
 			setRolloverEnabled(false);
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-			setFont(fonte(Font.BOLD, compacto ? 14 : 14));
+			setFont(fonte(Font.BOLD, tamanhoFonte));
 			setMargin(compacto ? new java.awt.Insets(0, 0, 0, 0) : new java.awt.Insets(2, 10, 2, 10));
 			setForeground(primario ? new Color(0x2A1808) : CREME);
 		}
