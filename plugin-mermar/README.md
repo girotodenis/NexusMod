@@ -256,7 +256,14 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     com cartas ocultas/reveladas e riscos, e botão principal
     **Lançar ataque / disparar** (ou a ação selecionada) com **Desistir /
     recuar**; confirmar a ação, resolver todas as decisões do ataque ou
-    desistir (botão ou Esc) volta ao tabuleiro;
+    desistir (botão ou Esc) volta ao tabuleiro. Quando a resolução termina em
+    **derrota** (mercador escapou, local destruído ou embarcação afundada), a
+    tela permanece aberta no modo **relatório de derrota inline**: os controles
+    de ataque e cartas ficam ocultos/desabilitados e um painel mostra o motivo,
+    os danos por local (Casco, Mastros, Canhões, Carga e Tripulação, com estados
+    **DESTRUÍDO**/**CRÍTICO**), as perdas (cargas, ouro não obtido,
+    recompensa/hostilidade, afundamento/morte) e o estado da ficha devolvida à
+    trilha. Só o botão **CONFIRMAR** fecha a tela e volta ao tabuleiro;
     Fora da vez do jogador o menu fica desabilitado;
   - **menu flutuante da zona** sobre o tabuleiro: clicar em uma zona abre um
     menu com os itens públicos presentes nela — navios de jogadores, NPCs,

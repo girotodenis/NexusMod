@@ -858,8 +858,14 @@ public class TabuleiroPanel extends JPanel {
 			FontMetrics fmPorto = g2.getFontMetrics();
 			int textoY = (int) Math.round(py + r + fmPorto.getAscent() + 2);
 			String rotulo = rotuloPorto(porto);
-			desenharTextoComSombra(g2, rotulo, (float) (px - fmPorto.stringWidth(rotulo) / 2.0),
-					textoY, COR_TEXTO);
+			int larguraRotulo = fmPorto.stringWidth(rotulo);
+			float textoX = (float) (px - larguraRotulo / 2.0);
+			RoundRectangle2D.Double targa = new RoundRectangle2D.Double(textoX - 5,
+					textoY - fmPorto.getAscent() - 2, larguraRotulo + 10, fmPorto.getHeight() + 4, 10, 10);
+			g2.setColor(new Color(7, 20, 32));
+			g2.fill(targa);
+			g2.setColor(COR_TEXTO);
+			g2.drawString(rotulo, textoX, textoY);
 			g2.setFont(fonteDetalhe);
 			FontMetrics fmDetalhe = g2.getFontMetrics();
 			String demanda = "D:" + porto.demandaTexto();

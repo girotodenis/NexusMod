@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 
 class RastreioMercanteTest {
 
@@ -201,6 +202,8 @@ class RastreioMercanteTest {
 		assertEquals("CARGA-02", carga.get(1).id());
 		assertEquals(1, partida.preparacao().cargaNoDescarte(), "carga excedente vai para o descarte");
 		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("SAQUE com sucesso"));
+		assertTrue(partida.visaoPrivadaPara("J1").paraJson().getObject("relatorioAtaqueMercante").isEmpty(),
+				"ataque vencido não abre relatório de derrota");
 	}
 
 	@Test
@@ -311,8 +314,52 @@ class RastreioMercanteTest {
 		assertEquals(0, partida.gloriaPublica("J1"));
 		assertTrue(partida.carga("J1").isEmpty());
 		assertEquals(3, partida.preparacao().cargaNoDescarte());
-		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("mercador escapou"),
+		JsonObject privada = partida.visaoPrivadaPara("J1").paraJson();
+		assertTrue(privada.toString().contains("mercador escapou"),
 				"impactos são anunciados mesmo com fuga");
+		JsonObject relatorio = privada.getObject("relatorioAtaqueMercante").orElseThrow();
+		assertFalse(relatorio.getBoolean("venceu").orElse(true));
+		assertEquals("MERCADOR_ESCAPOU", relatorio.getString("motivoCodigo").orElse(""));
+		assertEquals("Mercador escapou", relatorio.getString("motivo").orElse(""));
+		assertEquals("Ficha de Mercador devolvida virada para baixo à trilha",
+				relatorio.getString("estadoFicha").orElse(""));
+		JsonObject perdas = relatorio.getObject("perdas").orElseThrow();
+		assertEquals(3, perdas.getNumber("cargasPerdidas").orElseThrow().intValue());
+		assertEquals(15, perdas.getNumber("ouroNaoObtido").orElseThrow().intValue());
+		assertEquals(0, perdas.getNumber("ouroRecebido").orElseThrow().intValue());
+		assertTrue(perdas.getBoolean("hostilidade").orElse(false));
+	}
+
+	@Test
+	void ataqueComLocalDestruidoGeraRelatorioDeDerrotaDetalhado() {
+		Partida partida = FixtureFase09.partida(dadoRastreioSucessoNavegacaoSemSucessos(),
+				new FixtureFase09.CargaTeste(4, 0, 0, 0, 1, 0, 0),
+				FixtureFase09.CargaTeste.simples(4), FixtureFase09.CargaTeste.simples(4));
+		partida.registrarMovimento("J1", "Z01", "");
+		comDanos(partida, "J1", LocalImpacto.MASTROS, 1);
+		assertTrue(enviar(partida, "J1", rastrear("MERCADOR-Z01")).aplicado());
+		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
+
+		JsonObject relatorio = partida.visaoPrivadaPara("J1").paraJson()
+				.getObject("relatorioAtaqueMercante").orElseThrow();
+		assertFalse(relatorio.getBoolean("venceu").orElse(true));
+		assertEquals("LOCAL_DESTRUIDO", relatorio.getString("motivoCodigo").orElse(""));
+		String motivo = relatorio.getString("motivo").orElse("");
+		assertTrue(motivo.contains("Ataque falhou"), motivo);
+		assertTrue(motivo.contains("Mastros"), motivo);
+		assertTrue(relatorio.getArray("locaisDestruidos").orElseThrow().toString().contains("MASTROS"));
+		JsonObject danoMastros = null;
+		for (JsonValue valor : relatorio.getArray("danos").orElseThrow().values()) {
+			JsonObject dano = (JsonObject) valor;
+			if ("MASTROS".equals(dano.getString("local").orElse(""))) {
+				danoMastros = dano;
+			}
+		}
+		assertNotNull(danoMastros);
+		assertTrue(danoMastros.getBoolean("destruido").orElse(false));
+		assertEquals(2, danoMastros.getNumber("dano").orElseThrow().intValue());
+		assertEquals(2, danoMastros.getNumber("valorInicial").orElseThrow().intValue());
+		assertEquals(1, danoMastros.getNumber("impactoAtaque").orElseThrow().intValue());
 	}
 
 	@Test
@@ -329,7 +376,13 @@ class RastreioMercanteTest {
 		assertEquals(10, partida.ouro("J1"), "êxito exige nenhum local destruído");
 		assertEquals(0, partida.gloriaPublica("J1"));
 		assertTrue(partida.carga("J1").isEmpty());
-		assertTrue(partida.visaoPrivadaPara("J1").paraJson().toString().contains("local destruído"));
+		JsonObject privada = partida.visaoPrivadaPara("J1").paraJson();
+		assertTrue(privada.toString().contains("local destruído"));
+		JsonObject relatorio = privada.getObject("relatorioAtaqueMercante").orElseThrow();
+		assertEquals("EMBARCACAO_AFUNDADA", relatorio.getString("motivoCodigo").orElse(""));
+		assertEquals("Embarcação afundada", relatorio.getString("motivo").orElse(""));
+		assertTrue(relatorio.getObject("perdas").orElseThrow()
+				.getBoolean("embarcacaoAfundada").orElse(false));
 	}
 
 	@Test

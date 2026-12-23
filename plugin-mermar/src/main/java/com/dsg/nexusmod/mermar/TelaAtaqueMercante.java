@@ -2,6 +2,7 @@ package com.dsg.nexusmod.mermar;
 
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -62,7 +63,8 @@ import com.dsg.nexusmod.mermar.rede.TipoMensagem;
  * Tela dedicada do ataque mercante. Abre quando uma decisão do encontro com
  * mercador está pendente, mostra a mesa de combate (capitão, fase, navio
  * mercante, opções de ataque e carga/recompensa) e envia a resolução escolhida.
- * Quando o ataque termina ou o jogador desiste, volta ao tabuleiro.
+ * Quando o ataque termina em derrota, mantém o relatório inline até o jogador
+ * confirmar; em vitória ou desistência, volta ao tabuleiro.
  */
 final class TelaAtaqueMercante extends JPanel {
 
@@ -82,6 +84,10 @@ final class TelaAtaqueMercante extends JPanel {
 	}
 
 	private record DadoFace(boolean sucesso, int valor) {
+	}
+
+	private record DanoRelatorio(String rotulo, int dano, int valorInicial, int impactoAtaque,
+			boolean destruido, boolean critico) {
 	}
 
 	private final transient Catalogo catalogo;
@@ -121,6 +127,13 @@ final class TelaAtaqueMercante extends JPanel {
 	private boolean operacaoConfirmada;
 	private boolean voltando;
 	private boolean iniciado;
+	private boolean resultadoDerrota;
+	private boolean resultadoConfirmado;
+	private transient JsonObject relatorioDerrota = JsonObject.empty();
+	private String motivoDerrota = "";
+	private List<DanoRelatorio> danosDerrota = List.of();
+	private List<String> perdasDerrota = List.of();
+	private String estadoFichaDerrota = "";
 
 	private final JLabel feedbackLabel = new JLabel(" ", SwingConstants.LEFT);
 	private final EstiloComercioPorto.BotaoPorto botaoPrincipal = new EstiloComercioPorto.BotaoPorto(
@@ -134,6 +147,9 @@ final class TelaAtaqueMercante extends JPanel {
 	private final PainelCena painelCena = new PainelCena();
 	private final PainelRecompensa painelRecompensa = new PainelRecompensa();
 	private final PainelRodape painelRodape = new PainelRodape();
+	private final CardLayout layoutCentro = new CardLayout();
+	private final JPanel painelCentro = new JPanel(layoutCentro);
+	private final PainelResultadoDerrota painelResultado = new PainelResultadoDerrota();
 	private String assinaturaDecisao = "";
 	private transient BarramentoRede.Ouvinte ouvinte;
 
@@ -168,7 +184,10 @@ final class TelaAtaqueMercante extends JPanel {
 		conteudo.add(painelOpcoes, BorderLayout.WEST);
 		conteudo.add(painelCena, BorderLayout.CENTER);
 		conteudo.add(painelRecompensa, BorderLayout.EAST);
-		add(conteudo, BorderLayout.CENTER);
+		painelCentro.setOpaque(false);
+		painelCentro.add(conteudo, "combate");
+		painelCentro.add(painelResultado, "derrota");
+		add(painelCentro, BorderLayout.CENTER);
 
 		feedbackLabel.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 11.5f));
 		feedbackLabel.setForeground(EstiloComercioPorto.VERDE_OK);
@@ -210,6 +229,15 @@ final class TelaAtaqueMercante extends JPanel {
 
 	void iniciar(JsonObject estadoInicial) {
 		iniciado = true;
+		resultadoDerrota = false;
+		resultadoConfirmado = false;
+		relatorioDerrota = JsonObject.empty();
+		motivoDerrota = "";
+		danosDerrota = List.of();
+		perdasDerrota = List.of();
+		estadoFichaDerrota = "";
+		layoutCentro.show(painelCentro, "combate");
+		botaoDesistir.setVisible(true);
 		registrarOuvinte();
 		atualizar(estadoInicial);
 		if (!decisaoId.isBlank()) {
@@ -255,12 +283,26 @@ final class TelaAtaqueMercante extends JPanel {
 				: List.of();
 
 		if (decisaoId.isBlank()) {
+			if (voltando || resultadoConfirmado) {
+				return;
+			}
+			JsonObject relatorio = lerRelatorioDerrota();
+			if (relatorio != null) {
+				aplicarResultadoDerrota(relatorio);
+				return;
+			}
+			if (resultadoDerrota) {
+				return;
+			}
 			if (iniciado) {
 				concluirEVoltar();
 			}
 			return;
 		}
 
+		if (resultadoDerrota) {
+			sairDoResultadoDerrota();
+		}
 		ataque = publica.getObject("ataqueMercante")
 				.or(() -> privada.getObject("ataqueMercante")).orElse(JsonObject.empty());
 		lerJogadorENavio();
@@ -274,6 +316,207 @@ final class TelaAtaqueMercante extends JPanel {
 		painelRecompensa.repaint();
 		revalidate();
 		repaint();
+	}
+
+	private JsonObject lerRelatorioDerrota() {
+		JsonObject relatorio = privada.getObject("relatorioAtaqueMercante").orElse(null);
+		if (relatorio == null) {
+			relatorio = publica.getObject("relatorioAtaqueMercante").orElse(null);
+		}
+		if (relatorio == null) {
+			relatorio = payload.getObject("relatorioAtaqueMercante").orElse(null);
+		}
+		if (relatorio == null || relatorio.isEmpty()) {
+			return null;
+		}
+		String jogador = relatorio.getString("jogador").orElse("");
+		if (!jogador.isBlank() && !meuId.isBlank() && !jogador.equals(meuId)) {
+			return null;
+		}
+		boolean venceu = relatorio.getBoolean("venceu").orElse(false);
+		boolean sucesso = relatorio.getBoolean("sucesso").orElse(false);
+		return venceu || sucesso ? null : relatorio;
+	}
+
+	private void aplicarResultadoDerrota(JsonObject relatorio) {
+		resultadoDerrota = true;
+		relatorioDerrota = relatorio;
+		motivoDerrota = lerMotivoDerrota(relatorio);
+		danosDerrota = lerDanosDerrota(relatorio);
+		perdasDerrota = lerPerdasDerrota(relatorio);
+		estadoFichaDerrota = lerEstadoFichaDerrota(relatorio);
+		opcoes = List.of();
+		opcaoSelecionada = "";
+		assinaturaDecisao = "";
+		painelListaOpcoes.removeAll();
+		linhasOpcao.clear();
+		painelListaOpcoes.revalidate();
+		painelListaOpcoes.repaint();
+		botaoDesistir.setVisible(false);
+		botaoDesistir.setEnabled(false);
+		botaoPrincipal.setToolTipText("Aceitar perda e voltar ao tabuleiro");
+		atualizarBotoes();
+		mostrarFeedback(motivoDerrota, EstiloComercioPorto.VERMELHO_ERRO);
+		layoutCentro.show(painelCentro, "derrota");
+		painelResultado.repaint();
+		painelCentro.revalidate();
+		painelCentro.repaint();
+		revalidate();
+		repaint();
+	}
+
+	private void sairDoResultadoDerrota() {
+		resultadoDerrota = false;
+		resultadoConfirmado = false;
+		relatorioDerrota = JsonObject.empty();
+		motivoDerrota = "";
+		danosDerrota = List.of();
+		perdasDerrota = List.of();
+		estadoFichaDerrota = "";
+		botaoDesistir.setVisible(true);
+		botaoPrincipal.setToolTipText(null);
+		layoutCentro.show(painelCentro, "combate");
+		painelResultado.repaint();
+	}
+
+	private String lerMotivoDerrota(JsonObject relatorio) {
+		String motivo = relatorio.getString("motivo").orElse("");
+		if (!motivo.isBlank()) {
+			return motivo;
+		}
+		String codigo = relatorio.getString("motivoCodigo").orElse("");
+		return switch (codigo) {
+		case "EMBARCACAO_AFUNDADA" -> "Embarcação afundada";
+		case "LOCAL_DESTRUIDO" -> "Ataque falhou: local destruído";
+		case "MERCADOR_ESCAPOU" -> "Mercador escapou";
+		default -> "Ataque mercante sem sucesso";
+		};
+	}
+
+	private List<DanoRelatorio> lerDanosDerrota(JsonObject relatorio) {
+		List<DanoRelatorio> lidos = new ArrayList<>();
+		for (JsonValue valor : relatorio.getArray("danos").orElse(JsonArray.empty()).values()) {
+			if (!(valor instanceof JsonObject objeto)) {
+				continue;
+			}
+			String local = objeto.getString("local").orElse("");
+			String rotulo = objeto.getString("rotulo").orElse("");
+			if (rotulo.isBlank()) {
+				rotulo = rotuloLocal(local);
+			}
+			int dano = inteiro(objeto, "dano");
+			int valorInicial = inteiro(objeto, "valorInicial");
+			int impacto = inteiro(objeto, "impactoAtaque");
+			boolean destruido = objeto.getBoolean("destruido")
+					.orElse(valorInicial > 0 && dano >= valorInicial);
+			boolean critico = objeto.getBoolean("critico")
+					.orElse(!destruido && valorInicial > 0 && dano > 0 && dano >= valorInicial - 1);
+			lidos.add(new DanoRelatorio(rotulo, dano, valorInicial, impacto, destruido, critico));
+		}
+		if (!lidos.isEmpty()) {
+			return List.copyOf(lidos);
+		}
+		return danosDosRecursos();
+	}
+
+	private List<DanoRelatorio> danosDosRecursos() {
+		JsonObject danos = recursos.getObject("danos").orElse(JsonObject.empty());
+		JsonObject navio = recursos.getObject("navio").orElse(JsonObject.empty());
+		JsonObject locais = recursos.getObject("locaisImpacto")
+				.or(() -> navio.getObject("locaisImpacto")).orElse(JsonObject.empty());
+		int rigidez = inteiro(navio, "rigidez");
+		int carga = inteiro(navio, "carga");
+		int tripulacao = inteiro(navio, "tripulacao");
+		int canhoes = inteiro(navio, "canhoes");
+		List<DanoRelatorio> lidos = new ArrayList<>();
+		for (String chave : List.of("casco", "mastros", "canhoes", "carga", "tripulacao")) {
+			int dano = Math.max(inteiro(danos, chave), inteiro(danos, chave.toUpperCase(Locale.ROOT)));
+			int valorInicial = inteiro(locais, chave);
+			if (valorInicial <= 0) {
+				valorInicial = switch (chave) {
+				case "casco", "mastros" -> rigidez;
+				case "canhoes" -> canhoes;
+				case "carga" -> carga;
+				default -> tripulacao;
+				};
+			}
+			boolean destruido = valorInicial > 0 && dano >= valorInicial;
+			boolean critico = !destruido && valorInicial > 0 && dano > 0 && dano >= valorInicial - 1;
+			lidos.add(new DanoRelatorio(rotuloLocal(chave.toUpperCase(Locale.ROOT)), dano, valorInicial, 0,
+					destruido, critico));
+		}
+		return List.copyOf(lidos);
+	}
+
+	private List<String> lerPerdasDerrota(JsonObject relatorio) {
+		List<String> linhas = new ArrayList<>();
+		JsonObject perdas = relatorio.getObject("perdas").orElse(JsonObject.empty());
+		int cargas = inteiro(perdas, "cargasPerdidas", inteiro(relatorio, "cargasDescartadas"));
+		if (cargas > 0) {
+			StringBuilder linha = new StringBuilder("Cargas perdidas: ").append(cargas);
+			List<String> nomes = new ArrayList<>();
+			for (JsonValue valor : perdas.getArray("cartasCargaPerdidas").orElse(JsonArray.empty()).values()) {
+				if (!(valor instanceof JsonObject carta)) {
+					continue;
+				}
+				String mercadoria = carta.getString("mercadoria").orElse("");
+				String id = carta.getString("id").orElse("");
+				String nome = mercadoria.isBlank() ? id : TokensCarga.nome(mercadoria);
+				if (nome == null || nome.isBlank()) {
+					nome = id;
+				}
+				if (!nome.isBlank()) {
+					nomes.add(nome);
+				}
+			}
+			if (!nomes.isEmpty()) {
+				linha.append(" (").append(String.join(", ", nomes)).append(")");
+			}
+			linhas.add(linha.toString());
+		}
+		int ouroNaoObtido = inteiro(perdas, "ouroNaoObtido", inteiro(relatorio, "ouroSaque"));
+		if (ouroNaoObtido > 0) {
+			linhas.add("Ouro não obtido: " + ouroNaoObtido);
+		}
+		String nacao = perdas.getString("recompensaNacao")
+				.or(() -> relatorio.getString("nacionalidade")).orElse("");
+		int recompensa = inteiro(perdas, "recompensaNivel");
+		boolean hostilidade = perdas.getBoolean("hostilidade").orElse(recompensa > 0);
+		if (hostilidade) {
+			StringBuilder linha = new StringBuilder("Recompensa/hostilidade");
+			if (!nacao.isBlank()) {
+				linha.append(": ").append(nacao.toUpperCase(Locale.ROOT));
+			}
+			if (recompensa > 0) {
+				linha.append(" (nível ").append(recompensa).append(")");
+			}
+			linhas.add(linha.toString());
+		}
+		boolean afundada = perdas.getBoolean("embarcacaoAfundada")
+				.orElse(relatorio.getBoolean("embarcacaoAfundada").orElse(false));
+		if (afundada) {
+			linhas.add("Embarcação afundada");
+		}
+		boolean capitaoMorto = perdas.getBoolean("capitaoMorto")
+				.orElse(relatorio.getBoolean("capitaoMorto").orElse(false));
+		if (capitaoMorto) {
+			linhas.add("Capitão morto — sucessão será tratada no novo turno");
+		}
+		if (linhas.isEmpty()) {
+			linhas.add("Nenhuma perda adicional registrada.");
+		}
+		return List.copyOf(linhas);
+	}
+
+	private String lerEstadoFichaDerrota(JsonObject relatorio) {
+		String estado = relatorio.getString("estadoFicha").orElse("");
+		if (estado.isBlank()) {
+			estado = relatorio.getObject("ficha").flatMap(ficha -> ficha.getString("estado")).orElse("");
+		}
+		if (estado.isBlank()) {
+			estado = "Ficha de Mercador devolvida virada para baixo à trilha";
+		}
+		return estado;
 	}
 
 	private void lerJogadorENavio() {
@@ -445,10 +688,18 @@ final class TelaAtaqueMercante extends JPanel {
 	}
 
 	private void atualizarBotoes() {
+		if (resultadoDerrota) {
+			botaoPrincipal.setText("CONFIRMAR");
+			botaoPrincipal.setEnabled(!resultadoConfirmado && !voltando);
+			botaoDesistir.setEnabled(false);
+			botaoDesistir.setVisible(false);
+			return;
+		}
 		String opcao = opcaoEfetiva();
 		botaoPrincipal.setText(rotuloBotaoPrincipal(opcao));
 		botaoPrincipal.setEnabled(!decisaoId.isBlank() && !opcao.isBlank() && podeResolver());
 		botaoDesistir.setEnabled(!voltando);
+		botaoDesistir.setVisible(true);
 	}
 
 	private boolean podeResolver() {
@@ -500,6 +751,10 @@ final class TelaAtaqueMercante extends JPanel {
 	}
 
 	private void confirmar() {
+		if (resultadoDerrota) {
+			confirmarResultadoDerrota();
+			return;
+		}
 		if (!podeResolver()) {
 			mostrarErro("Nenhuma decisão de ataque pendente para resolver.");
 			return;
@@ -512,8 +767,17 @@ final class TelaAtaqueMercante extends JPanel {
 		enviarDecisao(opcao, "Resolver ataque: " + tituloOpcao(opcao));
 	}
 
+	private void confirmarResultadoDerrota() {
+		if (resultadoConfirmado || voltando) {
+			return;
+		}
+		resultadoConfirmado = true;
+		atualizarBotoes();
+		concluirEVoltar();
+	}
+
 	private void cancelar() {
-		if (voltando) {
+		if (resultadoDerrota || voltando) {
 			return;
 		}
 		if (opcoes.contains(Partida.OPCAO_DEIXAR_PARTIR_MERCANTE)) {
@@ -555,6 +819,9 @@ final class TelaAtaqueMercante extends JPanel {
 		}
 		if (envelope.tipo() == TipoMensagem.ESTADO_PARTIDA) {
 			atualizar(envelope.payload());
+			return;
+		}
+		if (resultadoDerrota) {
 			return;
 		}
 		if (envelope.tipo() == TipoMensagem.RESULTADO_COMANDO) {
@@ -1103,12 +1370,169 @@ final class TelaAtaqueMercante extends JPanel {
 		return operacaoConfirmada;
 	}
 
+	boolean emResultadoDerrota() {
+		return resultadoDerrota;
+	}
+
+	boolean resultadoConfirmado() {
+		return resultadoConfirmado;
+	}
+
+	String textoRelatorioDerrota() {
+		if (!resultadoDerrota) {
+			return "";
+		}
+		StringBuilder texto = new StringBuilder("Motivo: ").append(motivoDerrota);
+		for (DanoRelatorio dano : danosDerrota) {
+			texto.append("\n").append(dano.rotulo()).append(": ").append(dano.dano()).append("/")
+					.append(dano.valorInicial());
+			if (dano.destruido()) {
+				texto.append(" DESTRUÍDO");
+			} else if (dano.critico()) {
+				texto.append(" CRÍTICO");
+			}
+		}
+		for (String linha : perdasDerrota) {
+			texto.append("\n").append(linha);
+		}
+		texto.append("\nFicha: ").append(estadoFichaDerrota);
+		return texto.toString();
+	}
+
 	JButton botaoPrincipal() {
 		return botaoPrincipal;
 	}
 
 	JButton botaoDesistir() {
 		return botaoDesistir;
+	}
+
+	private final class PainelResultadoDerrota extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+
+		PainelResultadoDerrota() {
+			setOpaque(false);
+			setPreferredSize(new Dimension(760, 380));
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			super.paintComponent(g);
+			if (!resultadoDerrota) {
+				return;
+			}
+			int largura = getWidth();
+			int altura = getHeight();
+			if (largura <= 0 || altura <= 0) {
+				return;
+			}
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			try {
+				int margem = 10;
+				g2.translate(margem, margem);
+				int cardL = largura - margem * 2;
+				int cardA = altura - margem * 2;
+				EstiloComercioPorto.pintarCartaoEscuro(g2, cardL, cardA, true);
+				g2.setFont(EstiloComercioPorto.fonte(Font.BOLD, 21f));
+				g2.setColor(EstiloComercioPorto.VERMELHO_ERRO);
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, "RESULTADO DO ATAQUE — DERROTA",
+								g2.getFont(), cardL - 60), cardL / 2, 44);
+				Font fonteMotivo = EstiloComercioPorto.fonte(Font.BOLD, 15f);
+				g2.setFont(fonteMotivo);
+				g2.setColor(EstiloComercioPorto.OURO_CLARO);
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, motivoDerrota, fonteMotivo, cardL - 60),
+						cardL / 2, 74);
+				g2.setColor(EstiloComercioPorto.OURO_ESCURO);
+				g2.setStroke(new BasicStroke(1.2f));
+				g2.drawLine(28, 90, cardL - 28, 90);
+
+				int y = 116;
+				int x = 32;
+				y = desenharTituloSecao(g2, "DANOS SOFRIDOS", x, y);
+				if (danosDerrota.isEmpty()) {
+					g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 11.5f));
+					g2.setColor(EstiloComercioPorto.CREME);
+					g2.drawString("Sem danos registrados.", x + 12, y);
+					y += 20;
+				} else {
+					for (DanoRelatorio dano : danosDerrota) {
+						y = desenharLinhaDano(g2, dano, x + 12, y, cardL - 76);
+					}
+				}
+				y += 8;
+				y = desenharTituloSecao(g2, "PERDAS", x, y);
+				g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 11.5f));
+				g2.setColor(EstiloComercioPorto.CREME);
+				for (String linha : perdasDerrota) {
+					y = desenharTextoQuebrado(g2, linha, x + 12, y, cardL - 58, 17) + 3;
+				}
+				y += 8;
+				y = desenharTituloSecao(g2, "ESTADO DA FICHA", x, y);
+				g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 11.5f));
+				g2.setColor(EstiloComercioPorto.OURO_CLARO);
+				desenharTextoQuebrado(g2, estadoFichaDerrota, x + 12, y, cardL - 58, 17);
+			} finally {
+				g2.dispose();
+			}
+		}
+
+		private int desenharTituloSecao(Graphics2D g2, String titulo, int x, int y) {
+			g2.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 12f));
+			g2.setColor(EstiloComercioPorto.OURO);
+			g2.drawString(titulo, x, y);
+			return y + 21;
+		}
+
+		private int desenharLinhaDano(Graphics2D g2, DanoRelatorio dano, int x, int y, int larguraMax) {
+			g2.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 12f));
+			String texto = dano.rotulo() + ": " + dano.dano() + " / " + dano.valorInicial();
+			if (dano.impactoAtaque() > 0) {
+				texto += "  (impacto +" + dano.impactoAtaque() + ")";
+			}
+			String status = dano.destruido() ? "DESTRUÍDO" : (dano.critico() ? "CRÍTICO" : "");
+			Color cor = dano.destruido() ? EstiloComercioPorto.VERMELHO_ERRO
+					: (dano.critico() ? new Color(0xF4B04A) : EstiloComercioPorto.CREME);
+			FontMetrics fm = g2.getFontMetrics();
+			int larguraStatus = status.isBlank() ? 0 : fm.stringWidth(status) + 14;
+			g2.setColor(cor);
+			g2.drawString(EstiloComercioPorto.textoQueCabe(g2, texto, g2.getFont(),
+					Math.max(80, larguraMax - larguraStatus)), x, y);
+			if (!status.isBlank()) {
+				g2.drawString(status, x + larguraMax - fm.stringWidth(status), y);
+			}
+			return y + 21;
+		}
+
+		private int desenharTextoQuebrado(Graphics2D g2, String texto, int x, int y, int larguraMax,
+				int alturaLinha) {
+			if (texto == null || texto.isBlank()) {
+				return y;
+			}
+			FontMetrics fm = g2.getFontMetrics();
+			String[] palavras = texto.split("\\s+");
+			StringBuilder linha = new StringBuilder();
+			int linhaAtual = y;
+			for (String palavra : palavras) {
+				String tentativa = linha.length() == 0 ? palavra : linha + " " + palavra;
+				if (fm.stringWidth(tentativa) > larguraMax && linha.length() > 0) {
+					g2.drawString(linha.toString(), x, linhaAtual);
+					linhaAtual += alturaLinha;
+					linha.setLength(0);
+					linha.append(palavra);
+				} else {
+					linha.setLength(0);
+					linha.append(tentativa);
+				}
+			}
+			if (linha.length() > 0) {
+				g2.drawString(linha.toString(), x, linhaAtual);
+				linhaAtual += alturaLinha;
+			}
+			return linhaAtual;
+		}
 	}
 
 	private final class ItemOpcao extends JPanel {

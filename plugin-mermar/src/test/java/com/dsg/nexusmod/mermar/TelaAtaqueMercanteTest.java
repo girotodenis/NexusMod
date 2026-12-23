@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,6 +94,75 @@ class TelaAtaqueMercanteTest {
 		}
 		return JsonObject.builder().put("visaoPublica", publica.build())
 				.put("visaoPrivada", privada.build()).build();
+	}
+
+	private static JsonObject relatorioDerrotaJson() {
+		return JsonObject.builder()
+				.put("jogador", "J1")
+				.put("zona", "Z01")
+				.put("ficha", "FICHA-MERCADOR-01")
+				.put("nacionalidade", "INGLATERRA")
+				.put("venceu", false)
+				.put("sucesso", false)
+				.put("motivoCodigo", "EMBARCACAO_AFUNDADA")
+				.put("motivo", "Embarcação afundada")
+				.putStrings("locaisDestruidos", List.of("CASCO"))
+				.put("danos", JsonArray.of(
+						JsonObject.builder().put("local", "CASCO").put("rotulo", "Casco")
+								.put("dano", BigDecimal.valueOf(2)).put("valorInicial", BigDecimal.valueOf(2))
+								.put("impactoAtaque", BigDecimal.valueOf(1)).put("destruido", true)
+								.put("critico", false).build(),
+						JsonObject.builder().put("local", "MASTROS").put("rotulo", "Mastros")
+								.put("dano", BigDecimal.valueOf(1)).put("valorInicial", BigDecimal.valueOf(2))
+								.put("impactoAtaque", BigDecimal.valueOf(1)).put("destruido", false)
+								.put("critico", true).build(),
+						JsonObject.builder().put("local", "CANHOES").put("rotulo", "Canhões")
+								.put("dano", BigDecimal.valueOf(0)).put("valorInicial", BigDecimal.valueOf(1))
+								.put("impactoAtaque", BigDecimal.valueOf(0)).put("destruido", false)
+								.put("critico", false).build(),
+						JsonObject.builder().put("local", "CARGA").put("rotulo", "Carga")
+								.put("dano", BigDecimal.valueOf(0)).put("valorInicial", BigDecimal.valueOf(2))
+								.put("impactoAtaque", BigDecimal.valueOf(0)).put("destruido", false)
+								.put("critico", false).build(),
+						JsonObject.builder().put("local", "TRIPULACAO").put("rotulo", "Tripulação")
+								.put("dano", BigDecimal.valueOf(0)).put("valorInicial", BigDecimal.valueOf(2))
+								.put("impactoAtaque", BigDecimal.valueOf(0)).put("destruido", false)
+								.put("critico", false).build()))
+				.put("perdas", JsonObject.builder()
+						.put("cargasPerdidas", BigDecimal.valueOf(3))
+						.put("cartasCargaPerdidas", JsonArray.of(
+								JsonObject.builder().put("id", "CARTA-CARGA-01").put("mercadoria", "COMIDA")
+										.build(),
+								JsonObject.builder().put("id", "CARTA-CARGA-02").put("mercadoria", "RUM")
+										.build(),
+								JsonObject.builder().put("id", "CARTA-CARGA-03").put("mercadoria", "AGUCAR")
+										.build()))
+						.put("ouroNaoObtido", BigDecimal.valueOf(12))
+						.put("ouroRecebido", BigDecimal.ZERO)
+						.put("recompensaNacao", "INGLATERRA")
+						.put("recompensaNivel", BigDecimal.ONE)
+						.put("hostilidade", true)
+						.put("embarcacaoAfundada", true)
+						.put("capitaoMorto", false)
+						.build())
+				.put("estadoFicha", "Ficha de Mercador devolvida virada para baixo à trilha")
+				.put("fichaNaTrilha", true)
+				.build();
+	}
+
+	private static JsonObject comRelatorioDeDerrota(JsonObject payload) {
+		JsonObject privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
+		JsonObject.Builder novaPrivada = JsonObject.builder();
+		for (String chave : privada.keys()) {
+			novaPrivada.put(chave, privada.get(chave));
+		}
+		novaPrivada.put("relatorioAtaqueMercante", relatorioDerrotaJson());
+		JsonObject.Builder total = JsonObject.builder();
+		for (String chave : payload.keys()) {
+			total.put(chave, payload.get(chave));
+		}
+		total.put("visaoPrivada", novaPrivada.build());
+		return total.build();
 	}
 
 	private static JsonObject aguardarComando(List<JsonObject> enviados, Predicate<JsonObject> condicao) {
@@ -240,6 +311,51 @@ class TelaAtaqueMercanteTest {
 		tela.aoReceber(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 3,
 				payload(null, List.of(), null)));
 		assertEquals(1, voltas.size());
+	}
+
+	@Test
+	void derrotaMantemTelaComRelatorioInlineEApenasConfirmarVolta() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		List<Integer> voltas = new ArrayList<>();
+		TelaAtaqueMercante tela = new TelaAtaqueMercante(Catalogo.carregar(), enviados::add, null,
+				() -> voltas.add(1));
+		tela.iniciar(payload("MERCANTE_CARGA_2", List.of(Partida.OPCAO_PARAR), ataqueJson()));
+
+		JsonObject derrota = comRelatorioDeDerrota(payload(null, List.of(), null));
+		tela.aoReceber(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2, derrota));
+
+		assertTrue(tela.emResultadoDerrota());
+		assertTrue(voltas.isEmpty(), "derrota não fecha a tela antes de confirmar");
+		assertTrue(tela.opcoes().isEmpty(), "ações de cartas ficam indisponíveis no resultado");
+		assertEquals("CONFIRMAR", tela.textoBotaoPrincipal());
+		assertTrue(tela.botaoPrincipal().isEnabled());
+		assertFalse(tela.botaoDesistir().isEnabled());
+		assertFalse(tela.botaoDesistir().isVisible());
+		String relatorio = tela.textoRelatorioDerrota();
+		assertTrue(relatorio.contains("Embarcação afundada"), relatorio);
+		assertTrue(relatorio.contains("Casco: 2/2 DESTRUÍDO"), relatorio);
+		assertTrue(relatorio.contains("Mastros: 1/2 CRÍTICO"), relatorio);
+		assertTrue(relatorio.contains("Cargas perdidas: 3"), relatorio);
+		assertTrue(relatorio.contains("Ouro não obtido: 12"), relatorio);
+		assertTrue(relatorio.contains("Ficha de Mercador devolvida virada para baixo à trilha"), relatorio);
+		assertTrue(tela.textoFeedback().contains("Embarcação afundada"));
+
+		tela.setSize(1180, 760);
+		tela.doLayout();
+		BufferedImage imagem = new BufferedImage(1180, 760, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			tela.paint(g);
+		} finally {
+			g.dispose();
+		}
+
+		tela.botaoDesistir().doClick();
+		assertTrue(voltas.isEmpty(), "desistir fica desabilitado no relatório de derrota");
+		tela.botaoPrincipal().doClick();
+		assertTrue(tela.resultadoConfirmado());
+		assertEquals(1, voltas.size());
+		assertTrue(enviados.isEmpty(), "confirmar relatório de derrota não envia novo comando");
 	}
 
 	@Test

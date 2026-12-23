@@ -481,6 +481,7 @@ public final class Partida {
 	private BiConsumer<String, List<Integer>> continuacaoDecisao;
 	private Consumer<String> validadorDecisao;
 	private AtaqueMercante ataqueMercante;
+	private final Map<String, JsonObject> relatoriosAtaqueMercante = new LinkedHashMap<>();
 	private Rodada rodadaAtual;
 	private Turno turnoAtual;
 	private AcaoPorto acaoPortoAtual;
@@ -1451,6 +1452,7 @@ public final class Partida {
 					if (OPCAO_ATACAR_MERCANTE.equals(opcao)) {
 						iniciarAtaqueMercante(jogadorId, zonaId, ficha, nacionalidade);
 					} else {
+						relatoriosAtaqueMercante.remove(jogadorId);
 						registrarEventoPublico(jogadorId, "MERCANTE",
 								"Mercador " + ficha.id() + " deixado partir em " + zonaId);
 						registrarMensagemPrivada(jogadorId,
@@ -1550,6 +1552,7 @@ public final class Partida {
 		AtaqueMercante ataque = new AtaqueMercante(jogadorId, zonaId, ficha, nacionalidade, cartas, teste, sucessos,
 				falhas);
 		ataqueMercante = ataque;
+		relatoriosAtaqueMercante.remove(jogadorId);
 		registrarEventoPublico(jogadorId, "ATAQUE_MERCANTE",
 				"Ataque mercante em " + zonaId + " (" + nacionalidade.name() + "); ficha " + ficha.id()
 						+ " na trilha; " + (excecaoDataProibida
@@ -1778,6 +1781,7 @@ public final class Partida {
 		boolean sucesso = !mercadorEscapou && locaisDestruidos.isEmpty();
 		int ouroRecebido = 0;
 		List<Carga> cargasMantidas = new ArrayList<>();
+		List<Carta> cargasPerdidas = new ArrayList<>();
 		int cargasDescartadas = 0;
 		if (sucesso) {
 			ouroRecebido = ouroSaque;
@@ -1795,6 +1799,7 @@ public final class Partida {
 					cargasMantidas.add(new Carga(carta.id(), mercadoriaDaCargaId(carta.id())));
 				} else {
 					cargasDescartadas++;
+					cargasPerdidas.add(carta);
 					preparacao.descartarCartaCarga(carta);
 				}
 			}
@@ -1806,6 +1811,7 @@ public final class Partida {
 		} else {
 			for (Carta carta : ataque.cartas) {
 				cargasDescartadas++;
+				cargasPerdidas.add(carta);
 				preparacao.descartarCartaCarga(carta);
 			}
 		}
@@ -1853,7 +1859,122 @@ public final class Partida {
 		}
 		privado.append("; cartas restantes: ").append(cargasRestantes);
 		registrarMensagemPrivada(jogadorId, privado.toString());
+		if (sucesso) {
+			relatoriosAtaqueMercante.remove(jogadorId);
+		} else {
+			relatoriosAtaqueMercante.put(jogadorId, relatorioAtaqueMercanteJson(jogadorId, ataque, navio,
+					impactos, fuga, manobrabilidade, ouroSaque, ouroRecebido, locaisDestruidos, cargasPerdidas,
+					detalhe.toString()));
+		}
 		versao++;
+	}
+
+	private static List<LocalImpacto> ordemDanosAtaque() {
+		return List.of(LocalImpacto.CASCO, LocalImpacto.MASTROS, LocalImpacto.CANHOES, LocalImpacto.CARGA,
+				LocalImpacto.TRIPULACAO);
+	}
+
+	private static String rotuloLocalImpacto(LocalImpacto local) {
+		return switch (local) {
+		case CASCO -> "Casco";
+		case MASTROS -> "Mastros";
+		case CANHOES -> "Canhões";
+		case CARGA -> "Carga";
+		case TRIPULACAO -> "Tripulação";
+		};
+	}
+
+	private static String fraseLocalDestruido(String local) {
+		try {
+			return switch (LocalImpacto.valueOf(local)) {
+			case CASCO -> "Casco destruído";
+			case MASTROS -> "Mastros destruídos";
+			case CANHOES -> "Canhões destruídos";
+			case CARGA -> "Carga destruída";
+			case TRIPULACAO -> "Tripulação destruída";
+			};
+		} catch (IllegalArgumentException e) {
+			return local + " destruído";
+		}
+	}
+
+	private JsonObject relatorioAtaqueMercanteJson(String jogadorId, AtaqueMercante ataque, Navio navio,
+			Map<LocalImpacto, Integer> impactos, int fuga, int manobrabilidade, int ouroSaque, int ouroRecebido,
+			List<String> locaisDestruidos, List<Carta> cargasPerdidas, String detalhe) {
+		boolean cascoDestruido = locaisDestruidos.contains(LocalImpacto.CASCO.name());
+		boolean mercadorEscapou = fuga >= manobrabilidade;
+		List<String> frasesDestruidas = new ArrayList<>();
+		for (String local : locaisDestruidos) {
+			frasesDestruidas.add(fraseLocalDestruido(local));
+		}
+		String motivoCodigo;
+		String motivo;
+		if (cascoDestruido) {
+			motivoCodigo = "EMBARCACAO_AFUNDADA";
+			motivo = "Embarcação afundada";
+		} else if (!frasesDestruidas.isEmpty()) {
+			motivoCodigo = "LOCAL_DESTRUIDO";
+			motivo = "Ataque falhou: " + String.join(", ", frasesDestruidas);
+		} else {
+			motivoCodigo = mercadorEscapou ? "MERCADOR_ESCAPOU" : "ATAQUE_SEM_SAQUE";
+			motivo = mercadorEscapou ? "Mercador escapou" : "Ataque mercante sem saque";
+		}
+		List<JsonValue> danosJson = new ArrayList<>();
+		for (LocalImpacto local : ordemDanosAtaque()) {
+			int valorInicial = navio == null ? 0 : navio.valorInicial(local);
+			int danoFinal = danoDe(jogadorId, local);
+			boolean destruido = locaisDestruidos.contains(local.name());
+			boolean critico = !destruido && valorInicial > 0 && danoFinal > 0
+					&& danoFinal >= valorInicial - 1;
+			danosJson.add(JsonObject.builder()
+					.put("local", local.name())
+					.put("rotulo", rotuloLocalImpacto(local))
+					.put("dano", BigDecimal.valueOf(danoFinal))
+					.put("valorInicial", BigDecimal.valueOf(valorInicial))
+					.put("impactoAtaque", BigDecimal.valueOf(impactos.getOrDefault(local, 0)))
+					.put("destruido", destruido)
+					.put("critico", critico)
+					.build());
+		}
+		List<JsonValue> cargasPerdidasJson = new ArrayList<>();
+		for (Carta carta : cargasPerdidas) {
+			cargasPerdidasJson.add(JsonObject.builder()
+					.put("id", carta.id())
+					.put("mercadoria", mercadoriaDaCargaId(carta.id()))
+					.build());
+		}
+		int recompensaNivel = tabuleiro == null ? 0
+				: tabuleiro.recompensa(jogadorId, ataque.nacionalidade);
+		JsonObject perdas = JsonObject.builder()
+				.put("cargasPerdidas", BigDecimal.valueOf(cargasPerdidas.size()))
+				.put("cartasCargaPerdidas", JsonArray.of(cargasPerdidasJson.toArray(JsonValue[]::new)))
+				.put("ouroNaoObtido", BigDecimal.valueOf(ouroSaque))
+				.put("ouroRecebido", BigDecimal.valueOf(ouroRecebido))
+				.put("recompensaNacao", ataque.nacionalidade.name())
+				.put("recompensaNivel", BigDecimal.valueOf(recompensaNivel))
+				.put("hostilidade", recompensaNivel > 0)
+				.put("embarcacaoAfundada", cascoDestruido)
+				.put("capitaoMorto", capitaesMortos.contains(jogadorId))
+				.build();
+		String estadoFicha = "Ficha de Mercador devolvida virada para baixo à trilha";
+		return JsonObject.builder()
+				.put("jogador", jogadorId)
+				.put("zona", ataque.zonaId)
+				.put("ficha", ataque.ficha.id())
+				.put("nacionalidade", ataque.nacionalidade.name())
+				.put("venceu", false)
+				.put("sucesso", false)
+				.put("motivoCodigo", motivoCodigo)
+				.put("motivo", motivo)
+				.put("fuga", BigDecimal.valueOf(fuga))
+				.put("manobrabilidade", BigDecimal.valueOf(manobrabilidade))
+				.putStrings("locaisDestruidos", locaisDestruidos)
+				.put("danos", JsonArray.of(danosJson.toArray(JsonValue[]::new)))
+				.put("perdas", perdas)
+				.put("estadoFicha", estadoFicha)
+				.put("fichaNaTrilha", true)
+				.put("detalhe", detalhe)
+				.build();
 	}
 
 	private ResultadoAcao executarAcaoPorto(String jogadorId, long sequencia, JsonObject comando) {
@@ -4885,6 +5006,10 @@ public final class Partida {
 		}
 		if (ataqueMercante != null && ataqueMercante.jogadorId.equals(jogadorId)) {
 			builder.put("ataqueMercante", ataqueMercanteJson());
+		}
+		JsonObject relatorioAtaque = relatoriosAtaqueMercante.get(jogadorId);
+		if (relatorioAtaque != null) {
+			builder.put("relatorioAtaqueMercante", relatorioAtaque);
 		}
 		if (acaoPortoAtual != null && acaoPortoAtual.jogadorId().equals(jogadorId)) {
 			builder.put("porto", acaoPortoPrivadoJson());
