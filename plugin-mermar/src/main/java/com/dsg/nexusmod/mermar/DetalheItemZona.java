@@ -250,7 +250,11 @@ final class DetalheItemZona {
 	private static Detalhe mercador(ItensZona.Item item, Catalogo catalogo) {
 		List<String> linhas = new ArrayList<>();
 		linhas.add("Tipo: Ficha de mercador");
-		linhas.add("Estado: " + (item.oculto() ? "Virada para baixo (oculta)" : "Presente na zona"));
+		linhas.add("Estado: " + (item.oculto() ? "Virada para baixo (oculta)" : "Revelada na zona"));
+		String nacionalidade = item.dados().getString("nacionalidade").orElse("");
+		if (!nacionalidade.isBlank()) {
+			linhas.add("Nacionalidade: " + rotuloNacionalidade(nacionalidade));
+		}
 		linhas.add("Zona: " + nomeZona(catalogo, item.zona()));
 		if (item.dados().getBoolean("placeholder").orElse(false)) {
 			linhas.add(item.dados().getBoolean("provisoriaAplicavel").orElse(false)

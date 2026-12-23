@@ -416,8 +416,9 @@ duplicar a família.
   pendente (`fluxoMercadorPendente`). A
   nacionalidade da zona é derivada do porto da zona (`Tabuleiro.nacaoDaZona`)
   e pode ser ajustada por `definirNacaoZona`/`definirNacaoPorto`; a regra
-  oficial de nacionalidade por zona continua pendente. Deixar partir mantém a
-  ficha na trilha sem recompensa. Atacar recebe imediatamente a recompensa da
+  oficial de nacionalidade por zona continua pendente. Deixar partir devolve a
+  ficha à zona, revelada para todos os jogadores, sem recompensa. Atacar recebe
+  imediatamente a recompensa da
   nação (trilha limitada a 5), revela três cartas de carga e testa Navegação
   (cada sucesso é gasto um por vez em adicionar, descartar ou trocar uma
   carta; a decisão pode parar antes de gastar todos). Armas especiais
@@ -437,9 +438,11 @@ duplicar a família.
   olhar (`Aleatoriedade`) e recolocadas uma por zona vazia. A oitava ficha
   colocada no meio da rodada não dispara reposição imediata. A visão pública
   informa `fichasNaTrilhaMercadores` e `mercadoresNaTrilha` (ficha revelada);
-  a posição das fichas em zonas continua virada para baixo. Ao ir para a
-  trilha, a ficha é exposta com a nacionalidade revelada no encontro (inclusive
-  a revelação provisória pela zona) e mantém o selo `placeholder`.
+  fichas não encontradas permanecem viradas para baixo nas zonas. Ao atacar, a
+  ficha vai para a trilha exposta com a nacionalidade revelada no encontro
+  (inclusive a revelação provisória pela zona) e mantém o selo `placeholder`;
+  ao deixar partir, permanece na zona com `revelada=true` e
+  `viradaParaBaixo=false`.
 - **Recompensas e prêmios:** trilhas públicas por nação com máximo 5
   (`LIMITE_RECOMPENSA_POR_NACAO`); ao chegar a zero a recompensa é retirada.
   Um jogador com ao menos uma recompensa é considerado pirata. Ações hostis

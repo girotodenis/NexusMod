@@ -12,7 +12,7 @@ Como capitão, quero gastar uma ação para tentar encontrar jogador, NPC ou mer
 ### UC-09.2 — Resolver ataque mercante
 Como capitão, quero decidir atacar um mercante encontrado e resolver o saque.
 
-**Aceite:** revelar a nacionalidade da ficha e oferecer escolha válida entre ela e a nacionalidade da zona conforme o manual; permitir deixar o mercante partir, removendo a ficha conforme a regra. Ao atacar, aplicar recompensa e validar que nenhum local está destruído. Revelar três cargas, testar navegação, permitir gastar sucessos para comprar, descartar ou trocar cartas e usar armas especiais permitidas. Resolver danos e fuga; se tiver sucesso, atribuir ouro e cargas conforme capacidade e glória a partir de 12 ouros.
+**Aceite:** revelar a nacionalidade da ficha e oferecer escolha válida entre ela e a nacionalidade da zona conforme o manual; permitir deixar o mercante partir, mantendo a ficha revelada na zona para todos os jogadores. Ao atacar, remover a ficha para a trilha, aplicar recompensa e validar que nenhum local está destruído. Revelar três cargas, testar navegação, permitir gastar sucessos para comprar, descartar ou trocar cartas e usar armas especiais permitidas. Resolver danos e fuga; se tiver sucesso, atribuir ouro e cargas conforme capacidade e glória a partir de 12 ouros.
 
 ### UC-09.3 — Recompensas e prêmios
 Como jogador, quero que minha condição de procurado e seus efeitos sejam calculados automaticamente.

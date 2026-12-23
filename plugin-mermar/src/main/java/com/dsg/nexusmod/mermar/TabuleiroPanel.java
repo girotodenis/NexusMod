@@ -862,23 +862,34 @@ public class TabuleiroPanel extends JPanel {
 		}
 	}
 
+	private record PortoMapa(double px, double py, double raio) {
+	}
+
+	private PortoMapa posicaoPorto(PortoRender porto, AreaImagem imagem, double base) {
+		int indiceZona = indiceDaZona(porto.zona());
+		ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
+		LayoutZona layout = posicaoZona(zonaRender, indiceZona);
+		if (layout == null) {
+			layout = localizarPortoPorId(porto.id());
+		}
+		if (layout == null) {
+			return null;
+		}
+		double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
+		return new PortoMapa(imagem.px(alvo[0]), imagem.py(alvo[1]), Math.max(12, base * 0.028) * 1.3);
+	}
+
 	private void desenharPortos(Graphics2D g2, AreaImagem imagem, double base) {
 		Font fontePorto = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, (int) Math.round(base * 0.014)));
 		Font fonteDetalhe = new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(7, (int) Math.round(base * 0.012)));
 		for (PortoRender porto : portosRender) {
-			int indiceZona = indiceDaZona(porto.zona());
-			ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
-			LayoutZona layout = posicaoZona(zonaRender, indiceZona);
-			if (layout == null) {
-				layout = localizarPortoPorId(porto.id());
-			}
-			if (layout == null) {
+			PortoMapa posicao = posicaoPorto(porto, imagem, base);
+			if (posicao == null) {
 				continue;
 			}
-			double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
-			double px = imagem.px(alvo[0]);
-			double py = imagem.py(alvo[1]);
-			double r = Math.max(12, base * 0.028) * 1.3;
+			double px = posicao.px();
+			double py = posicao.py();
+			double r = posicao.raio();
 			BufferedImage medalhao = ArtesMermar.porto(porto.nacionalidade());
 			if (medalhao != null) {
 				desenharImagemQuadrado(g2, medalhao, px, py, (int) Math.round(r * 2));
@@ -1267,6 +1278,19 @@ public class TabuleiroPanel extends JPanel {
 		return new double[] { imagem.px(layout.x()), imagem.py(layout.y()) };
 	}
 
+	private PortoRender portoNoPonto(int x, int y, int largura, int altura) {
+		AreaImagem imagem = areaImagem(largura, altura);
+		double base = Math.min(largura, altura);
+		for (PortoRender porto : portosRender) {
+			PortoMapa posicao = posicaoPorto(porto, imagem, base);
+			if (posicao != null && Math.abs(x - posicao.px()) <= posicao.raio()
+					&& Math.abs(y - posicao.py()) <= posicao.raio()) {
+				return porto;
+			}
+		}
+		return null;
+	}
+
 	private ZonaRender zonaNoPonto(int x, int y, int largura, int altura) {
 		AreaImagem imagem = areaImagem(largura, altura);
 		double base = Math.min(largura, altura);
@@ -1345,6 +1369,15 @@ public class TabuleiroPanel extends JPanel {
 			repaint();
 			return;
 		}
+		PortoRender porto = portoNoPonto(e.getX(), e.getY(), largura, altura);
+		if (porto != null) {
+			int indiceZona = indiceDaZona(porto.zona());
+			if (indiceZona >= 0) {
+				abrirMenuZona(zonasRender.get(indiceZona));
+				repaint();
+				return;
+			}
+		}
 		NpcTela npc = npcNoPonto(e.getX(), e.getY(), largura, altura);
 		if (npc != null) {
 			int indiceZona = indiceDaZona(npc.npc().zona());
@@ -1397,6 +1430,7 @@ public class TabuleiroPanel extends JPanel {
 			return;
 		}
 		boolean sobre = (meu != null && sobreNavio(meu, e.getX(), e.getY()))
+				|| portoNoPonto(e.getX(), e.getY(), largura, altura) != null
 				|| npcNoPonto(e.getX(), e.getY(), largura, altura) != null
 				|| zonaNoPonto(e.getX(), e.getY(), largura, altura) != null;
 		setCursor(sobre ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());

@@ -16,7 +16,8 @@ recompensas por nação e prêmios.
      contra mercador segue o fluxo abaixo.
 2. `AtaqueMercante`:
    - revelar ficha (nacionalidade); alternativa de nacionalidade entre ficha e
-     zona, se válida; decidir atacar ou deixar partir (ficha vai à trilha);
+     zona, se válida; decidir atacar ou deixar partir (ao deixar partir, a
+     ficha permanece revelada na zona; ao atacar, vai à trilha);
    - ataque gera recompensa da nação; bloqueado se algum local do atacante
      estiver destruído;
    - revelar 3 cartas de carga; teste de navegação (cada sucesso: adicionar,

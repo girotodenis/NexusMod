@@ -130,7 +130,10 @@ final class ItensZona {
 				continue;
 			}
 			boolean oculto = mercador.getBoolean("viradaParaBaixo").orElse(true);
-			String subtitulo = oculto ? "Virada para baixo · oculta" : "Presente na zona";
+			String nacionalidade = mercador.getString("nacionalidade").orElse("");
+			String subtitulo = oculto ? "Virada para baixo · oculta"
+					: (nacionalidade.isBlank() ? "Presente na zona"
+							: "Presente na zona · " + rotuloNacao(nacionalidade));
 			JsonObject dados = copiar(mercador).put("zona", zonaId).build();
 			itens.add(new Item(Tipo.MERCADOR, "mercador:" + zonaId, "Ficha de mercador", subtitulo, zonaId,
 					oculto, true, 2, dados));

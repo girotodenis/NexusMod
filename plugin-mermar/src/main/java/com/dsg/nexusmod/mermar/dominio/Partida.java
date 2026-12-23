@@ -1863,10 +1863,11 @@ public final class Partida {
 						iniciarAtaqueMercante(jogadorId, zonaId, ficha, nacionalidade);
 					} else {
 						relatoriosAtaqueMercante.remove(jogadorId);
-						registrarEventoPublico(jogadorId, "MERCANTE",
-								"Mercador " + ficha.id() + " deixado partir em " + zonaId);
-						registrarMensagemPrivada(jogadorId,
-								"Mercador " + ficha.id() + " deixado partir; ficha na trilha de mercadores");
+						tabuleiro.devolverMercadorRevelado(zonaId, ficha, nacionalidade);
+						String detalhe = "Mercador " + ficha.id() + " deixado partir em " + zonaId
+								+ "; ficha revelada permanece na zona";
+						registrarEventoPublico(jogadorId, "MERCANTE", detalhe);
+						registrarMensagemPrivada(jogadorId, detalhe);
 					}
 				}, opcao -> {
 					if (OPCAO_ATACAR_MERCANTE.equals(opcao)) {

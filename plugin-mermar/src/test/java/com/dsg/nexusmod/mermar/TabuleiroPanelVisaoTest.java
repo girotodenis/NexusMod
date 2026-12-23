@@ -337,6 +337,41 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
+	void cliqueNoPortoAbreMenuDaZonaDoPorto() {
+		JsonObject zona = JsonObject.builder()
+				.put("id", "Z01")
+				.put("nome", "Nassau")
+				.put("x", java.math.BigDecimal.valueOf(180))
+				.put("y", java.math.BigDecimal.valueOf(180))
+				.put("portoX", java.math.BigDecimal.valueOf(900))
+				.put("portoY", java.math.BigDecimal.valueOf(800))
+				.put("transparencia", java.math.BigDecimal.valueOf(0.75))
+				.put("possuiPorto", true)
+				.put("placeholder", false)
+				.putStrings("adjacentes", List.of())
+				.build();
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("zonas", JsonArray.of(zona))
+				.put("portos", JsonArray.of(portoPublico("P01", "Z01", "INGLATERRA")))
+				.put("navios", JsonArray.of())
+				.build();
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+
+		int px = (int) Math.round(900 * 900.0 / 1024.0);
+		int py = (int) Math.round(-150 + 800 * 900.0 / 1024.0);
+		panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0,
+				px, py, 1, false, MouseEvent.BUTTON1));
+
+		assertTrue(panel.menuZona().isAberto(), "clique no porto deve abrir o menu flutuante da zona");
+		assertEquals("Z01", panel.menuZona().zonaId());
+		panel.liberarRecursos();
+	}
+
+	@Test
 	void cliqueNoNpcAbreMenuDaZona() {
 		JsonObject visao = JsonObject.builder()
 				.put("mapaPlaceholder", false)

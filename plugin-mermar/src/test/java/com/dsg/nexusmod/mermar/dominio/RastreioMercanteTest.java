@@ -59,6 +59,16 @@ class RastreioMercanteTest {
 						.build()));
 	}
 
+	private static JsonObject mercadorPublicoDaZona(JsonObject publica, String zonaId) {
+		JsonObject mesa = publica.getObject("tabuleiro").orElse(publica);
+		for (JsonValue valor : mesa.getArray("mercadoresPorZona").orElseThrow().values()) {
+			if (valor instanceof JsonObject mercador && zonaId.equals(mercador.getString("zona").orElse(""))) {
+				return mercador;
+			}
+		}
+		throw new AssertionError("mercador ausente na visão pública da zona " + zonaId);
+	}
+
 	private static Dado dadoRastreioSucessoNavegacaoSemSucessos() {
 		return Dado.comResultadosFixos(FaceDado.SUCESSO_1, FaceDado.SUCESSO_1,
 				FaceDado.UM, FaceDado.DOIS, FaceDado.TRES);
@@ -169,8 +179,21 @@ class RastreioMercanteTest {
 		assertNull(partida.decisaoPendente());
 		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));
 		assertEquals(0, partida.tabuleiro().recompensa("J1", Nacao.FRANCA));
-		assertEquals(1, partida.tabuleiro().fichasNaTrilhaMercadores(),
-				"ficha segue para a trilha em qualquer decisão");
+		assertEquals(0, partida.tabuleiro().fichasNaTrilhaMercadores(),
+				"ao desistir, a ficha não vai para a trilha de mercadores");
+		assertNotNull(partida.tabuleiro().mercadorDaZona("Z01"),
+				"ao desistir, a ficha permanece na zona do encontro");
+		for (String jogador : List.of("J1", "J2")) {
+			JsonObject publicaApos = partida.visaoPublicaPara(jogador).paraJson();
+			assertEquals(0, publicaApos.getNumber("fichasNaTrilhaMercadores").orElseThrow().intValue());
+			JsonObject mercador = mercadorPublicoDaZona(publicaApos, "Z01");
+			assertTrue(mercador.getBoolean("presente").orElse(false));
+			assertTrue(mercador.getBoolean("revelada").orElse(false));
+			assertFalse(mercador.getBoolean("viradaParaBaixo").orElse(true));
+			assertEquals("FICHA-MERCADOR-01", mercador.getString("id").orElse(""));
+			assertEquals("FRANCA", mercador.getString("nacionalidade").orElse(""),
+					"ficha revelada na zona mostra a nacionalidade a todos os jogadores");
+		}
 
 		Partida unica = FixtureFase09.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
 		unica.registrarMovimento("J1", "Z01", "");

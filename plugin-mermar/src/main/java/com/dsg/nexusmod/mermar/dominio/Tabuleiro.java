@@ -51,6 +51,7 @@ public final class Tabuleiro {
 	private final Map<String, Porto> portoPorId;
 	private final Map<String, Porto> portoPorZona;
 	private final Map<String, Ficha> mercadorPorZona;
+	private final Map<String, Nacao> mercadoresReveladosPorZona = new LinkedHashMap<>();
 	private final Map<String, Nacao> nacaoPorZona = new LinkedHashMap<>();
 	private final List<MercadorTrilha> mercadoresNaTrilha = new ArrayList<>();
 	private final Aleatoriedade aleatoriedade;
@@ -378,14 +379,21 @@ public final class Tabuleiro {
 		for (ZonaMaritima zona : zonas) {
 			Ficha ficha = mercadorPorZona.get(zona.id());
 			boolean mercadorPlaceholder = ficha == null || ficha.placeholder() || !ficha.nacionalidadeConhecida();
-			mercadoresJson.add(JsonObject.builder()
+			Nacao nacionalidadeRevelada = mercadoresReveladosPorZona.get(zona.id());
+			boolean revelado = ficha != null && nacionalidadeRevelada != null;
+			JsonObject.Builder mercadorJson = JsonObject.builder()
 					.put("zona", zona.id())
 					.put("presente", ficha != null)
-					.put("viradaParaBaixo", true)
+					.put("viradaParaBaixo", !revelado)
+					.put("revelada", revelado)
 					.put("placeholder", mercadorPlaceholder)
 					.put("provisoriaAplicavel",
-							FichaMercador.efeitoProvisorioAplicavel(ficha, nacaoDaZona(zona.id())))
-					.build());
+							FichaMercador.efeitoProvisorioAplicavel(ficha, nacaoDaZona(zona.id())));
+			if (revelado) {
+				mercadorJson.put("id", ficha.id())
+						.put("nacionalidade", nacionalidadeRevelada.name());
+			}
+			mercadoresJson.add(mercadorJson.build());
 		}
 		List<JsonValue> mercadoresNaTrilhaJson = new ArrayList<>(mercadoresNaTrilha.size());
 		for (MercadorTrilha entrada : mercadoresNaTrilha) {
@@ -676,11 +684,34 @@ public final class Tabuleiro {
 	public synchronized Ficha removerMercador(String zonaId) {
 		Ficha ficha = zonaId == null ? null : mercadorPorZona.remove(zonaId);
 		if (ficha != null) {
+			mercadoresReveladosPorZona.remove(zonaId);
 			Nacao nacionalidade = FichaMercador.nacionalidadeRevelada(ficha, nacaoDaZona(zonaId))
 					.orElse(ficha.nacionalidade());
 			mercadoresNaTrilha.add(new MercadorTrilha(ficha, nacionalidade));
 		}
 		return ficha;
+	}
+
+	/**
+	 * Devolve à zona uma ficha de mercador cujo ataque foi recusado, mantendo-a
+	 * revelada com a nacionalidade conhecida no encontro.
+	 */
+	public synchronized void devolverMercadorRevelado(String zonaId, Ficha ficha, Nacao nacionalidade) {
+		ZonaMaritima zona = zonaId == null ? null : zonaPorId.get(zonaId);
+		if (zona == null || ficha == null) {
+			throw new RegraJogoException(RegraJogoException.COMANDO_INVALIDO,
+					"Zona inválida ao devolver mercador: " + zonaId);
+		}
+		mercadorPorZona.put(zonaId, ficha);
+		mercadoresNaTrilha.removeIf(entrada -> entrada.ficha().id().equals(ficha.id()));
+		Nacao revelada = nacionalidade == null || nacionalidade == Nacao.DESCONHECIDA
+				? FichaMercador.nacionalidadeRevelada(ficha, nacaoDaZona(zonaId)).orElse(Nacao.DESCONHECIDA)
+				: nacionalidade;
+		if (revelada == Nacao.DESCONHECIDA) {
+			mercadoresReveladosPorZona.remove(zonaId);
+		} else {
+			mercadoresReveladosPorZona.put(zonaId, revelada);
+		}
 	}
 
 	public synchronized int fichasNaTrilhaMercadores() {
@@ -711,6 +742,7 @@ public final class Tabuleiro {
 		int recolocadas = Math.min(fichas.size(), zonasVazias.size());
 		for (int i = 0; i < recolocadas; i++) {
 			mercadorPorZona.put(zonasVazias.get(i), fichas.get(i).ficha());
+			mercadoresReveladosPorZona.remove(zonasVazias.get(i));
 		}
 		for (int i = recolocadas; i < fichas.size(); i++) {
 			mercadoresNaTrilha.add(fichas.get(i));

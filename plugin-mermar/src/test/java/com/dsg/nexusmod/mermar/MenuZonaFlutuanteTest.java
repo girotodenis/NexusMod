@@ -392,6 +392,30 @@ class MenuZonaFlutuanteTest {
 	}
 
 	@Test
+	void mercadorReveladoNaZonaMostraNacionalidadeNoDetalhe() {
+		JsonObject visao = JsonObject.builder()
+				.put("zonas", JsonArray.of(zonaJson()))
+				.put("mercadoresPorZona", JsonArray.of(JsonObject.builder()
+						.put("zona", "Z01")
+						.put("presente", true)
+						.put("viradaParaBaixo", false)
+						.put("revelada", true)
+						.put("id", "FICHA-MERCADOR-01")
+						.put("nacionalidade", "FRANCA")
+						.put("placeholder", true)
+						.put("provisoriaAplicavel", true)
+						.build()))
+				.build();
+		ItensZona.Item mercador = ItensZona.coletar(visao, "Z01", Map.of(), Catalogo.carregar()).stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.MERCADOR).findFirst().orElseThrow();
+		assertFalse(mercador.oculto());
+		assertEquals("Presente na zona · França", mercador.subtitulo());
+		String texto = DetalheItemZona.construir(mercador, Catalogo.carregar()).textoConteudo();
+		assertTrue(texto.contains("Revelada na zona"));
+		assertTrue(texto.contains("Nacionalidade: França"));
+	}
+
+	@Test
 	void cartasOcultasMostramApenasEstadoVirado() {
 		JsonObject visao = JsonObject.builder()
 				.put("zonas", JsonArray.of(zonaJson()))

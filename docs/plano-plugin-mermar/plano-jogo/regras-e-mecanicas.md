@@ -265,7 +265,7 @@ No sucesso contra jogador ou NPC, inicia-se o fluxo de combate. No sucesso contr
 
 1. Remover e revelar a ficha para conhecer sua nacionalidade.
 2. Oferecer a escolha de nacionalidade prevista entre a ficha e a zona, se houver alternativa válida.
-3. O jogador decide se ataca ou deixa o mercador partir. Em qualquer caso, a ficha encontrada segue para a trilha de mercadores.
+3. O jogador decide se ataca ou deixa o mercador partir. Ao deixar partir, a ficha encontrada permanece na zona e fica revelada para todos os jogadores. Ao atacar, a ficha encontrada segue para a trilha de mercadores.
 4. Ao optar pelo ataque, receber imediatamente a recompensa da nação afetada.
 5. Um ataque mercante não pode ser realizado se algum local de impacto do navio atacante estiver destruído.
 
