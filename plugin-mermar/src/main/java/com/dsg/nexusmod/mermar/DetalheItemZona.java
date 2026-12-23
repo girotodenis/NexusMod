@@ -10,6 +10,7 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
@@ -20,7 +21,7 @@ import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 final class DetalheItemZona {
 
 	enum Imagem {
-		NENHUMA, RETRATO, ARTE, CARTA_VIRADA, TOKEN_VIRADO
+		NENHUMA, RETRATO, ARTE, CARTA_VIRADA, TOKEN_VIRADO, TOKEN
 	}
 
 	record Secao(String titulo, List<String> linhas) {
@@ -241,6 +242,15 @@ final class DetalheItemZona {
 		}
 		adicionarAtributosCartaJson(dados, atributos);
 		secoes.add(new Secao("Atributos", atributos));
+
+		if (item.tipo() == ItensZona.Tipo.MODIFICACAO) {
+			TipoModificacao tipoModificacao = ItensZona.tipoModificacao(dados, catalogo);
+			BufferedImage token = tipoModificacao == null ? null
+					: ArtesMermar.tokenModificacao(tipoModificacao);
+			if (token != null) {
+				return new Detalhe(tipoRotulo, item.titulo(), item.subtitulo(), Imagem.TOKEN, token, secoes);
+			}
+		}
 
 		String chaveArte = dadosCarta == null ? "evento" : dadosCarta.arte();
 		return new Detalhe(tipoRotulo, item.titulo(), item.subtitulo(), Imagem.ARTE,

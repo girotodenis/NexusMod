@@ -11,6 +11,7 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
@@ -215,15 +216,49 @@ final class ItensZona {
 		} else {
 			titulo = idCarta.isBlank() ? "Carta de modificação" : idCarta;
 		}
-		JsonObject dados = copiar(modificacao)
+		TipoModificacao tipoModificacao = tipoModificacao(modificacao, catalogo);
+		JsonObject.Builder dadosBuilder = copiar(modificacao)
 				.put("portoId", portoId)
 				.put("portoNome", portoNome)
 				.put("zona", zonaId)
 				.put("revelada", revelada)
-				.put("oculta", oculta)
-				.build();
+				.put("oculta", oculta);
+		if (tipoModificacao != null) {
+			dadosBuilder.put("modificacao", tipoModificacao.name());
+		}
+		JsonObject dados = dadosBuilder.build();
 		itens.add(new Item(Tipo.MODIFICACAO, "modificacao:" + portoId, titulo,
 				"Carta de modificação · " + portoNome, zonaId, oculta, true, 2, dados));
+	}
+
+	static TipoModificacao tipoModificacao(JsonObject dados, Catalogo catalogo) {
+		if (dados == null || dados.isEmpty()) {
+			return null;
+		}
+		String nome = dados.getString("modificacao").orElse("").trim();
+		if (!nome.isBlank()) {
+			try {
+				return TipoModificacao.valueOf(nome.toUpperCase(Locale.ROOT));
+			} catch (IllegalArgumentException ignorado) {
+				// Tenta resolver pelo catálogo ou pelo rótulo.
+			}
+		}
+		String id = dados.getString("id").orElse("").trim();
+		if (catalogo != null && !id.isBlank()) {
+			Optional<TipoModificacao> doCatalogo = catalogo.tipoModificacaoDaCarta(id);
+			if (doCatalogo.isPresent()) {
+				return doCatalogo.get();
+			}
+		}
+		String rotulo = dados.getString("rotulo").orElse("").trim();
+		if (!rotulo.isBlank()) {
+			for (TipoModificacao tipo : TipoModificacao.values()) {
+				if (tipo.rotulo().equalsIgnoreCase(rotulo)) {
+					return tipo;
+				}
+			}
+		}
+		return null;
 	}
 
 	private static void coletarMissoes(JsonObject visaoPublica, JsonObject mesa, String zonaId, Catalogo catalogo,

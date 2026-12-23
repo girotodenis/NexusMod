@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 
 class MenuZonaFlutuanteTest {
 
@@ -63,6 +66,7 @@ class MenuZonaFlutuanteTest {
 						.put("id", "CARTA-MOD-01")
 						.put("tipo", "MODIFICACAO")
 						.put("texto", "Modificação de teste")
+						.put("modificacao", "CASCO_REFORCADO")
 						.put("rotulo", "Casco reforçado")
 						.put("efeito", "+1 no valor do navio")
 						.put("placeholder", false)
@@ -432,8 +436,29 @@ class MenuZonaFlutuanteTest {
 		ItensZona.Item modificacao = ItensZona.coletar(visao, "Z01", Map.of(), Catalogo.carregar()).stream()
 				.filter(item -> item.tipo() == ItensZona.Tipo.MODIFICACAO).findFirst().orElseThrow();
 		assertTrue(modificacao.oculto());
-		String texto = DetalheItemZona.construir(modificacao, Catalogo.carregar()).textoConteudo();
+		assertNull(MenuZonaFlutuante.tokenModificacao(modificacao, Catalogo.carregar()));
+		DetalheItemZona.Detalhe detalhe = DetalheItemZona.construir(modificacao, Catalogo.carregar());
+		assertEquals(DetalheItemZona.Imagem.CARTA_VIRADA, detalhe.imagemTipo());
+		String texto = detalhe.textoConteudo();
 		assertTrue(texto.contains("conteúdo oculto"));
+	}
+
+	@Test
+	void modificacaoReveladaUsaTokenDeCargaNoMenuEDetalhe() {
+		Catalogo catalogo = Catalogo.carregar();
+		List<ItensZona.Item> itens = ItensZona.coletar(visaoPublica(), "Z01", Map.of(), catalogo);
+		ItensZona.Item modificacao = itens.stream()
+				.filter(item -> item.tipo() == ItensZona.Tipo.MODIFICACAO).findFirst().orElseThrow();
+		assertEquals(TipoModificacao.CASCO_REFORCADO,
+				ItensZona.tipoModificacao(modificacao.dados(), catalogo));
+
+		BufferedImage esperado = ArtesMermar.tokenModificacao(TipoModificacao.CASCO_REFORCADO);
+		assertNotNull(esperado, "carga.jpeg deve fornecer o token da modificação");
+		assertSame(esperado, MenuZonaFlutuante.tokenModificacao(modificacao, catalogo));
+
+		DetalheItemZona.Detalhe detalhe = DetalheItemZona.construir(modificacao, catalogo);
+		assertEquals(DetalheItemZona.Imagem.TOKEN, detalhe.imagemTipo());
+		assertSame(esperado, detalhe.imagem());
 	}
 
 	@Test

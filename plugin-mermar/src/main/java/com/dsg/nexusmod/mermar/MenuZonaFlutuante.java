@@ -446,6 +446,15 @@ final class MenuZonaFlutuante {
 					(float) (y + d / 2.0 + fm.getAscent() * 0.32));
 			return y + d + 6;
 		}
+		case TOKEN -> {
+			int d = 104;
+			if (imagem != null) {
+				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+						RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				g.drawImage(imagem, (int) x, (int) y, d, d, null);
+			}
+			return y + d + 6;
+		}
 		}
 		return y;
 	}
@@ -514,7 +523,8 @@ final class MenuZonaFlutuante {
 			case NAVIO, NPC -> desenharEmbarcacao(g, item, cx, cy, raio);
 			case DEMANDA -> desenharDemanda(g, item, cx, cy, raio);
 			case MERCADOR -> desenharTokenVirado(g, cx, cy, raio);
-			case MODIFICACAO, MISSAO, EVENTO -> desenharCarta(g, item, cx, cy, raio);
+			case MODIFICACAO -> desenharModificacao(g, item, cx, cy, raio);
+			case MISSAO, EVENTO -> desenharCarta(g, item, cx, cy, raio);
 			}
 		} finally {
 			g.dispose();
@@ -576,6 +586,27 @@ final class MenuZonaFlutuante {
 		g.fill(new Ellipse2D.Double(cx - s, cy - s, s * 2, s * 2));
 		g.setColor(new Color(0x7A4B2A));
 		g.draw(new Ellipse2D.Double(cx - s, cy - s, s * 2, s * 2));
+	}
+
+	private void desenharModificacao(Graphics2D g, ItensZona.Item item, double cx, double cy, double raio) {
+		if (item.oculto()) {
+			desenharCarta(g, item, cx, cy, raio);
+			return;
+		}
+		BufferedImage token = tokenModificacao(item, catalogo);
+		if (token == null) {
+			desenharCarta(g, item, cx, cy, raio);
+			return;
+		}
+		int lado = (int) Math.round(raio * 1.7);
+		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		g.drawImage(token, (int) Math.round(cx - lado / 2.0), (int) Math.round(cy - lado / 2.0), lado, lado,
+				null);
+	}
+
+	static BufferedImage tokenModificacao(ItensZona.Item item, Catalogo catalogo) {
+		var tipo = ItensZona.tipoModificacao(item.dados(), catalogo);
+		return tipo == null ? null : ArtesMermar.tokenModificacao(tipo);
 	}
 
 	private static void desenharTokenVirado(Graphics2D g, double cx, double cy, double raio) {
