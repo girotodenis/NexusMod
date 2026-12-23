@@ -535,6 +535,13 @@ public final class Tabuleiro {
 						.put("efeitoResolvido", carta.efeitoResolvido())
 						.put("placeholder", carta.placeholder())
 						.put("provisorio", carta.placeholder());
+				String nome = carta.detalhes().nome();
+				if (nome.isBlank() && porto.tipoModificacao() != null) {
+					nome = porto.tipoModificacao().rotulo();
+				}
+				if (!nome.isBlank()) {
+					builder.put("nome", nome);
+				}
 			}
 			if (porto.tipoModificacao() != null) {
 				builder.put("modificacao", porto.tipoModificacao().name())

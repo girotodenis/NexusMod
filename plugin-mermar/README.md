@@ -45,7 +45,7 @@ mvn -pl plugin-mermar -am clean package -DskipTests
 mvn clean install
 ```
 
-`mvn -pl plugin-mermar test` executa hoje **800 testes** com 0 falhas
+`mvn -pl plugin-mermar test` executa hoje **804 testes** com 0 falhas
 (inclusive em um cache Maven local vazio:
 `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
 O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega

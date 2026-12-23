@@ -118,6 +118,51 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
+	void modificacaoReveladaNoMapaExibeNomeDaCartaEmVezDoCodigo() {
+		JsonObject modificacao = JsonObject.builder()
+				.put("id", "CARTA-MODIFICACAO-08")
+				.put("revelada", true)
+				.put("viradaParaBaixo", false)
+				.build();
+		JsonObject porto = JsonObject.builder()
+				.put("id", "P01")
+				.put("nome", "Basse-Terre")
+				.put("zona", "Z01")
+				.put("nacionalidade", "FRANCA")
+				.put("placeholder", false)
+				.put("modificacao", modificacao)
+				.build();
+		JsonObject portoComNome = JsonObject.builder()
+				.put("id", "P02")
+				.put("nome", "Havana")
+				.put("zona", "Z02")
+				.put("nacionalidade", "ESPANHA")
+				.put("placeholder", false)
+				.put("modificacao", JsonObject.builder()
+						.put("id", "CARTA-MODIFICACAO-05")
+						.put("nome", "Casco reforçado")
+						.put("revelada", true)
+						.put("viradaParaBaixo", false)
+						.build())
+				.build();
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("zonas", JsonArray.of())
+				.put("portos", JsonArray.of(porto, portoComNome))
+				.put("navios", JsonArray.of())
+				.build();
+
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+
+		assertEquals("Porão estendido", panel.portosRenderizados().get(0).modificacaoTexto());
+		assertEquals("Casco reforçado", panel.portosRenderizados().get(1).modificacaoTexto());
+		panel.liberarRecursos();
+	}
+
+	@Test
 	void rotulosDoMapaTrocamCodigosPorNomeDaZonaEPorto() {
 		JsonObject zona = JsonObject.builder()
 				.put("id", "Z01")

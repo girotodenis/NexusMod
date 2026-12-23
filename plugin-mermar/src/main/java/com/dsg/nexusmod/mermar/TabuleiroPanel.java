@@ -52,6 +52,7 @@ import com.dsg.nexusmod.mermar.dominio.EfeitoCarta;
 import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
 import com.dsg.nexusmod.mermar.dominio.Tabuleiro;
 import com.dsg.nexusmod.mermar.dominio.TipoCarta;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
@@ -553,7 +554,7 @@ public class TabuleiroPanel extends JPanel {
 							demandaRevelada,
 							demandaTexto,
 							modificacaoRevelada,
-							modificacaoRevelada ? modificacao.getString("id").orElse("?") : "?"));
+							textoModificacao(modificacao, modificacaoRevelada)));
 				}
 			}
 		});
@@ -868,6 +869,37 @@ public class TabuleiroPanel extends JPanel {
 	}
 
 	private record PortoMapa(double px, double py, double raio) {
+	}
+
+	private String textoModificacao(JsonObject modificacao, boolean revelada) {
+		if (!revelada) {
+			return "?";
+		}
+		String nome = modificacao.getString("nome").orElse("").trim();
+		if (!nome.isBlank()) {
+			return nome;
+		}
+		String id = modificacao.getString("id").orElse("").trim();
+		if (catalogo != null && !id.isBlank()) {
+			for (Carta carta : catalogo.cartas(TipoCarta.MODIFICACAO)) {
+				if (carta.id().equals(id)) {
+					String nomeCarta = carta.detalhes().nome();
+					if (nomeCarta != null && !nomeCarta.isBlank()) {
+						return nomeCarta;
+					}
+					break;
+				}
+			}
+			Optional<TipoModificacao> tipo = catalogo.tipoModificacaoDaCarta(id);
+			if (tipo.isPresent()) {
+				return tipo.get().rotulo();
+			}
+		}
+		String rotulo = modificacao.getString("rotulo").orElse("").trim();
+		if (!rotulo.isBlank()) {
+			return rotulo;
+		}
+		return id.isBlank() ? "?" : id;
 	}
 
 	private PortoMapa posicaoPorto(PortoRender porto, AreaImagem imagem, double base) {

@@ -277,6 +277,9 @@ class TabuleiroTest {
 		JsonObject mesaComModificacao = tabuleiro.visaoPublicaJson();
 		assertEquals(modificacaoP01.id(), porto(mesaComModificacao, "P01").getObject("modificacao")
 				.flatMap(m -> m.getString("id")).orElse(""));
+		assertFalse(modificacaoP01.detalhes().nome().isBlank());
+		assertEquals(modificacaoP01.detalhes().nome(), porto(mesaComModificacao, "P01")
+				.getObject("modificacao").flatMap(m -> m.getString("nome")).orElse(""));
 		assertFalse(mesaComModificacao.toString().contains(modificacaoP02.id()));
 
 		assertThrows(RegraJogoException.class, () -> tabuleiro.revelarDemanda("P99"));
