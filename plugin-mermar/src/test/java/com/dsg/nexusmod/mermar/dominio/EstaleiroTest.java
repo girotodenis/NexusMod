@@ -125,7 +125,7 @@ class EstaleiroTest {
 	}
 
 	@Test
-	void gloriaDaPrimeiraFragataEGaleaoEConcedidaUmaVezPorCapitao() {
+	void gloriaDaPrimeiraFragataOuGaleaoEConcedidaUmaVezPorCapitao() {
 		Partida partida = FixtureFase07.partida();
 		definir(partida, "J1", JsonObject.builder().put("ouro", BigDecimal.valueOf(300)).build());
 
@@ -134,13 +134,14 @@ class EstaleiroTest {
 		avancarParaProximoTurnoDeJ1(partida);
 
 		assertTrue(enviar(partida, "J1", comprarNavio(TipoNavio.GALEAO)).aplicado());
-		assertEquals(2, partida.gloriaPublica("J1"), "primeira compra de galeão também concede glória");
+		assertEquals(1, partida.gloriaPublica("J1"),
+				"galeão após fragata não concede nova glória: a regra é uma vez por capitão");
 		avancarParaProximoTurnoDeJ1(partida);
 
 		assertTrue(enviar(partida, "J1", comprarNavio(TipoNavio.FRAGATA)).aplicado());
 		avancarParaProximoTurnoDeJ1(partida);
 		assertTrue(enviar(partida, "J1", comprarNavio(TipoNavio.FRAGATA)).aplicado());
-		assertEquals(2, partida.gloriaPublica("J1"), "compras repetidas não concedem nova glória");
+		assertEquals(1, partida.gloriaPublica("J1"), "compras repetidas não concedem nova glória");
 	}
 
 	@Test

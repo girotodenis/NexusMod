@@ -4009,8 +4009,7 @@ public final class Partida {
 		if (tipo != TipoNavio.FRAGATA && tipo != TipoNavio.GALEAO) {
 			return false;
 		}
-		String chave = jogadorId + ":" + tipo.name();
-		if (!comprasComGloria.add(chave)) {
+		if (!comprasComGloria.add(jogadorId)) {
 			return false;
 		}
 		return concederGloriaPublica(jogadorId, MotivoGloria.PRIMEIRA_FRAGATA_OU_GALEAO);
@@ -9416,7 +9415,7 @@ public final class Partida {
 			tabuleiro.limparRecompensas(jogadorId);
 		}
 		ultimaCompraPorJogador.remove(jogadorId);
-		comprasComGloria.removeIf(chave -> chave.startsWith(jogadorId + ":"));
+		comprasComGloria.remove(jogadorId);
 		perdoesUsados.removeIf(chave -> chave.endsWith(":" + jogadorId));
 		Map<String, JsonValue> estado = new LinkedHashMap<>();
 		estado.put("ouro", new JsonNumber(BigDecimal.ZERO));

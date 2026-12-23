@@ -27,5 +27,8 @@ Como jogador, quero contratar especialistas e aproveitar seus efeitos.
 ## Verificação da etapa
 
 - Testar missão fracassada e concluída; rumor secreto, falso e verdadeiro.
+- `GloriaGanhoTest` cobre as seis causas de ganho de glória pública e carta,
+  incluindo os limites de venda em demanda, saque mercante e compra de fragata
+  ou galeão uma vez por capitão.
 - Testar quinta carta, descarte obrigatório, uso permitido e proibido e interação entre jogadores.
 - Para cada carta e habilidade real, manter caso de teste ou evidência de verificação para seus efeitos e exceções; conteúdo ausente impede declarar esta etapa completa.

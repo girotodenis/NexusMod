@@ -31,6 +31,11 @@ mantendo as regras de mão/descarte existentes.
   metadado (`Especialista.exigirEfeitoConfirmado`).
 - Testes de referência: `GloriaEspecialistaTest`, `CatalogoSessao04Test`,
   `PartidaTest`/`CombateRegrasTest` nos pontos de janela.
+- As seis causas de ganho de glória pública (`COMBATE_VENCIDO`,
+  `VENDA_DEMANDA`, `SAQUE_MERCANTE`, `MISSAO_CONCLUIDA`, `RUMOR_VERDADEIRO` e
+  `PRIMEIRA_FRAGATA_OU_GALEAO`) estão cobertas por `GloriaGanhoTest`, com os
+  limites de 3 cartas em demanda, 12 ouros no ataque mercante e compra única de
+  fragata ou galeão por capitão.
 
 ## Decisões provisórias aplicadas
 
@@ -65,6 +70,9 @@ mantendo as regras de mão/descarte existentes.
   5 ouros e NPC ativo com zona adjacente; paga, consome uma ação e move o NPC.
   A escolha de NPC e destino é privada (`JanelaSuspensao`) quando há mais de
   uma opção. A pendência `navio-npc-naval-ou-pirata` segue registrada.
+- **Compra de navio:** a primeira compra de fragata ou galeão concede um ponto
+  e uma carta de glória uma única vez por capitão, independentemente do tipo;
+  a elegibilidade é restaurada na sucessão.
 - **Especialistas:** `executarEspecialistaPorto` aceita carta com tipo, local
   e efeito estruturados mesmo com `placeholder=true`, mantendo Liderança,
   pagamento de 2 ouros e decisão de desistência; `Especialista.paraJson`
