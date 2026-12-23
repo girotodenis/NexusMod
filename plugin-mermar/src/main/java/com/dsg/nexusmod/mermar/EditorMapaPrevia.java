@@ -138,7 +138,7 @@ final class EditorMapaPrevia extends JPanel {
 				desenharDestaque(g2, px, py, raio + 5);
 			}
 			g2.setFont(fonte);
-			String rotulo = zona.portoId().isBlank() ? "?" : zona.portoId();
+			String rotulo = zona.portoId().isBlank() ? "?" : zona.nome();
 			FontMetrics fm = g2.getFontMetrics();
 			desenharTextoComSombra(g2, rotulo, (float) (px - fm.stringWidth(rotulo) / 2.0),
 					(float) (py + raio + fm.getAscent() + 2), selecionado ? Color.YELLOW : Color.WHITE);
@@ -162,7 +162,10 @@ final class EditorMapaPrevia extends JPanel {
 			}
 			g2.setFont(fonte);
 			FontMetrics fm = g2.getFontMetrics();
-			String rotulo = zona.id();
+			String rotulo = RotulosMapa.nomeZona(null, zona.id(), zona.nome());
+			if (rotulo.isBlank()) {
+				rotulo = zona.id();
+			}
 			desenharTextoComSombra(g2, rotulo, (float) (px - fm.stringWidth(rotulo) / 2.0),
 					(float) (py - raio - 3), selecionada ? Color.YELLOW : Color.WHITE);
 		}

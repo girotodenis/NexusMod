@@ -363,8 +363,9 @@ class MenuZonaFlutuanteTest {
 		assertTrue(texto.contains("Yu Quan"));
 		assertTrue(texto.contains("Jogador: Ana"));
 		assertTrue(texto.contains("Inglaterra"));
-		assertTrue(texto.contains("Porto de origem:"));
-		assertTrue(texto.contains("(P01)"));
+		assertTrue(texto.contains("Porto de origem: Nassau"));
+		assertFalse(texto.contains("(P01)"));
+		assertFalse(texto.contains("(Z01)"));
 		assertTrue(texto.contains("Navegação 3 · Rastrear 2 · Liderança 1 · Influência 2"));
 		assertTrue(texto.contains("Habilidade pública de teste"));
 		assertTrue(texto.contains("Tipo: Caravela"));

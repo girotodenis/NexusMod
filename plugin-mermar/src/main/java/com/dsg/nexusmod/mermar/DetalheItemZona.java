@@ -135,9 +135,19 @@ final class DetalheItemZona {
 		String local = posicao.getString("local").orElse("MAR");
 		String portoId = posicao.getString("porto").orElse("");
 		String zonaId = posicao.getString("zona").orElse(item.zona());
-		String posicaoTexto = "MAR".equalsIgnoreCase(local) ? "No mar"
-				: "No porto " + nomePorto(catalogo, portoId);
-		linhasPosicao.add("Local: " + posicaoTexto + " · " + nomeZona(catalogo, zonaId));
+		String nomeZonaPosicao = nomeZona(catalogo, zonaId);
+		String posicaoTexto;
+		if ("MAR".equalsIgnoreCase(local)) {
+			posicaoTexto = "No mar" + (RotulosMapa.textoInvalido(nomeZonaPosicao, zonaId) ? ""
+					: " · " + nomeZonaPosicao);
+		} else {
+			String portoTexto = portoId.isBlank() ? "" : nomePorto(catalogo, portoId);
+			posicaoTexto = portoTexto.isBlank() || "—".equals(portoTexto) ? "No porto" : portoTexto;
+			if (!RotulosMapa.textoInvalido(nomeZonaPosicao, zonaId) && !posicaoTexto.contains(nomeZonaPosicao)) {
+				posicaoTexto += " · " + nomeZonaPosicao;
+			}
+		}
+		linhasPosicao.add("Local: " + posicaoTexto);
 		linhasPosicao.add("Glória pública: "
 				+ dados.getNumber("gloriaPublica").map(valor -> valor.intValue() + "").orElse("0"));
 		linhasPosicao.add("Pirataria: " + dados.getString("situacaoPirata").orElse("Não pirata"));
@@ -254,7 +264,12 @@ final class DetalheItemZona {
 	private static Detalhe demanda(ItensZona.Item item, Catalogo catalogo) {
 		List<String> linhas = new ArrayList<>();
 		linhas.add("Tipo: Token de demanda");
-		linhas.add("Porto: " + item.dados().getString("portoNome").orElse("—"));
+		String portoId = item.dados().getString("portoId").orElse("");
+		String portoNome = item.dados().getString("portoNome").orElse("");
+		if (RotulosMapa.textoInvalido(portoNome, portoId)) {
+			portoNome = nomeZona(catalogo, item.zona());
+		}
+		linhas.add("Porto: " + (portoNome.isBlank() ? "—" : portoNome));
 		linhas.add("Zona: " + nomeZona(catalogo, item.zona()));
 		String mercadoria = item.dados().getString("mercadoria").orElse("");
 		linhas.add("Mercadoria: " + (mercadoria.isBlank() ? "—" : TokensCarga.nome(mercadoria)));
@@ -337,9 +352,8 @@ final class DetalheItemZona {
 		}
 		if (catalogo != null && catalogo.mapa() != null) {
 			ZonaMapa porto = catalogo.mapa().portosPorId().get(portoId);
-			if (porto != null) {
-				String nome = porto.porto().isBlank() ? porto.nome() : porto.porto();
-				return nome + " (" + portoId + ")";
+			if (porto != null && !porto.nome().isBlank()) {
+				return porto.nome();
 			}
 		}
 		return portoId;
@@ -349,13 +363,7 @@ final class DetalheItemZona {
 		if (zonaId == null || zonaId.isBlank()) {
 			return "—";
 		}
-		if (catalogo != null && catalogo.mapa() != null) {
-			ZonaMapa zona = catalogo.mapa().zona(zonaId).orElse(null);
-			if (zona != null) {
-				return zona.nome() + " (" + zonaId + ")";
-			}
-		}
-		return zonaId;
+		return RotulosMapa.nomeZona(catalogo, zonaId, zonaId);
 	}
 
 	private static String rotuloNacionalidade(String valor) {

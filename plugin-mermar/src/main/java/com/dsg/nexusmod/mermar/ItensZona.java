@@ -147,7 +147,10 @@ final class ItensZona {
 				continue;
 			}
 			String portoId = porto.getString("id").orElse("");
-			String portoNome = porto.getString("nome").or(() -> porto.getString("id")).orElse(portoId);
+			String portoNome = RotulosMapa.nomeZona(catalogo, zonaId, porto.getString("nome").orElse(""));
+			if (portoNome.isBlank()) {
+				portoNome = portoId;
+			}
 			coletarDemanda(zonaId, portoId, portoNome, porto, itens);
 			coletarModificacao(zonaId, portoId, portoNome, porto, catalogo, itens);
 		}
@@ -185,8 +188,7 @@ final class ItensZona {
 				.put("mercadoriaNome", nomeDemanda)
 				.put("placeholder", demanda.getBoolean("placeholder").orElse(false))
 				.build();
-		itens.add(new Item(Tipo.DEMANDA, "demanda:" + portoId, titulo, "Porto " + portoNome, zonaId, oculta,
-				false, 2, dados));
+		itens.add(new Item(Tipo.DEMANDA, "demanda:" + portoId, titulo, portoNome, zonaId, oculta, false, 2, dados));
 	}
 
 	private static void coletarModificacao(String zonaId, String portoId, String portoNome, JsonObject porto,
@@ -255,19 +257,14 @@ final class ItensZona {
 	private static String nomeLocal(String local, JsonObject visaoPublica, JsonObject mesa, Catalogo catalogo) {
 		for (JsonValue valor : array(visaoPublica, mesa, "portos").values()) {
 			if (valor instanceof JsonObject porto && local.equalsIgnoreCase(porto.getString("id").orElse(""))) {
-				String nomePorto = porto.getString("nome").orElse("");
-				if (!nomePorto.isBlank()) {
-					return nomePorto;
-				}
+				String zonaId = porto.getString("zona").orElse("");
+				return RotulosMapa.rotuloPorto(porto.getString("nome").orElse(""), zonaId, "", catalogo);
 			}
 		}
 		if (catalogo != null && catalogo.mapa() != null) {
 			ZonaMapa porto = catalogo.mapa().portosPorId().get(local);
 			if (porto != null) {
-				String nomePorto = porto.porto().isBlank() ? porto.nome() : porto.porto();
-				if (!nomePorto.isBlank()) {
-					return nomePorto;
-				}
+				return porto.nome();
 			}
 			ZonaMapa zona = catalogo.mapa().zona(local).orElse(null);
 			if (zona != null && !zona.nome().isBlank()) {
@@ -302,8 +299,10 @@ final class ItensZona {
 		if (!local.isBlank()) {
 			dados.put("local", local);
 		}
+		String nomeLocal = local.isBlank() ? "" : nomeLocal(local, visaoPublica, mesa, catalogo);
 		itens.add(new Item(Tipo.EVENTO, "evento:" + (eventoId.isBlank() ? zonaId : eventoId), titulo,
-				"Carta de evento" + (local.isBlank() ? "" : " · " + local), zonaId, false, true, 2, dados.build()));
+				"Carta de evento" + (nomeLocal.isBlank() ? "" : " · " + nomeLocal), zonaId, false, true, 2,
+				dados.build()));
 	}
 
 	private static boolean localPertenceAZona(String local, String zonaId, JsonObject visaoPublica, JsonObject mesa,

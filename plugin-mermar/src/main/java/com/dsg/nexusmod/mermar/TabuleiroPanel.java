@@ -405,13 +405,17 @@ public class TabuleiroPanel extends JPanel {
 			String id = ZONAS_PADRAO.get(i);
 			List<String> adjacentes = List.of(ZONAS_PADRAO.get((i + 1) % ZONAS_PADRAO.size()),
 					ZONAS_PADRAO.get((i - 1 + ZONAS_PADRAO.size()) % ZONAS_PADRAO.size()));
-			zonasRender.add(new ZonaRender(id, "Zona " + id + " (placeholder)", adjacentes,
+			LayoutZona layout = i < LAYOUT_ZONAS.size() ? LAYOUT_ZONAS.get(i) : null;
+			String nome = layout == null ? id : layout.nome();
+			zonasRender.add(new ZonaRender(id, nome, adjacentes,
 					i < PORTOS_PADRAO.size(), true, null, null, null, null, TRANSPARENCIA_PADRAO));
 		}
 		portosRender.clear();
 		for (int i = 0; i < PORTOS_PADRAO.size(); i++) {
 			String id = PORTOS_PADRAO.get(i);
-			portosRender.add(new PortoRender(id, "Porto " + id + " (placeholder)", ZONAS_PADRAO.get(i),
+			LayoutZona layout = i < LAYOUT_ZONAS.size() ? LAYOUT_ZONAS.get(i) : null;
+			String nome = layout == null ? id : layout.nome();
+			portosRender.add(new PortoRender(id, nome, ZONAS_PADRAO.get(i),
 					"DESCONHECIDA", true, false, "?", false, "?"));
 		}
 		naviosRender.clear();
@@ -836,7 +840,8 @@ public class TabuleiroPanel extends JPanel {
 			g2.setFont(fontePorto);
 			FontMetrics fmPorto = g2.getFontMetrics();
 			int textoY = (int) Math.round(py + r + fmPorto.getAscent() + 2);
-			desenharTextoComSombra(g2, porto.id(), (float) (px - fmPorto.stringWidth(porto.id()) / 2.0),
+			String rotulo = rotuloPorto(porto);
+			desenharTextoComSombra(g2, rotulo, (float) (px - fmPorto.stringWidth(rotulo) / 2.0),
 					textoY, COR_TEXTO);
 			g2.setFont(fonteDetalhe);
 			FontMetrics fmDetalhe = g2.getFontMetrics();
@@ -1371,7 +1376,7 @@ public class TabuleiroPanel extends JPanel {
 			PortoRender portoDaZona = portoDaZona(navio, zonaId);
 			if (portoDaZona != null) {
 				portoZonaId = portoDaZona.id();
-				nomePortoZona = portoDaZona.nome();
+				nomePortoZona = rotuloPorto(portoDaZona);
 			}
 		}
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
@@ -1551,14 +1556,35 @@ public class TabuleiroPanel extends JPanel {
 		return null;
 	}
 
-	private static String rotuloZona(ZonaRender zona, int indice) {
-		if (zona.nome() != null && !zona.nome().isBlank()) {
-			return zona.nome();
+	String rotuloZona(ZonaRender zona, int indice) {
+		String nome = RotulosMapa.nomeZona(catalogo, zona.id(), zona.nome());
+		if (!RotulosMapa.textoInvalido(nome, zona.id())) {
+			return nome;
 		}
-		if (zona.id() != null && !zona.id().isBlank()) {
-			return zona.id();
+		LayoutZona layout = localizarLayout(zona.id(), null);
+		if (layout != null) {
+			return layout.nome();
 		}
-		return String.format("Z%02d", indice + 1);
+		if (indice >= 0 && indice < LAYOUT_ZONAS.size()) {
+			return LAYOUT_ZONAS.get(indice).nome();
+		}
+		return nome.isBlank() ? String.format("Zona %02d", indice + 1) : nome;
+	}
+
+	String rotuloPorto(PortoRender porto) {
+		int indiceZona = indiceDaZona(porto.zona());
+		String nomeZona = indiceZona >= 0 ? zonasRender.get(indiceZona).nome() : "";
+		nomeZona = RotulosMapa.nomeZona(catalogo, porto.zona(), nomeZona);
+		if (RotulosMapa.textoInvalido(nomeZona, porto.zona())) {
+			LayoutZona layout = localizarLayout(porto.zona(), porto.nome());
+			if (layout != null) {
+				nomeZona = layout.nome();
+			}
+		}
+		if (RotulosMapa.textoInvalido(nomeZona, porto.zona())) {
+			return porto.nome();
+		}
+		return nomeZona;
 	}
 
 	private void desenharOndas(Graphics2D g2, int largura, int altura) {

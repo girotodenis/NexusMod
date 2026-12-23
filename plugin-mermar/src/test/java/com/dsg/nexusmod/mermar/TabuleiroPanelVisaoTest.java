@@ -118,6 +118,47 @@ class TabuleiroPanelVisaoTest {
 	}
 
 	@Test
+	void rotulosDoMapaTrocamCodigosPorNomeDaZonaEPorto() {
+		JsonObject zona = JsonObject.builder()
+				.put("id", "Z01")
+				.put("nome", "Z01")
+				.put("possuiPorto", true)
+				.put("placeholder", false)
+				.putStrings("adjacentes", List.of())
+				.build();
+		JsonObject porto = JsonObject.builder()
+				.put("id", "P01")
+				.put("nome", "P01")
+				.put("zona", "Z01")
+				.put("nacionalidade", "INGLATERRA")
+				.put("placeholder", false)
+				.build();
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("zonas", com.dsg.nexusmod.json.JsonArray.of(zona))
+				.put("portos", com.dsg.nexusmod.json.JsonArray.of(porto))
+				.put("navios", com.dsg.nexusmod.json.JsonArray.of())
+				.build();
+
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+
+		assertEquals("Nassau", panel.rotuloZona(panel.zonasRenderizadas().get(0), 0));
+		assertEquals("Nassau", panel.rotuloPorto(panel.portosRenderizados().get(0)));
+
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		panel.liberarRecursos();
+	}
+
+	@Test
 	void leLayoutETransparenciaDaVisaoParaAsZonas() {
 		JsonObject zona = JsonObject.builder()
 				.put("id", "Z01")
