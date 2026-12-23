@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Collections;
 import java.util.List;
@@ -156,6 +157,121 @@ class TabuleiroPanelVisaoTest {
 		} finally {
 			g.dispose();
 		}
+		panel.liberarRecursos();
+	}
+
+	private static JsonObject npcPublico(String id, String capitao, String categoria, String nacao, String embarcacao,
+			String rotulo, String zona) {
+		return JsonObject.builder()
+				.put("id", id)
+				.put("capitao", capitao)
+				.put("categoria", categoria)
+				.put("nacao", nacao)
+				.put("embarcacao", embarcacao)
+				.put("embarcacaoRotulo", rotulo)
+				.put("zona", zona)
+				.put("navegacao", java.math.BigDecimal.valueOf(2))
+				.put("rastrear", java.math.BigDecimal.valueOf(2))
+				.put("lideranca", java.math.BigDecimal.valueOf(1))
+				.put("placeholder", true)
+				.put("danos", JsonObject.builder().build())
+				.build();
+	}
+
+	@Test
+	void renderizaNpcsPublicosPorZonaEDistribuiNaMesmaZona() {
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("navios", JsonArray.of())
+				.put("npcs", JsonArray.of(
+						npcPublico("N01", "Philip van Almonde", "NAVAL", "HOLANDA", "FRAGATA", "Fragata", "Z01"),
+						npcPublico("N02", "Capitão Pirata", "PIRATA", "DESCONHECIDA", "ESCUNA", "Chalupa", "Z01"),
+						npcPublico("N03", "Felipe de los Reyes", "NAVAL", "ESPANHA", "FRAGATA", "Fragata", "Z07")))
+				.build();
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+
+		assertEquals(3, panel.npcsRenderizados().size());
+		TabuleiroPanel.NpcRender primeiro = panel.npcsRenderizados().get(0);
+		assertEquals("N01", primeiro.id());
+		assertEquals("Philip van Almonde", primeiro.capitao());
+		assertEquals("NAVAL", primeiro.categoria());
+		assertEquals("HOLANDA", primeiro.nacao());
+		assertEquals("FRAGATA", primeiro.embarcacao());
+		assertEquals("Fragata", primeiro.embarcacaoRotulo());
+		assertEquals("Z01", primeiro.zona());
+		assertTrue(primeiro.placeholder());
+		assertTrue(primeiro.danos().isEmpty());
+
+		List<TabuleiroPanel.NpcTela> tela = panel.calcularNpcsTela(900, 600);
+		assertEquals(3, tela.size());
+		for (TabuleiroPanel.NpcTela item : tela) {
+			assertTrue(item.posicionado(), "NPC deve ser posicionado na zona");
+			assertTrue(item.px() > 0 && item.px() < 900, "x do NPC dentro do tabuleiro");
+			assertTrue(item.py() > 0 && item.py() < 600, "y do NPC dentro do tabuleiro");
+		}
+		TabuleiroPanel.NpcTela a = tela.get(0);
+		TabuleiroPanel.NpcTela b = tela.get(1);
+		assertTrue(Math.hypot(a.px() - b.px(), a.py() - b.py()) > 1, "NPCs da mesma zona não podem coincidir");
+
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		assertNotEquals(0, imagem.getRGB(450, 300));
+
+		panel.limparVisao();
+		assertTrue(panel.npcsRenderizados().isEmpty());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void npcComMapeamentoDesconhecidoUsaFallbackSemLancarExcecao() {
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("navios", JsonArray.of())
+				.put("npcs", JsonArray.of(
+						npcPublico("N01", "Sem Nação", "NAVAL", "DESCONHECIDA", "FRAGATA", "Fragata", "Z05"),
+						npcPublico("N02", "Sem Arte", "NAVAL", "DESCONHECIDA", "BALSA", "Balsa", "Z05")))
+				.build();
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+		assertEquals(2, panel.npcsRenderizados().size());
+
+		BufferedImage imagem = new BufferedImage(900, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = imagem.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+		}
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void cliqueNoNpcAbreMenuDaZona() {
+		JsonObject visao = JsonObject.builder()
+				.put("mapaPlaceholder", false)
+				.put("avisoMapa", "")
+				.put("navios", JsonArray.of())
+				.put("npcs", JsonArray.of(
+						npcPublico("N01", "Philip van Almonde", "NAVAL", "HOLANDA", "FRAGATA", "Fragata", "Z07")))
+				.build();
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(900, 600);
+		panel.atualizarVisaoPublica(visao, "J1");
+		TabuleiroPanel.NpcTela npc = panel.calcularNpcsTela(900, 600).get(0);
+		panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0,
+				(int) Math.round(npc.px()), (int) Math.round(npc.py()), 1, false, MouseEvent.BUTTON1));
+		assertTrue(panel.menuZona().isAberto(), "clique no NPC deve abrir o menu da zona");
+		assertEquals("Z07", panel.menuZona().zonaId());
 		panel.liberarRecursos();
 	}
 

@@ -135,6 +135,45 @@ class ArtesMermarTest {
 		assertEquals(-1, ArtesMermar.colunaNavio("Man-o-War"));
 	}
 
+	@Test
+	void spriteDoNpcMapeiaNacoesEPiratasERecortaSemRotulos() {
+		assertArrayEquals(new int[] { 0, 0 }, ArtesMermar.posicaoSpriteNpc("NAVAL", "ESPANHA", "FRAGATA"));
+		assertArrayEquals(new int[] { 0, 1 }, ArtesMermar.posicaoSpriteNpc("NAVAL", "INGLATERRA", "FRAGATA"));
+		assertArrayEquals(new int[] { 1, 0 }, ArtesMermar.posicaoSpriteNpc("NAVAL", "FRANCA", "GALEÃO"));
+		assertArrayEquals(new int[] { 1, 1 }, ArtesMermar.posicaoSpriteNpc("NAVAL", "HOLANDA", "FRAGATA"));
+		assertArrayEquals(new int[] { 2, 0 }, ArtesMermar.posicaoSpriteNpc("PIRATA", "DESCONHECIDA", "ESCUNA"));
+		assertArrayEquals(new int[] { 2, 0 }, ArtesMermar.posicaoSpriteNpc("PIRATA", "DESCONHECIDA", "Chalupa"));
+		assertArrayEquals(new int[] { 2, 1 }, ArtesMermar.posicaoSpriteNpc("PIRATA", "DESCONHECIDA", "FRAGATA"));
+		assertNull(ArtesMermar.posicaoSpriteNpc("NAVAL", "DESCONHECIDA", "FRAGATA"));
+		assertNull(ArtesMermar.posicaoSpriteNpc("PIRATA", "DESCONHECIDA", "CARAVELA"));
+		assertNull(ArtesMermar.posicaoSpriteNpc("", "", ""));
+
+		List<BufferedImage> sprites = List.of(
+				ArtesMermar.spriteNpc("NAVAL", "ESPANHA", "FRAGATA"),
+				ArtesMermar.spriteNpc("NAVAL", "INGLATERRA", "FRAGATA"),
+				ArtesMermar.spriteNpc("NAVAL", "FRANCA", "FRAGATA"),
+				ArtesMermar.spriteNpc("NAVAL", "HOLANDA", "FRAGATA"),
+				ArtesMermar.spriteNpc("PIRATA", "DESCONHECIDA", "ESCUNA"),
+				ArtesMermar.spriteNpc("PIRATA", "DESCONHECIDA", "FRAGATA"));
+		for (BufferedImage sprite : sprites) {
+			assertNotNull(sprite);
+			assertEquals(0, sprite.getRGB(0, 0) >>> 24, "canto do recorte NPC deve ser transparente");
+			assertEquals(0, sprite.getRGB(sprite.getWidth() - 1, sprite.getHeight() - 1) >>> 24,
+					"canto oposto do recorte NPC deve ser transparente");
+			assertTrue(contarOpacos(sprite) > 10000, "sprite NPC não deve ser vazio");
+			assertTrue(sprite.getWidth() < 360 && sprite.getHeight() < 268,
+					"recorte NPC não deve incluir títulos, legendas ou selos");
+		}
+		for (int i = 0; i < sprites.size(); i++) {
+			for (int j = i + 1; j < sprites.size(); j++) {
+				assertTrue(diferentes(sprites.get(i), sprites.get(j)),
+						"células distintas devem gerar sprites NPC distintos");
+			}
+		}
+		assertNull(ArtesMermar.spriteNpc("NAVAL", "DESCONHECIDA", "FRAGATA"));
+		assertNull(ArtesMermar.spriteNpc(3, 0));
+	}
+
 	private static int contarOpacos(BufferedImage imagem) {
 		int total = 0;
 		for (int y = 0; y < imagem.getHeight(); y++) {

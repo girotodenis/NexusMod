@@ -522,7 +522,7 @@ final class MenuZonaFlutuante {
 	}
 
 	private static void desenharEmbarcacao(Graphics2D g, ItensZona.Item item, double cx, double cy, double raio) {
-		BufferedImage sprite = ArtesMermar.navio(item.corIndice(), tipoEmbarcacao(item));
+		BufferedImage sprite = spriteEmbarcacao(item);
 		if (sprite != null) {
 			double maxLado = raio * 1.65;
 			double escala = Math.min(maxLado / sprite.getWidth(), maxLado / sprite.getHeight());
@@ -630,6 +630,20 @@ final class MenuZonaFlutuante {
 
 	private static String chaveArteCarta(ItensZona.Item item) {
 		return item.tipo() == ItensZona.Tipo.MISSAO ? "missao" : "evento";
+	}
+
+	static BufferedImage spriteEmbarcacao(ItensZona.Item item) {
+		if (item.tipo() == ItensZona.Tipo.NPC) {
+			JsonObject dados = item.dados();
+			BufferedImage spriteNpc = ArtesMermar.spriteNpc(
+					dados.getString("categoria").orElse(""),
+					dados.getString("nacao").orElse(""),
+					dados.getString("embarcacao").or(() -> dados.getString("embarcacaoRotulo")).orElse(""));
+			if (spriteNpc != null) {
+				return spriteNpc;
+			}
+		}
+		return ArtesMermar.navio(item.corIndice(), tipoEmbarcacao(item));
 	}
 
 	private static String tipoEmbarcacao(ItensZona.Item item) {

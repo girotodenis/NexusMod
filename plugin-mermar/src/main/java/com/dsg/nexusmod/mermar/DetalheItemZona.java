@@ -174,8 +174,12 @@ final class DetalheItemZona {
 			linhas.add("Conferência: NPC em placeholder (conteúdo provisório)");
 		}
 		secoes.add(new Secao("Capitão NPC", linhas));
-		BufferedImage sprite = ArtesMermar.navio(item.corIndice(),
-				dados.getString("embarcacao").or(() -> dados.getString("embarcacaoRotulo")).orElse(""));
+		String embarcacao = dados.getString("embarcacao").or(() -> dados.getString("embarcacaoRotulo")).orElse("");
+		BufferedImage sprite = ArtesMermar.spriteNpc(dados.getString("categoria").orElse(""),
+				dados.getString("nacao").orElse(""), embarcacao);
+		if (sprite == null) {
+			sprite = ArtesMermar.navio(item.corIndice(), embarcacao);
+		}
 		return new Detalhe("Navio NPC", item.titulo(), item.subtitulo(), sprite == null ? Imagem.NENHUMA
 				: Imagem.ARTE, sprite, secoes);
 	}

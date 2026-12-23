@@ -1,5 +1,12 @@
 # 13 — Arte dos NPCs na visualização do mapa
 
+> **Status:** base implementada. A folha `arte_npc.jpeg` foi empacotada em
+> `plugin-mermar/src/main/resources/mermar/arte/` e é recortada em runtime por
+> célula (nação naval ou pirata × embarcação); os NPCs aparecem no mapa, no
+> menu da zona e no detalhe, com fallback para o sprite de embarcação quando a
+> combinação não é mapeável. A arte permanece provisória e depende de
+> confirmação de direitos de distribuição.
+
 ## Objetivo
 
 Usar a folha de arte
@@ -174,3 +181,23 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "feat(plugin-mermar): exibir arte dos NPCs no mapa"`.
+
+> **Registro da execução:** a folha `arte_npc.jpeg` (864×1152, 2×3) foi copiada
+> para `plugin-mermar/src/main/resources/mermar/arte/arte_npc.jpeg` e carregada
+> por `ArtesMermar` (`spriteNpc(categoria, nacao, embarcacao)` e
+> `posicaoSpriteNpc`), com seis células calibradas manualmente para excluir
+> títulos, legendas e selos; o recorte usa máscara de tinta, fechamento por
+> dilatação e flood fill do fundo a partir da borda, mantendo apenas o maior
+> componente e bandeiras/pedaços próximos (componentes ≥ 300 px a até 10 px).
+> Combinações não mapeadas retornam `null` e os chamadores usam o fallback de
+> `ArtesMermar.navio(0, embarcacao)` ou o desenho vetorial. `TabuleiroPanel`
+> passou a ler `npcs` da visão pública (com fallback `tabuleiro`), expor
+> `npcsRenderizados()` e desenhar os NPCs na zona com distribuição em anel para
+> vários NPCs, rótulo curto (oculto em base < 480 px) e hit-testing que abre o
+> menu da zona sem anteceder o clique no navio do jogador. `MenuZonaFlutuante`
+> (`spriteEmbarcacao`) e `DetalheItemZona.npc` usam `spriteNpc` antes do
+> fallback. Testes adicionados em `ArtesMermarTest`, `TabuleiroPanelVisaoTest` e
+> `MenuZonaFlutuanteTest`; a família rodou 4 classes com sucesso e a suíte do
+> plugin rodou 476 testes com apenas as 2 falhas pré-existentes de coordenadas
+> do mapa (`CatalogoMetadadosTest` e `TabuleiroTest`). Fica registrada a
+> pendência de direitos de distribuição da arte provisória (CM-14).

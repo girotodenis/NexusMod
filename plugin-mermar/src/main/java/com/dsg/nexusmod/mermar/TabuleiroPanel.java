@@ -49,10 +49,10 @@ import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
  * Tabuleiro do Mermar pintado em Java2D com a visão pública autorizada pelo
- * servidor: zonas, adjacências placeholder, portos, demanda/modificação e
- * navios públicos em porto ou no mar. A camada estática é cacheada em
- * {@link BufferedImage}; os navios e o aviso de mapa placeholder são
- * redesenhados conforme a visão recebida.
+ * servidor: zonas, adjacências placeholder, portos, demanda/modificação,
+ * navios públicos em porto ou no mar e NPCs nas zonas. A camada estática é
+ * cacheada em {@link BufferedImage}; os NPCs, os navios e o aviso de mapa
+ * placeholder são redesenhados conforme a visão recebida.
  */
 public class TabuleiroPanel extends JPanel {
 
@@ -73,6 +73,7 @@ public class TabuleiroPanel extends JPanel {
 	private static final double LARGURA_MAXIMA_SPRITE = 3.0;
 	private static final double ALTURA_MAXIMA_SPRITE = 2.5;
 	private static final double DISTANCIA_MINIMA_NAVIOS = 2.4;
+	private static final double DISTANCIA_MINIMA_NPCS = 2.8;
 	private static final Logger LOG = LoggerFactory.getLogger(TabuleiroPanel.class);
 
 	// Ponto no mapa (normalizado 0..1) e marcador do porto alinhados à imagem
@@ -187,6 +188,7 @@ public class TabuleiroPanel extends JPanel {
 	private final List<ZonaRender> zonasRender = new ArrayList<>();
 	private final List<PortoRender> portosRender = new ArrayList<>();
 	private final List<NavioRender> naviosRender = new ArrayList<>();
+	private final List<NpcRender> npcsRender = new ArrayList<>();
 	private List<String> jogadoresOrdem = List.of();
 	private final MenuAcoesFlutuante menuAcoes = new MenuAcoesFlutuante();
 	private MenuAcoesFlutuante.Ouvinte ouvinteMenuAcoes;
@@ -224,6 +226,10 @@ public class TabuleiroPanel extends JPanel {
 	}
 
 	record NavioRender(String jogador, String zona, String porto, String local, String tipo, boolean proprio) {
+	}
+
+	record NpcRender(String id, String capitao, String categoria, String nacao, String embarcacao,
+			String embarcacaoRotulo, String zona, boolean placeholder, JsonObject danos) {
 	}
 
 	public TabuleiroPanel() {
@@ -387,6 +393,7 @@ public class TabuleiroPanel extends JPanel {
 					zona.placeholder(), false, "?", false, "?"));
 		}
 		naviosRender.clear();
+		npcsRender.clear();
 		mapaPlaceholder = false;
 		avisoMapa = "";
 		cacheMapa = null;
@@ -408,6 +415,7 @@ public class TabuleiroPanel extends JPanel {
 					"DESCONHECIDA", true, false, "?", false, "?"));
 		}
 		naviosRender.clear();
+		npcsRender.clear();
 		mapaPlaceholder = true;
 		avisoMapa = Tabuleiro.AVISO_MAPA_PLACEHOLDER;
 		cacheMapa = null;
@@ -533,6 +541,33 @@ public class TabuleiroPanel extends JPanel {
 		});
 		naviosRender.clear();
 		naviosRender.addAll(novosNavios);
+
+		List<NpcRender> novosNpcs = new ArrayList<>();
+		JsonObject origemNpcs = visaoPublica.getArray("npcs").isPresent() ? visaoPublica : mesa;
+		origemNpcs.getArray("npcs").ifPresent(array -> {
+			for (JsonValue valor : array.values()) {
+				if (!(valor instanceof JsonObject npc)) {
+					continue;
+				}
+				String id = npc.getString("id").orElse("");
+				if (id.isBlank()) {
+					continue;
+				}
+				String embarcacao = npc.getString("embarcacao").orElse("");
+				novosNpcs.add(new NpcRender(id,
+						npc.getString("capitao").orElse(""),
+						npc.getString("categoria").orElse(""),
+						npc.getString("nacao").orElse(""),
+						embarcacao,
+						npc.getString("embarcacaoRotulo").orElse(embarcacao),
+						npc.getString("zona").orElse(""),
+						npc.getBoolean("placeholder").orElse(false),
+						npc.getObject("danos").orElse(JsonObject.empty())));
+			}
+		});
+		npcsRender.clear();
+		npcsRender.addAll(novosNpcs);
+
 		if (menuAcoes.isAberto() && naviosRender.stream().noneMatch(NavioRender::proprio)) {
 			menuAcoes.fechar();
 		}
@@ -583,6 +618,10 @@ public class TabuleiroPanel extends JPanel {
 		return List.copyOf(naviosRender);
 	}
 
+	List<NpcRender> npcsRenderizados() {
+		return List.copyOf(npcsRender);
+	}
+
 	@Override
 	protected void paintComponent(Graphics g) {
 		super.paintComponent(g);
@@ -595,6 +634,8 @@ public class TabuleiroPanel extends JPanel {
 		try {
 			aplicarHints(g2);
 			g2.drawImage(obterMapaCacheado(largura, altura), 0, 0, null);
+			List<NpcTela> npcsTela = calcularNpcsTela(largura, altura);
+			desenharNpcs(g2, largura, altura, npcsTela);
 			List<NavioTela> naviosTela = calcularNaviosTela(largura, altura);
 			desenharNavios(g2, largura, altura, naviosTela);
 			if (naviosRender.isEmpty()) {
@@ -965,6 +1006,158 @@ public class TabuleiroPanel extends JPanel {
 		}
 	}
 
+	record NpcTela(int indice, NpcRender npc, double px, double py, double s, boolean posicionado) {
+	}
+
+	private static double raioDistribuicaoNpcs(double s, int quantidade) {
+		if (quantidade <= 1) {
+			return s * 2.0;
+		}
+		double seno = Math.sin(Math.PI / quantidade);
+		return (s * DISTANCIA_MINIMA_NPCS) / (2.0 * seno);
+	}
+
+	List<NpcTela> calcularNpcsTela(int largura, int altura) {
+		if (npcsRender.isEmpty()) {
+			return List.of();
+		}
+		double base = Math.min(largura, altura);
+		double s = Math.max(7, base * 0.024);
+		AreaImagem imagem = areaImagem(largura, altura);
+		int quantidade = npcsRender.size();
+		double[] ancoraX = new double[quantidade];
+		double[] ancoraY = new double[quantidade];
+		boolean[] posicionado = new boolean[quantidade];
+		Map<String, List<Integer>> porZona = new LinkedHashMap<>();
+		for (int i = 0; i < quantidade; i++) {
+			NpcRender npc = npcsRender.get(i);
+			int indiceZona = indiceDaZona(npc.zona());
+			ZonaRender zonaRender = indiceZona >= 0 ? zonasRender.get(indiceZona) : null;
+			LayoutZona layout = posicaoZona(zonaRender, indiceZona);
+			if (layout == null && !npc.zona().isBlank()) {
+				layout = posicaoZona(npc.zona(), "", indiceZona);
+			}
+			if (layout == null) {
+				continue;
+			}
+			ancoraX[i] = imagem.px(layout.x());
+			ancoraY[i] = imagem.py(layout.y());
+			posicionado[i] = true;
+			String chave = npc.zona().isBlank() ? layout.id() : npc.zona().trim().toUpperCase(Locale.ROOT);
+			porZona.computeIfAbsent(chave, ignorada -> new ArrayList<>()).add(i);
+		}
+		double[] pxPorIndice = new double[quantidade];
+		double[] pyPorIndice = new double[quantidade];
+		for (List<Integer> grupo : porZona.values()) {
+			int total = grupo.size();
+			double cx = 0;
+			double cy = 0;
+			for (int i : grupo) {
+				cx += ancoraX[i];
+				cy += ancoraY[i];
+			}
+			cx /= total;
+			cy /= total;
+			double raio = raioDistribuicaoNpcs(s, total);
+			for (int k = 0; k < total; k++) {
+				int i = grupo.get(k);
+				double angulo = -Math.PI / 2 + (Math.PI * 2 * k) / total;
+				pxPorIndice[i] = cx + Math.cos(angulo) * raio;
+				pyPorIndice[i] = cy + Math.sin(angulo) * raio;
+			}
+		}
+		List<NpcTela> resultado = new ArrayList<>(quantidade);
+		int pendentes = 0;
+		for (int i = 0; i < quantidade; i++) {
+			double px;
+			double py;
+			if (posicionado[i]) {
+				px = pxPorIndice[i];
+				py = pyPorIndice[i];
+			} else {
+				px = 44 + pendentes * s * 4.5;
+				py = altura - 20;
+				pendentes++;
+			}
+			resultado.add(new NpcTela(i, npcsRender.get(i), px, py, s, posicionado[i]));
+		}
+		return List.copyOf(resultado);
+	}
+
+	private void desenharNpcs(Graphics2D g2, int largura, int altura, List<NpcTela> npcsTela) {
+		if (npcsTela.isEmpty()) {
+			return;
+		}
+		double base = Math.min(largura, altura);
+		Font fonte = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, (int) Math.round(base * 0.014)));
+		for (NpcTela item : npcsTela) {
+			if (!item.posicionado()) {
+				continue;
+			}
+			NpcRender npc = item.npc();
+			double s = item.s();
+			BufferedImage sprite = ArtesMermar.spriteNpc(npc.categoria(), npc.nacao(), npc.embarcacao());
+			if (sprite == null) {
+				sprite = ArtesMermar.navio(0, npc.embarcacao());
+			}
+			if (sprite != null) {
+				desenharSprite(g2, sprite, item.px(), item.py(), s);
+			} else {
+				desenharNavioToken(g2, item.px(), item.py(), s, CORES_JOGADORES[0], false, false, null);
+			}
+			if (base >= 480) {
+				g2.setFont(fonte);
+				FontMetrics fm = g2.getFontMetrics();
+				String rotulo = rotuloNpcCurto(npc);
+				if (!rotulo.isBlank()) {
+					desenharTextoComSombra(g2, rotulo,
+							(float) (item.px() - fm.stringWidth(rotulo) / 2.0),
+							(float) (item.py() + s * 1.9), COR_TEXTO);
+				}
+			}
+		}
+	}
+
+	private static void desenharSprite(Graphics2D g2, BufferedImage sprite, double px, double py, double s) {
+		Graphics2D tg = (Graphics2D) g2.create();
+		try {
+			tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			double larguraMax = s * LARGURA_MAXIMA_SPRITE;
+			double alturaMax = s * ALTURA_MAXIMA_SPRITE;
+			double escala = Math.min(larguraMax / sprite.getWidth(), alturaMax / sprite.getHeight());
+			int largura = (int) Math.round(sprite.getWidth() * escala);
+			int altura = (int) Math.round(sprite.getHeight() * escala);
+			tg.drawImage(sprite, (int) Math.round(px - largura / 2.0), (int) Math.round(py - altura / 2.0),
+					largura, altura, null);
+		} finally {
+			tg.dispose();
+		}
+	}
+
+	private static String rotuloNpcCurto(NpcRender npc) {
+		String rotulo = npc.embarcacaoRotulo() == null ? "" : npc.embarcacaoRotulo().trim();
+		if (rotulo.isBlank()) {
+			rotulo = npc.capitao() == null ? "" : npc.capitao().trim();
+		}
+		if (rotulo.length() > 16) {
+			return rotulo.substring(0, 14) + "…";
+		}
+		return rotulo;
+	}
+
+	private NpcTela npcNoPonto(int x, int y, int largura, int altura) {
+		for (NpcTela item : calcularNpcsTela(largura, altura)) {
+			if (!item.posicionado()) {
+				continue;
+			}
+			double raio = Math.max(14, item.s() * 1.6);
+			if (Math.hypot(x - item.px(), y - item.py()) <= raio) {
+				return item;
+			}
+		}
+		return null;
+	}
+
 	private NavioTela localizarMeuNavio(List<NavioTela> naviosTela) {
 		for (NavioTela item : naviosTela) {
 			if (item.navio().proprio()) {
@@ -1070,6 +1263,15 @@ public class TabuleiroPanel extends JPanel {
 			repaint();
 			return;
 		}
+		NpcTela npc = npcNoPonto(e.getX(), e.getY(), largura, altura);
+		if (npc != null) {
+			int indiceZona = indiceDaZona(npc.npc().zona());
+			if (indiceZona >= 0) {
+				abrirMenuZona(zonasRender.get(indiceZona));
+				repaint();
+				return;
+			}
+		}
 		ZonaRender zona = zonaNoPonto(e.getX(), e.getY(), largura, altura);
 		if (zona != null) {
 			abrirMenuZona(zona);
@@ -1113,6 +1315,7 @@ public class TabuleiroPanel extends JPanel {
 			return;
 		}
 		boolean sobre = (meu != null && sobreNavio(meu, e.getX(), e.getY()))
+				|| npcNoPonto(e.getX(), e.getY(), largura, altura) != null
 				|| zonaNoPonto(e.getX(), e.getY(), largura, altura) != null;
 		setCursor(sobre ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
 	}

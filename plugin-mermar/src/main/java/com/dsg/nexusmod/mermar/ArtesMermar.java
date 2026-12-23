@@ -22,10 +22,11 @@ import com.dsg.nexusmod.mermar.dominio.Capitao;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 
 /**
- * Recorta retratos, embarcações e tokens de carga das folhas de arte do plugin
- * ({@code capitaes.jpeg}, {@code barcos.jpeg} e {@code carga.jpeg}). Os recortes
- * são cacheados por posição da grade; se a arte não estiver disponível, os
- * chamadores usam seus desenhos vetoriais de reserva.
+ * Recorta retratos, embarcações, sprites de NPCs e tokens de carga das folhas
+ * de arte do plugin ({@code capitaes.jpeg}, {@code barcos.jpeg},
+ * {@code arte_npc.jpeg} e {@code carga.jpeg}). Os recortes são cacheados por
+ * posição da grade; se a arte não estiver disponível, os chamadores usam seus
+ * desenhos vetoriais de reserva.
  */
 final class ArtesMermar {
 
@@ -33,6 +34,7 @@ final class ArtesMermar {
 
 	private static final String RECURSO_CAPITAES = "mermar/arte/capitaes.jpeg";
 	private static final String RECURSO_BARCOS = "mermar/arte/barcos.jpeg";
+	private static final String RECURSO_NPCS = "mermar/arte/arte_npc.jpeg";
 	private static final String RECURSO_CARGA = "mermar/arte/carga.jpeg";
 
 	// capitaes.jpeg: grade 4x4; colunas por nação (Inglaterra/Pirata, Espanha,
@@ -52,6 +54,18 @@ final class ArtesMermar {
 	private static final int[] BARCOS_Y1 = { 352, 596, 840, 1083 };
 	private static final int COMPONENTE_MINIMO = 40;
 
+	// arte_npc.jpeg: folha 2x3 com os navios NPC; cada célula (x0, y0, x1, y1)
+	// exclui títulos, legendas e selos ao redor do sticker. Linhas: Espanha/
+	// Inglaterra, França/Holanda, pirata escuna/pirata fragata.
+	private static final int[][][] NPC_CELULAS = {
+			{ { 60, 165, 430, 433 }, { 465, 165, 822, 468 } },
+			{ { 60, 505, 425, 766 }, { 465, 520, 822, 795 } },
+			{ { 80, 845, 390, 1093 }, { 390, 840, 822, 1095 } } };
+	private static final double NPC_LIMIAR_LUMINANCIA = 140;
+	private static final int NPC_LIMIAR_SATURACAO = 55;
+	private static final int NPC_COMPONENTE_MINIMO = 300;
+	private static final int NPC_DISTANCIA_COMPONENTES = 10;
+
 	// carga.jpeg: grade 4x3 de tokens de demanda nas três primeiras linhas
 	// (Cacau, Algodão, Tabaco, Açúcar / Rum, Madeira, Especiarias, Tecido).
 	private static final int[] CARGA_TOKENS_X = { 35, 237, 440, 642 };
@@ -64,6 +78,7 @@ final class ArtesMermar {
 
 	private static final Map<String, BufferedImage> CACHE_RETRATOS = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_NAVIOS = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> CACHE_SPRITES_NPC = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_TOKENS_CARGA = new ConcurrentHashMap<>();
 	private static final Map<String, BufferedImage> CACHE_ARTES_CARTA = new ConcurrentHashMap<>();
 	private static final java.util.Set<String> ARTES_CARTA_TENTADAS = ConcurrentHashMap.newKeySet();
@@ -72,6 +87,8 @@ final class ArtesMermar {
 	private static volatile boolean folhaCapitaesCarregada;
 	private static volatile BufferedImage folhaBarcos;
 	private static volatile boolean folhaBarcosCarregada;
+	private static volatile BufferedImage folhaNpcs;
+	private static volatile boolean folhaNpcsCarregada;
 	private static volatile BufferedImage folhaCarga;
 	private static volatile boolean folhaCargaCarregada;
 
@@ -257,6 +274,57 @@ final class ArtesMermar {
 		return -1;
 	}
 
+	/** Retorna o sprite do navio NPC (linha e coluna da folha) ou {@code null}. */
+	static BufferedImage spriteNpc(String categoria, String nacao, String embarcacao) {
+		int[] posicao = posicaoSpriteNpc(categoria, nacao, embarcacao);
+		return posicao == null ? null : spriteNpc(posicao[0], posicao[1]);
+	}
+
+	static int[] posicaoSpriteNpc(String categoria, String nacao, String embarcacao) {
+		String cat = normalizar(categoria);
+		String nac = normalizar(nacao).toUpperCase(Locale.ROOT);
+		String emb = normalizar(embarcacao);
+		if (cat.contains("pirata")) {
+			if (emb.contains("escuna") || emb.contains("chalupa")) {
+				return new int[] { 2, 0 };
+			}
+			if (emb.contains("fragata")) {
+				return new int[] { 2, 1 };
+			}
+			return null;
+		}
+		if (cat.contains("naval")) {
+			return switch (nac) {
+				case "ESPANHA" -> new int[] { 0, 0 };
+				case "INGLATERRA" -> new int[] { 0, 1 };
+				case "FRANCA" -> new int[] { 1, 0 };
+				case "HOLANDA" -> new int[] { 1, 1 };
+				default -> null;
+			};
+		}
+		return null;
+	}
+
+	static BufferedImage spriteNpc(int linha, int coluna) {
+		if (linha < 0 || linha >= NPC_CELULAS.length || coluna < 0 || coluna >= NPC_CELULAS[linha].length) {
+			return null;
+		}
+		String chave = linha + ":" + coluna;
+		BufferedImage cache = CACHE_SPRITES_NPC.get(chave);
+		if (cache != null) {
+			return cache;
+		}
+		BufferedImage folha = obterFolhaNpcs();
+		if (folha == null) {
+			return null;
+		}
+		BufferedImage sprite = recortarNpc(folha, linha, coluna);
+		if (sprite != null) {
+			CACHE_SPRITES_NPC.put(chave, sprite);
+		}
+		return sprite;
+	}
+
 	private static int colunaNacionalidade(String nacionalidade) {
 		String normalizado = normalizar(nacionalidade).toUpperCase(Locale.ROOT);
 		return switch (normalizado) {
@@ -404,6 +472,283 @@ final class ArtesMermar {
 		return sprite;
 	}
 
+	private static BufferedImage recortarNpc(BufferedImage folha, int linha, int coluna) {
+		int[] celula = NPC_CELULAS[linha][coluna];
+		int x0 = Math.max(0, Math.min(folha.getWidth() - 1, celula[0]));
+		int y0 = Math.max(0, Math.min(folha.getHeight() - 1, celula[1]));
+		int x1 = Math.max(x0 + 1, Math.min(folha.getWidth(), celula[2]));
+		int y1 = Math.max(y0 + 1, Math.min(folha.getHeight(), celula[3]));
+		int largura = x1 - x0;
+		int altura = y1 - y0;
+		if (largura <= 0 || altura <= 0) {
+			return null;
+		}
+		int[] pixels = folha.getRGB(x0, y0, largura, altura, null, 0, largura);
+		boolean[] tinta = new boolean[pixels.length];
+		for (int i = 0; i < pixels.length; i++) {
+			int rgb = pixels[i];
+			int r = (rgb >> 16) & 0xFF;
+			int g = (rgb >> 8) & 0xFF;
+			int b = rgb & 0xFF;
+			int maximo = Math.max(r, Math.max(g, b));
+			int minimo = Math.min(r, Math.min(g, b));
+			double luminancia = 0.3 * r + 0.59 * g + 0.11 * b;
+			tinta[i] = luminancia < NPC_LIMIAR_LUMINANCIA
+					|| (maximo - minimo > NPC_LIMIAR_SATURACAO && maximo > 70);
+		}
+		boolean[] selado = new boolean[pixels.length];
+		for (int y = 0; y < altura; y++) {
+			for (int x = 0; x < largura; x++) {
+				if (!tinta[y * largura + x]) {
+					continue;
+				}
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						int nx = x + dx;
+						int ny = y + dy;
+						if (nx >= 0 && nx < largura && ny >= 0 && ny < altura) {
+							selado[ny * largura + nx] = true;
+						}
+					}
+				}
+			}
+		}
+		boolean[] fundo = new boolean[pixels.length];
+		int[] fila = new int[pixels.length];
+		int cabeca = 0;
+		int cauda = 0;
+		for (int x = 0; x < largura; x++) {
+			int inferior = (altura - 1) * largura + x;
+			if (!selado[x] && !fundo[x]) {
+				fundo[x] = true;
+				fila[cauda++] = x;
+			}
+			if (!selado[inferior] && !fundo[inferior]) {
+				fundo[inferior] = true;
+				fila[cauda++] = inferior;
+			}
+		}
+		for (int y = 0; y < altura; y++) {
+			int esquerdo = y * largura;
+			int direito = esquerdo + largura - 1;
+			if (!selado[esquerdo] && !fundo[esquerdo]) {
+				fundo[esquerdo] = true;
+				fila[cauda++] = esquerdo;
+			}
+			if (!selado[direito] && !fundo[direito]) {
+				fundo[direito] = true;
+				fila[cauda++] = direito;
+			}
+		}
+		while (cabeca < cauda) {
+			int atual = fila[cabeca++];
+			int y = atual / largura;
+			int x = atual % largura;
+			if (x > 0) {
+				int vizinho = atual - 1;
+				if (!selado[vizinho] && !fundo[vizinho]) {
+					fundo[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (x < largura - 1) {
+				int vizinho = atual + 1;
+				if (!selado[vizinho] && !fundo[vizinho]) {
+					fundo[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (y > 0) {
+				int vizinho = atual - largura;
+				if (!selado[vizinho] && !fundo[vizinho]) {
+					fundo[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (y < altura - 1) {
+				int vizinho = atual + largura;
+				if (!selado[vizinho] && !fundo[vizinho]) {
+					fundo[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+		}
+		int tamanho = pixels.length;
+		boolean[] mantido = new boolean[tamanho];
+		for (int i = 0; i < tamanho; i++) {
+			mantido[i] = !fundo[i];
+		}
+		boolean[] visitado = new boolean[tamanho];
+		int inicioPrincipal = -1;
+		int maiorTamanho = 0;
+		for (int inicio = 0; inicio < tamanho; inicio++) {
+			if (!mantido[inicio] || visitado[inicio]) {
+				continue;
+			}
+			int quantidade = buscarComponente(inicio, mantido, visitado, fila, largura, altura);
+			if (quantidade > maiorTamanho) {
+				maiorTamanho = quantidade;
+				inicioPrincipal = inicio;
+			}
+		}
+		if (inicioPrincipal < 0) {
+			return null;
+		}
+		boolean[] selecionado = new boolean[tamanho];
+		buscarComponente(inicioPrincipal, mantido, selecionado, fila, largura, altura);
+		int[] distancia = new int[tamanho];
+		for (int i = 0; i < tamanho; i++) {
+			distancia[i] = Integer.MAX_VALUE;
+		}
+		cabeca = 0;
+		cauda = 0;
+		for (int i = 0; i < tamanho; i++) {
+			if (selecionado[i]) {
+				distancia[i] = 0;
+				fila[cauda++] = i;
+			}
+		}
+		while (cabeca < cauda) {
+			int atual = fila[cabeca++];
+			int distanciaAtual = distancia[atual];
+			if (distanciaAtual >= NPC_DISTANCIA_COMPONENTES) {
+				continue;
+			}
+			int y = atual / largura;
+			int x = atual % largura;
+			if (x > 0) {
+				int vizinho = atual - 1;
+				if (distancia[vizinho] == Integer.MAX_VALUE) {
+					distancia[vizinho] = distanciaAtual + 1;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (x < largura - 1) {
+				int vizinho = atual + 1;
+				if (distancia[vizinho] == Integer.MAX_VALUE) {
+					distancia[vizinho] = distanciaAtual + 1;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (y > 0) {
+				int vizinho = atual - largura;
+				if (distancia[vizinho] == Integer.MAX_VALUE) {
+					distancia[vizinho] = distanciaAtual + 1;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (y < altura - 1) {
+				int vizinho = atual + largura;
+				if (distancia[vizinho] == Integer.MAX_VALUE) {
+					distancia[vizinho] = distanciaAtual + 1;
+					fila[cauda++] = vizinho;
+				}
+			}
+		}
+		boolean[] visitadoComponentes = new boolean[tamanho];
+		for (int i = 0; i < tamanho; i++) {
+			visitadoComponentes[i] = selecionado[i];
+		}
+		for (int inicio = 0; inicio < tamanho; inicio++) {
+			if (!mantido[inicio] || visitadoComponentes[inicio]) {
+				continue;
+			}
+			int quantidade = buscarComponente(inicio, mantido, visitadoComponentes, fila, largura, altura);
+			if (quantidade < NPC_COMPONENTE_MINIMO) {
+				continue;
+			}
+			int menorDistancia = Integer.MAX_VALUE;
+			for (int k = 0; k < quantidade; k++) {
+				menorDistancia = Math.min(menorDistancia, distancia[fila[k]]);
+			}
+			if (menorDistancia <= NPC_DISTANCIA_COMPONENTES) {
+				for (int k = 0; k < quantidade; k++) {
+					selecionado[fila[k]] = true;
+				}
+			}
+		}
+		int minX = largura;
+		int minY = altura;
+		int maxX = -1;
+		int maxY = -1;
+		for (int i = 0; i < tamanho; i++) {
+			if (!selecionado[i]) {
+				continue;
+			}
+			int y = i / largura;
+			int x = i % largura;
+			if (x < minX) {
+				minX = x;
+			}
+			if (x > maxX) {
+				maxX = x;
+			}
+			if (y < minY) {
+				minY = y;
+			}
+			if (y > maxY) {
+				maxY = y;
+			}
+		}
+		if (maxX < minX || maxY < minY) {
+			return null;
+		}
+		int larguraSprite = maxX - minX + 1;
+		int alturaSprite = maxY - minY + 1;
+		BufferedImage sprite = new BufferedImage(larguraSprite, alturaSprite, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < alturaSprite; y++) {
+			for (int x = 0; x < larguraSprite; x++) {
+				int indice = (y + minY) * largura + (x + minX);
+				if (selecionado[indice]) {
+					sprite.setRGB(x, y, 0xFF000000 | (pixels[indice] & 0xFFFFFF));
+				}
+			}
+		}
+		return sprite;
+	}
+
+	private static int buscarComponente(int inicio, boolean[] permitido, boolean[] visitado, int[] fila,
+			int largura, int altura) {
+		int cabeca = 0;
+		int cauda = 0;
+		fila[cauda++] = inicio;
+		visitado[inicio] = true;
+		while (cabeca < cauda) {
+			int atual = fila[cabeca++];
+			int y = atual / largura;
+			int x = atual % largura;
+			if (x > 0) {
+				int vizinho = atual - 1;
+				if (permitido[vizinho] && !visitado[vizinho]) {
+					visitado[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (x < largura - 1) {
+				int vizinho = atual + 1;
+				if (permitido[vizinho] && !visitado[vizinho]) {
+					visitado[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (y > 0) {
+				int vizinho = atual - largura;
+				if (permitido[vizinho] && !visitado[vizinho]) {
+					visitado[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+			if (y < altura - 1) {
+				int vizinho = atual + largura;
+				if (permitido[vizinho] && !visitado[vizinho]) {
+					visitado[vizinho] = true;
+					fila[cauda++] = vizinho;
+				}
+			}
+		}
+		return cauda;
+	}
+
 	private static BufferedImage obterFolhaCapitaes() {
 		if (!folhaCapitaesCarregada) {
 			folhaCapitaes = carregarFolha(RECURSO_CAPITAES);
@@ -418,6 +763,14 @@ final class ArtesMermar {
 			folhaBarcosCarregada = true;
 		}
 		return folhaBarcos;
+	}
+
+	private static BufferedImage obterFolhaNpcs() {
+		if (!folhaNpcsCarregada) {
+			folhaNpcs = carregarFolha(RECURSO_NPCS);
+			folhaNpcsCarregada = true;
+		}
+		return folhaNpcs;
 	}
 
 	private static BufferedImage obterFolhaCarga() {

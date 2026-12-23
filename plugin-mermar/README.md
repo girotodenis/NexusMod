@@ -175,7 +175,11 @@ O plugin Mermar possui dez telas no grupo `Mermar`:
     desenhadas pelos vizinhos, posições públicas, demandas/modificações viradas
     para baixo (a ficha de demanda reposta após venda em demanda entra sempre
     virada para cima, pública), navios desenhados com sprites recortados de
-    `mermar/arte/barcos.jpeg` (cor do jogador × tipo do navio) e HUD; posição
+    `mermar/arte/barcos.jpeg` (cor do jogador × tipo do navio), NPCs com sprites
+    recortados de `mermar/arte/arte_npc.jpeg` (nação naval ou pirata ×
+    embarcação) e um rótulo curto por NPC; quando a célula de arte não é
+    mapeável ou a folha está ausente, o NPC usa o sprite/reserva de
+    embarcação como fallback; posição
     (`x`, `y`, `porto-x`, `porto-y`) e transparência da bola com o nome da zona
     (`transparencia` por zona e `transparencia-padrao` na raiz) são
     configuráveis no `mapa.xml`;
@@ -203,8 +207,10 @@ O plugin Mermar possui dez telas no grupo `Mermar`:
     de evento vigente — com nome e token, inclusive cartas/fichas viradas
     (ocultas). Pairar sobre um item abre um submenu encostado ao lado com os
     detalhes (card do capitão e dados públicos do navio, texto e atributos da
-    carta, dados do NPC): ao descer para o próximo item o submenu é fechado e
-    atualizado; itens sem detalhes, como o token de demanda, não abrem submenu;
+    carta, dados do NPC com o sprite de `mermar/arte/arte_npc.jpeg`): ao descer
+    para o próximo item o submenu é fechado e atualizado; itens sem detalhes,
+    como o token de demanda, não abrem submenu; no mapa, clicar em um NPC abre
+    o mesmo menu da zona do NPC;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável, rolagem vertical e duas abas superiores — **Jogador** e
     **Partida** —, com cartões em fontes compactas:
@@ -315,8 +321,10 @@ base.
   16 portos do `mapa.xml` conferido (nomes e vizinhos de `zonas-e-vizinhos.md`);
   os retratos dos capitães são recortados de `mermar/arte/capitaes.jpeg` e as
   embarcações do tabuleiro e do cartão **Sua embarcação** de
-  `mermar/arte/barcos.jpeg`; as demais famílias do catálogo continuam em
-  placeholder.
+  `mermar/arte/barcos.jpeg`; os NPCs do mapa, do menu da zona e do detalhe usam
+  recortes de `mermar/arte/arte_npc.jpeg` (arte provisória, com direitos de
+  distribuição pendentes conforme o relatório de pendências); as demais
+  famílias do catálogo continuam em placeholder.
 - As ilustrações de topo das telas de catálogo
   (`mermar/arte/cartas_evento.jpeg`, `cartas_gloria.jpeg`, `cartas_carga.jpeg`,
   `cartas_missao.jpeg`, `cartas_rumor.jpeg` e `cartas_barcos.jpeg`) foram
@@ -360,8 +368,8 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
 - `CartasCatalogoPanelTest`, `MermarTelaProviderTest` e `ArtesMermarTest` —
   itens de menu e cartões das telas **Eventos**, **Glória**, **Carga**,
   **Missões**, **Rumores** e **Barcos** (contagem, título, texto sem prefixo
-  técnico, destaques, atributos, selo provisório, pintura headless) e as seis
-  ilustrações de topo;
+  técnico, destaques, atributos, selo provisório, pintura headless), as seis
+  ilustrações de topo e os sprites de NPC recortados de `arte_npc.jpeg`;
 - `DemandasPanelTest` e `MermarDemandasControllerTest` — tela **Demanda**
   (zonas do catálogo sem partida, demanda vigente com nome/token, demanda
   oculta, zona sem porto, partida encerrada, resumo e sincronização com o

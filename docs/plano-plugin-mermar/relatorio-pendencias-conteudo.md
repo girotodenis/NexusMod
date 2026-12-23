@@ -822,6 +822,10 @@ Verificação de **21/12/2026**:
 - [x] Os PNGs de referência em `docs/plano-plugin-mermar/arte/` (`cartas.png`,
       `tokens.png`) não entram no JAR nem em `src/main/resources`; seus direitos
       permanecem pendentes antes de qualquer empacotamento/distribuição.
+- [x] A folha provisória `arte_npc.jpeg` foi empacotada em
+      `plugin-mermar/src/main/resources/mermar/arte/` para os sprites de NPC
+      (recortados em runtime, 2×3); os direitos de distribuição permanecem
+      pendentes de confirmação.
 - [ ] Autorização de uso/distribuição registrada por família (nome, texto
       resumido e dados) com data e escopo.
 - [ ] Revisão final de `README.md` e recursos antes de publicar (S07).

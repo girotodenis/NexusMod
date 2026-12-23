@@ -428,6 +428,42 @@ class MenuZonaFlutuanteTest {
 	}
 
 	@Test
+	void menuEDetalheDoNpcUsamSpriteDaArteNpc() {
+		List<ItensZona.Item> itens = ItensZona.coletar(visaoPublica(), "Z01", Map.of(), Catalogo.carregar());
+		ItensZona.Item npc = itens.stream().filter(item -> item.tipo() == ItensZona.Tipo.NPC)
+				.findFirst().orElseThrow();
+		assertTrue(npc.clicavel());
+		assertFalse(npc.oculto());
+
+		java.awt.image.BufferedImage esperado = ArtesMermar.spriteNpc("NAVAL", "HOLANDA", "FRAGATA");
+		assertNotNull(esperado);
+		java.awt.image.BufferedImage spriteMenu = MenuZonaFlutuante.spriteEmbarcacao(npc);
+		assertNotNull(spriteMenu);
+		assertEquals(esperado.getWidth(), spriteMenu.getWidth());
+		assertEquals(esperado.getHeight(), spriteMenu.getHeight());
+
+		DetalheItemZona.Detalhe detalhe = DetalheItemZona.construir(npc, Catalogo.carregar());
+		assertEquals(DetalheItemZona.Imagem.ARTE, detalhe.imagemTipo());
+		assertNotNull(detalhe.imagem());
+		assertEquals(esperado.getWidth(), detalhe.imagem().getWidth());
+		assertEquals(esperado.getHeight(), detalhe.imagem().getHeight());
+		String texto = detalhe.textoConteudo();
+		assertTrue(texto.contains("Philip van Almonde"));
+		assertTrue(texto.contains("Holanda"));
+		assertTrue(texto.contains("NPC em placeholder"));
+
+		ItensZona.Item desconhecido = new ItensZona.Item(ItensZona.Tipo.NPC, "npc:N99", "NPC Fragata",
+				"Capitão X", "Z01", false, true, 0,
+				JsonObject.builder().put("categoria", "NAVAL").put("nacao", "DESCONHECIDA")
+						.put("embarcacao", "FRAGATA").put("embarcacaoRotulo", "Fragata")
+						.put("zona", "Z01").put("placeholder", true).build());
+		assertNotNull(MenuZonaFlutuante.spriteEmbarcacao(desconhecido),
+				"NPC sem sprite específico mantém o fallback de navio");
+		DetalheItemZona.Detalhe detalheFallback = DetalheItemZona.construir(desconhecido, Catalogo.carregar());
+		assertNotNull(detalheFallback.imagem());
+	}
+
+	@Test
 	void menuDaZonaFechaAoClicarFora() {
 		TabuleiroPanel panel = painelComVisao();
 		clicarEm(panel, CLIQUE_X, CLIQUE_Y);

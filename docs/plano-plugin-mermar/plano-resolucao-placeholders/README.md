@@ -3,8 +3,8 @@
 > **Status:** planejamento e implementação incremental por família. Bases
 > provisórias já implementadas em Eventos/NPCs, Carga, Missão, Rumor, Glória,
 > Capitão, Navio, Modificação, Arma especial, Ficha de demanda, Ficha de
-> mercador e Ficha de recompensa (tipos liberados descritos no plano); as
-> demais famílias seguem planejadas.
+> mercador, Ficha de recompensa e arte dos NPCs no mapa (tipos liberados
+> descritos no plano); as demais famílias seguem planejadas.
 >
 > **Relacionado:** [plano de pendências](../plano-implementacao-pendencias/README.md)
 > · [relatório de pendências de conteúdo](../relatorio-pendencias-conteudo.md)
@@ -48,7 +48,7 @@ marcado como placeholder em regras jogáveis, preservando:
 | [10-ficha-demanda.md](10-ficha-demanda.md) | Ficha de demanda | 24 | Sim (mercadoria) | Base provisória implementada (24 validadas, distribuição/reposição/comércio/Praga) |
 | [11-ficha-mercador.md](11-ficha-mercador.md) | Ficha de mercador | 17 | Sim (revelação provisória pela zona) | Base provisória implementada (17 estruturadas, encontro/ataque pela nacionalidade da zona; zona sem nacionalidade bloqueada) |
 | [12-ficha-recompensa.md](12-ficha-recompensa.md) | Ficha de recompensa | 20 | Sim (nacionalidade, posição e valor provisórios) | Base provisória implementada (20 estruturadas; 5 posições por nação, pendências de conferência) |
-| [13-arte-npc-mapa.md](13-arte-npc-mapa.md) | Arte dos NPCs no mapa | — | Arte `arte_npc.jpeg` (2×3) | Planejado |
+| [13-arte-npc-mapa.md](13-arte-npc-mapa.md) | Arte dos NPCs no mapa | — | Arte `arte_npc.jpeg` (2×3) | Base implementada (sprites no mapa, menu e detalhe; arte provisória) |
 
 ## Ordem recomendada
 
