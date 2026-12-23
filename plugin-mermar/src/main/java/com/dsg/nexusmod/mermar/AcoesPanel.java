@@ -1429,7 +1429,18 @@ final class AcoesPanel extends JPanel {
 	}
 
 	void acionarRastrearMenu() {
-		enviar(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build(), "Rastrear");
+		acionarRastrearMenu(null);
+	}
+
+	void acionarRastrearMenu(String alvo) {
+		JsonObject.Builder comando = JsonObject.builder().put("acao", Partida.ACAO_RASTREAR);
+		String descricao = "Rastrear";
+		if (alvo != null && !alvo.isBlank()) {
+			String alvoLimpo = alvo.trim();
+			comando.put("alvo", alvoLimpo);
+			descricao += " " + alvoLimpo;
+		}
+		enviar(comando.build(), descricao);
 	}
 
 	void acionarAtracarMenu(String zona, String porto) {

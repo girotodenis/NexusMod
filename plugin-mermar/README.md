@@ -213,10 +213,21 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     **Porto** lista **Vender
     mercadoria**, **Comprar mercadoria**, **Visitar o estaleiro**,
     **Recrutar**, **Obter um rumor**, **Reivindicar missão** e **Enterrar
-    ouro**. A ação de ancoragem muda conforme o contexto: com o barco no porto
-    mostra **Desatracar** (volta ao mar da própria zona) e, no mar, mostra
-    **Atracar** (entra no porto da zona atual, quando houver). Os submenus ficam encostados ao menu (sem vão que feche o submenu
-    ao mover o mouse). Mover, Rastrear, Atracar/Desatracar e Passar a vez enviam o comando direto.
+    ouro**. Pairar em **Rastrear** expande os alvos válidos da mesma zona
+    agrupados em **Outro Jogador** (somente quem está no mar, nunca atracado),
+    **NPC** e **Mercador** (ficha de mercador presente na zona); clicar em um
+    alvo envia `RASTREAR` com o campo `alvo`, consome uma ação e, em caso de
+    sucesso com mercador, abre a tela de ataque mercante. Alvos já rastreados
+    neste turno (segundo `turno.alvosRastreados` da visão pública) aparecem
+    desabilitados com o motivo **Já rastreado neste turno**; sem alvos ou com
+    todos bloqueados, **Rastrear** fica desabilitado explicando o motivo em
+    dica. Se o submenu expandido ficar sem o mouse, ele recolhe após um pequeno
+    atraso para não fechar em movimentos diagonais. A ação de ancoragem muda
+    conforme o contexto: com o barco no porto mostra **Desatracar** (volta ao
+    mar da própria zona) e, no mar, mostra **Atracar** (entra no porto da zona
+    atual, quando houver). Os submenus ficam encostados ao menu (sem vão que
+    feche o submenu ao mover o mouse). Mover, Atracar/Desatracar e Passar a vez
+    enviam o comando direto.
     **Comprar mercadoria** e **Vender mercadoria** abrem **telas dedicadas**
     no lugar do tabuleiro, com cabeçalho do capitão/demanda/ouro/porão/ações,
     cartões de mercadoria com token e controles de quantidade, porão/resumo e

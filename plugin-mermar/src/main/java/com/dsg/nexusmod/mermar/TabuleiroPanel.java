@@ -195,6 +195,7 @@ public class TabuleiroPanel extends JPanel {
 	private final MenuZonaFlutuante menuZona = new MenuZonaFlutuante();
 	private JsonObject ultimaVisaoPublica = JsonObject.empty();
 	private Map<String, String> nomesJogadores = Map.of();
+	private Set<String> alvosRastreadosTurno = Set.of();
 	private Catalogo catalogo;
 	private String meuJogadorId = "";
 	private boolean partidaEncerrada;
@@ -240,6 +241,7 @@ public class TabuleiroPanel extends JPanel {
 		setOpaque(true);
 		setBackground(COR_MAR_BASE);
 		setPreferredSize(new Dimension(900, 757));
+		menuAcoes.definirAoMudar(this::repaint);
 
 		segmentosRota = new ArrayList<>(ROTA_TOKEN.size());
 		double perimetro = 0;
@@ -447,6 +449,7 @@ public class TabuleiroPanel extends JPanel {
 		jogadorAtivo = visaoPublica.getString("jogadorAtivo").orElse("");
 		aguardandoJogador = visaoPublica.getString("aguardandoJogador").orElse("");
 		acoesRestantes = visaoPublica.getNumber("acoesRestantes").map(numero -> numero.intValue()).orElse(0);
+		alvosRastreadosTurno = lerAlvosRastreados(visaoPublica);
 		mapaPlaceholder = mesa.getBoolean("mapaPlaceholder").orElse(true);
 		avisoMapa = mesa.getString("avisoMapa").orElse(Tabuleiro.AVISO_MAPA_PLACEHOLDER);
 		List<String> ordemJogadores = new ArrayList<>();
@@ -596,6 +599,7 @@ public class TabuleiroPanel extends JPanel {
 		acoesRestantes = 0;
 		ultimaVisaoPublica = JsonObject.empty();
 		nomesJogadores = Map.of();
+		alvosRastreadosTurno = Set.of();
 		menuAcoes.fechar();
 		menuZona.fechar();
 		inicializarMapaPadrao();
@@ -1380,7 +1384,79 @@ public class TabuleiroPanel extends JPanel {
 			}
 		}
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
-				portoZonaId, nomePortoZona);
+				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId));
+	}
+
+	private static Set<String> lerAlvosRastreados(JsonObject visaoPublica) {
+		JsonObject turno = visaoPublica.getObject("turno").orElse(JsonObject.empty());
+		JsonArray array = turno.getArray("alvosRastreados").orElse(JsonArray.empty());
+		Set<String> alvos = new java.util.LinkedHashSet<>();
+		for (JsonValue valor : array.values()) {
+			if (valor instanceof JsonString texto && !texto.value().isBlank()) {
+				alvos.add(texto.value().trim());
+			} else if (valor != null) {
+				String alvo = String.valueOf(valor.toJavaObject()).trim();
+				if (!alvo.isBlank() && !"null".equals(alvo)) {
+					alvos.add(alvo);
+				}
+			}
+		}
+		return Set.copyOf(alvos);
+	}
+
+	private boolean alvoBloqueado(String alvo, String chave) {
+		return alvosRastreadosTurno.contains(alvo) || alvosRastreadosTurno.contains(chave);
+	}
+
+	private List<MenuAcoesFlutuante.OpcaoRastrear> alvosRastrearMenu(NavioRender navio, String zonaId) {
+		if (zonaId == null || zonaId.isBlank()) {
+			return List.of();
+		}
+		List<MenuAcoesFlutuante.OpcaoRastrear> alvos = new ArrayList<>();
+		for (NavioRender outro : naviosRender) {
+			if (outro.proprio() || !zonaId.equals(outro.zona())
+					|| !"MAR".equalsIgnoreCase(outro.local())) {
+				continue;
+			}
+			String id = outro.jogador();
+			if (id.isBlank()) {
+				continue;
+			}
+			boolean bloqueado = alvoBloqueado(id, "JOGADOR:" + id);
+			String nome = nomesJogadores.getOrDefault(id, id);
+			alvos.add(new MenuAcoesFlutuante.OpcaoRastrear(MenuAcoesFlutuante.TipoAlvoRastrear.JOGADOR, id,
+					nome, bloqueado ? "Já rastreado neste turno" : "Em mar", !bloqueado));
+		}
+		for (NpcRender npc : npcsRender) {
+			if (!zonaId.equals(npc.zona()) || npc.id().isBlank()) {
+				continue;
+			}
+			boolean bloqueado = alvoBloqueado(npc.id(), "NPC:" + npc.id());
+			String rotulo = npc.capitao().isBlank() ? npc.id() : npc.capitao();
+			String detalhe = bloqueado ? "Já rastreado neste turno"
+					: (npc.embarcacaoRotulo().isBlank() ? npc.categoria() : npc.embarcacaoRotulo());
+			alvos.add(new MenuAcoesFlutuante.OpcaoRastrear(MenuAcoesFlutuante.TipoAlvoRastrear.NPC, npc.id(),
+					rotulo, detalhe, !bloqueado));
+		}
+		JsonObject mesa = ultimaVisaoPublica.getObject("tabuleiro").orElse(ultimaVisaoPublica);
+		JsonArray mercadores = ultimaVisaoPublica.getArray("mercadoresPorZona").isPresent()
+				? ultimaVisaoPublica.getArray("mercadoresPorZona").get()
+				: mesa.getArray("mercadoresPorZona").orElse(JsonArray.empty());
+		for (JsonValue valor : mercadores.values()) {
+			if (!(valor instanceof JsonObject mercador)) {
+				continue;
+			}
+			if (!zonaId.equals(mercador.getString("zona").orElse(""))
+					|| !mercador.getBoolean("presente").orElse(false)) {
+				continue;
+			}
+			String alvo = "MERCADOR-" + zonaId;
+			boolean bloqueado = alvoBloqueado(alvo, "MERCADOR:" + zonaId);
+			alvos.add(new MenuAcoesFlutuante.OpcaoRastrear(MenuAcoesFlutuante.TipoAlvoRastrear.MERCADOR,
+					alvo, "Ficha de Mercador",
+					bloqueado ? "Já rastreado neste turno" : "Carga desconhecida", !bloqueado));
+		}
+		return List.copyOf(alvos);
 	}
 
 	private PortoRender portoDaZona(NavioRender navio, String zonaId) {

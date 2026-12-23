@@ -68,7 +68,12 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 			@Override
 			public void aoRastrear() {
-				executarRastrearMenu();
+				executarRastrearMenu(null);
+			}
+
+			@Override
+			public void aoRastrear(String alvo) {
+				executarRastrearMenu(alvo);
 			}
 
 			@Override
@@ -289,13 +294,17 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		enviarComandoMenu(comando.build());
 	}
 
-	private void executarRastrearMenu() {
+	private void executarRastrearMenu(String alvo) {
 		AcoesPanel acoes = estado.acoesPanel();
 		if (acoes != null) {
-			acoes.acionarRastrearMenu();
+			acoes.acionarRastrearMenu(alvo);
 			return;
 		}
-		enviarComandoMenu(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build());
+		JsonObject.Builder comando = JsonObject.builder().put("acao", Partida.ACAO_RASTREAR);
+		if (alvo != null && !alvo.isBlank()) {
+			comando.put("alvo", alvo.trim());
+		}
+		enviarComandoMenu(comando.build());
 	}
 
 	private void executarAtracarMenu(String zona, String porto) {

@@ -17,6 +17,7 @@ import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
@@ -100,6 +101,93 @@ class MenuAcoesFlutuanteTest {
 				.filter(item -> item.destino() != null && item.destino().zona().equals(chave)
 						|| chave.equals(item.atividade()))
 				.findFirst().orElseThrow();
+	}
+
+	private static String[] zonaComMercadorEPorto(Partida partida) {
+		for (String zona : partida.tabuleiro().mercadorPorZona().keySet()) {
+			var porto = partida.tabuleiro().portoDaZona(zona);
+			if (porto != null) {
+				return new String[] { zona, porto.id() };
+			}
+		}
+		throw new IllegalStateException("esperava zona com mercador e porto");
+	}
+
+	private static MenuAcoesFlutuante.ItemSubmenu itemRastrear(TabuleiroPanel panel, String alvo) {
+		return layoutAtual(panel).submenus().stream()
+				.filter(item -> item.alvo() != null && alvo.equals(item.alvo().alvo()))
+				.findFirst().orElseThrow();
+	}
+
+	private static MenuAcoesFlutuante.Ouvinte ouvinteRastreio(List<String> alvos) {
+		return new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+				alvos.add("");
+			}
+
+			@Override
+			public void aoRastrear(String alvo) {
+				alvos.add(alvo);
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+		};
+	}
+
+	private static JsonObject comNpcNaZona(JsonObject publica, String zona, String id, String capitao) {
+		JsonObject npc = JsonObject.builder()
+				.put("id", id)
+				.put("capitao", capitao)
+				.put("categoria", "MARINHA")
+				.put("nacao", "ESPANHA")
+				.put("embarcacao", "FRAGATA")
+				.put("embarcacaoRotulo", "Fragata")
+				.put("zona", zona)
+				.build();
+		JsonObject.Builder builder = JsonObject.builder();
+		for (String chave : publica.keys()) {
+			builder.put(chave, publica.get(chave));
+		}
+		builder.put("npcs", JsonArray.of(npc));
+		return builder.build();
+	}
+
+	private static JsonObject comAlvosRastreados(JsonObject publica, List<String> alvos) {
+		JsonObject turno = publica.getObject("turno").orElse(JsonObject.empty());
+		JsonObject.Builder turnoBuilder = JsonObject.builder();
+		for (String chave : turno.keys()) {
+			turnoBuilder.put(chave, turno.get(chave));
+		}
+		turnoBuilder.putStrings("alvosRastreados", alvos);
+		JsonObject.Builder builder = JsonObject.builder();
+		for (String chave : publica.keys()) {
+			builder.put(chave, publica.get(chave));
+		}
+		builder.put("turno", turnoBuilder.build());
+		return builder.build();
+	}
+
+	private static boolean aguardarCondicao(java.util.function.BooleanSupplier condicao, long limiteMs) {
+		long fim = System.currentTimeMillis() + limiteMs;
+		while (System.currentTimeMillis() < fim) {
+			if (condicao.getAsBoolean()) {
+				return true;
+			}
+			try {
+				Thread.sleep(10);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return false;
+			}
+		}
+		return condicao.getAsBoolean();
 	}
 
 	@Test
@@ -437,8 +525,15 @@ class MenuAcoesFlutuanteTest {
 
 		enviados.clear();
 		acoes.acionarRastrearMenu();
-		aguardarComando(enviados,
+		JsonObject rastrearSemAlvo = aguardarComando(enviados,
 				comando -> Partida.ACAO_RASTREAR.equals(comando.getString("acao").orElse("")));
+		assertTrue(rastrearSemAlvo.getString("alvo").isEmpty());
+
+		enviados.clear();
+		acoes.acionarRastrearMenu("MERCADOR-Z01");
+		JsonObject rastrearComAlvo = aguardarComando(enviados,
+				comando -> Partida.ACAO_RASTREAR.equals(comando.getString("acao").orElse("")));
+		assertEquals("MERCADOR-Z01", rastrearComAlvo.getString("alvo").orElse(""));
 
 		enviados.clear();
 		acoes.acionarAtracarMenu("Z02", "P02");
@@ -554,5 +649,213 @@ class MenuAcoesFlutuanteTest {
 		assertNull(controller.telaComercio());
 		controller.onDispose();
 		estado.encerrar();
+	}
+
+	@Test
+	void submenuRastrearAgrupaAlvosDaZonaEFiltraJogadorNoPorto() {
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		String zona = zonaPorto[0];
+		String porto = zonaPorto[1];
+		partida.registrarMovimento("J1", zona, "");
+		partida.registrarMovimento("J2", zona, porto);
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+
+		MenuAcoesFlutuante.Layout layout = layoutAtual(panel);
+		assertNotNull(layout.caixaSubmenu(), "pairar em Rastrear abre o submenu de alvos");
+		assertTrue(layout.submenus().stream()
+				.anyMatch(item -> item.cabecalho() && "Mercador".equals(item.rotulo())),
+				"mercador da zona aparece no grupo Mercador");
+		assertTrue(layout.submenus().stream().noneMatch(item -> item.cabecalho()
+				&& "Outro Jogador".equals(item.rotulo())),
+				"jogador atracado no porto não entra no submenu de Rastrear");
+		MenuAcoesFlutuante.ItemSubmenu mercador = itemRastrear(panel, "MERCADOR-" + zona);
+		assertTrue(mercador.habilitado());
+		assertTrue(mercador.area().largura() > 0);
+
+		partida.registrarMovimento("J2", zona, "");
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		panel.menuAcoes().fechar();
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		List<MenuAcoesFlutuante.ItemSubmenu> submenus = layoutAtual(panel).submenus();
+		int indiceJogador = -1;
+		int indiceMercador = -1;
+		for (int i = 0; i < submenus.size(); i++) {
+			MenuAcoesFlutuante.ItemSubmenu item = submenus.get(i);
+			if (item.cabecalho() && "Outro Jogador".equals(item.rotulo())) {
+				indiceJogador = i;
+			}
+			if (item.cabecalho() && "Mercador".equals(item.rotulo())) {
+				indiceMercador = i;
+			}
+		}
+		assertTrue(indiceJogador >= 0, "jogador no mar da mesma zona aparece no grupo Outro Jogador");
+		assertTrue(indiceMercador > indiceJogador, "grupos seguem a ordem Jogador, NPC, Mercador");
+		MenuAcoesFlutuante.ItemSubmenu jogador = itemRastrear(panel, "J2");
+		assertTrue(jogador.habilitado());
+		assertEquals("Em mar", jogador.detalhe());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void submenuRastrearIncluiNpcDaMesmaZona() {
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		String zona = zonaPorto[0];
+		partida.registrarMovimento("J1", zona, "");
+		partida.registrarMovimento("J2", zona, zonaPorto[1]);
+		JsonObject publica = comNpcNaZona(partida.visaoPublicaPara("J1").paraJson(), zona, "NPC-TESTE",
+				"Capitao Teste");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(publica, "J1");
+		List<String> rastreios = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(ouvinteRastreio(rastreios));
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+
+		assertTrue(layoutAtual(panel).submenus().stream()
+				.anyMatch(item -> item.cabecalho() && "NPC".equals(item.rotulo())),
+				"NPC da mesma zona aparece no grupo NPC");
+		MenuAcoesFlutuante.ItemSubmenu npc = itemRastrear(panel, "NPC-TESTE");
+		assertTrue(npc.habilitado());
+		assertEquals("Capitao Teste", npc.rotulo());
+		clicarEm(panel, npc.area().centroX(), npc.area().centroY());
+		assertEquals(List.of("NPC-TESTE"), rastreios);
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmAlvoDoSubmenuRastrearEnviaComandoComAlvo() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		String zona = zonaPorto[0];
+		partida.registrarMovimento("J1", zona, "");
+		partida.registrarMovimento("J2", zona, zonaPorto[1]);
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		MenuAcoesFlutuante.ItemSubmenu mercador = itemRastrear(tabuleiro, "MERCADOR-" + zona);
+		clicarEm(tabuleiro, mercador.area().centroX(), mercador.area().centroY());
+
+		JsonObject comando = aguardarComando(enviados,
+				comandoEnviado -> Partida.ACAO_RASTREAR.equals(comandoEnviado.getString("acao").orElse("")));
+		assertEquals("MERCADOR-" + zona, comando.getString("alvo").orElse(""));
+		assertFalse(tabuleiro.menuAcoes().isAberto(), "clique no alvo fecha o menu");
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void alvoRastreadoNoTurnoFicaDesabilitadoComMotivo() {
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		String zona = zonaPorto[0];
+		partida.registrarMovimento("J1", zona, "");
+		partida.registrarMovimento("J2", zona, "");
+		JsonObject publica = comAlvosRastreados(partida.visaoPublicaPara("J1").paraJson(),
+				List.of("MERCADOR-" + zona, "MERCADOR:" + zona));
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(publica, "J1");
+		List<String> rastreios = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(ouvinteRastreio(rastreios));
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+
+		MenuAcoesFlutuante.ItemSubmenu mercador = itemRastrear(panel, "MERCADOR-" + zona);
+		assertFalse(mercador.habilitado(), "alvo já rastreado no turno fica desabilitado");
+		assertEquals("Já rastreado neste turno", mercador.detalhe());
+		assertTrue(itemRastrear(panel, "J2").habilitado(), "outro alvo da zona continua disponível");
+		clicarEm(panel, mercador.area().centroX(), mercador.area().centroY());
+		assertTrue(rastreios.isEmpty(), "clique em alvo bloqueado não envia Rastrear");
+		assertTrue(panel.menuAcoes().isAberto(), "clique em alvo bloqueado não fecha o menu");
+
+		MenuAcoesFlutuante.ItemSubmenu jogador = itemRastrear(panel, "J2");
+		clicarEm(panel, jogador.area().centroX(), jogador.area().centroY());
+		assertEquals(List.of("J2"), rastreios);
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void rastrearSemAlvosOuComTodosBloqueadosExplicaMotivo() {
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		String zona = zonaPorto[0];
+		partida.registrarMovimento("J1", zona, "");
+		partida.registrarMovimento("J2", zona, zonaPorto[1]);
+		partida.tabuleiro().removerMercador(zona);
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+
+		MenuAcoesFlutuante.ItemPrincipal rastrear = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertFalse(rastrear.habilitado());
+		assertEquals("Nenhum alvo disponível nesta zona", rastrear.subtitulo());
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertNull(panel.menuAcoes().submenuAtivo(), "Rastrear desabilitado não expande submenu");
+		panel.liberarRecursos();
+
+		Partida partidaBloqueada = partida();
+		partidaBloqueada.registrarMovimento("J1", zona, "");
+		partidaBloqueada.registrarMovimento("J2", zona, zonaPorto[1]);
+		JsonObject publica = comAlvosRastreados(partidaBloqueada.visaoPublicaPara("J1").paraJson(),
+				List.of("MERCADOR-" + zona));
+		TabuleiroPanel panelBloqueado = new TabuleiroPanel();
+		panelBloqueado.setSize(LARGURA, ALTURA);
+		panelBloqueado.atualizarVisaoPublica(publica, "J1");
+		abrirMenuPeloNavio(panelBloqueado);
+		MenuAcoesFlutuante.ItemPrincipal rastrearBloqueado = itemPrincipal(panelBloqueado,
+				MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertFalse(rastrearBloqueado.habilitado());
+		assertEquals("Todos os alvos já foram rastreados neste turno", rastrearBloqueado.subtitulo());
+		panelBloqueado.liberarRecursos();
+	}
+
+	@Test
+	void submenuRastrearRecolheComAtrasoAoLevarMouseParaFora() {
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		partida.registrarMovimento("J1", zonaPorto[0], "");
+		partida.registrarMovimento("J2", zonaPorto[0], zonaPorto[1]);
+		TabuleiroPanel panel = painelCom(partida);
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.RASTREAR, panel.menuAcoes().submenuAtivo());
+
+		moverMouse(panel, 2, 2);
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.RASTREAR, panel.menuAcoes().submenuAtivo(),
+				"saída rápida do cursor mantém o submenu durante o atraso");
+		assertTrue(aguardarCondicao(() -> panel.menuAcoes().submenuAtivo() == null, 1000),
+				"submenu deve recolher depois do atraso");
+
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		moverMouse(panel, 2, 2);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		try {
+			Thread.sleep(260);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.RASTREAR, panel.menuAcoes().submenuAtivo(),
+				"voltar ao menu cancela o recolhimento agendado");
+		panel.liberarRecursos();
 	}
 }

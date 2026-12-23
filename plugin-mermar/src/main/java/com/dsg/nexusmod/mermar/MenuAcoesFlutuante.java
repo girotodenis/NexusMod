@@ -26,6 +26,20 @@ final class MenuAcoesFlutuante {
 		MOVER, ATRACAR, RASTREAR, PORTO, PASSAR
 	}
 
+	enum TipoAlvoRastrear {
+		JOGADOR("Outro Jogador"), NPC("NPC"), MERCADOR("Mercador");
+
+		private final String rotulo;
+
+		TipoAlvoRastrear(String rotulo) {
+			this.rotulo = rotulo;
+		}
+
+		String rotulo() {
+			return rotulo;
+		}
+	}
+
 	record OpcaoMover(String zona, String porto, String rotulo, String detalhe) {
 
 		String rotuloCompleto() {
@@ -33,8 +47,26 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
+	record OpcaoRastrear(TipoAlvoRastrear tipo, String alvo, String rotulo, String detalhe,
+			boolean habilitado) {
+
+		OpcaoRastrear {
+			tipo = tipo == null ? TipoAlvoRastrear.MERCADOR : tipo;
+			alvo = alvo == null ? "" : alvo.trim();
+			rotulo = rotulo == null ? "" : rotulo;
+			detalhe = detalhe == null ? "" : detalhe;
+		}
+
+		String motivo() {
+			if (habilitado) {
+				return "";
+			}
+			return detalhe.isBlank() ? "Já rastreado neste turno" : detalhe;
+		}
+	}
+
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
-			String zona, String portoZona, String nomePortoZona) {
+			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -42,14 +74,20 @@ final class MenuAcoesFlutuante {
 			zona = zona == null ? "" : zona;
 			portoZona = portoZona == null ? "" : portoZona;
 			nomePortoZona = nomePortoZona == null ? "" : nomePortoZona;
+			alvosRastrear = alvosRastrear == null ? List.of() : List.copyOf(alvosRastrear);
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, List.of());
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos) {
-			this(podeAgir, emPorto, aviso, destinos, "", "", "");
+			this(podeAgir, emPorto, aviso, destinos, "", "", "", List.of());
 		}
 
 		static Contexto vazio() {
-			return new Contexto(false, false, "Aguardando partida", List.of(), "", "", "");
+			return new Contexto(false, false, "Aguardando partida", List.of(), "", "", "", List.of());
 		}
 
 		boolean temPortoNaZona() {
@@ -63,12 +101,37 @@ final class MenuAcoesFlutuante {
 		boolean podeDesatracar() {
 			return emPorto && !zona.isBlank();
 		}
+
+		boolean temAlvoRastrearHabilitado() {
+			return alvosRastrear.stream().anyMatch(OpcaoRastrear::habilitado);
+		}
+
+		boolean todosAlvosRastreados() {
+			return !alvosRastrear.isEmpty() && !temAlvoRastrearHabilitado();
+		}
+
+		String motivoRastrear() {
+			if (!podeAgir()) {
+				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
+			}
+			if (alvosRastrear.isEmpty()) {
+				return "Nenhum alvo disponível nesta zona";
+			}
+			if (!temAlvoRastrearHabilitado()) {
+				return "Todos os alvos já foram rastreados neste turno";
+			}
+			return "Jogadores, NPCs ou Mercador na mesma zona";
+		}
 	}
 
 	interface Ouvinte {
 		void aoMover(OpcaoMover destino);
 
 		void aoRastrear();
+
+		default void aoRastrear(String alvo) {
+			aoRastrear();
+		}
 
 		void aoPorto(String atividade);
 
@@ -97,10 +160,28 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
-	record ItemPrincipal(AcaoPrincipal acao, String titulo, String subtitulo, Retangulo area, boolean habilitado) {
+	record ItemPrincipal(AcaoPrincipal acao, String titulo, String subtitulo, Retangulo area, boolean habilitado,
+			String dica) {
+
+		ItemPrincipal(AcaoPrincipal acao, String titulo, String subtitulo, Retangulo area, boolean habilitado) {
+			this(acao, titulo, subtitulo, area, habilitado, "");
+		}
 	}
 
-	record ItemSubmenu(String atividade, OpcaoMover destino, String rotulo, Retangulo area, boolean habilitado) {
+	record ItemSubmenu(String atividade, OpcaoMover destino, OpcaoRastrear alvo, String rotulo,
+			String detalhe, Retangulo area, boolean habilitado, boolean cabecalho) {
+
+		ItemSubmenu(String atividade, OpcaoMover destino, String rotulo, Retangulo area, boolean habilitado) {
+			this(atividade, destino, null, rotulo, "", area, habilitado, false);
+		}
+
+		static ItemSubmenu rastrear(OpcaoRastrear alvo, String rotulo, String detalhe, boolean habilitado) {
+			return new ItemSubmenu(null, null, alvo, rotulo, detalhe, null, habilitado, false);
+		}
+
+		static ItemSubmenu cabecalho(String rotulo, Retangulo area) {
+			return new ItemSubmenu(null, null, null, rotulo, "", area, false, true);
+		}
 	}
 
 	record Layout(Retangulo caixaPrincipal, List<ItemPrincipal> itens, Retangulo caixaSubmenu,
@@ -162,10 +243,42 @@ final class MenuAcoesFlutuante {
 	private static final Color COR_ICONE_FUNDO = new Color(0x0F3A4F);
 	private static final Color COR_ICONE_FUNDO_HOVER = new Color(0x1D5A72);
 
+	private static final int ATRASO_RECOLHER_SUBMENU_MS = 180;
+
 	private boolean aberto;
-	private AcaoPrincipal submenuAtivo;
+	private volatile AcaoPrincipal submenuAtivo;
 	private AcaoPrincipal principalSobMouse;
 	private int submenuSobMouse = -1;
+	private javax.swing.Timer timerRecolher;
+	private Runnable aoMudarMenu = () -> {
+	};
+
+	void definirAoMudar(Runnable aoMudar) {
+		aoMudarMenu = aoMudar == null ? () -> {
+		} : aoMudar;
+	}
+
+	private void agendarRecolherSubmenu() {
+		if (timerRecolher == null) {
+			timerRecolher = new javax.swing.Timer(ATRASO_RECOLHER_SUBMENU_MS, evento -> {
+				timerRecolher.stop();
+				submenuAtivo = null;
+				principalSobMouse = null;
+				submenuSobMouse = -1;
+				aoMudarMenu.run();
+			});
+			timerRecolher.setRepeats(false);
+		}
+		if (!timerRecolher.isRunning()) {
+			timerRecolher.start();
+		}
+	}
+
+	private void cancelarRecolherSubmenu() {
+		if (timerRecolher != null && timerRecolher.isRunning()) {
+			timerRecolher.stop();
+		}
+	}
 
 	boolean isAberto() {
 		return aberto;
@@ -184,6 +297,7 @@ final class MenuAcoesFlutuante {
 	}
 
 	void abrir() {
+		cancelarRecolherSubmenu();
 		aberto = true;
 		submenuAtivo = null;
 		principalSobMouse = null;
@@ -191,6 +305,7 @@ final class MenuAcoesFlutuante {
 	}
 
 	void fechar() {
+		cancelarRecolherSubmenu();
 		aberto = false;
 		submenuAtivo = null;
 		principalSobMouse = null;
@@ -198,6 +313,7 @@ final class MenuAcoesFlutuante {
 	}
 
 	void limparHover() {
+		cancelarRecolherSubmenu();
 		principalSobMouse = null;
 		submenuSobMouse = -1;
 	}
@@ -211,11 +327,16 @@ final class MenuAcoesFlutuante {
 		int indiceSub = layout.indiceSubmenu(x, y);
 		if (indiceSub >= 0) {
 			ItemSubmenu item = layout.submenus().get(indiceSub);
-			if (item.habilitado() && ouvinte != null) {
+			if (item.cabecalho() || !item.habilitado()) {
+				return true;
+			}
+			if (ouvinte != null) {
 				if (item.destino() != null) {
 					ouvinte.aoMover(item.destino());
 				} else if (item.atividade() != null) {
 					ouvinte.aoPorto(item.atividade());
+				} else if (item.alvo() != null) {
+					ouvinte.aoRastrear(item.alvo().alvo());
 				}
 			}
 			fechar();
@@ -225,12 +346,6 @@ final class MenuAcoesFlutuante {
 		if (indicePrincipal >= 0) {
 			ItemPrincipal item = layout.itens().get(indicePrincipal);
 			switch (item.acao()) {
-			case RASTREAR -> {
-				if (item.habilitado() && ouvinte != null) {
-					ouvinte.aoRastrear();
-				}
-				fechar();
-			}
 			case PASSAR -> {
 				if (item.habilitado() && ouvinte != null) {
 					ouvinte.aoPassar();
@@ -248,8 +363,10 @@ final class MenuAcoesFlutuante {
 				fechar();
 			}
 			default -> {
-				submenuAtivo = item.acao();
-				submenuSobMouse = -1;
+				if (item.habilitado()) {
+					submenuAtivo = item.acao();
+					submenuSobMouse = -1;
+				}
 			}
 			}
 			return true;
@@ -272,6 +389,10 @@ final class MenuAcoesFlutuante {
 		int submenuIndiceAnterior = submenuSobMouse;
 
 		int indiceSub = layout.indiceSubmenu(x, y);
+		boolean dentroDoPainel = layout.dentroDePainel(x, y);
+		if (dentroDoPainel) {
+			cancelarRecolherSubmenu();
+		}
 		if (indiceSub >= 0 && submenuAtivo != null) {
 			submenuSobMouse = indiceSub;
 			principalSobMouse = submenuAtivo;
@@ -279,13 +400,20 @@ final class MenuAcoesFlutuante {
 			int indicePrincipal = layout.indicePrincipal(x, y);
 			submenuSobMouse = -1;
 			if (indicePrincipal >= 0) {
-				AcaoPrincipal acao = layout.itens().get(indicePrincipal).acao();
+				ItemPrincipal item = layout.itens().get(indicePrincipal);
+				AcaoPrincipal acao = item.acao();
 				principalSobMouse = acao;
-				submenuAtivo = acao == AcaoPrincipal.MOVER || acao == AcaoPrincipal.PORTO ? acao : null;
+				boolean abreSubmenu = acao == AcaoPrincipal.MOVER || acao == AcaoPrincipal.PORTO
+						|| (acao == AcaoPrincipal.RASTREAR && item.habilitado());
+				submenuAtivo = abreSubmenu ? acao : null;
 			} else {
 				principalSobMouse = null;
-				if (!layout.dentroDePainel(x, y)) {
-					submenuAtivo = null;
+				if (!dentroDoPainel) {
+					if (submenuAtivo != null) {
+						agendarRecolherSubmenu();
+					} else {
+						submenuAtivo = null;
+					}
 				}
 			}
 		}
@@ -330,8 +458,11 @@ final class MenuAcoesFlutuante {
 				ctx.podeAgir() && !ctx.emPorto() && !ctx.destinos().isEmpty()));
 		itens.add(new ItemPrincipal(AcaoPrincipal.ATRACAR, rotuloAncoragem, subtituloAncoragem,
 				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
-		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", "Rastrear Mercador / Pirata",
-				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
+		String dicaRastrear = ctx.motivoRastrear();
+		boolean rastrearHabilitado = ctx.podeAgir() && ctx.temAlvoRastrearHabilitado();
+		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", dicaRastrear,
+				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
+				dicaRastrear));
 		itens.add(new ItemPrincipal(AcaoPrincipal.PORTO, "PORTO", "Ações do porto",
 				areaItem(x, y, 3, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ctx.podeAgir()));
 		itens.add(new ItemPrincipal(AcaoPrincipal.PASSAR, "PASSAR A VEZ", "Encerrar o turno",
@@ -348,6 +479,24 @@ final class MenuAcoesFlutuante {
 			} else {
 				for (OpcaoMover destino : ctx.destinos()) {
 					submenus.add(new ItemSubmenu(null, destino, destino.rotuloCompleto(), null, ctx.podeAgir()));
+				}
+			}
+		} else if (submenuAtivo == AcaoPrincipal.RASTREAR) {
+			if (ctx.alvosRastrear().isEmpty()) {
+				submenus.add(new ItemSubmenu(null, null, ctx.motivoRastrear(), null, false));
+			} else {
+				for (TipoAlvoRastrear tipo : TipoAlvoRastrear.values()) {
+					List<OpcaoRastrear> doTipo = ctx.alvosRastrear().stream()
+							.filter(opcao -> opcao.tipo() == tipo).toList();
+					if (doTipo.isEmpty()) {
+						continue;
+					}
+					submenus.add(ItemSubmenu.cabecalho(tipo.rotulo(), null));
+					for (OpcaoRastrear opcao : doTipo) {
+						submenus.add(ItemSubmenu.rastrear(opcao, opcao.rotulo(),
+								opcao.habilitado() ? opcao.detalhe() : opcao.motivo(),
+								opcao.habilitado() && ctx.podeAgir()));
+					}
 				}
 			}
 		} else {
@@ -381,8 +530,8 @@ final class MenuAcoesFlutuante {
 			Retangulo area = new Retangulo(xSub + PADDING_SUBMENU,
 					ySub + PADDING_SUBMENU + i * (ALTURA_ITEM_SUBMENU + ESPACO_SUBMENU),
 					larguraSub - PADDING_SUBMENU * 2, ALTURA_ITEM_SUBMENU);
-			submenusComArea.add(new ItemSubmenu(item.atividade(), item.destino(), item.rotulo(), area,
-					item.habilitado()));
+			submenusComArea.add(new ItemSubmenu(item.atividade(), item.destino(), item.alvo(), item.rotulo(),
+					item.detalhe(), area, item.habilitado(), item.cabecalho()));
 		}
 		return new Layout(caixaPrincipal, List.copyOf(itens), caixaSubmenu, List.copyOf(submenusComArea),
 				submenuAtivo);
@@ -409,6 +558,7 @@ final class MenuAcoesFlutuante {
 				desenharSubmenu(g, layout);
 			}
 			desenharAviso(g, layout.caixaPrincipal(), ctx.aviso(), largura, altura);
+			desenharTooltip(g, layout, largura, altura);
 		} finally {
 			g.dispose();
 		}
@@ -494,7 +644,8 @@ final class MenuAcoesFlutuante {
 		g.setColor(item.habilitado() ? COR_TEXTO_SECUNDARIO : COR_DESABILITADO);
 		g.drawString(limitar(g, item.subtitulo(), larguraTexto), (float) textoX,
 				(float) (area.centroY() + fmTitulo.getAscent() * 0.2 + 12));
-		if (item.acao() == AcaoPrincipal.MOVER || item.acao() == AcaoPrincipal.PORTO) {
+		if (item.acao() == AcaoPrincipal.MOVER || item.acao() == AcaoPrincipal.PORTO
+				|| item.acao() == AcaoPrincipal.RASTREAR) {
 			g.setColor(new Color(242, 208, 138, 200));
 			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
 			g.drawString("›", (float) (area.x() + area.largura() - 17), (float) (area.centroY() + 5));
@@ -504,10 +655,18 @@ final class MenuAcoesFlutuante {
 	private void desenharSubmenu(Graphics2D g, Layout layout) {
 		desenharFundoPainel(g, layout.caixaSubmenu());
 		boolean porto = layout.submenu() == AcaoPrincipal.PORTO;
+		boolean rastrear = layout.submenu() == AcaoPrincipal.RASTREAR;
 		for (int i = 0; i < layout.submenus().size(); i++) {
 			ItemSubmenu item = layout.submenus().get(i);
 			Retangulo area = item.area();
 			boolean sobMouse = i == submenuSobMouse;
+			if (item.cabecalho()) {
+				g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+				g.setColor(new Color(242, 208, 138, 190));
+				g.drawString(item.rotulo().toUpperCase(), (float) (area.x() + 4),
+						(float) (area.centroY() + 4));
+				continue;
+			}
 			if (sobMouse && item.habilitado()) {
 				RoundRectangle2D.Double forma = new RoundRectangle2D.Double(area.x(), area.y(), area.largura(),
 						area.altura(), 10, 10);
@@ -521,7 +680,19 @@ final class MenuAcoesFlutuante {
 				g.fill(new RoundRectangle2D.Double(area.x(), area.y(), area.largura(), area.altura(), 10, 10));
 			}
 			Color corTexto = item.habilitado() ? (sobMouse ? Color.WHITE : COR_TEXTO) : COR_DESABILITADO;
-			if (porto) {
+			if (rastrear) {
+				TipoAlvoRastrear tipo = item.alvo() == null ? TipoAlvoRastrear.MERCADOR : item.alvo().tipo();
+				Color corIcone = item.habilitado() ? COR_BORDA : COR_DESABILITADO;
+				desenharIconeAlvo(g, tipo, area.x() + 18, area.centroY(), corIcone);
+				String texto = item.rotulo();
+				if (!item.detalhe().isBlank()) {
+					texto = texto + " — " + item.detalhe();
+				}
+				g.setFont(new Font(Font.SANS_SERIF, item.habilitado() ? Font.BOLD : Font.PLAIN, 12));
+				g.setColor(corTexto);
+				g.drawString(limitar(g, texto, (int) (area.largura() - 32)),
+						(float) (area.x() + 32), (float) (area.centroY() + 4));
+			} else if (porto) {
 				int indiceIcone = localizarIconePorto(item.atividade());
 				desenharIconePorto(g, indiceIcone, area.x() + 22, area.centroY(), 9,
 						item.habilitado() ? COR_BORDA : COR_DESABILITADO);
@@ -548,6 +719,84 @@ final class MenuAcoesFlutuante {
 			}
 		}
 		return 0;
+	}
+
+	private void desenharTooltip(Graphics2D g, Layout layout, int largura, int altura) {
+		String dica = "";
+		double ancoraX = 0;
+		double ancoraY = 0;
+		if (submenuSobMouse >= 0 && submenuSobMouse < layout.submenus().size()) {
+			ItemSubmenu item = layout.submenus().get(submenuSobMouse);
+			if (!item.habilitado() && !item.detalhe().isBlank()) {
+				dica = item.detalhe();
+				Retangulo area = item.area();
+				ancoraX = area.x();
+				ancoraY = area.y() - 28;
+			}
+		} else if (principalSobMouse != null) {
+			for (ItemPrincipal item : layout.itens()) {
+				if (item.acao() == principalSobMouse && !item.habilitado()) {
+					dica = item.dica().isBlank() ? item.subtitulo() : item.dica();
+					if (!dica.isBlank()) {
+						ancoraX = item.area().x();
+						ancoraY = item.area().y() - 28;
+					}
+					break;
+				}
+			}
+		}
+		if (dica.isBlank()) {
+			return;
+		}
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+		FontMetrics fm = g.getFontMetrics();
+		double larguraDica = fm.stringWidth(dica) + 20;
+		double alturaDica = 24;
+		double x = Math.max(MARGEM_TELA, Math.min(ancoraX, Math.max(MARGEM_TELA, largura - larguraDica - MARGEM_TELA)));
+		double y = Math.max(MARGEM_TELA, Math.min(ancoraY, altura - alturaDica - MARGEM_TELA));
+		RoundRectangle2D.Double forma = new RoundRectangle2D.Double(x, y, larguraDica, alturaDica, 10, 10);
+		g.setColor(new Color(8, 20, 32, 240));
+		g.fill(forma);
+		g.setColor(new Color(242, 208, 138, 200));
+		g.setStroke(new BasicStroke(1.2f));
+		g.draw(forma);
+		g.setColor(COR_TEXTO);
+		g.drawString(dica, (float) (x + 10), (float) (y + fm.getAscent() + (alturaDica - fm.getHeight()) / 2.0));
+	}
+
+	private static void desenharIconeAlvo(Graphics2D g2, TipoAlvoRastrear tipo, double cx, double cy, Color cor) {
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			g.setColor(cor);
+			g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			switch (tipo) {
+			case JOGADOR -> {
+				g.draw(new Ellipse2D.Double(cx - 3.5, cy - 6.5, 7, 7));
+				Path2D.Double ombros = new Path2D.Double();
+				ombros.moveTo(cx - 6.5, cy + 6);
+				ombros.quadTo(cx, cy - 0.5, cx + 6.5, cy + 6);
+				g.draw(ombros);
+			}
+			case NPC -> {
+				Path2D.Double losango = new Path2D.Double();
+				losango.moveTo(cx, cy - 7);
+				losango.lineTo(cx + 6, cy);
+				losango.lineTo(cx, cy + 7);
+				losango.lineTo(cx - 6, cy);
+				losango.closePath();
+				g.draw(losango);
+			}
+			case MERCADOR -> {
+				g.draw(new RoundRectangle2D.Double(cx - 6, cy - 4, 12, 10, 3, 3));
+				Path2D.Double alca = new Path2D.Double();
+				alca.moveTo(cx - 3, cy - 4);
+				alca.quadTo(cx, cy - 9, cx + 3, cy - 4);
+				g.draw(alca);
+			}
+			}
+		} finally {
+			g.dispose();
+		}
 	}
 
 	private void desenharAviso(Graphics2D g, Retangulo caixaPrincipal, String aviso, int largura, int altura) {
