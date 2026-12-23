@@ -173,4 +173,10 @@ entrada e atributos Navegação/Rastrear/Liderança. Nenhum efeito foi confirmad
 ou automatizado; N05 e N09 permanecem como cartas distintas com a divergência
 de identidade registrada, e as pendências gerais acima seguem abertas.
 
+A resolução provisória das 16 cartas `CARTA-EVENTO-01..16` está coberta por
+`EventoCartaResolucaoTest` (uma carta por teste, verificando ativações em ordem
+e efeito aplicado). Os metadados continuam `data-placeholder="true"` e
+`efeito-confirmado="false"`; as 18 cartas `CARTA-NPC-01..18` seguem cobertas
+pelos testes de catálogo e de entrada de NPC.
+
 Os casos de uso relacionados estão na [etapa de eventos e NPCs](10-eventos-npcs.md).

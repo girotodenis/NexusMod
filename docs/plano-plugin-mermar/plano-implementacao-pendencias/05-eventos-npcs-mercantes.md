@@ -219,6 +219,15 @@ permanecem com `efeito-confirmado="false"`, bloqueadas em jogo por
   `cartas.xml`, `fichas.xml` e `eventos.md` documentam a transcrição provisória.
 - `mvn -pl plugin-mermar test`: **278 testes verdes** (269 anteriores + 9).
 
+### Cobertura por carta (23/12/2026)
+
+- Novo `EventoCartaResolucaoTest` cobre a resolução provisória das 16 cartas
+  `CARTA-EVENTO-01..16` do catálogo oficial, uma carta por teste, verificando
+  ativações na ordem da esquerda para a direita, momento, aplicação provisória
+  e efeito de cada evento (Guerra e paz, Clemência, Ataque em San Juan, Muito
+  quieto, Forte no crime, Praga e as cinco tempestades E11–E15). Os metadados
+  das cartas permanecem placeholder e sem efeito confirmado.
+
 ## Critérios de pronto da sessão
 
 - [ ] CM-04 e CM-12 incorporados com `fonte` e `data-placeholder="false"` só
