@@ -102,6 +102,7 @@ final class TelaResolucaoMissao extends JPanel {
 	private int recompensaOuro;
 	private int postosEstabelecidos;
 	private int postosNecessarios;
+	private int recompensaPorSucesso;
 	private String localId = "";
 	private String localRotulo = "";
 	private String requisito = "";
@@ -235,9 +236,11 @@ final class TelaResolucaoMissao extends JPanel {
 		missaoLocalConclusao = missaoJson.getString("localConclusao").orElse("");
 		missaoPericia = missaoJson.getString("requisitoPericia").orElse("");
 		recompensaOuro = missaoJson.getNumber("recompensaOuro").map(BigDecimal::intValue).orElse(0);
-		postosEstabelecidos = missaoJson.getNumber("postosEstabelecidos").map(BigDecimal::intValue).orElse(0);
-		postosNecessarios = missaoJson.getNumber("postosNecessarios").map(BigDecimal::intValue).orElse(0);
-		conclusaoZona = missaoJson.getString("conclusaoZona").orElse("");
+		missaoJson.getNumber("postosEstabelecidos")
+				.ifPresent(numero -> postosEstabelecidos = numero.intValue());
+		missaoJson.getNumber("postosNecessarios")
+				.ifPresent(numero -> postosNecessarios = numero.intValue());
+		conclusaoZona = missaoJson.getString("conclusaoZona").orElse(conclusaoZona);
 		Carta carta = localizarCarta(missaoId);
 		DetalhesCarta detalhes = carta == null ? null : carta.detalhes();
 		if (carta != null && (missaoTexto == null || missaoTexto.isBlank())) {
@@ -265,6 +268,7 @@ final class TelaResolucaoMissao extends JPanel {
 			if (postosNecessarios <= 0) {
 				postosNecessarios = inteiroMeta(detalhes, "postos");
 			}
+			recompensaPorSucesso = inteiroMeta(detalhes, "recompensa-por-sucesso");
 			if (conclusaoZona.isBlank()) {
 				conclusaoZona = metadado(detalhes, "conclusao-zona");
 			}
@@ -600,9 +604,7 @@ final class TelaResolucaoMissao extends JPanel {
 		sucessosDados = sucessosRastrear + sucessosInfluencia;
 		totalDados = totalRastrear + totalInfluencia;
 		modificadores = List.of();
-		if (!missaoPericia.isBlank()) {
-			periciaTeste = TelaRelatorioMissao.rotuloPericia(missaoPericia);
-		}
+		periciaTeste = "Rastrear e Influência";
 	}
 
 	private static List<TelaRelatorioMissao.DadoUi> lerDados(JsonObject teste) {
@@ -651,6 +653,10 @@ final class TelaResolucaoMissao extends JPanel {
 			linhas.add("Missão cumprida com sucesso!");
 			if (ouroRecebido > 0) {
 				linhas.add("+" + ouroRecebido + " Ouro adicionados ao baú!");
+			}
+			if (recompensaPorSucesso > 0 && sucessosDados > 0) {
+				linhas.add(sucessosDados + " sucesso(s) × " + recompensaPorSucesso + " Ouro = "
+						+ (sucessosDados * recompensaPorSucesso) + " Ouro");
 			}
 			if (gloriaGanha) {
 				linhas.add("+1 Ponto de Glória conquistado!");

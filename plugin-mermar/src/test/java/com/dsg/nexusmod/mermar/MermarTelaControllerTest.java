@@ -416,6 +416,109 @@ class MermarTelaControllerTest {
 		estado.encerrar();
 	}
 
+
+	private static JsonObject missaoConcluivel(String id, String conclusao, String localConclusao) {
+		return JsonObject.builder()
+				.put("id", id)
+				.put("nome", "Missão de teste")
+				.put("texto", "[placeholder] Missão de teste")
+				.put("placeholder", true)
+				.put("dadosProvisorios", true)
+				.put("recompensaOuro", BigDecimal.valueOf(10))
+				.put("porto", "P01")
+				.put("localConclusao", localConclusao)
+				.put("conclusao", conclusao)
+				.put("requisitoPericia", "INFLUENCIA")
+				.build();
+	}
+
+	private static JsonObject payloadComMissao(JsonObject missao, boolean emPorto, String local) {
+		JsonObject posicao = emPorto
+				? JsonObject.builder().put("zona", "Z16").put("porto", local).put("local", "PORTO").build()
+				: JsonObject.builder().put("zona", local).put("porto", "").put("local", "MAR").build();
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.put("posicoes", JsonObject.builder().put("J1", posicao).build())
+						.put("tabuleiro", JsonObject.builder()
+								.put("portos", JsonArray.of(JsonObject.builder()
+										.put("id", "P01").put("nome", "Nassau").build()))
+								.put("zonas", JsonArray.of(JsonObject.builder()
+										.put("id", "Z14").put("nome", "Bridgetown").build(),
+										JsonObject.builder().put("id", "Z16").put("nome", "Trinidad").build()))
+								.build())
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder()
+								.put("capitao", JsonObject.builder()
+										.put("id", "CAP-01").put("nome", "Edward Taylor").build())
+								.put("navio", JsonObject.builder()
+										.put("id", "NAV-1").put("tipo", "GALEAO")
+										.put("tipoRotulo", "Galeão").build())
+								.put("ouro", BigDecimal.valueOf(10))
+								.put("missao", missao)
+								.build())
+						.build())
+				.build();
+	}
+
+	@Test
+	void abrirTelaResolucaoMissaoNoPortoEnviaConcluirEVoltaAoTabuleiro() {
+		MermarEstadoJogo estado = estadoSincrono();
+		List<JsonObject> enviados = new java.util.concurrent.CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadComMissao(missaoConcluivel("CARTA-MISSAO-01", "ACAO_PORTO", "P01"), true,
+						"P01")));
+
+		controller.abrirTelaResolucaoMissao();
+		assertNotNull(controller.telaMissao());
+		assertTrue(contem(controller.getPanel(), TelaResolucaoMissao.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_MISSAO.equals(c.getString("atividade").orElse("")));
+		assertEquals("CONCLUIR", comando.getString("operacao").orElse(""));
+		assertEquals("CARTA-MISSAO-01", comando.getString("missao").orElse(""));
+
+		controller.telaMissao().botaoConfirmar().doClick();
+		assertNull(controller.telaMissao());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void abrirTelaResolucaoMissaoNoMarEnviaRastrearEFecharRemoveTela() {
+		MermarEstadoJogo estado = estadoSincrono();
+		List<JsonObject> enviados = new java.util.concurrent.CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadComMissao(missaoConcluivel("CARTA-MISSAO-02", "RASTREAR_NO_MAR", ""), false,
+						"Z14")));
+
+		controller.abrirTelaResolucaoMissao();
+		assertNotNull(controller.telaMissao());
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_RASTREAR.equals(c.getString("acao").orElse("")));
+		assertFalse(comando.getBoolean("investigarRumor").orElse(false));
+
+		controller.onHide();
+		assertNull(controller.telaMissao());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
 	private static boolean contem(java.awt.Container raiz, Class<?> tipo) {
 		for (java.awt.Component componente : raiz.getComponents()) {
 			if (tipo.isInstance(componente)) {

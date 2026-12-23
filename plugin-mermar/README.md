@@ -44,7 +44,7 @@ mvn -pl plugin-mermar -am clean package -DskipTests
 mvn clean install
 ```
 
-`mvn -pl plugin-mermar test` executa hoje **308 testes** com 0 falhas
+`mvn -pl plugin-mermar test` executa hoje **656 testes** com 0 falhas
 (inclusive em um cache Maven local vazio:
 `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
 O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega
@@ -247,6 +247,27 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     carta de glória e destino da carta — e envia o comando de investigação
     (porto ou mar); o botão **CONFIRMAR E RETORNAR AO MAPA** (ou Esc) volta ao
     tabuleiro.
+    Para a **missão ativa** do jogador (UC-09), o menu oferece **RESOLVER
+    MISSÃO** no submenu **Porto** (conclusões por ação de porto) ou **RESOLVER
+    MISSÃO — RASTREAR** no submenu **Rastrear** (missão com conclusão em zona
+    marítima), sempre que a carta existe e o tipo de conclusão casa com o
+    submenu; o item fica desabilitado com o motivo quando o porto/zona não
+    confere, a atividade `MISSAO` já foi usada no turno, faltam postos
+    comerciais ou a missão ainda é placeholder. Clicar abre a **tela dedicada
+    de Resolução de Missão** no lugar do tabuleiro, em três blocos — carta de
+    missão ativa (`cartas_missao.jpeg`, requisito, recompensas, objetivo e
+    selo **MISSÃO ATIVA**), teste de perícia com os dados (ou duas fileiras
+    Rastrear/Influência na sequência de testes) e veredito/desfecho com banner
+    **MISSÃO CONCLUÍDA!**/**MISSÃO NÃO CONCLUÍDA!**, ouro, glória, carta de
+    glória, recompensa de nação, cargas/rumor e destino da carta — enviando o
+    comando `CONCLUIR` (porto) ou `RASTREAR` (mar) e comandando o retorno pelo
+    botão **REIVINDICAR RECOMPENSAS & VOLTAR AO MAPA** (ou Esc), que apenas
+    fecha o relatório sem reenviar o comando. O combo legado de missão na
+    modal/painel de porto oferece apenas **REIVINDICAR**; a conclusão de
+    missão acontece pela tela dedicada. A falha de conclusão continua
+    descartando a carta, salvo quando a própria carta declara o metadado
+    `mantem-em-falha=true`, caso em que a missão permanece reivindicada no
+    Tabuleiro do Jogador.
     **Comprar mercadoria** e **Vender mercadoria** abrem **telas dedicadas**
     no lugar do tabuleiro, com cabeçalho do capitão/demanda/ouro/porão/ações,
     cartões de mercadoria com token e controles de quantidade, porão/resumo e

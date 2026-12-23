@@ -1552,8 +1552,7 @@ public class TabuleiroPanel extends JPanel {
 			} else if (atividadesPortoUtilizadas.stream()
 					.anyMatch(chave -> chave.equalsIgnoreCase(AcaoPorto.ATIVIDADE_MISSAO))) {
 				motivo = "Atividade de porto já usada";
-			} else if (detalhes != null
-					&& EfeitoCarta.POSTOS_COMERCIAIS_HOLANDESES.equals(detalhes.efeito().codigo())
+			} else if ("PROGRESSO_EM_PORTOS".equals(conclusao) && postosNecessarios > 0
 					&& postos < postosNecessarios) {
 				motivo = "Estabeleça " + postosNecessarios + " postos (" + postos + "/" + postosNecessarios
 						+ ")";

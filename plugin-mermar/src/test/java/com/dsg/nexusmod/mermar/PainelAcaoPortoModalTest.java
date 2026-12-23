@@ -13,6 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 
 import org.junit.jupiter.api.Test;
 
@@ -225,5 +226,31 @@ class PainelAcaoPortoModalTest {
 		semRumor.atualizar(payloadPorto("J1"));
 		assertFalse(achar(semRumor, JButton.class, "Investigar rumor (porto)").isEnabled(),
 				"sem rumor ativo o botão legado fica desabilitado");
+	}
+
+	private static JComboBox<?> acharCombo(Container raiz, String nome) {
+		for (Component componente : raiz.getComponents()) {
+			if (componente instanceof JComboBox<?> combo && nome.equals(combo.getName())) {
+				return combo;
+			}
+			if (componente instanceof Container container) {
+				JComboBox<?> encontrado = acharCombo(container, nome);
+				if (encontrado != null) {
+					return encontrado;
+				}
+			}
+		}
+		return null;
+	}
+
+	@Test
+	void comboLegadoDeMissaoOfereceApenasReivindicar() {
+		PainelAcaoPortoModal painel = new PainelAcaoPortoModal(Catalogo.carregar(), comando -> {
+		}, AcaoPorto.ATIVIDADE_MISSAO);
+		painel.atualizar(payloadPorto("J1"));
+		JComboBox<?> combo = acharCombo(painel, "operacaoMissaoComboModal");
+		assertNotNull(combo);
+		assertEquals(1, combo.getItemCount());
+		assertEquals("REIVINDICAR", combo.getItemAt(0));
 	}
 }

@@ -1472,4 +1472,242 @@ class MenuAcoesFlutuanteTest {
 		assertNull(itemResolverRumor(acaoPorto), "rumor de porto não entra no submenu RASTREAR");
 		acaoPorto.liberarRecursos();
 	}
+
+	private static JsonObject missaoJson(String id, String nome, String conclusao, String localConclusao,
+			String pericia, boolean dadosProvisorios, String motivo, Integer postos, Integer necessarios) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("id", id)
+				.put("nome", nome)
+				.put("conclusao", conclusao)
+				.put("localConclusao", localConclusao)
+				.put("requisitoPericia", pericia)
+				.put("placeholder", !dadosProvisorios)
+				.put("dadosProvisorios", dadosProvisorios);
+		if (motivo != null && !motivo.isBlank()) {
+			builder.put("motivoPlaceholder", motivo);
+		}
+		if (postos != null) {
+			builder.put("postosEstabelecidos", BigDecimal.valueOf(postos));
+		}
+		if (necessarios != null) {
+			builder.put("postosNecessarios", BigDecimal.valueOf(necessarios));
+		}
+		return builder.build();
+	}
+
+	private static TabuleiroPanel painelComMissao(Partida partida, JsonObject missao,
+			Set<String> atividades) {
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		JsonObject privada = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("recursos", JsonObject.builder().put("missao", missao).build())
+				.build();
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(),
+				atividades == null ? Set.of() : atividades, privada);
+		return panel;
+	}
+
+	private static MenuAcoesFlutuante.ItemSubmenu itemResolverMissao(TabuleiroPanel panel) {
+		return layoutAtual(panel).submenus().stream()
+				.filter(item -> MenuAcoesFlutuante.ATIVIDADE_RESOLVER_MISSAO.equals(item.atividade()))
+				.findFirst().orElse(null);
+	}
+
+	@Test
+	void submenuPortoIncluiResolverMissaoQuandoMissaoCasaLocalEConclusao() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel panel = painelComMissao(partida,
+				missaoJson("M1", "Missão de teste", "ACAO_PORTO", "P01", "INFLUENCIA", true, null, null, null),
+				Set.of());
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu resolver = itemResolverMissao(panel);
+		assertNotNull(resolver, "missão ativa de porto aparece no submenu PORTO");
+		assertTrue(resolver.habilitado());
+		assertEquals("RESOLVER MISSÃO", resolver.rotulo());
+		assertEquals("Missão de teste", resolver.detalhe());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void submenuPortoDesabilitaResolverMissaoComMotivoEmPortoErradoAtividadeUsadaPostosOuPlaceholder() {
+		Partida emOutroPorto = partida();
+		emOutroPorto.registrarMovimento("J1", "Z02", "P02");
+		TabuleiroPanel erroLocal = painelComMissao(emOutroPorto,
+				missaoJson("M1", "Missão", "ACAO_PORTO", "P01", "INFLUENCIA", true, null, null, null),
+				Set.of());
+		abrirMenuPeloNavio(erroLocal);
+		pairarSobrePrincipal(erroLocal, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu local = itemResolverMissao(erroLocal);
+		assertNotNull(local, "item aparece desabilitado fora do porto de conclusão");
+		assertFalse(local.habilitado());
+		assertEquals("Concluir em Nassau", local.detalhe());
+		erroLocal.liberarRecursos();
+
+		Partida usada = partida();
+		usada.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel usado = painelComMissao(usada,
+				missaoJson("M1", "Missão", "ACAO_PORTO", "P01", "INFLUENCIA", true, null, null, null),
+				Set.of("MISSAO"));
+		abrirMenuPeloNavio(usado);
+		pairarSobrePrincipal(usado, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu atividade = itemResolverMissao(usado);
+		assertNotNull(atividade);
+		assertFalse(atividade.habilitado());
+		assertEquals("Atividade de porto já usada", atividade.detalhe());
+		usado.liberarRecursos();
+
+		TabuleiroPanel placeholder = painelComMissao(emOutroPorto,
+				missaoJson("M2", "Missão", "ACAO_PORTO", "P02", "INFLUENCIA", false,
+						"efeito não transcrito", null, null),
+				Set.of());
+		abrirMenuPeloNavio(placeholder);
+		pairarSobrePrincipal(placeholder, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu provisoria = itemResolverMissao(placeholder);
+		assertNotNull(provisoria);
+		assertFalse(provisoria.habilitado());
+		assertTrue(provisoria.detalhe().contains("placeholder"));
+		placeholder.liberarRecursos();
+
+		Partida postos = partida();
+		postos.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel comPostos = painelComMissao(postos,
+				missaoJson("M3", "Postos comerciais holandeses", "PROGRESSO_EM_PORTOS", "P01",
+						"INFLUENCIA", true, null, 2, 4),
+				Set.of());
+		abrirMenuPeloNavio(comPostos);
+		pairarSobrePrincipal(comPostos, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu faltamPostos = itemResolverMissao(comPostos);
+		assertNotNull(faltamPostos);
+		assertFalse(faltamPostos.habilitado());
+		assertEquals("Estabeleça 4 postos (2/4)", faltamPostos.detalhe());
+		comPostos.liberarRecursos();
+	}
+
+	@Test
+	void submenuPortoOmiteResolverMissaoSemMissaoOuComConclusaoDeRastrear() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel semMissao = new TabuleiroPanel();
+		semMissao.setSize(LARGURA, ALTURA);
+		semMissao.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		abrirMenuPeloNavio(semMissao);
+		pairarSobrePrincipal(semMissao, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		assertNull(itemResolverMissao(semMissao));
+		semMissao.liberarRecursos();
+
+		TabuleiroPanel rastrear = painelComMissao(partida,
+				missaoJson("M4", "Missão de mar", "RASTREAR_NO_MAR", "", "INFLUENCIA", true, null, null,
+						null),
+				Set.of());
+		abrirMenuPeloNavio(rastrear);
+		pairarSobrePrincipal(rastrear, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		assertNull(itemResolverMissao(rastrear), "missão de rastrear não entra no submenu PORTO");
+		rastrear.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmResolverMissaoDisparaOuvinte() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel panel = painelComMissao(partida,
+				missaoJson("M1", "Missão de teste", "ACAO_PORTO", "P01", "INFLUENCIA", true, null, null, null),
+				Set.of());
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoResolverMissao() {
+				eventos.add("resolver");
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu resolver = itemResolverMissao(panel);
+		assertNotNull(resolver);
+		clicarEm(panel, resolver.area().centroX(), resolver.area().centroY());
+		assertEquals(List.of("resolver"), eventos);
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void submenuRastrearIncluiResolverMissaoSoParaMissaoDeRastrearNaZonaCorreta() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z14", "");
+		JsonObject missao = JsonObject.builder()
+				.put("id", "M4")
+				.put("nome", "Flora de fauna")
+				.put("conclusao", "RASTREAR_NO_MAR")
+				.put("conclusaoZona", "Z14")
+				.put("requisitoPericia", "INFLUENCIA")
+				.put("placeholder", true)
+				.put("dadosProvisorios", true)
+				.build();
+		TabuleiroPanel panel = painelComMissao(partida, missao, Set.of());
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoResolverMissao() {
+				eventos.add("resolver");
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		MenuAcoesFlutuante.ItemSubmenu resolver = itemResolverMissao(panel);
+		assertNotNull(resolver, "missão de rastrear na zona aparece no submenu RASTREAR");
+		assertTrue(resolver.habilitado());
+		assertEquals("RESOLVER MISSÃO — RASTREAR", resolver.rotulo());
+		assertEquals("Flora de fauna", resolver.detalhe());
+		clicarEm(panel, resolver.area().centroX(), resolver.area().centroY());
+		assertEquals(List.of("resolver"), eventos);
+		panel.liberarRecursos();
+
+		Partida outraZona = partida();
+		outraZona.registrarMovimento("J1", "Z01", "");
+		TabuleiroPanel errada = painelComMissao(outraZona, missao, Set.of());
+		abrirMenuPeloNavio(errada);
+		pairarSobrePrincipal(errada, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		MenuAcoesFlutuante.ItemSubmenu bloqueada = itemResolverMissao(errada);
+		assertNotNull(bloqueada, "missão aparece desabilitada fora da zona de conclusão");
+		assertFalse(bloqueada.habilitado());
+		assertTrue(bloqueada.detalhe().contains("Rastrear exige estar no mar da zona Bridgetown"));
+		errada.liberarRecursos();
+
+		Partida portoPartida = partida();
+		String zonaMercador = zonaComMercadorEPorto(portoPartida)[0];
+		portoPartida.registrarMovimento("J1", zonaMercador, "");
+		TabuleiroPanel acaoPorto = painelComMissao(portoPartida,
+				missaoJson("M5", "Missão de porto", "ACAO_PORTO", "P01", "INFLUENCIA", true, null, null, null),
+				Set.of());
+		abrirMenuPeloNavio(acaoPorto);
+		pairarSobrePrincipal(acaoPorto, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertNull(itemResolverMissao(acaoPorto), "missão de porto não entra no submenu RASTREAR");
+		acaoPorto.liberarRecursos();
+	}
 }

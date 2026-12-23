@@ -243,6 +243,7 @@ final class AcoesPanel extends JPanel {
 		cargoList.setCellRenderer(TokensCarga.criarRenderer());
 		ofertaList.setCellRenderer(TokensCarga.criarRenderer());
 		missaoCombo.setName("missaoCombo");
+		operacaoMissaoCombo.setName("operacaoMissaoCombo");
 		saqueOuroField.setName("saqueOuroField");
 		saqueCargasList.setName("saqueCargasList");
 		saqueCartasList.setName("saqueCartasList");

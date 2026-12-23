@@ -1119,4 +1119,26 @@ class AcoesPanelTest {
 		assertFalse(achar(painel, JButton.class, "Investigar rumor (mar)").isEnabled(),
 				"rumor de outra zona não habilita o botão legado");
 	}
+
+	@Test
+	void comboLegadoDeMissaoNaoOfereceConcluirEResolverMissaoEnviaComandosDaTela() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		JComboBox<?> combo = achar(painel, JComboBox.class, "operacaoMissaoCombo");
+		assertNotNull(combo);
+		assertEquals(1, combo.getItemCount());
+		assertEquals("REIVINDICAR", combo.getItemAt(0));
+
+		painel.acionarResolverMissaoMenu("ACAO_PORTO", "CARTA-MISSAO-01");
+		JsonObject concluir = aguardarComando(enviados,
+				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_MISSAO.equals(c.getString("atividade").orElse("")));
+		assertEquals("CONCLUIR", concluir.getString("operacao").orElse(""));
+		assertEquals("CARTA-MISSAO-01", concluir.getString("missao").orElse(""));
+
+		painel.acionarResolverMissaoMenu("RASTREAR_NO_MAR", "CARTA-MISSAO-02");
+		JsonObject rastrear = aguardarComando(enviados,
+				c -> Partida.ACAO_RASTREAR.equals(c.getString("acao").orElse("")));
+		assertFalse(rastrear.getBoolean("investigarRumor").orElse(false));
+	}
 }
