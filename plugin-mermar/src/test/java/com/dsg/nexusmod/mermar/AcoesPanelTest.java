@@ -36,6 +36,7 @@ import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Dado;
 import com.dsg.nexusmod.mermar.dominio.FaceDado;
 import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.PosicaoNavio;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
 
@@ -416,9 +417,9 @@ class AcoesPanelTest {
 		assertNotNull(arma);
 		assertNotNull(operacaoArma);
 		selecionarPorTexto(servico, AcaoPorto.SERVICO_ARMA_ESPECIAL);
-		assertEquals(12, arma.getItemCount(), "catálogo oficial possui 12 armas especiais provisórias");
+		assertEquals(12, arma.getItemCount(), "catálogo oficial possui 12 armas especiais consolidadas");
 		selecionarPorTexto(arma, "CARTA-ARMA_ESPECIAL-01");
-		assertTrue(String.valueOf(arma.getSelectedItem()).contains("PROVISÓRIO"));
+		assertFalse(String.valueOf(arma.getSelectedItem()).contains("PROVISÓRIO"));
 		JButton estaleiro = achar(painel, JButton.class, "Executar estaleiro");
 		assertNotNull(estaleiro);
 		assertTrue(estaleiro.isEnabled());
@@ -1177,5 +1178,41 @@ class AcoesPanelTest {
 		JsonObject comando = aguardarComando(enviados,
 				c -> AcaoPorto.ATIVIDADE_RUMOR.equals(c.getString("atividade").orElse("")));
 		assertEquals("OBTER", comando.getString("operacao").orElse(""));
+	}
+
+	@Test
+	void sessaoDePortoAbertaHabilitaPassarEPortoMesmoSemAcoesRestantes() {
+		Partida partida = partidaRevelada();
+		PosicaoNavio inicial = partida.posicaoNavio("J1");
+		assertTrue(inicial.emPorto());
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER).put("zona", inicial.zonaId()).build());
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", inicial.zonaId()).put("porto", inicial.portoId()).build());
+		aplicar(partida, "J1", JsonObject.builder().put("acao", Partida.ACAO_PORTO).build());
+		assertEquals(0, partida.acoesRestantes());
+		assertNotNull(partida.acaoPortoAtual());
+
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(partida.visaoPara("J1"));
+
+		assertTrue(achar(painel, JButton.class, "Passar").isEnabled(),
+				"com a sessão de porto aberta o jogador ainda pode passar a vez");
+		assertTrue(achar(painel, JButton.class, "Consultar oferta").isEnabled(),
+				"atividades de porto continuam disponíveis sem ações restantes");
+		assertFalse(achar(painel, JButton.class, "Mover").isEnabled());
+		assertFalse(achar(painel, JButton.class, "Rastrear").isEnabled());
+		assertFalse(achar(painel, JButton.class, "Aposentar").isEnabled());
+
+		achar(painel, JButton.class, "Passar").doClick();
+		assertEquals(Partida.ACAO_PASSAR, aguardarComando(enviados,
+				comando -> Partida.ACAO_PASSAR.equals(comando.getString("acao").orElse("")))
+				.getString("acao").orElse(""));
+	}
+
+	private static void aplicar(Partida partida, String jogador, JsonObject comando) {
+		assertTrue(partida.aplicarComando(jogador, partida.ultimaSequencia(jogador) + 1, comando).aplicado());
 	}
 }

@@ -308,8 +308,8 @@ final class DetalheItemZona {
 		if (dados.getBoolean("manterEvento").isPresent()) {
 			linhas.add("Manter evento: " + (dados.getBoolean("manterEvento").orElse(false) ? "Sim" : "Não"));
 		}
-		if (dados.getBoolean("placeholder").isPresent()) {
-			linhas.add("Placeholder: " + (dados.getBoolean("placeholder").orElse(false) ? "Sim" : "Não"));
+		if (dados.getBoolean("placeholder").orElse(false)) {
+			linhas.add("Placeholder: Sim");
 		}
 		JsonObject detalhes = dados.getObject("detalhes").orElse(JsonObject.empty());
 		if (!detalhes.isEmpty()) {

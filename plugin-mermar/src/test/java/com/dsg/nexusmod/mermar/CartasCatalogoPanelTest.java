@@ -33,7 +33,7 @@ class CartasCatalogoPanelTest {
 		assertEquals(catalogo.cartas(TipoCarta.EVENTO).stream().map(c -> c.id()).toList(), eventos.idsCartoes());
 		assertTrue(eventos.textoResumo().contains("34 cartas"));
 		assertTrue(eventos.textoResumo().contains("16 eventos e 18 NPCs"));
-		assertTrue(eventos.textoResumo().contains("placeholder"));
+		assertFalse(eventos.textoResumo().contains("placeholder"));
 
 		assertEquals(70, new CartasCatalogoPanel(catalogo, TipoCarta.GLORIA).totalCartoes());
 		assertEquals(64, new CartasCatalogoPanel(catalogo, TipoCarta.CARGA).totalCartoes());
@@ -44,7 +44,7 @@ class CartasCatalogoPanelTest {
 		assertEquals(20, barcos.totalCartoes());
 		assertEquals(catalogo.navios().stream().map(n -> n.id()).toList(), barcos.idsCartoes());
 		assertTrue(barcos.textoResumo().contains("20 embarcações"));
-		assertTrue(barcos.textoResumo().contains("placeholder"));
+		assertFalse(barcos.textoResumo().contains("placeholder"));
 	}
 
 	@Test
@@ -56,7 +56,7 @@ class CartasCatalogoPanelTest {
 		assertNotNull(modificacao);
 		assertEquals("Casco reforçado", modificacao.titulo());
 		assertEquals("CARTA-MODIFICACAO-05 · Modificação", modificacao.subtitulo());
-		assertTrue(modificacao.placeholder());
+		assertFalse(modificacao.placeholder());
 		assertFalse(modificacao.texto().contains("[placeholder]"));
 		assertEquals("Casco reforçado", valor(modificacao.atributos(), "Tipo"));
 		assertTrue(valor(modificacao.atributos(), "Efeito").contains("absorver um impacto"));
@@ -75,11 +75,11 @@ class CartasCatalogoPanelTest {
 		assertNotNull(arma);
 		assertEquals("Ganchos", arma.titulo());
 		assertEquals("CARTA-ARMA_ESPECIAL-01 · Arma especial", arma.subtitulo());
-		assertTrue(arma.placeholder());
+		assertFalse(arma.placeholder());
 		assertFalse(arma.texto().contains("[placeholder]"));
 		assertEquals("Ganchos", valor(arma.atributos(), "Tipo"));
 		assertTrue(valor(arma.atributos(), "Efeito").contains("repetir"));
-		assertTrue(valor(arma.atributos(), "Situação").startsWith("Provisório"));
+		assertEquals("Tipo confirmado", valor(arma.atributos(), "Situação"));
 		assertEquals("1/4", valor(arma.atributos(), "Cópia"));
 		assertTrue(valor(arma.atributos(), "Gatilho").contains("abordagem"));
 		assertTrue(arma.pendencias().contains("direitos"));
@@ -97,7 +97,7 @@ class CartasCatalogoPanelTest {
 		assertNotNull(furacao);
 		assertEquals("Furacão", furacao.titulo());
 		assertEquals("CARTA-EVENTO-13 · Evento", furacao.subtitulo());
-		assertTrue(furacao.placeholder());
+		assertFalse(furacao.placeholder());
 		assertFalse(furacao.texto().contains("[placeholder]"));
 		assertTrue(furacao.texto().startsWith("Furacão"));
 		assertEquals("5", valor(furacao.destaques(), "Intensidade"));
@@ -215,8 +215,8 @@ class CartasCatalogoPanelTest {
 		assertEquals("10 ouros", valor(escuna.atributos(), "Compra"));
 		assertEquals("5 ouros", valor(escuna.atributos(), "Venda"));
 		assertEquals("não informadas", valor(escuna.atributos(), "Miniaturas"));
-		assertTrue(escuna.placeholder(), "selo provisório mantido nos cartões de Barcos");
-		assertTrue(galeao.placeholder(), "selo provisório mantido nos cartões de Barcos");
+		assertFalse(escuna.placeholder(), "cartão de Barcos consolidado");
+		assertFalse(galeao.placeholder(), "cartão de Barcos consolidado");
 
 		assertEquals("Galeão", galeao.titulo());
 		assertNotNull(galeao.destaques());

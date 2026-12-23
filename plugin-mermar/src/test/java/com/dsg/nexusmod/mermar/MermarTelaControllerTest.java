@@ -106,13 +106,13 @@ class MermarTelaControllerTest {
 		primeiro.onInit(new UiHostFake());
 		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
 				payloadPartida()));
-		assertTrue(primeiro.statusLabel().getText().startsWith("Mermar — protótipo"));
+		assertTrue(primeiro.statusLabel().getText().startsWith("Mermar — tabuleiro e catálogos consolidados"));
 		assertNotNull(estado.ultimoEstadoPartida());
 		primeiro.onDispose();
 
 		MermarTelaController segundo = new MermarTelaController(estado);
 		segundo.onInit(new UiHostFake());
-		assertTrue(segundo.statusLabel().getText().startsWith("Mermar — protótipo"),
+		assertTrue(segundo.statusLabel().getText().startsWith("Mermar — tabuleiro e catálogos consolidados"),
 				"reabrir a tela deve rehidratar a última visão do tabuleiro");
 		segundo.onDispose();
 		estado.encerrar();

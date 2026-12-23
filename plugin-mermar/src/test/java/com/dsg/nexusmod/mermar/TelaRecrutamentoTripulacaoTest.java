@@ -27,10 +27,14 @@ import com.dsg.nexusmod.mermar.rede.TipoMensagem;
 class TelaRecrutamentoTripulacaoTest {
 
 	private static JsonObject payload(int tripulacaoAtual, int capacidade, int ouro) {
+		return payload(tripulacaoAtual, capacidade, ouro, 2);
+	}
+
+	private static JsonObject payload(int tripulacaoAtual, int capacidade, int ouro, int acoesRestantes) {
 		JsonObject publica = JsonObject.builder()
 				.put("estado", "EM_ANDAMENTO")
 				.put("jogadorAtivo", "J1")
-				.put("acoesRestantes", BigDecimal.valueOf(2))
+				.put("acoesRestantes", BigDecimal.valueOf(acoesRestantes))
 				.put("posicoes", JsonObject.builder()
 						.put("J1", JsonObject.builder()
 								.put("zona", "Z04").put("porto", "P04").put("local", "PORTO").build())
@@ -143,6 +147,17 @@ class TelaRecrutamentoTripulacaoTest {
 			List<Boolean> voltou) {
 		return new TelaRecrutamentoTripulacao(Catalogo.carregar(), enviados::add, barramento,
 				() -> voltou.add(true));
+	}
+
+	@Test
+	void acaoDePortoAbertaPermiteIniciarRecrutamentoSemAcoesRestantes() {
+		BarramentoRede barramento = new BarramentoRede(Runnable::run);
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, new ArrayList<>());
+		tela.iniciar(payload(0, 2, 10, 0));
+		JsonObject teste = aguardarComando(enviados,
+				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
+		assertEquals(AcaoPorto.ATIVIDADE_RECRUTAR, teste.getString("atividade").orElse(""));
 	}
 
 	@Test

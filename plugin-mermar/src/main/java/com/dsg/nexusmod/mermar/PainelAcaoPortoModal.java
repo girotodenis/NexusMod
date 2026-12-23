@@ -336,7 +336,11 @@ final class PainelAcaoPortoModal extends JPanel {
 				.or(() -> payload.getString("aguardandoJogador")).orElse("");
 		decisaoPendente = payload.getObject("decisaoPendente").isPresent()
 				|| privada.getObject("decisaoPendente").isPresent();
-		meuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo) && acoesRestantes > 0
+		boolean acaoPortoAberta = privada.getObject("porto")
+				.flatMap(porto -> porto.getString("porto"))
+				.filter(id -> !id.isBlank()).isPresent();
+		meuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo)
+				&& (acoesRestantes > 0 || acaoPortoAberta)
 				&& aguardando.isBlank() && !decisaoPendente;
 		atualizando = true;
 		try {

@@ -130,11 +130,11 @@ class EventoCartaResolucaoTest {
 		String id = idEvento(numeroEvento);
 		Evento evento = partida.eventoAtual().orElseThrow();
 		assertEquals(id, evento.id());
-		assertTrue(evento.placeholder(), "carta oficial ainda é placeholder: " + id);
+		assertFalse(evento.placeholder(), "carta oficial consolidada: " + id);
 		Partida.ResolucaoEvento resolucao = resolucao(partida, id);
 		assertEquals(efeito, resolucao.efeito());
 		assertEquals(momento, resolucao.momento());
-		assertFalse(resolucao.confirmado());
+		assertTrue(resolucao.confirmado());
 		assertFalse(resolucao.placeholderBloqueado());
 		assertTrue(resolucao.aplicado());
 		assertFalse(resolucao.mantido());

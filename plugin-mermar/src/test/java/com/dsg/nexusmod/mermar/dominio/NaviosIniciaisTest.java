@@ -47,12 +47,12 @@ class NaviosIniciaisTest {
 			Navio fallback = NaviosIniciais.criarDoTipo("NAVIO-" + tipo.name(), tipo);
 			assertar(doCatalogo, tipo, valores);
 			assertar(fallback, tipo, valores);
-			assertTrue(doCatalogo.placeholder(), "selo placeholder mantido: " + tipo);
+			assertFalse(doCatalogo.placeholder(), "catálogo consolidado: " + tipo);
 			assertNull(doCatalogo.miniaturas(), "miniaturas não são inferidas: " + tipo);
 			assertTrue(doCatalogo.atributosProvisoriosAplicaveis(), "atributos aplicáveis: " + tipo);
 			Navio catalogado = catalogo.navioPorTipo(tipo).orElseThrow();
 			assertar(catalogado, tipo, valores);
-			assertTrue(catalogado.placeholder());
+			assertFalse(catalogado.placeholder());
 			assertNull(catalogado.miniaturas());
 			assertEquals(catalogado.placeholder(), fallback.placeholder(),
 					"fallback referencia navios.md e acompanha o catálogo: " + tipo);

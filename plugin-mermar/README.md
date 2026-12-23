@@ -7,9 +7,10 @@ NexusMod, sem engine externa) e a comunicação usa exclusivamente
 
 > **Status: validação técnica e documentação concluídas, com pendências
 > registradas. O produto NÃO pode ser declarado 100% fiel ao jogo base.**
-> Os 343 itens dos catálogos e o mapa (17 zonas/16 portos) continuam em
-> placeholder, há decisões de regra em aberto (seção 19 das regras) e o
-> conteúdo oficial/direitos segue pendente. A janela expõe os controles de
+> Os 343 itens dos catálogos e o mapa (17 zonas/16 portos) estão consolidados
+> sem marcação de placeholder; as pendências de conferência de conteúdo e
+> direitos seguem registradas nos metadados e há decisões de regra em aberto
+> (seção 19 das regras). A janela expõe os controles de
 > jogo (turno, porto, decisão e saque) com seleção guiada de alvos, armas,
 > especialistas e itens de saque; o fluxo padrão carrega `Catalogo.carregar()`
 > e o perfil provisório `Catalogo.carregarProvisorio()` fica restrito a testes
@@ -49,9 +50,8 @@ mvn clean install
 `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
 O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega
 `Catalogo.carregar()`; o perfil provisório `Catalogo.carregarProvisorio()` não
-é aplicado silenciosamente e existe apenas para testes explícitos (ele mantém
-todos os itens como placeholder e só preenche perícias 2/2/2/2 em capitães
-placeholder sem valores; não são valores oficiais).
+é aplicado silenciosamente e existe apenas para testes explícitos (ele só
+preenche perícias 2/2/2/2 em capitães sem valores; não são valores oficiais).
 
 ## Editor visual do mapa (desenvolvimento)
 
@@ -148,8 +148,7 @@ Observações de operação:
 
 - No início de cada rodada a mesa compra uma carta de evento e, ao iniciar a
   rodada seguinte, compra outra. Os efeitos estruturados das cartas de evento
-  são aplicados provisoriamente (inclusive nas cartas ainda marcadas como
-  placeholder), respeitando o momento indicado (imediato, durante turnos ou
+  são aplicados respeitando o momento indicado (imediato, durante turnos ou
   fim da rodada); as ativações de NPC e entradas de NPC também são aplicadas.
 - Falhas de conexão e recusas do servidor (sala cheia, partida já iniciada,
   jogador fora do turno etc.) são exibidas sem afirmar sucesso.
@@ -187,9 +186,8 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
   local e janelas em **Glória**; local, conclusão, perícia e recompensa em
   **Missões**; local, ação, perícia e opções em **Rumores**; mercadoria, saque,
   fuga e impactos em **Carga**; rigidez, carga, tripulação, canhões, manobra e
-  preços em **Barcos**). Cartas placeholder exibem o selo **PROVISÓRIO** com o
-  texto sem o prefixo técnico `[placeholder]` e as pendências de conferência no
-  tooltip do cartão;
+  preços em **Barcos**). O texto é exibido sem o prefixo técnico `[placeholder]`
+  e as pendências de conferência aparecem no tooltip do cartão quando presentes;
 - **Jogo** (`mermar.jogo`):
   - tabuleiro Java2D sobre a arte `mermar/arte/arte_tabuleiro.jpeg`, com as 17
     zonas e 16 portos do mapa conferido (`mapa.xml`), nomes das zonas, adjacências
@@ -233,7 +231,11 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     mar da própria zona) e, no mar, mostra **Atracar** (entra no porto da zona
     atual, quando houver). Os submenus ficam encostados ao menu (sem vão que
     feche o submenu ao mover o mouse). Mover, Atracar/Desatracar e Passar a vez
-    enviam o comando direto.
+    enviam o comando direto. Com a sessão de Aportar aberta (ação de porto
+    iniciada), mesmo com 0 ações restantes o menu e o painel mantêm **Porto** e
+    **Passar a vez** habilitados para concluir as atividades gratuitas de porto
+    e encerrar o turno; Mover, Atracar/Desatracar e Rastrear continuam exigindo
+    ações.
     O item **OBTER UM RUMOR** do submenu **Porto** abre a **tela dedicada de
     Obter Rumor** (taverna do porto), que envia o comando `OBTER` e mostra o
     custo pago e o teste de Influência com os dados (`[face] (N Sucessos)`).
@@ -251,7 +253,7 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     no porto do rumor `PORTO` ou no mar da zona do rumor `RASTREAR`), o menu
     oferece **RESOLVER RUMOR** no submenu **Porto** (junto de **Obter um
     rumor**) ou no submenu **Rastrear**; o item fica desabilitado com o motivo
-    quando o rumor ainda é placeholder ou quando a atividade
+    quando o rumor ainda não tem dados estruturados ou quando a atividade
     `INVESTIGAR_RUMOR` já foi usada neste turno. Clicar abre a **tela dedicada
     de Resolução de Rumor** no lugar do tabuleiro, em três blocos — carta do
     rumor revelada (`cartas_rumor.jpeg`, requisito, recompensa e nota de
@@ -266,7 +268,7 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     marítima), sempre que a carta existe e o tipo de conclusão casa com o
     submenu; o item fica desabilitado com o motivo quando o porto/zona não
     confere, a atividade `MISSAO` já foi usada no turno, faltam postos
-    comerciais ou a missão ainda é placeholder. Clicar abre a **tela dedicada
+    comerciais ou a missão ainda não tem dados estruturados. Clicar abre a **tela dedicada
     de Resolução de Missão** no lugar do tabuleiro, em três blocos — carta de
     missão ativa (`cartas_missao.jpeg`, requisito, recompensas, objetivo e
     selo **MISSÃO ATIVA**), teste de perícia com os dados (ou duas fileiras
@@ -412,10 +414,9 @@ O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 podem ser informados `ouro`, `cargas`, `cartas`, `rumor`, `armas`,
 `especialistas` e `capturarNavio` para escolha item a item. O espólio continua
 somente na visão privada do vencedor. Com o mapa conferido, os portos
-`P01..P16` e as 17 zonas vêm do `mapa.xml`; capitães placeholder usam esses
-portos, permitindo movimento e porto, enquanto os efeitos de cartas/fichas não
-confirmados continuam bloqueados e as respostas do servidor aparecem no painel
-de ações. Ainda faltam dados oficiais para uma partida completa fiel ao jogo
+`P01..P16` e as 17 zonas vêm do `mapa.xml`; os capitães usam esses portos,
+permitindo movimento e porto, enquanto efeitos sem dados estruturados continuam
+bloqueados e as respostas do servidor aparecem no painel de ações. Ainda faltam dados oficiais para uma partida completa fiel ao jogo
 base.
 
 ## Rede, visões e consistência
@@ -453,10 +454,10 @@ base.
 ## Conteúdo autorizado e direitos
 
 - **Nenhum PDF, texto ou dado oficial protegido é distribuído no JAR.** Os
-  recursos em `src/main/resources/mermar/catalogos/` mantêm os exemplos
-  marcados com `data-placeholder="true"` e as quantidades oficiais citadas no
-  manual (p. 2), exceto o mapa conferido; o `Catalogo` gera os itens faltantes
-  como placeholders identificados e registra avisos no log.
+  recursos em `src/main/resources/mermar/catalogos/` estão consolidados sem
+  marcação de placeholder e mantêm as quantidades oficiais citadas no manual
+  (p. 2); o `Catalogo` gera itens faltantes como placeholders identificados e
+  registra avisos no log.
 - O tabuleiro usa como pano de fundo a arte fornecida em
   `src/main/resources/mermar/arte/arte_tabuleiro.jpeg`, alinhada às 17 zonas e
   16 portos do `mapa.xml` conferido (nomes e vizinhos de `zonas-e-vizinhos.md`);
@@ -466,7 +467,8 @@ base.
   `mermar/arte/porto.jpeg` (por nacionalidade) e os NPCs do mapa, do menu da
   zona e do detalhe usam recortes de `mermar/arte/arte_npc.jpeg` (artes
   provisórias, com direitos de distribuição pendentes conforme o relatório de
-  pendências); as demais famílias do catálogo continuam em placeholder.
+  pendências); as demais famílias do catálogo foram consolidadas sem marcação
+  de placeholder, mantendo as pendências de conferência nos metadados.
 - As ilustrações de topo das telas de catálogo
   (`mermar/arte/cartas_evento.jpeg`, `cartas_gloria.jpeg`, `cartas_carga.jpeg`,
   `cartas_missao.jpeg`, `cartas_rumor.jpeg` e `cartas_barcos.jpeg`) foram
@@ -531,13 +533,11 @@ as limitações do ambiente estão em
 
 ## Limitações e pendências
 
-1. **Conteúdo:** todos os 343 itens dos catálogos e todo o mapa estão em
-   placeholder; atributos, efeitos, fichas, textos e direitos individuais
-   dependem de conferência autorizada. O fluxo padrão usa `Catalogo.carregar()`
-   (sem aplicar `carregarProvisorio()` silenciosamente); os capitães placeholder
-   usam portos `P01..P16` provisórios. Os eventos do catálogo têm efeitos
-   estruturados aplicados provisoriamente; demais efeitos não confirmados
-   continuam bloqueados.
+1. **Conteúdo:** os 343 itens dos catálogos e o mapa estão consolidados sem
+   marcação de placeholder; as pendências de conferência de atributos, efeitos,
+   fichas, textos e direitos individuais seguem registradas nos metadados. O
+   fluxo padrão usa `Catalogo.carregar()` (sem aplicar `carregarProvisorio()`
+   silenciosamente) e os capitães usam os portos `P01..P16` do mapa.
 2. **Regras:** permanecem divergências da seção 19 (interpretação do preço de
    compra, manobrabilidade +2 provisória, quantidade de jogadores, exaustão e
    colisão de efeitos etc.), além dos efeitos bloqueados registrados em cada
@@ -547,7 +547,7 @@ as limitações do ambiente estão em
 4. **Interface:** há painel de ações guiado para turno, porto, decisões e
    saque, incluindo alvos da zona, armas do catálogo, especialistas do porto
    atual e seleção item a item do saque; ainda não há persistência de partida,
-   descoberta de sala nem catálogo oficial de cartas/efeitos.
+   descoberta de sala nem conferência oficial das cartas/efeitos.
 5. **Rede:** perda definitiva do anfitrião não tem migração; abandono
    permanente não foi implementado; reconexão exige o processo do cliente
    ainda com a identidade/token em memória; não há jogo pela internet nem

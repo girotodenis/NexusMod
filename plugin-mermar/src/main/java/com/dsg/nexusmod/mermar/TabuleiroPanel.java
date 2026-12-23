@@ -215,6 +215,7 @@ public class TabuleiroPanel extends JPanel {
 	private boolean partidaEncerrada;
 	private String jogadorAtivo = "";
 	private int acoesRestantes;
+	private boolean sessaoPortoAtiva;
 	private String aguardandoJogador = "";
 
 	private double distanciaPercorrida;
@@ -472,6 +473,9 @@ public class TabuleiroPanel extends JPanel {
 		lerTripulacao(visaoPrivada);
 		lerRumor(visaoPrivada);
 		lerMissao(visaoPrivada);
+		sessaoPortoAtiva = visaoPrivada != null && visaoPrivada.getObject("porto")
+				.flatMap(porto -> porto.getString("porto"))
+				.filter(id -> !id.isBlank()).isPresent();
 		String jogadorAtivoAnterior = this.jogadorAtivo;
 		String meuJogadorAnterior = this.meuJogadorId;
 		this.ultimaVisaoPublica = visaoPublica;
@@ -641,6 +645,7 @@ public class TabuleiroPanel extends JPanel {
 		jogadorAtivo = "";
 		aguardandoJogador = "";
 		acoesRestantes = 0;
+		sessaoPortoAtiva = false;
 		ultimaVisaoPublica = JsonObject.empty();
 		nomesJogadores = Map.of();
 		alvosRastreadosTurno = Set.of();
@@ -1450,6 +1455,7 @@ public class TabuleiroPanel extends JPanel {
 	private MenuAcoesFlutuante.Contexto construirContextoMenu(NavioTela meu) {
 		NavioRender navio = meu.navio();
 		boolean emPorto = "PORTO".equalsIgnoreCase(navio.local());
+		boolean portoAberto = sessaoPortoAtiva && emPorto;
 		String aviso = null;
 		if (partidaEncerrada) {
 			aviso = "Partida encerrada";
@@ -1459,7 +1465,7 @@ public class TabuleiroPanel extends JPanel {
 			aviso = "Decisão pendente";
 		} else if (!meuJogadorId.equals(jogadorAtivo)) {
 			aviso = "Aguardando sua vez";
-		} else if (acoesRestantes <= 0) {
+		} else if (acoesRestantes <= 0 && !portoAberto) {
 			aviso = "Sem ações restantes";
 		}
 		boolean podeAgir = aviso == null && !meuJogadorId.isBlank();
@@ -1481,7 +1487,7 @@ public class TabuleiroPanel extends JPanel {
 		MenuAcoesFlutuante.MissaoMenu missaoMenu = montarMissaoMenu(emPorto, portoAtualId, zonaId);
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
 				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao,
-				motivoRecrutar, rumorMenu, missaoMenu);
+				motivoRecrutar, rumorMenu, missaoMenu, acoesRestantes > 0);
 	}
 
 	private void lerRumor(JsonObject visaoPrivada) {

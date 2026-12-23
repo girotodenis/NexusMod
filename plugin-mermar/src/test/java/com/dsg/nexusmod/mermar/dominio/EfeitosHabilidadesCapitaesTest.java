@@ -207,8 +207,8 @@ class EfeitosHabilidadesCapitaesTest {
 			assertNotNull(capitao.habilidade(), "habilidade estruturada ausente: " + capitao.id());
 			assertEquals(HABILIDADE_POR_CAPITAO.get(capitao.id()), capitao.habilidade().codigo(),
 					"código de habilidade divergente para " + capitao.id());
-			assertTrue(capitao.habilidade().bloqueada(),
-					"catálogo oficial segue sem confirmação: " + capitao.id());
+			assertFalse(capitao.habilidade().bloqueada(),
+					"catálogo oficial consolidado: " + capitao.id());
 		}
 	}
 
@@ -219,7 +219,7 @@ class EfeitosHabilidadesCapitaesTest {
 			HabilidadeCapitao habilidade = capitao.habilidade();
 			assertTrue(habilidade.efeitoProvisorioAplicavel(),
 					"habilidade deve ter efeito provisório implementado: " + capitao.id());
-			assertTrue(habilidade.bloqueada(), "selo oficial permanece sem confirmação: " + capitao.id());
+			assertFalse(habilidade.bloqueada(), "catálogo oficial consolidado: " + capitao.id());
 			assertFalse(habilidade.pendenteConfirmacao(), capitao.id());
 			assertEquals("PROVISORIA_APLICADA", habilidade.statusProvisorio());
 			assertEquals("", habilidade.motivoPlaceholder());

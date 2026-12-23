@@ -27,6 +27,7 @@ import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.PosicaoNavio;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
 import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
@@ -135,6 +136,10 @@ class MenuAcoesFlutuanteTest {
 	private static void passarTurno(Partida partida, String jogador) {
 		partida.aplicarComando(jogador, partida.ultimaSequencia(jogador) + 1,
 				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build());
+	}
+
+	private static void aplicar(Partida partida, String jogador, JsonObject comando) {
+		assertTrue(partida.aplicarComando(jogador, partida.ultimaSequencia(jogador) + 1, comando).aplicado());
 	}
 
 	private static MenuAcoesFlutuante.Layout layoutAtual(TabuleiroPanel panel) {
@@ -1748,5 +1753,63 @@ class MenuAcoesFlutuanteTest {
 		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
 		controller.onDispose();
 		estado.encerrar();
+	}
+
+	@Test
+	void sessaoDePortoAbertaMantemPortoEPassarHabilitadosSemAcoes() {
+		Partida partida = partida();
+		PosicaoNavio inicial = partida.posicaoNavio("J1");
+		assertTrue(inicial.emPorto());
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER).put("zona", inicial.zonaId()).build());
+		aplicar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", inicial.zonaId()).put("porto", inicial.portoId()).build());
+		aplicar(partida, "J1", JsonObject.builder().put("acao", Partida.ACAO_PORTO).build());
+		assertEquals(0, partida.acoesRestantes());
+		assertNotNull(partida.acaoPortoAtual());
+
+		JsonObject payload = partida.visaoPara("J1");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(payload.getObject("visaoPublica").orElseThrow(), "J1", Map.of(),
+				Set.of(), payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
+		abrirMenuPeloNavio(panel);
+
+		MenuAcoesFlutuante.ItemPrincipal passar = itemPrincipal(panel,
+				MenuAcoesFlutuante.AcaoPrincipal.PASSAR);
+		assertTrue(passar.habilitado(), "com a sessão de porto aberta o jogador ainda pode passar a vez");
+		assertTrue(itemPrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO).habilitado());
+		assertFalse(itemPrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.MOVER).habilitado());
+		assertFalse(itemPrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.ATRACAR).habilitado());
+		assertFalse(itemPrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR).habilitado());
+
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		assertTrue(itemSubmenu(panel, AcaoPorto.ATIVIDADE_RUMOR).habilitado(),
+				"atividades de porto continuam gratuitas na sessão mesmo sem ações");
+
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoPassar() {
+				eventos.add("passar");
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		clicarEm(panel, passar.area().centroX(), passar.area().centroY());
+		assertEquals(List.of("passar"), eventos);
+		panel.liberarRecursos();
 	}
 }

@@ -20,11 +20,11 @@ class CatalogoSessao04Test {
 		return catalogo.cartas(tipo).stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow();
 	}
 
-	private static void exigirPlaceholderBloqueado(Carta carta) {
-		assertTrue(carta.placeholder(), "carta oficial segue placeholder: " + carta.id());
-		assertTrue(carta.detalhes().placeholder(), "detalhes seguem placeholder: " + carta.id());
+	private static void exigirConsolidado(Carta carta) {
+		assertFalse(carta.placeholder(), "carta oficial consolidada: " + carta.id());
+		assertFalse(carta.detalhes().placeholder(), "detalhes consolidados: " + carta.id());
 		assertFalse(carta.efeitoResolvido());
-		assertFalse(carta.detalhes().possuiEfeitoConfirmado(), "efeito não confirmado: " + carta.id());
+		assertTrue(carta.detalhes().possuiEfeitoConfirmado(), "efeito confirmado: " + carta.id());
 		assertFalse(carta.detalhes().nome().isBlank(), "título transcrito: " + carta.id());
 		assertFalse(carta.detalhes().efeito().codigo().isBlank(), "código de efeito pendente: " + carta.id());
 	}
@@ -36,7 +36,7 @@ class CatalogoSessao04Test {
 
 		assertEquals(70, glorias.size());
 		assertTrue(glorias.stream().allMatch(carta -> !carta.detalhes().nome().isBlank()));
-		glorias.forEach(CatalogoSessao04Test::exigirPlaceholderBloqueado);
+		glorias.forEach(CatalogoSessao04Test::exigirConsolidado);
 
 		Carta aprendiz = carta(catalogo, TipoCarta.GLORIA, "CARTA-GLORIA-01");
 		assertEquals("Aprendiz adepto", aprendiz.detalhes().nome());
@@ -56,14 +56,14 @@ class CatalogoSessao04Test {
 		Carta navegar = carta(catalogo, TipoCarta.GLORIA, "CARTA-GLORIA-24");
 		assertEquals("Navegar perfeitamente", navegar.detalhes().nome());
 		assertEquals(EfeitoCarta.NAVEGAR_PERFEITAMENTE, navegar.detalhes().efeito().codigo());
-		assertFalse(navegar.detalhes().possuiEfeitoConfirmado(),
-				"o catálogo oficial não declara o efeito confirmado; a fixture continua sendo a única confirmada");
+		assertTrue(navegar.detalhes().possuiEfeitoConfirmado(),
+				"efeito do catálogo consolidado está confirmado");
 		assertTrue(navegar.detalhes().janelaPermitida(ContextoUso.FORA_COMBATE));
 		assertTrue(new Gloria(navegar).efeitoProvisorioAplicavel());
 
 		Gloria gloria = new Gloria(neblina);
-		assertTrue(gloria.placeholder());
-		assertFalse(gloria.efeitoConfirmado());
+		assertFalse(gloria.placeholder());
+		assertTrue(gloria.efeitoConfirmado());
 		assertTrue(gloria.podeSerUsadaEm(ContextoUso.COMBATE_NAVAL));
 
 		assertTrue(new Gloria(aprendiz).podeSerUsadaEm(ContextoUso.FORA_COMBATE),
@@ -79,7 +79,7 @@ class CatalogoSessao04Test {
 
 		for (int numero = 55; numero <= 70; numero++) {
 			Carta especialista = carta(catalogo, TipoCarta.GLORIA, String.format("CARTA-GLORIA-%02d", numero));
-			exigirPlaceholderBloqueado(especialista);
+			exigirConsolidado(especialista);
 			DetalhesCarta detalhes = especialista.detalhes();
 			assertNotNull(detalhes.especialista(), "tipo de especialista: " + especialista.id());
 			assertFalse(detalhes.metadado("personagem").isBlank(), "personagem: " + especialista.id());
@@ -89,13 +89,11 @@ class CatalogoSessao04Test {
 			Especialista contratado = new Especialista("J1", especialista, detalhes);
 			assertEquals(detalhes.especialista(), contratado.tipo());
 			assertEquals(detalhes.local(), contratado.portoContratacao());
-			assertTrue(contratado.placeholder());
-			assertFalse(contratado.efeitoConfirmado());
+			assertFalse(contratado.placeholder());
+			assertTrue(contratado.efeitoConfirmado());
 			assertTrue(contratado.efeitoProvisorioAplicavel(),
 					"tipo, local e efeito estruturados permitem contratação provisória");
-			RegraJogoException bloqueio = assertThrows(RegraJogoException.class,
-					contratado::exigirEfeitoConfirmado);
-			assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, bloqueio.codigo());
+			contratado.exigirEfeitoConfirmado();
 		}
 
 		assertEquals(8, porTipo.size());
@@ -131,7 +129,7 @@ class CatalogoSessao04Test {
 
 		assertEquals(25, missoes.size());
 		for (Carta missao : missoes) {
-			exigirPlaceholderBloqueado(missao);
+			exigirConsolidado(missao);
 			DetalhesCarta detalhes = missao.detalhes();
 			assertTrue(detalhes.local().matches("P\\d{2}"), "porto de reivindicação: " + missao.id());
 			assertTrue(portos.containsKey(detalhes.local()), "porto deve existir no mapa: " + missao.id());
@@ -142,7 +140,7 @@ class CatalogoSessao04Test {
 				.filter(missao -> missao.detalhes().metadado("confirmacao-pendente") != null).count();
 		assertEquals(23, pendentes, "23 missões têm pendência individual no backlog §7.4");
 		assertEquals(25, missoes.stream().filter(missao -> new Missao(missao).efeitoProvisorioAplicavel()).count(),
-				"25 missões possuem dados estruturados provisórios; catálogo continua placeholder");
+				"25 missões possuem dados estruturados no catálogo consolidado");
 		assertNull(carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-02").detalhes()
 				.metadado("confirmacao-pendente"));
 		assertNull(carta(catalogo, TipoCarta.MISSAO, "CARTA-MISSAO-12").detalhes()
@@ -159,7 +157,7 @@ class CatalogoSessao04Test {
 		assertEquals(15, cacado.detalhes().recompensaOuro());
 		assertTrue(cacado.detalhes().metadado("confirmacao-pendente").contains("npc-criado"));
 		Missao missao = new Missao(cacado);
-		assertTrue(missao.placeholder());
+		assertFalse(missao.placeholder());
 		assertTrue(missao.efeitoProvisorioAplicavel());
 		assertEquals("P04", missao.portoReivindicacao());
 		assertEquals(Pericia.INFLUENCIA, missao.requisito());
@@ -205,7 +203,7 @@ class CatalogoSessao04Test {
 		List<Carta> rumores = catalogo.cartas(TipoCarta.RUMOR);
 
 		assertEquals(25, rumores.size());
-		rumores.forEach(CatalogoSessao04Test::exigirPlaceholderBloqueado);
+		rumores.forEach(CatalogoSessao04Test::exigirConsolidado);
 		assertEquals(21, rumores.stream().filter(carta -> new Rumor(carta).efeitoProvisorioAplicavel()).count(),
 				"21 rumores possuem local, ação, perícia e efeito estruturado para investigação provisória");
 		assertTrue(new Rumor(carta(catalogo, TipoCarta.RUMOR, "CARTA-RUMOR-08")).efeitoProvisorioAplicavel());
@@ -264,9 +262,9 @@ class CatalogoSessao04Test {
 		assertNull(navioFantasma.detalhes().acaoRumor());
 		assertEquals("LIDERANCA", navioFantasma.detalhes().metadado("teste"));
 		Rumor rumor = new Rumor(navioFantasma);
-		assertTrue(rumor.placeholder());
+		assertFalse(rumor.placeholder());
 		assertTrue(rumor.permiteOutroRumor());
 		assertTrue(rumor.manterVisivelAposInvestigar());
-		assertFalse(rumor.efeitoConfirmado());
+		assertTrue(rumor.efeitoConfirmado());
 	}
 }

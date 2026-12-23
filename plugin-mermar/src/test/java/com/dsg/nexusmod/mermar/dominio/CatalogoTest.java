@@ -29,8 +29,8 @@ class CatalogoTest {
 		assertEquals(246, catalogo.cartas().size());
 		assertEquals(61, catalogo.fichas().size());
 		assertEquals(343, catalogo.totalItens());
-		assertEquals(343, catalogo.totalPlaceholders());
-		assertTrue(catalogo.contemPlaceholders());
+		assertEquals(0, catalogo.totalPlaceholders());
+		assertFalse(catalogo.contemPlaceholders());
 	}
 
 	@Test
@@ -78,8 +78,8 @@ class CatalogoTest {
 
 	@Test
 	void placeholdersNaoInventamConteudoNemValoresConferidos() {
-		assertTrue(catalogo.capitaes().stream().allMatch(Capitao::placeholder),
-				"capitães de capitaes.md seguem placeholder até a conferência");
+		assertFalse(catalogo.capitaes().stream().anyMatch(Capitao::placeholder),
+				"capitães do catálogo consolidado não têm selo placeholder");
 		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.nacionalidade() != Nacao.DESCONHECIDA),
 				"nacionalidade provisória é derivada do porto do mapa");
 		assertTrue(catalogo.capitaes().stream().allMatch(c -> !c.pericias().equals(Pericias.desconhecidas())),
@@ -87,24 +87,24 @@ class CatalogoTest {
 		assertTrue(catalogo.capitaes().stream().allMatch(c -> c.portoOrigem().matches("P\\d{2}")),
 				"capitães usam portos P01..P16 do mapa");
 		assertTrue(catalogo.capitaes().stream()
-				.allMatch(c -> c.habilidade() != null && c.habilidade().bloqueada()),
-				"habilidades permanecem metadado bloqueado sem efeito automático");
+				.allMatch(c -> c.habilidade() != null && !c.habilidade().bloqueada()),
+				"habilidades consolidadas não ficam bloqueadas");
 
-		assertTrue(catalogo.navios().stream().allMatch(Navio::placeholder));
+		assertFalse(catalogo.navios().stream().anyMatch(Navio::placeholder));
 		assertTrue(catalogo.navios().stream().allMatch(n -> n.tipo() != TipoNavio.DESCONHECIDO));
 		assertTrue(catalogo.navios().stream().allMatch(n -> n.rigidez() > 0 && n.carga() > 0 && n.tripulacao() > 0
 				&& n.canhoes() > 0 && n.manobrabilidade() > 0));
 		assertTrue(catalogo.navios().stream().allMatch(n -> n.miniaturas() == null),
 				"miniaturas não são inferidas da quantidade de cartas");
 
-		assertTrue(catalogo.cartas().stream().allMatch(Carta::placeholder));
+		assertFalse(catalogo.cartas().stream().anyMatch(Carta::placeholder));
 		assertTrue(catalogo.cartas().stream().allMatch(c -> !c.efeitoResolvido()));
 		assertTrue(catalogo.cartas(TipoCarta.CARGA).stream().allMatch(c -> !c.detalhes().possuiEfeitoConfirmado()),
 				"carga de carga.md segue sem efeito confirmado");
 		assertTrue(catalogo.cartas(TipoCarta.CARGA).stream().allMatch(Carta::possuiDadosCargaProvisorios),
 				"carga de carga.md tem dados provisórios aplicáveis para ataque mercante");
 
-		assertTrue(catalogo.fichas().stream().allMatch(Ficha::placeholder));
+		assertFalse(catalogo.fichas().stream().anyMatch(Ficha::placeholder));
 		assertFalse(catalogo.fichas().isEmpty());
 	}
 
@@ -116,10 +116,10 @@ class CatalogoTest {
 		for (int i = 0; i < modificacoes.size(); i++) {
 			Carta carta = modificacoes.get(i);
 			assertEquals("CARTA-MODIFICACAO-" + String.format("%02d", i + 1), carta.id());
-			assertTrue(carta.placeholder(), "carta segue placeholder: " + carta.id());
-			assertTrue(carta.detalhes().placeholder(), "detalhes seguem placeholder: " + carta.id());
+			assertFalse(carta.placeholder(), "carta consolidada não segue placeholder: " + carta.id());
+			assertFalse(carta.detalhes().placeholder(), "detalhes consolidados não seguem placeholder: " + carta.id());
 			assertFalse(carta.efeitoResolvido());
-			assertFalse(carta.detalhes().possuiEfeitoConfirmado());
+			assertTrue(carta.detalhes().possuiEfeitoConfirmado());
 			TipoModificacao tipo = catalogo.tipoModificacaoDaCarta(carta.id()).orElseThrow();
 			assertEquals(tipo.rotulo(), carta.detalhes().nome());
 			contagem.merge(tipo, 1, Integer::sum);
@@ -144,10 +144,10 @@ class CatalogoTest {
 		for (int i = 0; i < armas.size(); i++) {
 			Carta carta = armas.get(i);
 			assertEquals("CARTA-ARMA_ESPECIAL-" + String.format("%02d", i + 1), carta.id());
-			assertTrue(carta.placeholder(), "carta segue placeholder: " + carta.id());
-			assertTrue(carta.detalhes().placeholder(), "detalhes seguem placeholder: " + carta.id());
+			assertFalse(carta.placeholder(), "carta consolidada não segue placeholder: " + carta.id());
+			assertFalse(carta.detalhes().placeholder(), "detalhes consolidados não seguem placeholder: " + carta.id());
 			assertFalse(carta.efeitoResolvido());
-			assertFalse(carta.detalhes().possuiEfeitoConfirmado());
+			assertTrue(carta.detalhes().possuiEfeitoConfirmado());
 			ArmasEspeciais.Tipo tipo = ArmasEspeciais.classificarEstruturado(carta).orElseThrow();
 			assertEquals(tipo, ArmasEspeciais.classificar(carta).orElseThrow());
 			assertTrue(ArmasEspeciais.possuiDadosProvisorios(carta));
@@ -169,8 +169,8 @@ class CatalogoTest {
 	@Test
 	void perfilProvisorioMantemPlaceholdersEPericiasJogaveis() {
 		Catalogo provisorio = Catalogo.carregarProvisorio();
-		assertEquals(343, provisorio.totalPlaceholders());
-		assertTrue(provisorio.capitaes().stream().allMatch(Capitao::placeholder));
+		assertEquals(0, provisorio.totalPlaceholders());
+		assertFalse(provisorio.capitaes().stream().anyMatch(Capitao::placeholder));
 		assertTrue(provisorio.capitaes().stream().allMatch(capitao -> !capitao.pericias()
 				.equals(Pericias.desconhecidas())),
 				"perfil provisório mantém os valores provisórios de capitaes.md sem afirmá-los oficiais");

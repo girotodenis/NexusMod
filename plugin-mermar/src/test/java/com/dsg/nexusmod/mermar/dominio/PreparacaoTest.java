@@ -106,7 +106,7 @@ class PreparacaoTest {
 		coletarIds(mercadores.values().stream().map(Ficha::id).toList(), idsMercadores);
 		assertEquals(Preparacao.QUANTIDADE_ZONAS, idsMercadores.size());
 		for (Ficha mercador : mercadores.values()) {
-			assertTrue(mercador.placeholder(), "ficha de mercador segue placeholder: " + mercador.id());
+			assertFalse(mercador.placeholder(), "ficha de mercador consolidada: " + mercador.id());
 			assertTrue(FichaMercador.revelaNacionalidadePelaZona(mercador),
 					"ficha de mercador com revelação provisória pela zona: " + mercador.id());
 		}
@@ -150,7 +150,7 @@ class PreparacaoTest {
 			List<Ficha> todas = new java.util.ArrayList<>(preparacao.demandaPorPorto().values());
 			todas.addAll(preparacao.demandasReserva());
 			for (Ficha ficha : todas) {
-				assertTrue(ficha.placeholder(), "demanda segue placeholder: " + ficha.id());
+				assertFalse(ficha.placeholder(), "demanda consolidada: " + ficha.id());
 				assertTrue(catalogo.mercadoriaDaFicha(ficha.id()).isPresent(),
 						"demanda com mercadoria estruturada: " + ficha.id());
 			}

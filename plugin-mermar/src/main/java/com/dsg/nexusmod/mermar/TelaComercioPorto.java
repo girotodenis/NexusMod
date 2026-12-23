@@ -215,7 +215,8 @@ abstract class TelaComercioPorto extends JPanel {
 				.or(() -> payload.getString("aguardandoJogador")).orElse("");
 		decisaoPendente = payload.getObject("decisaoPendente").isPresent()
 				|| privada.getObject("decisaoPendente").isPresent();
-		meuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo) && acoesRestantes > 0
+		meuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo)
+				&& (acoesRestantes > 0 || acaoPortoAberta())
 				&& aguardando.isBlank() && !decisaoPendente;
 
 		ouro = inteiro(recursos, "ouro");
@@ -356,6 +357,10 @@ abstract class TelaComercioPorto extends JPanel {
 
 	protected boolean podeOperar() {
 		return motivoIndisponivel().isBlank();
+	}
+
+	protected boolean acaoPortoAberta() {
+		return !portoPrivado.getString("porto").orElse("").isBlank();
 	}
 
 	protected int espacoLivreNoPorao() {

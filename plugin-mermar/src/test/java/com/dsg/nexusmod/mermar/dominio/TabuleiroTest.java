@@ -222,7 +222,7 @@ class TabuleiroTest {
 		Map<String, Integer> porNacao = new java.util.LinkedHashMap<>();
 		for (var valor : trilha.getArray("fichas").orElseThrow().values()) {
 			JsonObject ficha = (JsonObject) valor;
-			assertTrue(ficha.getBoolean("placeholder").orElse(false), "selo provisório no cartão: "
+			assertFalse(ficha.getBoolean("placeholder").orElse(true), "cartão consolidado: "
 					+ ficha.getString("id").orElse(""));
 			assertTrue(ficha.getString("nacionalidade").isPresent());
 			assertTrue(ficha.getString("posicao").orElse("").matches("TRILHA-[1-5]"));

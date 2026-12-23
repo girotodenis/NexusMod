@@ -264,7 +264,7 @@ class MissaoTest {
 		assertTrue(reivindicou.aplicado());
 		Missao ativa = partida.missaoDoJogador("J1").orElseThrow();
 		assertEquals("CARTA-MISSAO-01", ativa.id());
-		assertTrue(ativa.placeholder());
+		assertFalse(ativa.placeholder());
 		assertTrue(ativa.efeitoProvisorioAplicavel());
 		avancarParaProximoTurnoDeJ1(partida);
 		posicionarNoPorto(partida, "J1", "P16");

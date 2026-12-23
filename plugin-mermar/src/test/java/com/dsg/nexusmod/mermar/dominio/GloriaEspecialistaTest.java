@@ -182,8 +182,8 @@ class GloriaEspecialistaTest {
 	void cartaOficialProvisoriaNavegarPerfeitamenteFuncionaNaJanelaPermitida() {
 		Partida partida = partidaOficial();
 		Carta navegar = cartaOficial("CARTA-GLORIA-24");
-		assertTrue(navegar.placeholder(), "catálogo oficial segue placeholder");
-		assertFalse(navegar.detalhes().possuiEfeitoConfirmado());
+		assertFalse(navegar.placeholder(), "catálogo oficial consolidado");
+		assertTrue(navegar.detalhes().possuiEfeitoConfirmado());
 		Gloria gloria = new Gloria(navegar);
 		assertTrue(gloria.efeitoProvisorioAplicavel());
 		assertTrue(gloria.podeSerUsadaEm(ContextoUso.FORA_COMBATE));
@@ -248,11 +248,10 @@ class GloriaEspecialistaTest {
 		assertEquals("CARTA-GLORIA-55", contratado.id());
 		assertEquals(TipoEspecialista.COMISSARIO_DE_BORDO, contratado.tipo());
 		assertEquals("P11", contratado.portoContratacao());
-		assertTrue(contratado.placeholder(), "catálogo oficial segue placeholder");
+		assertFalse(contratado.placeholder(), "catálogo oficial consolidado");
 		assertTrue(contratado.efeitoProvisorioAplicavel());
 		assertTrue(contratado.paraJson().getBoolean("dadosProvisorios").orElse(false));
-		RegraJogoException efeito = assertThrows(RegraJogoException.class, contratado::exigirEfeitoConfirmado);
-		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, efeito.codigo());
+		contratado.exigirEfeitoConfirmado();
 	}
 
 	@Test
@@ -434,10 +433,10 @@ class GloriaEspecialistaTest {
 	@Test
 	void auditoriaDeCatalogoClassificaEfeitosComoConfirmadosOuPlaceholder() {
 		Catalogo real = Catalogo.carregar();
-		assertTrue(real.cartas().stream().allMatch(Carta::placeholder),
-				"catálogo oficial continua integralmente marcado como placeholder");
-		assertTrue(real.cartas().stream().allMatch(carta -> carta.detalhes().placeholder()
-				&& !carta.detalhes().possuiEfeitoConfirmado()));
+		assertTrue(real.cartas().stream().noneMatch(Carta::placeholder),
+				"catálogo oficial consolidado sem placeholder");
+		assertTrue(real.cartas().stream().noneMatch(carta -> carta.detalhes().placeholder()),
+				"detalhes oficiais consolidados sem placeholder");
 
 		Catalogo fixture = FixtureFase08.catalogoTeste();
 		assertTrue(fixture.cartas().stream().allMatch(this::classificado));

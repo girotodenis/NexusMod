@@ -173,7 +173,7 @@ class DemandasPanelTest {
 			assertTrue(linha.temDemanda(), "porto com demanda vigente: " + zonaId);
 			assertTrue(linha.revelada(), "demanda pública: " + zonaId);
 			assertFalse(linha.oculta(), "demanda pública não é ocultada: " + zonaId);
-			assertTrue(linha.placeholder(), "ficha provisória sinalizada: " + zonaId);
+			assertFalse(linha.placeholder(), "ficha consolidada não sinalizada como provisória: " + zonaId);
 			assertFalse(linha.mercadoria().isBlank(), "mercadoria estruturada exposta: " + zonaId);
 			assertFalse(linha.demandaNome().isBlank(), "nome da mercadoria exibido: " + zonaId);
 		}

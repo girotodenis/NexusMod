@@ -239,7 +239,7 @@ class RumorTest {
 		assertTrue(enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR)).aplicado());
 		Rumor rumor = partida.rumorDe("J1").orElseThrow();
 		assertEquals("CARTA-RUMOR-08", rumor.id());
-		assertTrue(rumor.placeholder(), "catálogo segue placeholder");
+		assertFalse(rumor.placeholder(), "catálogo consolidado");
 		assertTrue(rumor.efeitoProvisorioAplicavel());
 		partida.definirRecompensa("J1", Nacao.HOLANDA, 3);
 		partida.registrarMovimento("J1", "Z12", "");

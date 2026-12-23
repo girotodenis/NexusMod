@@ -285,7 +285,7 @@ class InformacoesPanelTest {
 	}
 
 	@Test
-	void indicadoresExibemEventoProvisorioEResolucaoAplicada() {
+	void indicadoresExibemEventoConsolidadoEResolucaoAplicada() {
 		Partida partida = partidaRevelada();
 		JsonObject publica = partida.visaoPublicaPara("J1").paraJson();
 		InformacoesPanel painel = new InformacoesPanel();
@@ -300,7 +300,7 @@ class InformacoesPanelTest {
 				.findFirst().orElseThrow();
 		assertTrue(indicadores.contains("Evento: " + nomeEvento));
 		assertFalse(indicadores.contains(resolucao.eventoId()), "id da carta de evento não deve aparecer");
-		assertTrue(indicadores.contains("efeito provisório aplicado"));
+		assertFalse(indicadores.contains("efeito provisório aplicado"));
 		assertFalse(resolucao.detalhe().isBlank());
 		assertTrue(indicadores.contains("  → "));
 	}

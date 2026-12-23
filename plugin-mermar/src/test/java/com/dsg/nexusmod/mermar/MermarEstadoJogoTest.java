@@ -23,12 +23,12 @@ import com.dsg.nexusmod.mermar.rede.TipoMensagem;
 class MermarEstadoJogoTest {
 
 	@Test
-	void estadoCarregaCatalogoPlaceholderENaoAfirmaConteudoCompleto() {
+	void estadoCarregaCatalogoConsolidadoEConteudoCompleto() {
 		Catalogo catalogo = Catalogo.carregar();
 		MermarEstadoJogo estado = new MermarEstadoJogo(catalogo);
 
 		assertSame(catalogo, estado.catalogo());
-		assertFalse(estado.conteudoCompleto());
+		assertTrue(estado.conteudoCompleto());
 		assertNotNull(estado.rede());
 		assertFalse(estado.rede().ativa());
 		estado.encerrar();

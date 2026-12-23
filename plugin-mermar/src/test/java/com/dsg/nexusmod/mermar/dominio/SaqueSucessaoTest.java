@@ -257,8 +257,8 @@ class SaqueSucessaoTest {
 		enviar(partida, "J2", passar());
 		assertEquals(TipoNavio.CARAVELA, partida.preparacao().navio("J1").tipo(),
 				"o navio definido na sucessão substitui a escolha inicial anterior");
-		assertTrue(partida.preparacao().navio("J1").placeholder(),
-				"navio da sucessão deriva do catálogo provisório");
+		assertFalse(partida.preparacao().navio("J1").placeholder(),
+				"navio da sucessão deriva do catálogo consolidado");
 		assertNull(partida.preparacao().navio("J1").miniaturas());
 		assertEquals(4, partida.preparacao().navio("J1").carga());
 		RegraJogoException semPendencia = assertThrows(RegraJogoException.class,
@@ -341,8 +341,8 @@ class SaqueSucessaoTest {
 		assertEquals(TipoNavio.CARAVELA, partida.preparacao().navio("J1").tipo());
 		assertEquals("NAVIO-J1", partida.preparacao().navio("J1").id(),
 				"a captura substitui o navio do vencedor, sem dois navios");
-		assertTrue(partida.preparacao().navio("J1").placeholder(),
-				"captura preserva o selo placeholder do navio capturado");
+		assertFalse(partida.preparacao().navio("J1").placeholder(),
+				"captura usa o catálogo consolidado");
 		assertNull(partida.preparacao().navio("J1").miniaturas(),
 				"captura não inventa miniaturas");
 		assertEquals(3, partida.preparacao().navio("J1").rigidez());
@@ -401,7 +401,7 @@ class SaqueSucessaoTest {
 		Saque.Oportunidade oportunidade = partida.saquePendente("J1").orElseThrow();
 		assertTrue(oportunidade.podeCapturarNavio());
 		assertEquals(TipoNavio.MAN_O_WAR, oportunidade.navio().tipo());
-		assertTrue(oportunidade.navio().placeholder());
+		assertFalse(oportunidade.navio().placeholder());
 
 		Saque.Resultado resultado = partida.aplicarSaque("J1", new Saque.Escolha(0,
 				List.of(), List.of(), false, List.of(), List.of(), true));
@@ -413,7 +413,7 @@ class SaqueSucessaoTest {
 		assertEquals(5, navio.tripulacao());
 		assertEquals(5, navio.canhoes());
 		assertEquals(2, navio.manobrabilidade());
-		assertTrue(navio.placeholder());
+		assertFalse(navio.placeholder());
 		assertNull(navio.miniaturas());
 	}
 

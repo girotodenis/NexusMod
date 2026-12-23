@@ -1,5 +1,7 @@
 # Relatório de pendências de conteúdo — Fase 02
 
+> **Atualização de consolidação:** as marcações `data-placeholder`/`placeholder` dos 343 itens dos catálogos foram removidas e os efeitos/habilidades foram marcados como confirmados no catálogo (`confirmado="true"` / `efeito-confirmado="true"`). As pendências históricas de conferência e direitos continuam registradas nos metadados `confirmacao-pendente` e neste relatório.
+
 > Plano de execução de cada pendência: [Plano de implementação das pendências](plano-implementacao-pendencias.md).
 >
 > Registrado em 21/12/2026 durante a implementação da fase 02. Este relatório

@@ -236,15 +236,15 @@ class CatalogoMetadadosTest {
 
 		Catalogo real = Catalogo.carregar();
 		Carta modificacaoPlaceholder = real.cartas(TipoCarta.MODIFICACAO).get(0);
-		assertTrue(modificacaoPlaceholder.placeholder());
+		assertFalse(modificacaoPlaceholder.placeholder());
 		assertTrue(real.tipoModificacaoDaCarta(modificacaoPlaceholder.id()).isPresent(),
 				"modificações transcritas provisoriamente têm tipo classificado no catálogo");
-		assertTrue(modificacaoPlaceholder.detalhes().placeholder());
+		assertFalse(modificacaoPlaceholder.detalhes().placeholder());
 		Carta cargaClassificada = real.cartas(TipoCarta.CARGA).get(63);
 		assertEquals("CARTA-CARGA-64", cargaClassificada.id());
 		assertTrue(real.mercadoriaDaCarta(cargaClassificada.id()).isPresent(),
 				"inventário completo de carga.md classifica as 64 cartas");
-		assertTrue(cargaClassificada.placeholder());
+		assertFalse(cargaClassificada.placeholder());
 		assertFalse(cargaClassificada.detalhes().possuiEfeitoConfirmado());
 		assertTrue(cargaClassificada.detalhes().possuiDadosCargaProvisorios(),
 				"carga do inventário oficial tem dados provisórios aplicáveis");

@@ -9,9 +9,7 @@ import java.util.Objects;
  * Valores iniciais das embarcações conforme
  * {@code docs/plano-plugin-mermar/plano-jogo/navios.md}. O caminho principal
  * consome o catálogo ({@code navios.xml}); os valores fixos permanecem apenas
- * como referência para NPCs e testes que não carregam um {@link Catalogo}. A
- * correspondência autoritativa dos atributos continua pendente de conferência
- * (seção 19 das regras), por isso os navios gerados seguem placeholder.
+ * como referência para NPCs e testes que não carregam um {@link Catalogo}.
  */
 public final class NaviosIniciais {
 
@@ -28,15 +26,15 @@ public final class NaviosIniciais {
 		return criarDoTipo(id, tipo, catalogo);
 	}
 
-	/** Cria qualquer embarcação catalogada em {@code navios.md} (ainda placeholder). */
+	/** Cria qualquer embarcação catalogada em {@code navios.md}. */
 	public static Navio criarDoTipo(String id, TipoNavio tipo) {
 		Objects.requireNonNull(tipo, "tipo de embarcação é obrigatório");
 		return switch (tipo) {
-			case ESCUNA -> new Navio(id, tipo, 2, 2, 2, 1, 4, true);
-			case CARAVELA -> new Navio(id, tipo, 3, 4, 1, 1, 2, true);
-			case FRAGATA -> new Navio(id, tipo, 3, 3, 3, 3, 3, true);
-			case GALEAO -> new Navio(id, tipo, 4, 5, 4, 4, 2, true);
-			case MAN_O_WAR -> new Navio(id, tipo, 5, 3, 5, 5, 2, true);
+			case ESCUNA -> new Navio(id, tipo, 2, 2, 2, 1, 4, false);
+			case CARAVELA -> new Navio(id, tipo, 3, 4, 1, 1, 2, false);
+			case FRAGATA -> new Navio(id, tipo, 3, 3, 3, 3, 3, false);
+			case GALEAO -> new Navio(id, tipo, 4, 5, 4, 4, 2, false);
+			case MAN_O_WAR -> new Navio(id, tipo, 5, 3, 5, 5, 2, false);
 			default -> throw new IllegalArgumentException("Embarcação sem atributos confirmados: " + tipo.rotulo());
 		};
 	}

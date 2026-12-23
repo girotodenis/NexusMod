@@ -317,19 +317,6 @@ final class TelaEstaleiro extends TelaComercioPorto {
 	}
 
 	@Override
-	protected String motivoIndisponivel() {
-		if (enviador == null) {
-			return "Sem conexão ativa para enviar comandos.";
-		}
-		boolean acaoPortoAberta = !portoPrivado.getString("porto").orElse("").isBlank();
-		if (acaoPortoAberta && !encerrada && !meuId.isBlank() && !decisaoPendente && emPorto
-				&& meuId.equals(jogadorAtivo)) {
-			return "";
-		}
-		return super.motivoIndisponivel();
-	}
-
-	@Override
 	protected void aoAtualizar() {
 		JsonObject navio = recursos.getObject("navio").orElse(JsonObject.empty());
 		navioTipo = navio.getString("tipo").orElse("");

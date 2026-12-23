@@ -183,6 +183,8 @@ final class AcoesPanel extends JPanel {
 	private JsonObject privada = JsonObject.empty();
 	private String meuId = "";
 	private boolean meuTurno;
+	private int acoesRestantes;
+	private boolean sessaoPortoAtiva;
 	private boolean encerrada;
 	private boolean portoAberto;
 	private boolean decisaoMinha;
@@ -636,8 +638,12 @@ final class AcoesPanel extends JPanel {
 		meuId = privada.getString("jogador").orElse("");
 		encerrada = "ENCERRADA".equals(publica.getString("estado").orElse(""));
 		String jogadorAtivo = publica.getString("jogadorAtivo").orElse("");
-		int acoesRestantes = publica.getNumber("acoesRestantes").map(BigDecimal::intValue).orElse(0);
-		meuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo) && acoesRestantes > 0;
+		acoesRestantes = publica.getNumber("acoesRestantes").map(BigDecimal::intValue).orElse(0);
+		boolean ehMeuTurno = !encerrada && !meuId.isBlank() && meuId.equals(jogadorAtivo);
+		sessaoPortoAtiva = ehMeuTurno && emPorto() && privada.getObject("porto")
+				.flatMap(porto -> porto.getString("porto"))
+				.filter(id -> !id.isBlank()).isPresent();
+		meuTurno = ehMeuTurno && (acoesRestantes > 0 || sessaoPortoAtiva);
 		int rodada = publica.getNumber("rodada").map(BigDecimal::intValue).orElse(0);
 		turnoLabel.setText(encerrada ? "Partida encerrada."
 				: "Rodada " + rodada + " | Jogador ativo: " + (jogadorAtivo.isBlank() ? "-" : jogadorAtivo)
@@ -1142,19 +1148,20 @@ final class AcoesPanel extends JPanel {
 		boolean clientePronto = enviador != null;
 		boolean emPartida = clientePronto && !meuId.isBlank() && !encerrada;
 		boolean podeAgir = podeAgirAgora();
-		moverButton.setEnabled(podeAgir);
-		rastrearButton.setEnabled(podeAgir && !emPorto());
-		investigarRumorMarButton.setEnabled(podeAgir && !emPorto()
+		boolean podeConsumirAcao = podeAgir && acoesRestantes > 0;
+		moverButton.setEnabled(podeConsumirAcao);
+		rastrearButton.setEnabled(podeConsumirAcao && !emPorto());
+		investigarRumorMarButton.setEnabled(podeConsumirAcao && !emPorto()
 				&& motivoResolverRumor("RASTREAR").isBlank());
 		passarButton.setEnabled(podeAgir);
-		aposentarButton.setEnabled(podeAgir);
-		usarGloriaButton.setEnabled(podeAgir && gloriaCombo.getSelectedItem() != null);
+		aposentarButton.setEnabled(podeConsumirAcao);
+		usarGloriaButton.setEnabled(podeConsumirAcao && gloriaCombo.getSelectedItem() != null);
 		enterrarButton.setEnabled(podeAgir);
 		declararButton.setEnabled(emPartida && !decisaoMinha
 				&& payload.getString("aguardandoJogador").orElse("").isBlank());
-		zonaCombo.setEnabled(podeAgir);
-		portoCombo.setEnabled(podeAgir);
-		alvoCombo.setEnabled(podeAgir && !emPorto());
+		zonaCombo.setEnabled(podeConsumirAcao);
+		portoCombo.setEnabled(podeConsumirAcao);
+		alvoCombo.setEnabled(podeConsumirAcao && !emPorto());
 		responderDecisaoButton.setEnabled(decisaoMinha && emPartida);
 		decisaoOpcoesCombo.setEnabled(decisaoMinha);
 		decisaoDadosList.setEnabled(decisaoMinha && decisaoDadosModel.getSize() > 0);

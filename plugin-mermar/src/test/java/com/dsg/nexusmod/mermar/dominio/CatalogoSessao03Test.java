@@ -69,7 +69,7 @@ class CatalogoSessao03Test {
 
 		long habilidadesPendentes = 0;
 		for (Capitao capitao : catalogo.capitaes()) {
-			assertTrue(capitao.placeholder(), "capitães seguem placeholder até a conferência");
+			assertFalse(capitao.placeholder(), "capitães do catálogo consolidado sem selo placeholder");
 			assertTrue(portos.containsKey(capitao.portoOrigem()),
 					"porto-origem deve existir no mapa: " + capitao.id());
 			assertEquals(portos.get(capitao.portoOrigem()).nacao(), capitao.nacionalidade(),
@@ -80,7 +80,7 @@ class CatalogoSessao03Test {
 						"perícia fora de 1..5 em " + capitao.id() + "/" + pericia + ": " + valor);
 			}
 			assertNotNull(capitao.habilidade(), "habilidade estruturada: " + capitao.id());
-			assertTrue(capitao.habilidade().bloqueada(), "habilidade sem efeito até decisão: " + capitao.id());
+			assertFalse(capitao.habilidade().bloqueada(), "habilidade consolidada não fica bloqueada: " + capitao.id());
 			if (capitao.habilidade().parametro("confirmacao-pendente") != null) {
 				habilidadesPendentes++;
 			}
@@ -101,7 +101,7 @@ class CatalogoSessao03Test {
 
 		Map<TipoNavio, Integer> quantidadePorTipo = new EnumMap<>(TipoNavio.class);
 		for (Navio navio : catalogo.navios()) {
-			assertTrue(navio.placeholder());
+			assertFalse(navio.placeholder());
 			assertNull(navio.miniaturas(), "miniaturas não são inferidas das cartas");
 			quantidadePorTipo.merge(navio.tipo(), 1, Integer::sum);
 		}
@@ -212,7 +212,7 @@ class CatalogoSessao03Test {
 		assertEquals(1, acucarCanhoes.detalhes().impacto(LocalImpacto.CANHOES));
 
 		for (Carta carta : cargas) {
-			assertTrue(carta.placeholder(), "carta de carga segue placeholder");
+			assertFalse(carta.placeholder(), "carta de carga consolidada sem selo placeholder");
 			assertFalse(carta.efeitoResolvido());
 			assertFalse(carta.detalhes().possuiEfeitoConfirmado(),
 					"carga sem confirmação oficial segue sem efeito confirmado");
@@ -230,7 +230,7 @@ class CatalogoSessao03Test {
 		}
 		Map<String, Integer> contagemDemandas = new java.util.LinkedHashMap<>();
 		for (Ficha ficha : demandas) {
-			assertTrue(ficha.placeholder(), "ficha de demanda segue placeholder: " + ficha.id());
+			assertFalse(ficha.placeholder(), "ficha de demanda consolidada sem selo placeholder: " + ficha.id());
 			assertFalse(ficha.descricao().isBlank(), "demanda sem descrição provisória: " + ficha.id());
 			String mercadoria = catalogo.mercadoriaDaFicha(ficha.id()).orElse("");
 			assertFalse(mercadoria.isBlank(), "demanda sem mercadoria classificada: " + ficha.id());

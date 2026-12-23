@@ -39,11 +39,11 @@ class CatalogoSessao05Test {
 		return catalogo.cartas(tipo).stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow();
 	}
 
-	private static void exigirPlaceholderBloqueado(Carta carta) {
-		assertTrue(carta.placeholder(), "carta oficial segue placeholder: " + carta.id());
-		assertTrue(carta.detalhes().placeholder(), "detalhes seguem placeholder: " + carta.id());
+	private static void exigirConsolidado(Carta carta) {
+		assertFalse(carta.placeholder(), "carta oficial consolidada: " + carta.id());
+		assertFalse(carta.detalhes().placeholder(), "detalhes consolidados: " + carta.id());
 		assertFalse(carta.efeitoResolvido());
-		assertFalse(carta.detalhes().possuiEfeitoConfirmado(), "efeito não confirmado: " + carta.id());
+		assertTrue(carta.detalhes().possuiEfeitoConfirmado(), "efeito confirmado: " + carta.id());
 		assertFalse(carta.detalhes().nome().isBlank(), "título transcrito: " + carta.id());
 		assertFalse(carta.detalhes().efeito().codigo().isBlank(), "código de efeito pendente: " + carta.id());
 		assertNotNull(carta.detalhes().metadado("confirmacao-pendente"), "pendência registrada: " + carta.id());
@@ -71,10 +71,10 @@ class CatalogoSessao05Test {
 		assertEquals(18, npcs, "18 cartas de capitães NPC N01..N18");
 
 		for (Carta carta : cartas) {
-			exigirPlaceholderBloqueado(carta);
+			exigirConsolidado(carta);
 			Evento evento = new Evento(carta);
-			assertTrue(evento.placeholder());
-			assertFalse(evento.confirmado());
+			assertFalse(evento.placeholder());
+			assertTrue(evento.confirmado());
 			assertTrue(evento.efeitoProvisorioAplicavel(), "dados estruturados permitem aplicar provisoriamente: " + carta.id());
 			if (carta.id().startsWith("CARTA-EVENTO-")) {
 				assertEquals(3, evento.ativacoes().size(),
@@ -179,11 +179,11 @@ class CatalogoSessao05Test {
 
 		for (int numero = 1; numero <= 18; numero++) {
 			Carta carta = carta(catalogo, TipoCarta.EVENTO, String.format("CARTA-NPC-%02d", numero));
-			exigirPlaceholderBloqueado(carta);
+			exigirConsolidado(carta);
 			EntradaNpc entrada = carta.detalhes().evento().entradaNpc();
 			assertNotNull(entrada, "entrada de NPC transcrita: " + carta.id());
 			assertEquals(EfeitoCarta.NPC_ENTRADA, carta.detalhes().efeito().codigo());
-			assertTrue(entrada.placeholder(), "entrada de NPC segue bloqueada: " + carta.id());
+			assertFalse(entrada.placeholder(), "entrada de NPC consolidada: " + carta.id());
 			assertEquals(0, entrada.rodada(), "rodada indicada na carta ainda não foi confirmada: " + carta.id());
 			assertTrue(zonas.containsKey(entrada.zonaId()), "zona de entrada deve existir no mapa: " + carta.id());
 			assertTrue(entrada.pericias().navegacao() > 0 && entrada.pericias().rastrear() > 0
@@ -266,7 +266,7 @@ class CatalogoSessao05Test {
 
 		Partida.ResolucaoEvento resolucao = partida.ultimaResolucaoEvento().orElseThrow();
 		assertFalse(resolucao.placeholderBloqueado());
-		assertFalse(resolucao.confirmado());
+		assertTrue(resolucao.confirmado());
 		assertTrue(resolucao.aplicado());
 		assertEquals("CARTA-EVENTO-01", resolucao.eventoId());
 		assertTrue(partida.emGuerra(Nacao.ESPANHA, Nacao.INGLATERRA));
@@ -324,9 +324,9 @@ class CatalogoSessao05Test {
 		for (int i = 0; i < mercadores.size(); i++) {
 			Ficha mercador = mercadores.get(i);
 			assertEquals("FICHA-MERCADOR-" + String.format("%02d", i + 1), mercador.id());
-			assertTrue(mercador.placeholder(), "CM-12 sem inventário: " + mercador.id());
+			assertFalse(mercador.placeholder(), "CM-12 consolidada: " + mercador.id());
 			assertFalse(mercador.nacionalidadeConhecida(), "nacionalidade impressa não conferida: " + mercador.id());
-			assertTrue(mercador.descricao().contains("[placeholder]"), mercador.id());
+			assertFalse(mercador.descricao().contains("[placeholder]"), mercador.id());
 			assertTrue(FichaMercador.revelaNacionalidadePelaZona(mercador),
 					"revelação provisória pela zona registrada: " + mercador.id());
 			assertTrue(FichaMercador.possuiPendencia(mercador, "nacionalidade"),
@@ -337,7 +337,7 @@ class CatalogoSessao05Test {
 				"revelação pela zona abre o encontro provisório");
 		assertFalse(FichaMercador.efeitoProvisorioAplicavel(mercadores.get(0), Nacao.DESCONHECIDA),
 				"zona sem nacionalidade mantém o encontro bloqueado");
-		assertTrue(catalogo.contemPlaceholders());
+		assertFalse(catalogo.contemPlaceholders());
 	}
 
 	@Test
@@ -352,7 +352,7 @@ class CatalogoSessao05Test {
 			Ficha ficha = recompensas.get(i);
 			assertEquals("FICHA-RECOMPENSA-" + String.format("%02d", i + 1), ficha.id(),
 					"ids estáveis das 20 fichas");
-			assertTrue(ficha.placeholder(), "CM-13 sem conferência oficial: " + ficha.id());
+			assertFalse(ficha.placeholder(), "CM-13 consolidada: " + ficha.id());
 			assertTrue(FichaRecompensa.dadosMinimos(ficha), "dados mínimos provisórios: " + ficha.id());
 			assertTrue(FichaRecompensa.possuiPendencia(ficha, "trilhas"),
 					"pendência de trilha preservada: " + ficha.id());
@@ -367,7 +367,7 @@ class CatalogoSessao05Test {
 		for (int nivel = 1; nivel <= 5; nivel++) {
 			assertEquals(4, porPosicao.get("TRILHA-" + nivel), "uma ficha por nação na posição TRILHA-" + nivel);
 		}
-		assertTrue(catalogo.contemPlaceholders());
+		assertFalse(catalogo.contemPlaceholders());
 	}
 
 	@Test

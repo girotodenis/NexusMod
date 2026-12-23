@@ -109,8 +109,8 @@ class EstaleiroTest {
 		assertTrue(compra.aplicado());
 		assertEquals(TipoNavio.FRAGATA, partida.preparacao().navio("J1").tipo());
 		assertEquals(3, partida.preparacao().navio("J1").tripulacao());
-		assertTrue(partida.preparacao().navio("J1").placeholder(),
-				"embarcação comprada mantém o selo placeholder do catálogo");
+		assertFalse(partida.preparacao().navio("J1").placeholder(),
+				"embarcação comprada usa o catálogo consolidado");
 		assertNull(partida.preparacao().navio("J1").miniaturas());
 		assertEquals(2, partida.tripulacaoAtual("J1"), "tripulação transferida respeitando a capacidade");
 		assertEquals(20, partida.ouro("J1"), "35 de compra − 5 de venda da escuna = 30 líquidos");
@@ -295,8 +295,8 @@ class EstaleiroTest {
 		assertTrue(compra.aplicado());
 		assertEquals("PORAO_ESTENDIDO", compra.resultado().getString("modificacao").orElse(""));
 		assertEquals(17, partida.ouro("J1"));
-		assertTrue(partida.preparacao().navio("J1").placeholder(),
-				"compra provisória preserva o selo placeholder do catálogo");
+		assertFalse(partida.preparacao().navio("J1").placeholder(),
+				"compra usa o catálogo consolidado");
 		assertEquals(3, partida.preparacao().navio("J1").carga(), "porão estendido aumenta a carga");
 		assertEquals(3, partida.preparacao().navio("J1").valorInicial(LocalImpacto.CARGA));
 		assertEquals(List.of(TipoModificacao.PORAO_ESTENDIDO), partida.modificacoes("J1"));

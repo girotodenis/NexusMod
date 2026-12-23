@@ -89,8 +89,8 @@ class HabilidadeCapitaoTest {
 		assertEquals(16, aplicaveis);
 		assertEquals(0, pendentes);
 		for (Capitao capitao : catalogo.capitaes()) {
-			assertTrue(capitao.habilidade().bloqueada(),
-					"catálogo segue sem confirmação oficial: " + capitao.id());
+			assertFalse(capitao.habilidade().bloqueada(),
+					"catálogo consolidado: " + capitao.id());
 			assertFalse(capitao.habilidade().pendenteConfirmacao(),
 					"decisões das 7 habilidades pendentes já foram registradas: " + capitao.id());
 			assertEquals("PROVISORIA_APLICADA", capitao.habilidade().statusProvisorio());

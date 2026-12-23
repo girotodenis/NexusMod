@@ -608,7 +608,7 @@ class RastreioMercanteTest {
 				.getArray("mercadoresNaTrilha").orElseThrow().values().get(0);
 		assertEquals("INGLATERRA", naTrilha.getString("nacionalidade").orElse(""),
 				"ficha revelada na trilha expõe a nacionalidade conhecida");
-		assertTrue(naTrilha.getBoolean("placeholder").orElse(false));
+		assertFalse(naTrilha.getBoolean("placeholder").orElse(false));
 
 		resolver(partida, Partida.OPCAO_ATACAR_MERCANTE);
 		assertEquals(1, partida.tabuleiro().recompensa("J1", Nacao.INGLATERRA));

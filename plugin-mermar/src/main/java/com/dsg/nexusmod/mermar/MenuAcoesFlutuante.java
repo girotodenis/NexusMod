@@ -138,7 +138,7 @@ final class MenuAcoesFlutuante {
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
-			RumorMenu rumorMenu, MissaoMenu missaoMenu) {
+			RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -155,29 +155,37 @@ final class MenuAcoesFlutuante {
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
+				RumorMenu rumorMenu, MissaoMenu missaoMenu) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, true);
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
+				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
 				RumorMenu rumorMenu) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null);
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null, true);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, null, null);
+					missoesPorto, motivoMissao, motivoRecrutar, null, null, true);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, "", null);
+					missoesPorto, motivoMissao, "", null, null, true);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					List.of(), "", "", null);
+					List.of(), "", "", null, null, true);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -226,7 +234,11 @@ final class MenuAcoesFlutuante {
 		}
 
 		boolean podeResolverRumorNoMar() {
-			return podeAgir() && temRumorNoMar() && rumorMenu.motivoBloqueio().isBlank();
+			return podeConsumirAcao() && temRumorNoMar() && rumorMenu.motivoBloqueio().isBlank();
+		}
+
+		boolean podeConsumirAcao() {
+			return podeAgir() && acoesDisponiveis;
 		}
 
 		String rotuloResolverRumor() {
@@ -259,7 +271,7 @@ final class MenuAcoesFlutuante {
 		}
 
 		boolean podeResolverMissaoNoMar() {
-			return podeAgir() && temMissaoNoMar() && motivoResolverMissao().isBlank();
+			return podeConsumirAcao() && temMissaoNoMar() && motivoResolverMissao().isBlank();
 		}
 
 		String rotuloResolverMissao() {
@@ -284,7 +296,7 @@ final class MenuAcoesFlutuante {
 		}
 
 		String motivoRastrear() {
-			if (!podeAgir()) {
+			if (!podeConsumirAcao()) {
 				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
 			}
 			if (emPorto) {
@@ -693,11 +705,11 @@ final class MenuAcoesFlutuante {
 		boolean ancoragemHabilitada;
 		if (ctx.emPorto()) {
 			subtituloAncoragem = "Voltar ao mar";
-			ancoragemHabilitada = ctx.podeAgir() && ctx.podeDesatracar();
+			ancoragemHabilitada = ctx.podeConsumirAcao() && ctx.podeDesatracar();
 		} else if (ctx.temPortoNaZona()) {
 			String nomePorto = ctx.nomePortoZona().isBlank() ? ctx.portoZona() : ctx.nomePortoZona();
 			subtituloAncoragem = "Entrar em " + nomePorto;
-			ancoragemHabilitada = ctx.podeAgir() && ctx.podeAtracar();
+			ancoragemHabilitada = ctx.podeConsumirAcao() && ctx.podeAtracar();
 		} else {
 			subtituloAncoragem = "Sem porto na zona";
 			ancoragemHabilitada = false;
@@ -706,11 +718,11 @@ final class MenuAcoesFlutuante {
 		List<ItemPrincipal> itens = new ArrayList<>(quantidadeItens);
 		itens.add(new ItemPrincipal(AcaoPrincipal.MOVER, "MOVER", "Zonas adjacentes",
 				areaItem(x, y, 0, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL),
-				ctx.podeAgir() && !ctx.emPorto() && !ctx.destinos().isEmpty()));
+				ctx.podeConsumirAcao() && !ctx.emPorto() && !ctx.destinos().isEmpty()));
 		itens.add(new ItemPrincipal(AcaoPrincipal.ATRACAR, rotuloAncoragem, subtituloAncoragem,
 				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
 		String dicaRastrear = ctx.motivoRastrear();
-		boolean rastrearHabilitado = ctx.podeAgir() && !ctx.emPorto()
+		boolean rastrearHabilitado = ctx.podeConsumirAcao() && !ctx.emPorto()
 				&& (ctx.temAlvoRastrearHabilitado() || ctx.temRumorNoMar() || ctx.temMissaoNoMar());
 		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", dicaRastrear,
 				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
@@ -730,7 +742,8 @@ final class MenuAcoesFlutuante {
 				submenus.add(new ItemSubmenu(null, null, "Sem destinos disponíveis", null, false));
 			} else {
 				for (OpcaoMover destino : ctx.destinos()) {
-					submenus.add(new ItemSubmenu(null, destino, destino.rotuloCompleto(), null, ctx.podeAgir()));
+					submenus.add(new ItemSubmenu(null, destino, destino.rotuloCompleto(), null,
+							ctx.podeConsumirAcao()));
 				}
 			}
 		} else if (submenuAtivo == AcaoPrincipal.RASTREAR) {
@@ -756,7 +769,7 @@ final class MenuAcoesFlutuante {
 					for (OpcaoRastrear opcao : doTipo) {
 						submenus.add(ItemSubmenu.rastrear(opcao, opcao.rotulo(),
 								opcao.habilitado() ? opcao.detalhe() : opcao.motivo(),
-								opcao.habilitado() && ctx.podeAgir()));
+								opcao.habilitado() && ctx.podeConsumirAcao()));
 					}
 				}
 			}
