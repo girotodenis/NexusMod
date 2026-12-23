@@ -423,6 +423,15 @@ O indicador de vez/ações do Mermar no cabeçalho da aplicação (**Sua vez** /
 perícia) usa o mesmo tema de madeira e ouro do estaleiro, com moldura
 arredondada e tipografia serifada.
 
+O plugin contribui ainda o tema **Mermar Estaleiro** (`mermar-estaleiro`,
+`MermarTemaProvider` + `MermarLookAndFeel`) para o NexusMod. Ele aparece em
+**Configurações → Aparência** junto dos temas nativos do FlatLaf e aplica no
+shell inteiro a paleta do estaleiro — fundo de madeira escura, cartões e campos
+em madeira, texto creme, destaque/bordas/abas em ouro, seleção em madeira e
+tooltips em pergaminho — combinando com a tela de jogo. As cores ficam em
+`MermarLookAndFeel.properties`, complementando as propriedades do
+`FlatDarkLaf`.
+
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
 podem ser informados `ouro`, `cargas`, `cartas`, `rumor`, `armas`,
@@ -514,6 +523,9 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   pequenas nas abas **A bordo**, seleção guiada de alvos/armas/especialistas,
   decisão vinda da visão privada, seleção item a item do saque e card da zona
   atual (incluindo o clique no nome/ícone que abre o menu flutuante da zona);
+- `MermarTemaProviderTest` — contribuição do tema `mermar-estaleiro`, carga do
+  `MermarLookAndFeel` por reflexão (como o host faz) e cores principais do
+  tema (madeira, ouro, pergaminho);
 - `MenuAcoesFlutuanteTest` — abertura pelo clique no próprio navio e pelos
   atalhos do painel lateral, submenu de
   Mover com destinos legais, submenu de Porto com as sete atividades,
