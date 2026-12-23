@@ -112,9 +112,14 @@ final class PainelAcaoPortoModal extends JPanel {
 	private boolean atualizando;
 	private boolean operacaoConfirmada;
 	private Runnable aoInvestigarRumor;
+	private Runnable aoObterRumor;
 
 	void definirAoInvestigarRumor(Runnable callback) {
 		this.aoInvestigarRumor = callback;
+	}
+
+	void definirAoObterRumor(Runnable callback) {
+		this.aoObterRumor = callback;
 	}
 
 	PainelAcaoPortoModal(Catalogo catalogo, Enviador enviador, String atividadeInicial) {
@@ -284,7 +289,7 @@ final class PainelAcaoPortoModal extends JPanel {
 		estaleiroButton.addActionListener(evento -> enviarEstaleiro());
 		recrutarButton.addActionListener(evento -> enviarRecrutamento());
 		missaoButton.addActionListener(evento -> enviarMissao());
-		rumorButton.addActionListener(evento -> enviarAtividadeRumor("OBTER"));
+		rumorButton.addActionListener(evento -> obterRumor());
 		investigarRumorPortoButton.addActionListener(evento -> resolverRumorPorto());
 		especialistaButton.addActionListener(evento -> enviarEspecialista());
 		enterrarPortoButton.addActionListener(evento -> enviarEnterro());
@@ -544,6 +549,14 @@ final class PainelAcaoPortoModal extends JPanel {
 			}
 		}
 		return "";
+	}
+
+	private void obterRumor() {
+		if (aoObterRumor != null) {
+			aoObterRumor.run();
+			return;
+		}
+		enviarAtividadeRumor("OBTER");
 	}
 
 	private void resolverRumorPorto() {

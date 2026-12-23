@@ -192,9 +192,14 @@ final class AcoesPanel extends JPanel {
 	private String ultimaZonaSelecionada = "";
 	private boolean atualizando;
 	private Consumer<String> aoResolverRumor;
+	private Runnable aoObterRumor;
 
 	void definirAoResolverRumor(Consumer<String> callback) {
 		this.aoResolverRumor = callback;
+	}
+
+	void definirAoObterRumor(Runnable callback) {
+		this.aoObterRumor = callback;
 	}
 
 	AcoesPanel(SessaoRede sessao) {
@@ -581,7 +586,7 @@ final class AcoesPanel extends JPanel {
 		estaleiroButton.addActionListener(evento -> enviarEstaleiro());
 		recrutarButton.addActionListener(evento -> enviarRecrutamento());
 		missaoButton.addActionListener(evento -> enviarMissao());
-		rumorButton.addActionListener(evento -> enviarAtividadeRumor("OBTER"));
+		rumorButton.addActionListener(evento -> obterRumor());
 		investigarRumorPortoButton.addActionListener(evento -> resolverRumor("PORTO"));
 		especialistaButton.addActionListener(evento -> enviarEspecialista());
 		saquearTudoButton.addActionListener(evento -> enviarSaque("TUDO"));
@@ -1415,6 +1420,14 @@ final class AcoesPanel extends JPanel {
 				.put("operacao", String.valueOf(operacaoMissaoCombo.getSelectedItem()))
 				.put("missao", missao.id())
 				.build(), "Missão: " + missao.rotulo());
+	}
+
+	private void obterRumor() {
+		if (aoObterRumor != null) {
+			aoObterRumor.run();
+			return;
+		}
+		enviarAtividadeRumor("OBTER");
 	}
 
 	private void enviarAtividadeRumor(String operacao) {

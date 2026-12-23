@@ -37,6 +37,7 @@ final class MermarEstadoJogo {
 	private volatile boolean painelAcoesVisivel;
 	private volatile AcoesPanel acoesPanelAtivo;
 	private volatile Consumer<String> abridorResolucaoRumor;
+	private volatile Runnable abridorObterRumor;
 
 	MermarEstadoJogo(Catalogo catalogo) {
 		this(catalogo, ConfiguracaoRede.carregar());
@@ -210,9 +211,23 @@ final class MermarEstadoJogo {
 		}
 	}
 
+	/** Registra quem abre a tela de obter rumor (a tela de jogo). */
+	void definirAbridorObterRumor(Runnable abridor) {
+		this.abridorObterRumor = abridor;
+	}
+
+	/** Solicita a abertura da tela de obter rumor. */
+	void solicitarObterRumor() {
+		Runnable abridor = abridorObterRumor;
+		if (abridor != null) {
+			abridor.run();
+		}
+	}
+
 	void encerrar() {
 		acoesPanelAtivo = null;
 		abridorResolucaoRumor = null;
+		abridorObterRumor = null;
 		sessaoRede.barramento().removerOuvinte(ouvinteCache);
 		limparCache();
 		definirTelaJogoVisivel(false);

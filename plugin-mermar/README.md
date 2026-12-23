@@ -44,7 +44,7 @@ mvn -pl plugin-mermar -am clean package -DskipTests
 mvn clean install
 ```
 
-`mvn -pl plugin-mermar test` executa hoje **656 testes** com 0 falhas
+`mvn -pl plugin-mermar test` executa hoje **800 testes** com 0 falhas
 (inclusive em um cache Maven local vazio:
 `mvn -Dmaven.repo.local=/tmp/m2-fase14-clean -pl plugin-mermar -am clean test`).
 O fluxo padrão do plugin (`MermarPlugin`, `MermarEstadoJogo` e telas) carrega
@@ -234,6 +234,19 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     atual, quando houver). Os submenus ficam encostados ao menu (sem vão que
     feche o submenu ao mover o mouse). Mover, Atracar/Desatracar e Passar a vez
     enviam o comando direto.
+    O item **OBTER UM RUMOR** do submenu **Porto** abre a **tela dedicada de
+    Obter Rumor** (taverna do porto), que envia o comando `OBTER` e mostra o
+    custo pago e o teste de Influência com os dados (`[face] (N Sucessos)`).
+    Em sucesso sem rumor anterior, a tela exibe a carta do novo rumor sacado
+    do deck (`cartas_rumor.jpeg`, requisito e ganho) e aguarda confirmação para
+    voltar ao mapa; em falha, informa que nenhum rumor foi obtido. Quando o
+    jogador já possui o limite de rumores, o servidor abre a decisão
+    `RUMOR_ESCOLHA_*` e a tela mostra lado a lado **Rumor Atual (Tabuleiro do
+    Jogador)** e **Novo Rumor (Sacado do Deck)**, com os botões **MANTER RUMOR
+    ATUAL** e **TROCAR PELO NOVO RUMOR** (enviam `RESOLVER_DECISAO`), nota de
+    que o rumor rejeitado volta ao Deck de Rumores e rodapé **CONFIRMAR
+    DECISÃO & VOLTAR AO MAPA**. Os botões legados "Obter rumor" do painel de
+    ações e da modal de porto também redirecionam para essa tela.
     Quando há rumor ativo e o navio está no local correto do rumor (atracado
     no porto do rumor `PORTO` ou no mar da zona do rumor `RASTREAR`), o menu
     oferece **RESOLVER RUMOR** no submenu **Porto** (junto de **Obter um

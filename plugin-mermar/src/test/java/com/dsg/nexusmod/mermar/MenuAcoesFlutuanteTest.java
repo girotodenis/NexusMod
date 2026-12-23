@@ -937,10 +937,10 @@ class MenuAcoesFlutuanteTest {
 
 		abrirMenuPeloNavio(tabuleiro);
 		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
-		MenuAcoesFlutuante.ItemSubmenu rumor = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_RUMOR);
-		clicarEm(tabuleiro, rumor.area().centroX(), rumor.area().centroY());
+		MenuAcoesFlutuante.ItemSubmenu enterro = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_ENTERRAR_OURO);
+		clicarEm(tabuleiro, enterro.area().centroX(), enterro.area().centroY());
 
-		assertEquals(List.of(AcaoPorto.ATIVIDADE_RUMOR), atividadesModal);
+		assertEquals(List.of(AcaoPorto.ATIVIDADE_ENTERRAR_OURO), atividadesModal);
 		assertTrue(enviados.isEmpty(), "abrir a modal não pode enviar comando de ação de porto");
 		controller.onDispose();
 		estado.encerrar();
@@ -1709,5 +1709,44 @@ class MenuAcoesFlutuanteTest {
 		pairarSobrePrincipal(acaoPorto, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
 		assertNull(itemResolverMissao(acaoPorto), "missão de porto não entra no submenu RASTREAR");
 		acaoPorto.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmObterRumorAbreTelaDedicadaEEnviaObter() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partidaComMissoesEmPortoRoyal("CARTA-MISSAO-17", "CARTA-MISSAO-01");
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu obter = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_RUMOR);
+		assertNotNull(obter, "OBTER UM RUMOR permanece no submenu PORTO");
+		assertTrue(obter.habilitado());
+		clicarEm(tabuleiro, obter.area().centroX(), obter.area().centroY());
+
+		assertTrue(controller.telaComercio() instanceof TelaObterRumor,
+				"clicar em OBTER UM RUMOR deve abrir a tela dedicada de obter rumor");
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_RUMOR.equals(c.getString("atividade").orElse(""))
+						&& "OBTER".equals(c.getString("operacao").orElse("")));
+		assertEquals("OBTER", comando.getString("operacao").orElse(""));
+
+		controller.onHide();
+		assertNull(controller.telaComercio());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
 	}
 }

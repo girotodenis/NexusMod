@@ -424,4 +424,23 @@ class RumorTest {
 				.build()).aplicado());
 		assertEquals(ouroAntes - 1, partida.ouro("J1"), "custo-por-carta do Grande suprimento");
 	}
+
+	@Test
+	void obterRumorPublicaCustoENovoRumorNaDecisaoDeLimite() {
+		Partida partida = FixtureFase08.partida();
+		Partida.ResultadoComando primeiro = enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR));
+		assertEquals(2, primeiro.resultado().getNumber("custo").orElseThrow().intValue());
+		assertEquals("RUMOR-01",
+				primeiro.resultado().getObject("rumor").orElseThrow().getString("id").orElse(""));
+
+		avancarParaProximoTurnoDeJ1(partida);
+		Partida.ResultadoComando segundo = enviar(partida, "J1", atividade(AcaoPorto.ATIVIDADE_RUMOR));
+		assertEquals(2, segundo.resultado().getNumber("custo").orElseThrow().intValue());
+		assertTrue(segundo.resultado().getBoolean("escolhaPendente").orElse(false));
+		JsonObject rumorNovo = segundo.resultado().getObject("rumorNovo").orElseThrow();
+		assertEquals("RUMOR-02", rumorNovo.getString("id").orElse(""));
+		assertTrue(rumorNovo.getString("texto").orElse("").contains("Rumor"));
+		assertFalse(partida.visaoPublicaPara("J2").paraJson().toString().contains("RUMOR-02"),
+				"novo rumor não vaza para a visão pública");
+	}
 }

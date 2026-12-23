@@ -253,4 +253,31 @@ class PainelAcaoPortoModalTest {
 		assertEquals(1, combo.getItemCount());
 		assertEquals("REIVINDICAR", combo.getItemAt(0));
 	}
+
+	@Test
+	void obterRumorRedirecionaParaTelaDedicadaQuandoHaCallback() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		PainelAcaoPortoModal painel = new PainelAcaoPortoModal(Catalogo.carregar(), enviados::add,
+				AcaoPorto.ATIVIDADE_RUMOR);
+		List<Boolean> redirecionados = new CopyOnWriteArrayList<>();
+		painel.definirAoObterRumor(() -> redirecionados.add(true));
+		painel.atualizar(payloadPorto("J1"));
+
+		JButton obter = achar(painel, JButton.class, "Obter rumor");
+		assertNotNull(obter);
+		assertTrue(obter.isEnabled());
+		obter.doClick();
+		assertEquals(1, redirecionados.size());
+		assertTrue(enviados.isEmpty(), "redirecionar não envia comando direto");
+
+		PainelAcaoPortoModal legado = new PainelAcaoPortoModal(Catalogo.carregar(), enviados::add,
+				AcaoPorto.ATIVIDADE_RUMOR);
+		legado.atualizar(payloadPorto("J1"));
+		JButton obterLegado = achar(legado, JButton.class, "Obter rumor");
+		assertNotNull(obterLegado);
+		obterLegado.doClick();
+		JsonObject comando = aguardarComando(enviados,
+				c -> AcaoPorto.ATIVIDADE_RUMOR.equals(c.getString("atividade").orElse("")));
+		assertEquals("OBTER", comando.getString("operacao").orElse(""));
+	}
 }

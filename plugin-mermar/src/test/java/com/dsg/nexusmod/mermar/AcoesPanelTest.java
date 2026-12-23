@@ -1141,4 +1141,41 @@ class AcoesPanelTest {
 				c -> Partida.ACAO_RASTREAR.equals(c.getString("acao").orElse("")));
 		assertFalse(rastrear.getBoolean("investigarRumor").orElse(false));
 	}
+
+	@Test
+	void obterRumorRedirecionaParaTelaDedicadaQuandoHaCallback() {
+		JsonObject payload = JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder().put("ouro", BigDecimal.valueOf(20)).build())
+						.put("porto", JsonObject.builder().put("porto", "P01").build())
+						.build())
+				.build();
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		List<Boolean> redirecionados = new CopyOnWriteArrayList<>();
+		painel.definirAoObterRumor(() -> redirecionados.add(true));
+		painel.atualizar(payload);
+
+		JButton obter = achar(painel, JButton.class, "Obter rumor");
+		assertNotNull(obter);
+		assertTrue(obter.isEnabled());
+		obter.doClick();
+		assertEquals(1, redirecionados.size());
+		assertTrue(enviados.isEmpty(), "redirecionar não envia comando direto");
+
+		AcoesPanel legado = new AcoesPanel(enviados::add);
+		legado.atualizar(payload);
+		JButton obterLegado = achar(legado, JButton.class, "Obter rumor");
+		assertNotNull(obterLegado);
+		obterLegado.doClick();
+		JsonObject comando = aguardarComando(enviados,
+				c -> AcaoPorto.ATIVIDADE_RUMOR.equals(c.getString("atividade").orElse("")));
+		assertEquals("OBTER", comando.getString("operacao").orElse(""));
+	}
 }

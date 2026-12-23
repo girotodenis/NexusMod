@@ -46,6 +46,10 @@ final class DialogoAcaoPorto extends JDialog {
 				dispose();
 				estado.solicitarResolucaoRumor("PORTO");
 			});
+			this.painel.definirAoObterRumor(() -> {
+				dispose();
+				estado.solicitarObterRumor();
+			});
 		}
 
 		JButton cancelarButton = new JButton("Cancelar");

@@ -145,6 +145,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			voltarAoTabuleiro();
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
+		estado.definirAbridorObterRumor(this::abrirTelaObterRumor);
 		estado.definirTelaJogoVisivel(true);
 		tabuleiro.iniciarAnimacao();
 		iniciarOuvinte();
@@ -162,6 +163,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			voltarAoTabuleiro();
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
+		estado.definirAbridorObterRumor(this::abrirTelaObterRumor);
 		estado.definirTelaJogoVisivel(true);
 		tabuleiro.iniciarAnimacao();
 		iniciarOuvinte();
@@ -589,6 +591,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			abrirTelaRecrutamento();
 			return;
 		}
+		if (AcaoPorto.ATIVIDADE_RUMOR.equals(normalizada)) {
+			abrirTelaObterRumor();
+			return;
+		}
 		if (AcaoPorto.ATIVIDADE_MISSAO.equals(normalizada)) {
 			executarReivindicarMissaoMenu(null);
 			return;
@@ -889,6 +895,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 				estado.rede().barramento(), this::voltarAoTabuleiro));
 	}
 
+	void abrirTelaObterRumor() {
+		mostrarTelaComercio(new TelaObterRumor(estado.catalogo(), enviadorTela(),
+				estado.rede().barramento(), this::voltarAoTabuleiro));
+	}
+
 	private void mostrarTelaComercio(TelaComercioPorto tela) {
 		if (tela == null) {
 			return;
@@ -1092,6 +1103,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	public void onHide() {
 		estado.definirTelaJogoVisivel(false);
 		estado.definirAbridorResolucaoRumor(null);
+		estado.definirAbridorObterRumor(null);
 		fecharTelasDedicadas();
 		tabuleiro.fecharMenuAcoes();
 		tabuleiro.fecharMenuZona();
@@ -1105,6 +1117,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	public void onDispose() {
 		estado.definirTelaJogoVisivel(false);
 		estado.definirAbridorResolucaoRumor(null);
+		estado.definirAbridorObterRumor(null);
 		fecharTelasDedicadas();
 		tabuleiro.fecharMenuAcoes();
 		tabuleiro.fecharMenuZona();

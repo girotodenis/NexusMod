@@ -5204,6 +5204,7 @@ public final class Partida {
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", "OBTER")
 				.put("sucesso", sucesso)
+				.put("custo", BigDecimal.valueOf(custo))
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
 		if (teste != null) {
 			extraBuilder.put("teste", teste.paraJson());
@@ -5258,7 +5259,8 @@ public final class Partida {
 						registrarMensagemPrivada(jogadorId,
 								"Rumor mantido em segredo: " + (mantidos.isEmpty() ? "" : mantidos.get(0).id()));
 					}), this::avancarTurnoSeSemAcoes);
-			extraBuilder.put("escolhaPendente", true).put("rumorAtual", atualFinal.id());
+			extraBuilder.put("escolhaPendente", true).put("rumorAtual", atualFinal.id())
+					.put("rumorNovo", novo.paraJson());
 			return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
 		}
 		List<String> opcoes = new ArrayList<>();
@@ -5286,7 +5288,8 @@ public final class Partida {
 				}), this::avancarTurnoSeSemAcoes);
 		extraBuilder.put("escolhaPendente", true)
 				.put("rumorAtual", atuais.get(0).id())
-				.put("limiteRumores", BigDecimal.valueOf(limite));
+				.put("limiteRumores", BigDecimal.valueOf(limite))
+				.put("rumorNovo", novo.paraJson());
 		return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
 	}
 
