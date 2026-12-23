@@ -3,6 +3,7 @@ package com.dsg.nexusmod.mermar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,8 +14,10 @@ import javax.swing.JPanel;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
 import com.dsg.nexusmod.mermar.rede.Envelope;
@@ -111,6 +114,165 @@ class MermarTelaControllerTest {
 		assertTrue(segundo.statusLabel().getText().startsWith("Mermar — protótipo"),
 				"reabrir a tela deve rehidratar a última visão do tabuleiro");
 		segundo.onDispose();
+		estado.encerrar();
+	}
+
+	private static JsonObject payloadPortoComOferta() {
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.put("posicoes", JsonObject.builder()
+								.put("J1", JsonObject.builder()
+										.put("zona", "Z02").put("porto", "P02").put("local", "PORTO").build())
+								.build())
+						.put("tabuleiro", JsonObject.builder()
+								.put("portos", JsonArray.of(JsonObject.builder()
+										.put("id", "P02").put("nome", "Havana").put("nacionalidade", "ESPANHA")
+										.put("demanda", JsonObject.builder()
+												.put("revelada", true).put("mercadoria", "RUM").build())
+										.build()))
+								.build())
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder()
+								.put("ouro", BigDecimal.valueOf(100))
+								.put("capitao", JsonObject.builder()
+										.put("id", "CAP-01").put("nome", "Edward Taylor")
+										.put("nacionalidade", "ESPANHA").build())
+								.put("navio", JsonObject.builder().put("id", "NAV-1").put("tipo", "GALEAO")
+										.put("tipoRotulo", "Galeão").put("carga", BigDecimal.valueOf(4)).build())
+								.put("danos", JsonObject.builder().put("carga", BigDecimal.ZERO).build())
+								.put("carga", JsonArray.of(JsonObject.builder()
+										.put("id", "CARGA-1").put("mercadoria", "RUM").build()))
+								.build())
+						.put("porto", JsonObject.builder()
+								.put("porto", "P02")
+								.put("compraEmAndamento", true)
+								.put("vendasBloqueadas", false)
+								.put("atividadesUtilizadas", JsonArray.empty())
+								.put("oferta", JsonArray.of(JsonObject.builder()
+										.put("id", "OFERTA-1").put("mercadoria", "RUM").build()))
+								.build())
+						.build())
+				.build();
+	}
+
+	@Test
+	void compraEVendaAbremTelasDedicadasEVoltamAoTabuleiro() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadPortoComOferta()));
+
+		controller.abrirTelaCompra();
+		assertTrue(controller.telaComercio() instanceof TelaCompraMercadoria);
+		assertTrue(contem(controller.getPanel(), TelaCompraMercadoria.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.telaComercio().botaoVoltar().doClick();
+		assertNull(controller.telaComercio());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+
+		controller.abrirTelaVenda();
+		assertTrue(controller.telaComercio() instanceof TelaVendaMercadoria);
+		assertTrue(contem(controller.getPanel(), TelaVendaMercadoria.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.telaComercio().botaoVoltar().doClick();
+		assertNull(controller.telaComercio());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	private static JsonObject payloadDecisaoMercante(String decisaoId, List<String> opcoes) {
+		JsonObject.Builder privada = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("recursos", JsonObject.builder()
+						.put("ouro", BigDecimal.valueOf(20))
+						.put("capitao", JsonObject.builder()
+								.put("id", "CAP-01").put("nome", "Edward Taylor")
+								.put("nacionalidade", "ESPANHA")
+								.put("pericias", JsonObject.builder()
+										.put("navegacao", BigDecimal.valueOf(3)).build())
+								.build())
+						.put("navio", JsonObject.builder()
+								.put("id", "NAV-1").put("tipo", "ESCUNA").put("tipoRotulo", "Escuna")
+								.put("carga", BigDecimal.valueOf(2)).put("canhoes", BigDecimal.valueOf(2))
+								.put("tripulacao", BigDecimal.valueOf(2)).build())
+						.build());
+		if (decisaoId != null) {
+			privada.put("decisaoPendente", JsonObject.builder()
+					.put("id", decisaoId)
+					.put("jogador", "J1")
+					.put("descricao", "Mercador FICHA-MERCADOR-01 (INGLATERRA) em Z01: atacar ou deixar partir?")
+					.putStrings("opcoes", opcoes)
+					.build());
+		}
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.putStrings("jogadores", List.of("J1", "J2"))
+						.put("posicoes", JsonObject.builder()
+								.put("J1", JsonObject.builder()
+										.put("zona", "Z01").put("porto", "").put("local", "MAR").build())
+								.build())
+						.put("tabuleiro", JsonObject.builder()
+								.put("zonas", JsonArray.of(JsonObject.builder()
+										.put("id", "Z01").put("nome", "Nassau").build()))
+								.put("mercadoresNaTrilha", JsonArray.of(JsonObject.builder()
+										.put("id", "FICHA-MERCADOR-01").put("nacionalidade", "INGLATERRA")
+										.build()))
+								.build())
+						.build())
+				.put("visaoPrivada", privada.build())
+				.build();
+	}
+
+	@Test
+	void decisaoMercanteAbreTelaDeAtaqueEVoltaAoTabuleiroAoResolver() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadDecisaoMercante("MERCANTE_ATAQUE_1",
+						List.of(Partida.OPCAO_ATACAR_MERCANTE, Partida.OPCAO_DEIXAR_PARTIR_MERCANTE))));
+		assertTrue(controller.telaAtaque() instanceof TelaAtaqueMercante);
+		assertTrue(contem(controller.getPanel(), TelaAtaqueMercante.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2,
+				payloadDecisaoMercante(null, List.of())));
+		assertNull(controller.telaAtaque());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void cancelarDecisaoMercanteSemComandoNaoReabreMesmaDecisao() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		JsonObject payload = payloadDecisaoMercante("MERCANTE_NACIONALIDADE_1",
+				List.of("ESPANHA", "INGLATERRA"));
+
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+		TelaAtaqueMercante tela = controller.telaAtaque();
+		assertNotNull(tela);
+		tela.botaoDesistir().doClick();
+		assertNull(controller.telaAtaque());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2, payload));
+		assertNull(controller.telaAtaque(), "decisão dispensada não deve reabrir a tela sozinha");
+		controller.onDispose();
 		estado.encerrar();
 	}
 

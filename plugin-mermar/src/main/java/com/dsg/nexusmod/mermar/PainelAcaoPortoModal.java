@@ -13,17 +13,14 @@ import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
 import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 
@@ -52,11 +49,9 @@ final class PainelAcaoPortoModal extends JPanel {
 
 	private static final long serialVersionUID = 1L;
 
-	static final int ABA_COMPRA = 0;
-	static final int ABA_VENDER = 1;
-	static final int ABA_ESTALEIRO = 2;
-	static final int ABA_TRIPULACAO = 3;
-	static final int ABA_ESPECIALISTA = 4;
+	static final int ABA_ESTALEIRO = 0;
+	static final int ABA_TRIPULACAO = 1;
+	static final int ABA_ESPECIALISTA = 2;
 
 	@FunctionalInterface
 	interface Enviador {
@@ -82,15 +77,6 @@ final class PainelAcaoPortoModal extends JPanel {
 	private final JLabel statusLabel = new JLabel("Escolha a operação no porto.");
 	private final JLabel feedbackLabel = new JLabel("Nenhuma operação enviada; fechar a janela cancela a ação.");
 	private final JTabbedPane abas = new JTabbedPane();
-
-	private final DefaultListModel<Opcao> ofertaModel = new DefaultListModel<>();
-	private final JList<Opcao> ofertaList = new JList<>(ofertaModel);
-	private final JButton consultarButton = new JButton("Consultar oferta");
-	private final JButton comprarButton = new JButton("Comprar selecionadas");
-
-	private final DefaultListModel<Opcao> cargoModel = new DefaultListModel<>();
-	private final JList<Opcao> cargoList = new JList<>(cargoModel);
-	private final JButton venderButton = new JButton("Vender selecionadas");
 
 	private final JComboBox<String> servicoCombo = new JComboBox<>(new String[] {
 			AcaoPorto.SERVICO_COMPRAR_NAVIO, AcaoPorto.SERVICO_REPARAR,
@@ -123,7 +109,6 @@ final class PainelAcaoPortoModal extends JPanel {
 	private boolean encerrada;
 	private boolean meuTurno;
 	private boolean decisaoPendente;
-	private boolean portoAberto;
 	private boolean atualizando;
 	private boolean operacaoConfirmada;
 
@@ -148,10 +133,6 @@ final class PainelAcaoPortoModal extends JPanel {
 		topo.add(Box.createVerticalStrut(4));
 		add(topo, BorderLayout.NORTH);
 
-		ofertaList.setName("ofertaListModal");
-		cargoList.setName("cargoListModal");
-		ofertaList.setCellRenderer(TokensCarga.criarRenderer());
-		cargoList.setCellRenderer(TokensCarga.criarRenderer());
 		servicoCombo.setName("servicoComboModal");
 		navioCombo.setName("navioComboModal");
 		localCombo.setName("localComboModal");
@@ -165,8 +146,6 @@ final class PainelAcaoPortoModal extends JPanel {
 		enterrarQtdField.setName("enterrarQtdFieldModal");
 
 		abas.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
-		abas.addTab("Compra", rolagem(criarAbaCompra()));
-		abas.addTab("Vender", rolagem(criarAbaVender()));
 		abas.addTab("Estaleiro", rolagem(criarAbaEstaleiro()));
 		abas.addTab("Tripulação/Missão/Rumor", rolagem(criarAbaTripulacao()));
 		abas.addTab("Especialista/Ouro", rolagem(criarAbaEspecialistaOuro()));
@@ -249,35 +228,6 @@ final class PainelAcaoPortoModal extends JPanel {
 		return rolagem;
 	}
 
-	private static JScrollPane listaComRolagem(JList<Opcao> lista) {
-		lista.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-		lista.setVisibleRowCount(6);
-		JScrollPane rolagem = new JScrollPane(lista);
-		rolagem.setPreferredSize(new Dimension(420, 150));
-		rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
-		return rolagem;
-	}
-
-	private JPanel criarAbaCompra() {
-		JPanel painel = painelVertical();
-		adicionarCampo(painel, "Oferta do porto (consulte para revelar):", listaComRolagem(ofertaList));
-		adicionarVertical(painel, consultarButton, comprarButton);
-		JLabel aviso = new JLabel("Consultar a oferta abre o leque de compra; selecione as cargas e confirme.");
-		aviso.setAlignmentX(Component.LEFT_ALIGNMENT);
-		painel.add(aviso);
-		return painel;
-	}
-
-	private JPanel criarAbaVender() {
-		JPanel painel = painelVertical();
-		adicionarCampo(painel, "Carga a bordo:", listaComRolagem(cargoList));
-		adicionarVertical(painel, venderButton);
-		JLabel aviso = new JLabel("Selecione as cargas que deseja vender neste porto.");
-		aviso.setAlignmentX(Component.LEFT_ALIGNMENT);
-		painel.add(aviso);
-		return painel;
-	}
-
 	private JPanel criarAbaEstaleiro() {
 		JPanel painel = painelVertical();
 		servicoCombo.setPreferredSize(new Dimension(220, 26));
@@ -321,11 +271,6 @@ final class PainelAcaoPortoModal extends JPanel {
 	}
 
 	private void conectarEventos() {
-		consultarButton.addActionListener(evento -> enviar(JsonObject.builder()
-				.put("acao", Partida.ACAO_PORTO)
-				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR).build(), "Consultar oferta"));
-		comprarButton.addActionListener(evento -> enviarCompra());
-		venderButton.addActionListener(evento -> enviarVenda());
 		operacaoArmaCombo.addActionListener(evento -> {
 			if (!atualizando) {
 				atualizarArmas();
@@ -353,12 +298,9 @@ final class PainelAcaoPortoModal extends JPanel {
 	private void selecionarAbaInicial(String atividade) {
 		String normalizada = atividade == null ? "" : atividade.trim().toUpperCase(Locale.ROOT);
 		int indice = switch (normalizada) {
-		case AcaoPorto.ATIVIDADE_COMPRAR -> ABA_COMPRA;
-		case AcaoPorto.ATIVIDADE_VENDER -> ABA_VENDER;
-		case AcaoPorto.ATIVIDADE_ESTALEIRO -> ABA_ESTALEIRO;
 		case AcaoPorto.ATIVIDADE_RECRUTAR, AcaoPorto.ATIVIDADE_RUMOR, AcaoPorto.ATIVIDADE_MISSAO -> ABA_TRIPULACAO;
 		case AcaoPorto.ATIVIDADE_ENTERRAR_OURO -> ABA_ESPECIALISTA;
-		default -> ABA_COMPRA;
+		default -> ABA_ESTALEIRO;
 		};
 		abas.setSelectedIndex(indice);
 		if (AcaoPorto.ATIVIDADE_RECRUTAR.equals(normalizada)) {
@@ -367,10 +309,8 @@ final class PainelAcaoPortoModal extends JPanel {
 			operacaoMissaoCombo.setSelectedItem("REIVINDICAR");
 		} else if (AcaoPorto.ATIVIDADE_ENTERRAR_OURO.equals(normalizada)) {
 			enterrarQtdField.requestFocusInWindow();
-		} else if (AcaoPorto.ATIVIDADE_COMPRAR.equals(normalizada)) {
-			consultarButton.requestFocusInWindow();
-		} else if (AcaoPorto.ATIVIDADE_VENDER.equals(normalizada)) {
-			cargoList.requestFocusInWindow();
+		} else if (AcaoPorto.ATIVIDADE_ESTALEIRO.equals(normalizada)) {
+			servicoCombo.requestFocusInWindow();
 		}
 	}
 
@@ -391,7 +331,6 @@ final class PainelAcaoPortoModal extends JPanel {
 		atualizando = true;
 		try {
 			atualizarRecursos();
-			atualizarPorto();
 			atualizarArmas();
 			atualizarEspecialistas();
 		} finally {
@@ -427,24 +366,6 @@ final class PainelAcaoPortoModal extends JPanel {
 	}
 
 	private void atualizarRecursos() {
-		JsonObject recursos = privada.getObject("recursos").orElse(JsonObject.empty());
-		List<String> cargasSelecionadas = idsSelecionados(cargoList);
-		cargoModel.clear();
-		JsonArray cargas = recursos.getArray("carga").orElse(JsonArray.empty());
-		for (JsonValue valor : cargas.values()) {
-			if (valor instanceof JsonObject carga) {
-				String id = carga.getString("id").orElse("");
-				String mercadoria = carga.getString("mercadoria").orElse("");
-				if (!id.isBlank()) {
-					String rotulo = mercadoria.isBlank() ? id : TokensCarga.nome(mercadoria);
-					cargoModel.addElement(new Opcao(id, rotulo, mercadoria));
-				}
-			} else if (valor instanceof JsonString texto && !texto.value().isBlank()) {
-				cargoModel.addElement(new Opcao(texto.value(), texto.value()));
-			}
-		}
-		selecionarIds(cargoList, cargasSelecionadas);
-
 		String missaoSelecionada = missaoCombo.getSelectedItem() instanceof Opcao opcao ? opcao.id() : "";
 		missaoCombo.removeAllItems();
 		JsonArray missoes = publica.getArray("missoes").orElse(JsonArray.empty());
@@ -463,28 +384,6 @@ final class PainelAcaoPortoModal extends JPanel {
 			}
 		}
 		selecionarPorId(missaoCombo, missaoSelecionada);
-	}
-
-	private void atualizarPorto() {
-		JsonObject porto = privada.getObject("porto").orElse(null);
-		portoAberto = porto != null;
-		List<String> ofertaSelecionada = idsSelecionados(ofertaList);
-		ofertaModel.clear();
-		if (porto != null) {
-			JsonArray oferta = porto.getArray("oferta").orElse(JsonArray.empty());
-			for (JsonValue valor : oferta.values()) {
-				if (valor instanceof JsonObject item) {
-					String id = item.getString("id").orElse("");
-					String mercadoria = item.getString("mercadoria").orElse("");
-					int quantidade = item.getNumber("quantidadeNaOferta").map(BigDecimal::intValue).orElse(1);
-					if (!id.isBlank()) {
-						String nome = mercadoria.isBlank() ? "Carga ?" : TokensCarga.nome(mercadoria);
-						ofertaModel.addElement(new Opcao(id, nome + " ×" + quantidade, mercadoria));
-					}
-				}
-			}
-		}
-		selecionarIds(ofertaList, ofertaSelecionada);
 	}
 
 	private void atualizarStatus() {
@@ -571,14 +470,6 @@ final class PainelAcaoPortoModal extends JPanel {
 
 	private void habilitarControles() {
 		boolean pode = podeOperar();
-		JsonObject porto = privada.getObject("porto").orElse(null);
-		boolean compraEmAndamento = porto != null && porto.getBoolean("compraEmAndamento").orElse(false);
-		boolean vendasBloqueadas = porto != null && porto.getBoolean("vendasBloqueadas").orElse(false);
-		cargoList.setEnabled(pode && !vendasBloqueadas);
-		venderButton.setEnabled(pode && !vendasBloqueadas);
-		ofertaList.setEnabled(pode);
-		consultarButton.setEnabled(pode && !compraEmAndamento);
-		comprarButton.setEnabled(pode && ofertaModel.getSize() > 0);
 		servicoCombo.setEnabled(pode);
 		navioCombo.setEnabled(pode);
 		localCombo.setEnabled(pode);
@@ -616,32 +507,6 @@ final class PainelAcaoPortoModal extends JPanel {
 		}
 		return publica.getObject("posicoes").flatMap(posicoes -> posicoes.getObject(meuId))
 				.flatMap(posicao -> posicao.getString("porto")).orElse("");
-	}
-
-	private void enviarVenda() {
-		List<String> ids = idsSelecionados(cargoList);
-		if (ids.isEmpty()) {
-			mostrarFeedback("Selecione ao menos uma carga para vender.", new Color(0xD9534F));
-			return;
-		}
-		enviar(JsonObject.builder()
-				.put("acao", Partida.ACAO_PORTO)
-				.put("atividade", AcaoPorto.ATIVIDADE_VENDER)
-				.put("cargas", JsonArray.ofStrings(ids))
-				.build(), "Vender cargas");
-	}
-
-	private void enviarCompra() {
-		List<String> ids = idsSelecionados(ofertaList);
-		if (ids.isEmpty()) {
-			mostrarFeedback("Selecione ao menos uma carga da oferta.", new Color(0xD9534F));
-			return;
-		}
-		enviar(JsonObject.builder()
-				.put("acao", Partida.ACAO_PORTO)
-				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
-				.put("cargas", JsonArray.ofStrings(ids))
-				.build(), "Comprar cargas");
 	}
 
 	private void enviarEstaleiro() {
@@ -746,42 +611,6 @@ final class PainelAcaoPortoModal extends JPanel {
 						new Color(0xD9534F)));
 			}
 		});
-	}
-
-	private static List<String> idsSelecionados(JList<Opcao> lista) {
-		List<String> ids = new ArrayList<>();
-		for (Opcao opcao : lista.getSelectedValuesList()) {
-			if (opcao != null && !opcao.id().isBlank()) {
-				ids.add(opcao.id());
-			}
-		}
-		return ids;
-	}
-
-	private static void selecionarIds(JList<Opcao> lista, List<String> ids) {
-		if (ids == null || ids.isEmpty()) {
-			return;
-		}
-		List<Integer> indices = new ArrayList<>();
-		ListModelSelecao modelo = new ListModelSelecao(lista);
-		for (int i = 0; i < modelo.tamanho(); i++) {
-			if (ids.contains(modelo.id(i))) {
-				indices.add(i);
-			}
-		}
-		lista.setSelectedIndices(indices.stream().mapToInt(Integer::intValue).toArray());
-	}
-
-	private record ListModelSelecao(JList<Opcao> lista) {
-
-		int tamanho() {
-			return lista.getModel().getSize();
-		}
-
-		String id(int indice) {
-			Opcao opcao = lista.getModel().getElementAt(indice);
-			return opcao == null ? "" : opcao.id();
-		}
 	}
 
 	private static Integer lerInteiro(JTextField campo) {

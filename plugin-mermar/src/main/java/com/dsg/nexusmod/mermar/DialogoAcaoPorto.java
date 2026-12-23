@@ -85,8 +85,6 @@ final class DialogoAcaoPorto extends JDialog {
 	private static String titulo(String atividade) {
 		String normalizada = atividade == null ? "" : atividade.trim().toUpperCase(Locale.ROOT);
 		String descricao = switch (normalizada) {
-		case AcaoPorto.ATIVIDADE_COMPRAR -> "Comprar mercadoria";
-		case AcaoPorto.ATIVIDADE_VENDER -> "Vender mercadoria";
 		case AcaoPorto.ATIVIDADE_ESTALEIRO -> "Estaleiro";
 		case AcaoPorto.ATIVIDADE_RECRUTAR -> "Recrutar tripulação";
 		case AcaoPorto.ATIVIDADE_RUMOR -> "Rumor";

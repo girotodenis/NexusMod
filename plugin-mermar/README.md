@@ -216,14 +216,30 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     ouro**. A ação de ancoragem muda conforme o contexto: com o barco no porto
     mostra **Desatracar** (volta ao mar da própria zona) e, no mar, mostra
     **Atracar** (entra no porto da zona atual, quando houver). Os submenus ficam encostados ao menu (sem vão que feche o submenu
-    ao mover o mouse). Mover, Rastrear, Atracar/Desatracar e Passar a vez enviam o comando direto; as ações de
-    porto abrem uma **modal presa à janela do NexusMod** com as abas **Compra**,
-    **Vender**, **Estaleiro**, **Tripulação/Missão/Rumor** e
-    **Especialista/Ouro**, já na aba da atividade escolhida; as listas de
-    **Vender** e da **Oferta** de compra exibem o token e o nome da carga. Abrir
-    a modal não
-    envia comando: a operação só é enviada ao confirmar um botão dentro dela, e
-    fechar a modal (X, Esc ou **Cancelar**) cancela a ação não confirmada.
+    ao mover o mouse). Mover, Rastrear, Atracar/Desatracar e Passar a vez enviam o comando direto.
+    **Comprar mercadoria** e **Vender mercadoria** abrem **telas dedicadas**
+    no lugar do tabuleiro, com cabeçalho do capitão/demanda/ouro/porão/ações,
+    cartões de mercadoria com token e controles de quantidade, porão/resumo e
+    os botões **CONFIRMAR COMPRA**/**CONFIRMAR VENDA** e **VOLTAR AO PORTO**;
+    a compra consulta a oferta secreta ao abrir e agrupa as cartas por
+    mercadoria, e a venda destaca as mercadorias em demanda local. Confirmar a
+    operação aplicada ou cancelar (botão ou Esc) volta ao tabuleiro. As demais
+    ações de porto abrem uma **modal presa à janela do NexusMod** com as abas
+    **Estaleiro**, **Tripulação/Missão/Rumor** e **Especialista/Ouro**, já na
+    aba da atividade escolhida. Abrir a modal não envia comando: a operação só
+    é enviada ao confirmar um botão dentro dela, e fechar a modal (X, Esc ou
+    **Cancelar**) cancela a ação não confirmada. Quando uma decisão do
+    **ataque mercante** fica pendente (encontro após rastrear a ficha de
+    mercador), abre uma **tela dedicada de ataque** no lugar do tabuleiro,
+    no estilo de mesa de combate: cabeçalho com capitão/força de combate, fase
+    de combate e navio mercante (nacionalidade, carga, ouro esperado e fuga),
+    painel **Seu plano de ataque** com dados de combate e opções legais da
+    decisão atual (atacar/desistir, arma especial, operações de carga,
+    nacionalidade), cena com os navios, painel **Carga estimada & recompensa**
+    com cartas ocultas/reveladas e riscos, e botão principal
+    **Lançar ataque / disparar** (ou a ação selecionada) com **Desistir /
+    recuar**; confirmar a ação, resolver todas as decisões do ataque ou
+    desistir (botão ou Esc) volta ao tabuleiro;
     Fora da vez do jogador o menu fica desabilitado;
   - **menu flutuante da zona** sobre o tabuleiro: clicar em uma zona abre um
     menu com os itens públicos presentes nela — navios de jogadores, NPCs,

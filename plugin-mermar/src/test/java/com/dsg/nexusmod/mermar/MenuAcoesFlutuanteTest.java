@@ -3,6 +3,7 @@ package com.dsg.nexusmod.mermar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Graphics2D;
@@ -512,6 +513,45 @@ class MenuAcoesFlutuanteTest {
 
 		assertEquals(List.of(AcaoPorto.ATIVIDADE_RUMOR), atividadesModal);
 		assertTrue(enviados.isEmpty(), "abrir a modal não pode enviar comando de ação de porto");
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void cliqueEmComprarOuVenderAbreTelaDedicadaDeComercio() {
+		MermarEstadoJogo estado = new MermarEstadoJogo(Catalogo.carregar(), ConfiguracaoRede.carregar(),
+				new BarramentoRede(Runnable::run));
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		Partida partida = partida();
+		JsonObject payload = partida.visaoPara("J1");
+		acoes.atualizar(payload);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		TabuleiroPanel tabuleiro = controller.tabuleiro();
+		tabuleiro.setSize(LARGURA, ALTURA);
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu comprar = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_COMPRAR);
+		clicarEm(tabuleiro, comprar.area().centroX(), comprar.area().centroY());
+
+		assertTrue(controller.telaComercio() instanceof TelaCompraMercadoria);
+		assertNotNull(controller.telaComercio());
+		controller.telaComercio().botaoVoltar().doClick();
+		assertNull(controller.telaComercio());
+
+		abrirMenuPeloNavio(tabuleiro);
+		pairarSobrePrincipal(tabuleiro, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu vender = itemSubmenu(tabuleiro, AcaoPorto.ATIVIDADE_VENDER);
+		clicarEm(tabuleiro, vender.area().centroX(), vender.area().centroY());
+
+		assertTrue(controller.telaComercio() instanceof TelaVendaMercadoria);
+		controller.telaComercio().botaoVoltar().doClick();
+		assertNull(controller.telaComercio());
 		controller.onDispose();
 		estado.encerrar();
 	}
