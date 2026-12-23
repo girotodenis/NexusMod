@@ -331,25 +331,23 @@ class MissaoTest {
 	}
 
 	@Test
-	void missaoOficialSemDadosEstruturadosDeConclusaoFicaBloqueada() {
-		for (List<String> caso : List.of(List.of("CARTA-MISSAO-14", "P08", "conclusao-zona"),
-				List.of("CARTA-MISSAO-19", "P01", "local-conclusao"))) {
-			Partida partida = partidaOficial(caso.get(0));
-			posicionarNoPorto(partida, "J1", caso.get(1));
-			RegraJogoException erro = recusar(partida, "J1", missao(null, caso.get(0)));
-			assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, erro.codigo());
-			assertTrue(erro.getMessage().contains(caso.get(2)), erro.getMessage());
+	void missoesOficiais14E19FicamProntasParaJogar() {
+		Catalogo catalogo = Catalogo.carregar();
+		for (String id : List.of("CARTA-MISSAO-14", "CARTA-MISSAO-19")) {
+			Carta carta = catalogo.cartas(TipoCarta.MISSAO).stream()
+					.filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+			Missao missao = new Missao(carta);
+			assertTrue(missao.efeitoProvisorioAplicavel(), id + ": " + missao.motivoPlaceholder());
 		}
 	}
 
 	@Test
-	void missaoOficialDeTipoNaoImplementadoMantemErroClaro() {
+	void missaoOficialDeSequenciaExigeNovoUsoDePorto() {
 		Partida partida = partidaOficial("CARTA-MISSAO-04");
 		posicionarNoPorto(partida, "J1", "P12");
 		assertTrue(enviar(partida, "J1", missao(null, "CARTA-MISSAO-04")).aplicado());
 		RegraJogoException erro = recusar(partida, "J1", missao("CONCLUIR", "CARTA-MISSAO-04"));
-		assertEquals(RegraJogoException.EFEITO_NAO_IMPLEMENTADO, erro.codigo());
-		assertTrue(erro.getMessage().contains("SEQUENCIA_DE_TESTES"), erro.getMessage());
+		assertEquals(RegraJogoException.ATIVIDADE_REPETIDA, erro.codigo());
 	}
 
 	@Test

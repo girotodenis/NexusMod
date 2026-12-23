@@ -1,11 +1,11 @@
 # 03 — Missão
 
-> **Status:** base provisória implementada. As 25 cartas continuam
-> `data-placeholder="true"` e sem efeito confirmado; a reivindicação e os
-> tipos `ACAO_PORTO`, `TRANSPORTE_ENTRE_PORTOS`, `RASTREAR_NO_MAR`,
-> `DERROTAR_PIRATA` e `ATAQUE_MERCANTE` usam os metadados estruturados quando
-> disponíveis. Missões sem dados mínimos continuam bloqueadas com
-> `EFEITO_PLACEHOLDER` e os demais tipos retornam `EFEITO_NAO_IMPLEMENTADO`.
+> **Status:** base provisória com efeitos de conclusão das 25 cartas
+> implementados e cobertos por `MissaoEfeitosTest`. As 25 cartas continuam
+> `data-placeholder="true"` e sem efeito confirmado; todos os 11 tipos de
+> conclusão possuem gatilho provisório em jogo. Regras ainda ambíguas do
+> backlog §7.4 permanecem marcadas em `confirmacao-pendente` e devem ser
+> conferidas antes de sair de placeholder.
 
 ## Objetivo
 
@@ -36,10 +36,10 @@ metadados transcritos, implementando os tipos de conclusão ainda ausentes.
 
 - **Prontidão:** `Missao.efeitoProvisorioAplicavel()` separa o selo placeholder
   do catálogo (mantido) dos dados mínimos para jogar: `local`, `conclusao` e
-  `efeito`; `RASTREAR_NO_MAR` exige `conclusao-zona` e
-  `TRANSPORTE_ENTRE_PORTOS` exige `local-conclusao`. 23 das 25 cartas oficiais
-  ficam jogáveis; missões 14 (sem `conclusao-zona`) e 19 (sem
-  `local-conclusao`) permanecem bloqueadas apontando o metadado ausente.
+  `efeito`; `RASTREAR_NO_MAR` exige `conclusao-zona` (exceto `Siga o caminho`,
+  que rastreia um jogador pirata) e `TRANSPORTE_ENTRE_PORTOS` exige
+  `local-conclusao` (adicionado `P14` para `Carga preciosa`). As 25 cartas
+  oficiais ficam jogáveis.
 - **Reivindicação:** `reivindicarMissaoPorto` aceita missão com efeito
   provisório aplicável e mantém `EFEITO_PLACEHOLDER` apenas para carta sem
   dados estruturados. Porto, perícia, falha, nova tentativa no próximo turno e
@@ -63,13 +63,23 @@ metadados transcritos, implementando os tipos de conclusão ainda ausentes.
   de 12 ouros de saque daquele ataque ficam suspensas; conclusão, falha ou
   deixar o mercador partir sem atacar ainda dependem de confirmação
   (`nao-atacar-ou-falha`).
-- **Bloqueios pontuais:** pendências individuais não bloqueiam toda a carta.
-  `teste-conclusao`/efeito permanente (`Intimidar estaleiro`), armazenamento de
-  cartas e rumores (`Magia negra`) e prazo de ações (`Escolta real`) bloqueiam
-  apenas a conclusão, com motivo explícito. Tipos ainda não implementados
-  (`DERROTAR_EMBARCACAO`, `COMBATE_TRIPULACAO`, `VENDA`, `SEQUENCIA_DE_TESTES`,
-  `CONTAGEM_DE_BONUS`, `PROGRESSO_EM_PORTOS`) retornam `EFEITO_NAO_IMPLEMENTADO`
-  e mensagem com o tipo e o gatilho pendente.
+- **Gatilhos de conclusão:** `DERROTAR_EMBARCACAO` conclui ao derrotar NPC ou
+  navio; `COMBATE_TRIPULACAO` conclui ao vencer combate de tripulação;
+  `SEQUENCIA_DE_TESTES` executa Rastrear + Influência; `CONTAGEM_DE_BONUS`
+  acumula o bônus de mercadores franceses até 3 eventos; `PROGRESSO_EM_PORTOS`
+  usa a operação `PROGRESSO` em portos não holandeses e recebe os 20 ouros em
+  Curaçao; `VENDA` aplica o bônus de madeira em Old Providence e o valor por
+  especiaria de Curaçao em Basse-Terre, concluindo na venda elegível.
+- **Efeitos de carta:** cartas de corso dão +3 ouros em ataque mercante contra
+  outra nação e falham ao receber recompensa da nação corsária; `Magia negra`
+  entrega 2 cargas e 1 rumor; `Carga preciosa` cobra seguro de 15 e paga 35
+  (Bridgetown) ou 25 + recompensa inglesa (porto francês); `Escolta real`
+  conta 6 ações e falha com recompensa espanhola; `Intimidar estaleiro` testa
+  Influência, gera recompensa espanhola, tira o jogador do porto e libera
+  modificações por 1 ouro; `Fraude suja` remove uma recompensa inglesa;
+  `Siga o caminho` conclui ao rastrear jogador pirata; `Reunir informação` e
+  `Data proibida` mantêm os efeitos já descritos. Pendências do backlog seguem
+  registradas no catálogo para conferência futura.
 - **Visão e UI:** `Missao.paraJson()` expõe `dadosProvisorios` e
   `motivoPlaceholder`; os combos de missão distinguem `provisória` de
   `sem dados`. `Preparacao` só publica os locais da missão quando o mapa está
