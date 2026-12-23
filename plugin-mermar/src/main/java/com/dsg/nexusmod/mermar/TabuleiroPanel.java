@@ -820,7 +820,7 @@ public class TabuleiroPanel extends JPanel {
 			double[] alvo = layout.porto() != null ? layout.porto() : new double[] { layout.x(), layout.y() };
 			double px = imagem.px(alvo[0]);
 			double py = imagem.py(alvo[1]);
-			double r = Math.max(12, base * 0.028);
+			double r = Math.max(12, base * 0.028) * 1.3;
 			BufferedImage medalhao = ArtesMermar.porto(porto.nacionalidade());
 			if (medalhao != null) {
 				desenharImagemQuadrado(g2, medalhao, px, py, (int) Math.round(r * 2));

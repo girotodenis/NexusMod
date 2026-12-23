@@ -113,7 +113,7 @@ final class EditorMapaPrevia extends JPanel {
 	}
 
 	private void desenharPortos(Graphics2D g2, AreaImagem area, double base) {
-		int raio = Math.max(12, (int) Math.round(base * 0.022));
+		int raio = (int) Math.round(Math.max(12, base * 0.022) * 1.3);
 		Font fonte = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, (int) Math.round(base * 0.012)));
 		for (MapaXmlEditor.ZonaEditor zona : editor.zonas()) {
 			if (!zona.possuiPorto() || zona.portoX() == null || zona.portoY() == null) {
