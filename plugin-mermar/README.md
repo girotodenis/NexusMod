@@ -208,7 +208,10 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     (`transparencia` por zona e `transparencia-padrao` na raiz) são
     configuráveis no `mapa.xml`;
   - **menu flutuante de ações do jogador** sobre o tabuleiro: clicar no próprio
-    navio abre Mover, Atracar/Desatracar, Rastrear, Porto e Passar a vez; pairar
+    navio abre Mover, Atracar/Desatracar, Rastrear, Porto e Passar a vez. Quando
+    o turno passa para o jogador, o próprio navio é selecionado
+    automaticamente e o menu abre como se tivesse sido clicado (atualizações do
+    mesmo turno não reabrem o menu que o jogador fechou); pairar
     em **Mover** lista apenas as zonas adjacentes quando no mar, e pairar em
     **Porto** lista **Vender
     mercadoria**, **Comprar mercadoria**, **Visitar o estaleiro**,

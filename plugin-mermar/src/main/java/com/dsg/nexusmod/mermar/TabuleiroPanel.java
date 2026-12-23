@@ -441,6 +441,8 @@ public class TabuleiroPanel extends JPanel {
 			limparVisao();
 			return;
 		}
+		String jogadorAtivoAnterior = this.jogadorAtivo;
+		String meuJogadorAnterior = this.meuJogadorId;
 		this.ultimaVisaoPublica = visaoPublica;
 		this.nomesJogadores = nomesJogadores == null ? Map.of() : Map.copyOf(nomesJogadores);
 		final JsonObject mesa = visaoPublica.getObject("tabuleiro").orElse(visaoPublica);
@@ -575,8 +577,12 @@ public class TabuleiroPanel extends JPanel {
 		npcsRender.clear();
 		npcsRender.addAll(novosNpcs);
 
-		if (menuAcoes.isAberto() && naviosRender.stream().noneMatch(NavioRender::proprio)) {
+		boolean temNavioProprio = naviosRender.stream().anyMatch(NavioRender::proprio);
+		if (menuAcoes.isAberto() && !temNavioProprio) {
 			menuAcoes.fechar();
+		} else if (temNavioProprio && entrouNaMinhaVez(jogadorAtivoAnterior, meuJogadorAnterior)) {
+			menuZona.fechar();
+			menuAcoes.abrir();
 		}
 		if (menuZona.isAberto()) {
 			if (indiceDaZona(menuZona.zonaId()) < 0) {
@@ -588,6 +594,13 @@ public class TabuleiroPanel extends JPanel {
 		}
 		cacheMapa = null;
 		repaint();
+	}
+
+	private boolean entrouNaMinhaVez(String jogadorAtivoAnterior, String meuJogadorAnterior) {
+		if (partidaEncerrada || meuJogadorId.isBlank() || !meuJogadorId.equals(jogadorAtivo)) {
+			return false;
+		}
+		return !meuJogadorId.equals(jogadorAtivoAnterior) || !meuJogadorId.equals(meuJogadorAnterior);
 	}
 
 	public void limparVisao() {

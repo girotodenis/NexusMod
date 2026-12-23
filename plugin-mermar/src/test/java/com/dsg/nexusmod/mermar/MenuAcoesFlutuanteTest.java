@@ -74,10 +74,17 @@ class MenuAcoesFlutuanteTest {
 	}
 
 	private static void abrirMenuPeloNavio(TabuleiroPanel panel) {
-		TabuleiroPanel.PosicaoNavioProprio posicao = panel.posicaoNavioProprio();
-		assertNotNull(posicao, "navio do jogador deve estar renderizado");
-		clicarEm(panel, posicao.x(), posicao.y());
+		if (!panel.menuAcoes().isAberto()) {
+			TabuleiroPanel.PosicaoNavioProprio posicao = panel.posicaoNavioProprio();
+			assertNotNull(posicao, "navio do jogador deve estar renderizado");
+			clicarEm(panel, posicao.x(), posicao.y());
+		}
 		assertTrue(panel.menuAcoes().isAberto(), "clique no próprio barco abre o menu flutuante");
+	}
+
+	private static void passarTurno(Partida partida, String jogador) {
+		partida.aplicarComando(jogador, partida.ultimaSequencia(jogador) + 1,
+				JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build());
 	}
 
 	private static MenuAcoesFlutuante.Layout layoutAtual(TabuleiroPanel panel) {
@@ -196,6 +203,9 @@ class MenuAcoesFlutuanteTest {
 		partida.registrarMovimento("J1", "Z02", "");
 		TabuleiroPanel panel = painelCom(partida);
 
+		assertTrue(panel.menuAcoes().isAberto(),
+				"na vez do jogador o menu abre automaticamente como se o barco fosse clicado");
+		panel.menuAcoes().fechar();
 		assertFalse(panel.menuAcoes().isAberto());
 		abrirMenuPeloNavio(panel);
 
@@ -876,6 +886,35 @@ class MenuAcoesFlutuanteTest {
 		}
 		assertEquals(MenuAcoesFlutuante.AcaoPrincipal.RASTREAR, panel.menuAcoes().submenuAtivo(),
 				"voltar ao menu cancela o recolhimento agendado");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void menuAbreAutomaticamenteQuandoOJogoPassaParaAVezDoJogador() {
+		Partida partida = partida();
+		passarTurno(partida, "J1");
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		assertFalse(panel.menuAcoes().isAberto(), "fora da vez o menu não abre sozinho");
+
+		passarTurno(partida, "J2");
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		assertTrue(panel.menuAcoes().isAberto(),
+				"quando o turno passa para o jogador o barco é selecionado e o menu aparece");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void menuFechadoNaoReabreComAtualizacoesDoMesmoTurno() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelCom(partida);
+		assertTrue(panel.menuAcoes().isAberto());
+		panel.menuAcoes().fechar();
+
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		assertFalse(panel.menuAcoes().isAberto(),
+				"atualizações da mesma vez não reabrem o menu que o jogador fechou");
 		panel.liberarRecursos();
 	}
 }
