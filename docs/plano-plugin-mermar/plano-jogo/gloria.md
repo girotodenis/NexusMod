@@ -297,4 +297,10 @@ registram `NAVEGAR_PERFEITAMENTE` sem confirmação (a fixture de teste continua
 sendo a única confirmada) e G56/G57, G63 e G55/G56 mantêm as pendências
 registradas acima.
 
+Os 37 códigos de efeito das 54 cartas de efeito receberam handlers
+provisórios, e as 70 cartas (`CARTA-GLORIA-01..70`, incluindo os 16
+especialistas) têm cobertura individual em `GloriaCartasTest`. As regras
+continuam não confirmadas e devem ser revistas conforme as pendências acima;
+detalhes em [plano de glória](../plano-resolucao-placeholders/05-gloria.md).
+
 Consulte [rumores](rumores.md), [missões](missoes.md) e a [etapa de missões, rumores e glória](08-missoes-rumores-gloria.md).

@@ -424,7 +424,7 @@
 			<nome>Aprendiz adepto</nome>
 			<texto>[placeholder] Aprendiz adepto — repetir efeito textual de carta de glória usada por outro jogador, sem duplicar especialista.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="APRENDIZ_ADEPTO" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="APRENDIZ_ADEPTO" efeito-confirmado="false" janelas="FORA_COMBATE,COMBATE_NAVAL,COMBATE_TRIPULACAO,ATAQUE_MERCANTE">
 				<meta nome="confirmacao-pendente" valor="elegibilidade-efeitos-permanentes,custos-escolhas" />
 			</detalhes>
 		</item>
@@ -432,7 +432,7 @@
 			<nome>Sobrevivente</nome>
 			<texto>[placeholder] Sobrevivente — conservar o capitão após a morte e retomar no próximo turno com escuna ou caravela no porto de origem.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="SOBREVIVENTE" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="SOBREVIVENTE" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="bens-navio-perdido" />
 			</detalhes>
 		</item>
@@ -440,7 +440,7 @@
 			<nome>Acumular em qualquer porto</nome>
 			<texto>[placeholder] Acumular em qualquer porto — durante ação de porto fora do porto de origem, permitir enterrar ouro.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="ACUMULAR_EM_QUALQUER_PORTO" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="ACUMULAR_EM_QUALQUER_PORTO" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="recuperacao-posterior,interacao-locais" />
 			</detalhes>
 		</item>
@@ -448,7 +448,7 @@
 			<nome>Contrabando</nome>
 			<texto>[placeholder] Contrabando — ao vender mercadorias, testar Influência: cada sucesso soma 2 ouros por carga vendida e a falha perde uma carga aleatória.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="CONTRABANDO" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="CONTRABANDO" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="momento-perda,venda-na-falha" />
 			</detalhes>
 		</item>
@@ -456,7 +456,7 @@
 			<nome>Motim</nome>
 			<texto>[placeholder] Motim — após receber ao menos 12 ouros por venda ou ataque mercante, escolher pagar 5 ouros ou testar Liderança.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="MOTIM" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="MOTIM" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="limiar,impossibilidade-pagamento" />
 			</detalhes>
 		</item>
@@ -464,14 +464,14 @@
 			<nome>Exploração hábil</nome>
 			<texto>[placeholder] Exploração hábil — depois de falhar em um teste de Rastrear, considerar que a rolagem teve um sucesso.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="EXPLORACAO_HABIL" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="EXPLORACAO_HABIL" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-07" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Falsas acusações</nome>
 			<texto>[placeholder] Falsas acusações — testar Influência em ação de porto para atribuir novo crime a jogador pirata no mar, envolvendo a nação do porto.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="FALSAS_ACUSACOES" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="FALSAS_ACUSACOES" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="destinatario-recompensa" />
 			</detalhes>
 		</item>
@@ -479,7 +479,7 @@
 			<nome>Tramar</nome>
 			<texto>[placeholder] Tramar — no próprio turno, ao receber recompensa, testar Influência para transferi-la a outro capitão jogador no mar.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="TRAMAR" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="TRAMAR" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="ordem-concessao,falha-teste-inicial" />
 			</detalhes>
 		</item>
@@ -487,7 +487,7 @@
 			<nome>Motim</nome>
 			<texto>[placeholder] Motim — cópia de Motim: após receber ao menos 12 ouros por venda ou ataque mercante, escolher pagar 5 ou testar Liderança.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="MOTIM" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="MOTIM" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="limiar,impossibilidade-pagamento" />
 			</detalhes>
 		</item>
@@ -495,14 +495,14 @@
 			<nome>O azarado</nome>
 			<texto>[placeholder] O azarado — escolher jogador com especialista; um deles é sorteado e, se o alvo falhar em Liderança, é descartado.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="O_AZARADO" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="O_AZARADO" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-11" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Traído</nome>
 			<texto>[placeholder] Traído — após jogador pirata escolher ação de porto, testar Liderança; em falha, pagar 5 ouros e continuar ou tentar escapar pelo restante do turno.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="TRAIDO" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="TRAIDO" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="sem-ouro,atividades-pendentes" />
 			</detalhes>
 		</item>
@@ -517,7 +517,7 @@
 			<nome>Escolta</nome>
 			<texto>[placeholder] Escolta — pagar 5 ouros, não ter recompensa e usar navio naval presente para lutar por você contra jogador ou evitar batalha contra NPC pirata.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="ESCOLTA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="ESCOLTA" efeito-confirmado="false" janelas="FORA_COMBATE,COMBATE_NAVAL">
 				<meta nome="confirmacao-pendente" valor="controle-naval,resultados,saque,significado-ocupado" />
 			</detalhes>
 		</item>
@@ -532,7 +532,7 @@
 			<nome>Brindem rapazes</nome>
 			<texto>[placeholder] Brindem rapazes — escolher jogador que acabou de selecionar ação de porto; em falha de Liderança, a tripulação vai a zero e ele perde uma carta de glória aleatória.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="BRINDEM_RAPAZES" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="BRINDEM_RAPAZES" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-16" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
@@ -562,7 +562,7 @@
 			<nome>Escolta</nome>
 			<texto>[placeholder] Escolta — cópia de Escolta: usar navio naval para lutar ou evitar batalha.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="ESCOLTA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="ESCOLTA" efeito-confirmado="false" janelas="FORA_COMBATE,COMBATE_NAVAL">
 				<meta nome="confirmacao-pendente" valor="controle-naval,resultados,saque,significado-ocupado" />
 			</detalhes>
 		</item>
@@ -628,7 +628,7 @@
 			<nome>Recarga rápida</nome>
 			<texto>[placeholder] Recarga rápida — após causar impactos de canhão, rolar um dado por impacto recém-causado para novo impacto com nova localização; prevê canhões giratórios.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="RECARGA_RAPIDA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="RECARGA_RAPIDA" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
 				<meta nome="confirmacao-pendente" valor="limites,encadeamento" />
 			</detalhes>
 		</item>
@@ -643,7 +643,7 @@
 			<nome>Recarga rápida</nome>
 			<texto>[placeholder] Recarga rápida — cópia de Recarga rápida.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="RECARGA_RAPIDA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="RECARGA_RAPIDA" efeito-confirmado="false" janelas="COMBATE_NAVAL,ATAQUE_MERCANTE">
 				<meta nome="confirmacao-pendente" valor="limites,encadeamento" />
 			</detalhes>
 		</item>
@@ -693,7 +693,7 @@
 			<nome>Navio com uma história</nome>
 			<texto>[placeholder] Navio com uma história — ao perder combate de tripulação sem que o adversário reivindique o navio, permitir que o novo capitão inicie com essa embarcação, mantendo dano e recuperando tripulação.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="NAVIO_COM_UMA_HISTORIA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="NAVIO_COM_UMA_HISTORIA" efeito-confirmado="false" janelas="FORA_COMBATE,COMBATE_TRIPULACAO">
 				<meta nome="confirmacao-pendente" valor="momento-uso,porto-inicial,descarte-carta" />
 			</detalhes>
 		</item>
@@ -701,21 +701,21 @@
 			<nome>Amizade conveniente</nome>
 			<texto>[placeholder] Amizade conveniente — transformar em sucesso um teste de Influência que falhou.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="AMIZADE_CONVENIENTE" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="AMIZADE_CONVENIENTE" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-39" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Vítima de influência</nome>
 			<texto>[placeholder] Vítima de influência — após outro jogador derrotar navio naval ou concluir ataque mercante, atribuir ao alvo recompensa adicional associada à embarcação derrotada.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="VITIMA_DE_INFLUENCIA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="VITIMA_DE_INFLUENCIA" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-40" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Navio com uma história</nome>
 			<texto>[placeholder] Navio com uma história — cópia de Navio com uma história.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="NAVIO_COM_UMA_HISTORIA" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="NAVIO_COM_UMA_HISTORIA" efeito-confirmado="false" janelas="FORA_COMBATE,COMBATE_TRIPULACAO">
 				<meta nome="confirmacao-pendente" valor="momento-uso,porto-inicial,descarte-carta" />
 			</detalhes>
 		</item>
@@ -730,7 +730,7 @@
 			<nome>Suborno no mar</nome>
 			<texto>[placeholder] Suborno no mar — antes de combater um NPC, pagar 5 ouros para evitar a batalha.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="SUBORNO_NO_MAR" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="SUBORNO_NO_MAR" efeito-confirmado="false" janelas="FORA_COMBATE,COMBATE_NAVAL">
 				<meta nome="confirmacao-pendente" valor="participante-pagador,consequencias" />
 			</detalhes>
 		</item>
@@ -767,14 +767,14 @@
 			<nome>Exploração hábil</nome>
 			<texto>[placeholder] Exploração hábil — cópia de Exploração hábil.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="EXPLORACAO_HABIL" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="EXPLORACAO_HABIL" efeito-confirmado="false" janelas="FORA_COMBATE">
 			</detalhes>
 		</item>
 		<item id="CARTA-GLORIA-48" data-placeholder="true" fonte="gloria.md (transcrição provisória; conferência e direitos pendentes)">
 			<nome>Novos truques</nome>
 			<texto>[placeholder] Novos truques — embaralhar novamente o baralho de glória incluindo esta carta e comprar duas cartas de glória.</texto>
 			<efeito-resolvido>false</efeito-resolvido>
-			<detalhes placeholder="true" efeito="NOVOS_TRUQUES" efeito-confirmado="false">
+			<detalhes placeholder="true" efeito="NOVOS_TRUQUES" efeito-confirmado="false" janelas="FORA_COMBATE">
 				<meta nome="confirmacao-pendente" valor="descarte-no-embaralhamento,limite-mao" />
 			</detalhes>
 		</item>

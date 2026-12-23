@@ -31,4 +31,8 @@ Como jogador, quero contratar especialistas e aproveitar seus efeitos.
   incluindo os limites de venda em demanda, saque mercante e compra de fragata
   ou galeão uma vez por capitão.
 - Testar quinta carta, descarte obrigatório, uso permitido e proibido e interação entre jogadores.
+- `GloriaCartasTest` cobre individualmente `CARTA-GLORIA-01..70` (uso das 54
+  cartas de efeito e contratação dos 16 especialistas), com handlers
+  provisórios para os 37 códigos de efeito; `GloriaEspecialistaTest` cobre
+  janelas, bloqueios, contratação e efeitos de especialistas.
 - Para cada carta e habilidade real, manter caso de teste ou evidência de verificação para seus efeitos e exceções; conteúdo ausente impede declarar esta etapa completa.

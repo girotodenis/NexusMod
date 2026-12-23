@@ -827,6 +827,19 @@ public final class Preparacao {
 		return descarteEvento.size();
 	}
 
+	/** Embaralha o descarte de glória de volta no baralho (efeito Novos truques). */
+	public synchronized int embaralharDescarteGloria() {
+		List<Carta> deck = baralhosCartas.computeIfAbsent(TipoCarta.GLORIA, chave -> new ArrayList<>());
+		int quantidade = descarteGloria.size();
+		if (quantidade == 0) {
+			return 0;
+		}
+		deck.addAll(descarteGloria);
+		descarteGloria.clear();
+		aleatoriedade.embaralhar(deck);
+		return quantidade;
+	}
+
 	/** Retira fichas de demanda ainda não usadas da reserva (usado pelo evento Praga). */
 	public synchronized List<Ficha> retirarFichasDemandaReserva(int quantidade) {
 		if (quantidade <= 0) {

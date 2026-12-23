@@ -188,6 +188,7 @@ public class TabuleiroPanel extends JPanel {
 	// Cores das embarcações na mesma ordem das linhas de mermar/arte/barcos.jpeg.
 	private static final Color[] CORES_JOGADORES = {
 			new Color(0xE27D7D), new Color(0x6FC3DF), new Color(0xE0B45C), new Color(0x7DD99A) };
+	private static final int ALFA_FUNDO_NAVIO = 99;
 
 	private final Timer timer;
 	private final List<SegmentoRota> segmentosRota;
@@ -1079,7 +1080,7 @@ public class TabuleiroPanel extends JPanel {
 				g2.drawString(navio.jogador() + " (" + (emPorto ? "porto" : "mar") + " pendente)",
 						(float) (item.px() - s), (float) (item.py() + s * 2.2f));
 			}
-			desenharNavioToken(g2, item.px(), item.py(), s, cor, navio.proprio(), emPorto, spriteNavio);
+			desenharNavioToken(g2, item.px(), item.py(), s, cor, navio.proprio(), emPorto, spriteNavio, true);
 			g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, (int) Math.round(base * 0.016))));
 			g2.setColor(cor);
 			String rotulo = navio.jogador() + (emPorto ? " [porto]" : " [mar]");
@@ -1184,7 +1185,7 @@ public class TabuleiroPanel extends JPanel {
 			if (sprite != null) {
 				desenharSprite(g2, sprite, item.px(), item.py(), s);
 			} else {
-				desenharNavioToken(g2, item.px(), item.py(), s, CORES_JOGADORES[0], false, false, null);
+				desenharNavioToken(g2, item.px(), item.py(), s, CORES_JOGADORES[0], false, false, null, false);
 			}
 			if (base >= 480) {
 				g2.setFont(fonte);
@@ -1853,10 +1854,14 @@ public class TabuleiroPanel extends JPanel {
 		return Math.floorMod(indice, CORES_JOGADORES.length);
 	}
 
-	private void desenharNavioToken(Graphics2D g2, double px, double py, double s, Color cor, boolean proprio,
-			boolean emPorto, BufferedImage sprite) {
+	static void desenharNavioToken(Graphics2D g2, double px, double py, double s, Color cor, boolean proprio,
+			boolean emPorto, BufferedImage sprite, boolean fundoColorido) {
 		Graphics2D tg = (Graphics2D) g2.create();
 		try {
+			if (fundoColorido && cor != null) {
+				tg.setColor(new Color(cor.getRed(), cor.getGreen(), cor.getBlue(), ALFA_FUNDO_NAVIO));
+				tg.fill(new Ellipse2D.Double(px - s * 1.5, py - s * 1.5, s * 3, s * 3));
+			}
 			if (emPorto) {
 				tg.setColor(new Color(0xF2D08A));
 				tg.setStroke(new BasicStroke(1.6f));
@@ -1872,8 +1877,6 @@ public class TabuleiroPanel extends JPanel {
 				tg.draw(mar);
 			}
 			if (proprio) {
-				tg.setColor(new Color(255, 255, 255, 80));
-				tg.fill(new Ellipse2D.Double(px - s * 1.5, py - s * 1.5, s * 3, s * 3));
 				tg.setColor(new Color(0xFFFFFF));
 				tg.setStroke(new BasicStroke(1.6f));
 				tg.draw(new Ellipse2D.Double(px - s * 1.7, py - s * 1.7, s * 3.4, s * 3.4));

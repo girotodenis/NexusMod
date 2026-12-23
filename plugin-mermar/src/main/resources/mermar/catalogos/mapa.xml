@@ -67,7 +67,7 @@
 		<vizinho borda="S" direcao="SUL" zona="Z16" />
 		<vizinho borda="SO" direcao="SUDOESTE" zona="Z11" />
 		<vizinho borda="O" direcao="OESTE" zona="Z17" />
-		<efeito confirmado="false">Navios da Marinha Francesa podem rolar novamente sua jogada de "Espiar".</efeito>
+		<efeito confirmado="false">Navios da Marinha Francesa podem rolar novamente sua jogada de "Rastrear".</efeito>
 	</zona>
 	<zona id="Z07" nome="Santo Domingo" porto="Santo \n Domingo" nacionalidade="ESPANHA" x="542" y="332" porto-x="520" porto-y="245" transparencia="0.01">
 		<vizinho borda="O" direcao="OESTE" zona="Z05" />

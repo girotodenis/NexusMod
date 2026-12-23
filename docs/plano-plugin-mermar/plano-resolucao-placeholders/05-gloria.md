@@ -1,13 +1,12 @@
 # 05 — Glória
 
-> **Status:** base provisória implementada (Fases 1 e 2 parciais). As 70 cartas
-> continuam `data-placeholder="true"` e sem efeito confirmado; cartas oficiais
-> com janela e dados mínimos podem ser usadas e os efeitos
-> `NAVEGAR_PERFEITAMENTE`, `PERDOAR`, `MALANDRAGEM` e `ATIVIDADE_NAVAL` são
-> aplicados. Os 16 especialistas com local/tipo/efeito estruturados podem ser
-> contratados. Códigos não implementados retornam `EFEITO_NAO_IMPLEMENTADO`
-> antes de consumir a carta e cartas sem janela/dados mínimos continuam em
-> `EFEITO_PLACEHOLDER`.
+> **Status:** todas as 54 cartas de efeito possuem janela provisória e os 37
+> códigos de efeito do catálogo são aplicados por resolvedores provisórios. As
+> 70 cartas continuam `data-placeholder="true"` e sem efeito confirmado; os 16
+> especialistas com local/tipo/efeito estruturados podem ser contratados.
+> Códigos desconhecidos retornam `EFEITO_NAO_IMPLEMENTADO` antes de consumir a
+> carta, e cartas sem janela/dados mínimos continuam em `EFEITO_PLACEHOLDER`.
+> `GloriaCartasTest` cobre individualmente `CARTA-GLORIA-01..70`.
 
 ## Objetivo
 
@@ -18,19 +17,22 @@ mantendo as regras de mão/descarte existentes.
 ## Estado atual verificado
 
 - `cartas.xml`: 70 cartas `GLORIA`, todas `data-placeholder="true"`:
-  - 54 cartas de efeito (45 códigos únicos);
+  - 54 cartas de efeito (37 códigos únicos), todas com `janelas` provisórias;
   - 16 cartas de especialista (`CARTA-GLORIA-55..70`), com `especialista`,
     `local` e tipo em `TipoEspecialista` (8 tipos);
-  - 40 cartas com metadado `janelas`.
-- `Gloria` exige `detalhes.janelas()` para `podeSerUsadaEm`; hoje
-  `executarUsoCartaGloria` bloqueia `gloria.placeholder() ||
-  !gloria.efeitoConfirmado()` e só implementa `NAVEGAR_PERFEITAMENTE`.
-- `Partida.executarEspecialistaPorto` bloqueia especialista placeholder e já
-  possui o fluxo de teste de Liderança, contratação grátis ou pagamento de 2
-  ouros com decisão pendente; o efeito individual do especialista é apenas
-  metadado (`Especialista.exigirEfeitoConfirmado`).
-- Testes de referência: `GloriaEspecialistaTest`, `CatalogoSessao04Test`,
-  `PartidaTest`/`CombateRegrasTest` nos pontos de janela.
+  - 69 cartas com metadado `janelas` (apenas o especialista `CARTA-GLORIA-63`
+    permanece sem janela).
+- `Gloria` exige `detalhes.janelas()` para `podeSerUsadaEm`;
+  `executarUsoCartaGloria` valida prontidão provisória, janela e código
+  implementado antes de aplicar o resolvedor e consumir a carta.
+- `Partida.executarEspecialistaPorto` aceita especialista com `local`, tipo e
+  efeito estruturados e mantém o fluxo de teste de Liderança, contratação
+  grátis ou pagamento de 2 ouros com decisão pendente; o efeito individual é
+  tratado de forma provisória por `TipoEspecialista`.
+- Testes de referência: `GloriaCartasTest` (um teste por carta
+  `CARTA-GLORIA-01..70`), `GloriaEspecialistaTest`, `CatalogoSessao04Test`,
+  `CartasCatalogoPanelTest`, `PartidaTest`/`CombateRegrasTest` nos pontos de
+  janela.
 - As seis causas de ganho de glória pública (`COMBATE_VENCIDO`,
   `VENDA_DEMANDA`, `SAQUE_MERCANTE`, `MISSAO_CONCLUIDA`, `RUMOR_VERDADEIRO` e
   `PRIMEIRA_FRAGATA_OU_GALEAO`) estão cobertas por `GloriaGanhoTest`, com os
@@ -43,17 +45,18 @@ mantendo as regras de mão/descarte existentes.
   exigem código de efeito, janela explícita e ausência de especialista na
   carta de efeito; `efeitoConfirmado()` continua falso no catálogo oficial.
   Cartas sem esses dados permanecem em `EFEITO_PLACEHOLDER`.
-- **Janelas dos efeitos liberados:** `CARTA-GLORIA-24/25`
-  (`NAVEGAR_PERFEITAMENTE`) receberam `janelas="FORA_COMBATE"` a partir de "no
-  próprio turno"; `CARTA-GLORIA-22/26/53` (`PERDOAR`) e `CARTA-GLORIA-23`
-  (`MALANDRAGEM`) receberam `janelas="FORA_COMBATE"` como efeitos ativos de
-  turno/porto. As demais cartas sem janela explícita continuam bloqueadas.
+- **Janelas dos efeitos liberados:** as 54 cartas de efeito receberam janelas
+  provisórias conforme o texto transcrito: `FORA_COMBATE` para efeitos de
+  turno/porto, `COMBATE_NAVAL`/`ATAQUE_MERCANTE` para os de combate e ataque
+  mercante, e `COMBATE_TRIPULACAO` onde indicado. Cartas reativas sem janela
+  explícita não são liberadas por suposição.
 - **Validação antes do consumo:** `executarUsoCartaGloria` verifica prontidão,
   janela permitida e código implementado antes de descartar a carta; efeito
-  não implementado retorna `EFEITO_NAO_IMPLEMENTADO` sem consumir carta ou
-  ação. O resolvedor `aplicarEfeitoGloria` cobre `NAVEGAR_PERFEITAMENTE`,
-  `PERDOAR`, `MALANDRAGEM` e `ATIVIDADE_NAVAL`; os demais códigos retornam
-  `EFEITO_NAO_IMPLEMENTADO` quando os dados da carta forem suficientes.
+  desconhecido retorna `EFEITO_NAO_IMPLEMENTADO` sem consumir carta ou ação.
+  `aplicarEfeitoGloria` cobre os 37 códigos únicos de efeito do catálogo, com
+  handlers provisórios e auditáveis; efeitos complexos que dependem de ganchos
+  futuros registram estado/extra provisório e permanecem sujeitos a confirmação
+  das regras impressas.
 - **Navegar perfeitamente:** mantém o teste de Navegação e as ações adicionais
   (`1` em falha; sucessos em sucesso), agora também para cartas oficiais
   provisórias na janela `FORA_COMBATE`.
@@ -89,19 +92,23 @@ mantendo as regras de mão/descarte existentes.
   bloqueado por metadado ou efeito não implementado, especialista contratável)
   e `CartasJogadorPanel` distingue cartas aplicáveis de bloqueadas e exibe a
   última resolução.
-- **Bloqueios/códigos restantes:** efeitos reativos, de combate/ataque
-  mercante, permanentes e os que dependem de outras famílias (`APRENDIZ_ADEPTO`,
-  `SOBREVIVENTE`, `CONTRABANDO`, `MOTIM`, `EXPLORACAO_HABIL`,
-  `FALSAS_ACUSACOES`, `TRAMAR`, `O_AZARADO`, `TRAIDO`, `NEBLINA`, `ESCOLTA`,
-  `REPAROS_EMERGENCIAIS`, `BRINDEM_RAPAZES`, `PRESA_FACIL`,
-  `RERROLAR_COMBATE_DE_TRIPULACAO`, `RECARGA_RAPIDA`, `RERROLAR_CANHAO`,
-  `RERROLAR_NAVEGACAO`, `TIRO_FROUXO`, `EVITAR_ABORDAGEM`, `RAJADA_DE_VENTO`,
-  `NAVIO_COM_UMA_HISTORIA`, `AMIZADE_CONVENIENTE`, `VITIMA_DE_INFLUENCIA`,
-  `DIARIO_DO_CAPITAO`, `SUBORNO_NO_MAR`, `GRANDE_ESCAPADA`, `ACABAR_COM_O_RUM`,
-  `SALVE_O_QUE_PUDER`, `NOVOS_TRUQUES`, `INTERROGAR`, `ACUMULAR_EM_QUALQUER_PORTO`
-  e `ELE_FOI_POR_ALI`) continuam em `EFEITO_NAO_IMPLEMENTADO` quando possuem
-  dados mínimos, ou em `EFEITO_PLACEHOLDER` quando falta janela/código.
-- **Testes:** `GloriaEspecialistaTest` cobre a carta oficial
+- **Cobertura de efeitos:** os 37 códigos implementados incluem efeitos
+  reativos, de combate/ataque mercante, permanentes e os que dependem de outras
+  famílias (`APRENDIZ_ADEPTO`, `SOBREVIVENTE`, `CONTRABANDO`, `MOTIM`,
+  `EXPLORACAO_HABIL`, `FALSAS_ACUSACOES`, `TRAMAR`, `O_AZARADO`, `TRAIDO`,
+  `NEBLINA`, `ESCOLTA`, `REPAROS_EMERGENCIAIS`, `BRINDEM_RAPAZES`,
+  `PRESA_FACIL`, `RERROLAR_COMBATE_DE_TRIPULACAO`, `RECARGA_RAPIDA`,
+  `RERROLAR_CANHAO`, `RERROLAR_NAVEGACAO`, `TIRO_FROUXO`, `EVITAR_ABORDAGEM`,
+  `RAJADA_DE_VENTO`, `NAVIO_COM_UMA_HISTORIA`, `AMIZADE_CONVENIENTE`,
+  `VITIMA_DE_INFLUENCIA`, `DIARIO_DO_CAPITAO`, `SUBORNO_NO_MAR`,
+  `GRANDE_ESCAPADA`, `ACABAR_COM_O_RUM`, `SALVE_O_QUE_PUDER`, `NOVOS_TRUQUES`,
+  `INTERROGAR`, `ACUMULAR_EM_QUALQUER_PORTO` e `ELE_FOI_POR_ALI`). Como os
+  textos individuais ainda têm ambiguidades (`confirmacao-pendente`), os
+  handlers devem ser revistos quando a regra impressa for confirmada; cartas
+  sem janela/código continuam em `EFEITO_PLACEHOLDER`.
+- **Testes:** `GloriaCartasTest` cobre uma carta por teste
+  (`CARTA-GLORIA-01..70`), incluindo uso de efeito e contratação de
+  especialista; `GloriaEspecialistaTest` cobre a carta oficial
   `NAVEGAR_PERFEITAMENTE`, bloqueio de efeito não implementado, contratação de
   especialista oficial, `PERDOAR`, `MALANDRAGEM` (com imunidade do comissário),
   `ATIVIDADE_NAVAL` e reparo do carpinteiro; `CatalogoSessao04Test`,
@@ -179,11 +186,13 @@ mantendo as regras de mão/descarte existentes.
 
 ## Critérios de aceite
 
-- Cartas oficiais provisórias com `NAVEGAR_PERFEITAMENTE` e janela válida
-  funcionam no contexto permitido.
+- Cartas oficiais provisórias com janela válida funcionam no contexto
+  permitido.
 - Especialistas oficiais com local/tipo estruturados podem ser contratados.
-- Efeitos não implementados retornam `EFEITO_NAO_IMPLEMENTADO` sem consumir a
-  carta ou ação indevidamente.
+- Todas as 70 cartas oficiais têm um teste individual em `GloriaCartasTest`.
+- Códigos de efeito desconhecidos retornam `EFEITO_NAO_IMPLEMENTADO` sem
+  consumir a carta ou ação indevidamente; cartas sem janela/código retornam
+  `EFEITO_PLACEHOLDER`.
 
 ## Validação e commit local
 

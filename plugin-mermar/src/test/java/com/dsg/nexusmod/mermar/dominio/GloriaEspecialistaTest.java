@@ -203,26 +203,32 @@ class GloriaEspecialistaTest {
 	}
 
 	@Test
-	void efeitoOficialNaoImplementadoNaoConsomeCartaNemAcao() {
+	void efeitoNaoImplementadoNaoConsomeCartaNemAcao() {
 		Partida partida = partidaOficial();
-		partida.definirContextoUso(ContextoUso.COMBATE_NAVAL);
-		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-12"));
+		partida.definirContextoUso(ContextoUso.FORA_COMBATE);
+		Carta desconhecida = cartaGloria(FixtureFase08.catalogoTeste(), "GLORIA-11");
+		partida.preparacao().adicionarCartaGloria("J1", desconhecida);
 		int maoAntes = partida.preparacao().cartasGloria("J1").size();
 		int acoesAntes = partida.acoesRestantes();
 
-		RegraJogoException erro = recusar(partida, "J1", usarCarta("CARTA-GLORIA-12"));
+		RegraJogoException erro = recusar(partida, "J1", usarCarta("GLORIA-11"));
 		assertEquals(RegraJogoException.EFEITO_NAO_IMPLEMENTADO, erro.codigo());
-		assertTrue(erro.getMessage().contains("CARTA-GLORIA-12"));
-		assertTrue(erro.getMessage().contains(EfeitoCarta.NEBLINA));
+		assertTrue(erro.getMessage().contains("GLORIA-11"));
+		assertTrue(erro.getMessage().contains("EFEITO_NAO_CONFIRMADO"));
 		assertEquals(maoAntes, partida.preparacao().cartasGloria("J1").size());
 		assertEquals(acoesAntes, partida.acoesRestantes());
 	}
 
 	@Test
-	void cartaOficialSemJanelaFicaEmPlaceholderAteTranscricao() {
+	void cartaSemJanelaFicaEmPlaceholderAteTranscricao() {
 		Partida partida = partidaOficial();
-		partida.preparacao().adicionarCartaGloria("J1", cartaOficial("CARTA-GLORIA-01"));
-		RegraJogoException erro = recusar(partida, "J1", usarCarta("CARTA-GLORIA-01"));
+		DetalhesCarta detalhes = new DetalhesCarta("", "", null, null, null, 0,
+				EfeitoCarta.naoConfirmado(EfeitoCarta.APRENDIZ_ADEPTO), true, false, false, false,
+				java.util.Set.of(), null, java.util.Map.of(), 0, 0, EventoDetalhes.vazio(), "", "", "",
+				java.util.Map.of());
+		Carta semJanela = new Carta("GLORIA-SEM-JANELA", TipoCarta.GLORIA, "texto", false, true, detalhes);
+		partida.preparacao().adicionarCartaGloria("J1", semJanela);
+		RegraJogoException erro = recusar(partida, "J1", usarCarta("GLORIA-SEM-JANELA"));
 		assertEquals(RegraJogoException.EFEITO_PLACEHOLDER, erro.codigo());
 		assertTrue(erro.getMessage().contains("janelas"));
 	}

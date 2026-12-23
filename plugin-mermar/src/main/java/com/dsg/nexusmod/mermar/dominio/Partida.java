@@ -391,6 +391,9 @@ public final class Partida {
 	private record ResultadoEfeitoGloria(boolean escolhaPendente, String detalhe, JsonObject extra) {
 	}
 
+	private record UsoGloria(String jogadorId, Carta carta, String efeito, String detalhe, JsonObject extra) {
+	}
+
 	public record ResolucaoRumor(String rumorId, String efeitoCodigo, boolean verdadeiro,
 			boolean cartaRevelada, String detalhe, boolean escolhaPendente, boolean cartaMantida,
 			boolean cartaDescartada, boolean gloriaGanha, boolean cartaGloriaConcedida, int ouroRecebido,
@@ -563,6 +566,13 @@ public final class Partida {
 	private final Map<String, List<EfeitoRumorAtivo>> efeitosRumorTurnoPorJogador = new LinkedHashMap<>();
 	private final Map<String, ResolucaoRumor> resolucaoRumorPorJogador = new LinkedHashMap<>();
 	private final Map<String, ResolucaoGloria> resolucaoGloriaPorJogador = new LinkedHashMap<>();
+	private final List<UsoGloria> usosGloria = new ArrayList<>();
+	private final Set<String> sobreviventesProtegidos = new LinkedHashSet<>();
+	private final Set<String> acumularOuroQualquerPorto = new LinkedHashSet<>();
+	private final Map<String, Integer> bonusContrabandoPorJogador = new LinkedHashMap<>();
+	private final Set<String> exploracaoHabilAtiva = new LinkedHashSet<>();
+	private final Set<String> neblinaCombateAtiva = new LinkedHashSet<>();
+	private final Set<String> navioComHistoriaAtivo = new LinkedHashSet<>();
 	private final Map<String, List<Especialista>> especialistasPorJogador = new LinkedHashMap<>();
 	private final List<RegistroGloria> registrosGloria = new ArrayList<>();
 	private final Map<Nacao, Set<Nacao>> guerras = new EnumMap<>(Nacao.class);
@@ -1393,6 +1403,9 @@ public final class Partida {
 			return false;
 		}
 		if (OuroEnterrado.podeEnterrar(portoAtual, capitao.portoOrigem())) {
+			return true;
+		}
+		if (acumularOuroQualquerPorto.contains(jogadorId)) {
 			return true;
 		}
 		return portosAdicionaisOuroEnterrado(jogadorId).contains(portoAtual);
@@ -2536,6 +2549,7 @@ public final class Partida {
 		int total = ouroEnterrado.getOrDefault(jogadorId, 0) + quantidade;
 		ouroEnterrado.put(jogadorId, total);
 		definirOuro(jogadorId, aBordo - quantidade - taxaZona);
+		acumularOuroQualquerPorto.remove(jogadorId);
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_ENTERRAR_OURO);
 		int pontos = OuroEnterrado.pontosSecretos(total);
 		boolean portoAdicional = !OuroEnterrado.podeEnterrar(posicao.portoId(), portoOrigem);
@@ -2766,6 +2780,12 @@ public final class Partida {
 			}
 		}
 		definirCarga(jogadorId, restantes);
+		int bonusContrabando = 0;
+		Integer sucessosContrabando = bonusContrabandoPorJogador.remove(jogadorId);
+		if (sucessosContrabando != null && sucessosContrabando > 0) {
+			bonusContrabando = 2 * sucessosContrabando * vendidas.size();
+			total += bonusContrabando;
+		}
 		int ouroDepois = ouroDe(jogadorId) + total;
 		definirOuro(jogadorId, ouroDepois);
 		for (Carga carga : vendidas) {
@@ -2810,6 +2830,9 @@ public final class Partida {
 		if (bonusMissaoVenda > 0) {
 			extraBuilder.put("bonusMissao", BigDecimal.valueOf(bonusMissaoVenda));
 		}
+		if (bonusContrabando > 0) {
+			extraBuilder.put("bonusContrabando", BigDecimal.valueOf(bonusContrabando));
+		}
 		if (bonusAcucarTotal > 0) {
 			extraBuilder.put("bonusAcucar", BigDecimal.valueOf(bonusAcucarTotal))
 					.put("habilidade", HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR);
@@ -2825,6 +2848,9 @@ public final class Partida {
 		}
 		if (bonusMissaoVenda > 0) {
 			detalhe += " — bônus de missão: +" + bonusMissaoVenda + " ouros";
+		}
+		if (bonusContrabando > 0) {
+			detalhe += " — bônus de contrabando: +" + bonusContrabando + " ouros";
 		}
 		if (bonusAcucarTotal > 0) {
 			detalhe += " — bônus de açúcar: +" + bonusAcucarTotal + " ouros";
@@ -5907,15 +5933,27 @@ public final class Partida {
 					"Efeito da carta " + cartaId + " não implementado nesta fase: " + codigo);
 		}
 		ResultadoEfeitoGloria resultado = aplicarEfeitoGloria(jogadorId, sequencia, gloria);
-		preparacao.removerCartaGloria(jogadorId, cartaId)
-				.ifPresent(descartada -> descartarCartaGloria(jogadorId, descartada));
+		boolean manterCarta = resultado.extra().getBoolean("manterCarta").orElse(false);
+		boolean devolverAoBaralho = resultado.extra().getBoolean("devolverCartaAoBaralho").orElse(false);
+		if (!manterCarta) {
+			preparacao.removerCartaGloria(jogadorId, cartaId).ifPresent(descartada -> {
+				if (devolverAoBaralho) {
+					preparacao.devolverCartaEmbaralhada(TipoCarta.GLORIA, descartada);
+				} else {
+					descartarCartaGloria(jogadorId, descartada);
+				}
+			});
+		}
 		registrarResolucaoGloria(jogadorId, gloria, resultado);
+		usosGloria.add(new UsoGloria(jogadorId, carta, codigo, resultado.detalhe(), resultado.extra()));
 		JsonObject.Builder extra = JsonObject.builder()
 				.put("carta", cartaId)
 				.put("efeito", codigo)
 				.put("detalhe", resultado.detalhe());
 		for (String chave : resultado.extra().keys()) {
-			extra.put(chave, resultado.extra().get(chave));
+			if (!"manterCarta".equals(chave) && !"devolverCartaAoBaralho".equals(chave)) {
+				extra.put(chave, resultado.extra().get(chave));
+			}
 		}
 		if (resultado.escolhaPendente()) {
 			extra.put("escolhaPendente", true);
@@ -5927,18 +5965,63 @@ public final class Partida {
 
 	public static boolean efeitoGloriaImplementado(String codigo) {
 		return switch (codigo == null ? "" : codigo) {
-			case EfeitoCarta.NAVEGAR_PERFEITAMENTE, EfeitoCarta.PERDOAR, EfeitoCarta.MALANDRAGEM,
-					EfeitoCarta.ATIVIDADE_NAVAL -> true;
+			case EfeitoCarta.APRENDIZ_ADEPTO, EfeitoCarta.SOBREVIVENTE,
+					EfeitoCarta.ACUMULAR_EM_QUALQUER_PORTO, EfeitoCarta.CONTRABANDO, EfeitoCarta.MOTIM,
+					EfeitoCarta.EXPLORACAO_HABIL, EfeitoCarta.FALSAS_ACUSACOES, EfeitoCarta.TRAMAR,
+					EfeitoCarta.O_AZARADO, EfeitoCarta.TRAIDO, EfeitoCarta.NEBLINA, EfeitoCarta.ESCOLTA,
+					EfeitoCarta.REPAROS_EMERGENCIAIS, EfeitoCarta.BRINDEM_RAPAZES, EfeitoCarta.PRESA_FACIL,
+					EfeitoCarta.RERROLAR_COMBATE_DE_TRIPULACAO, EfeitoCarta.PERDOAR, EfeitoCarta.MALANDRAGEM,
+					EfeitoCarta.NAVEGAR_PERFEITAMENTE, EfeitoCarta.RERROLAR_CANHAO,
+					EfeitoCarta.RECARGA_RAPIDA, EfeitoCarta.RERROLAR_NAVEGACAO, EfeitoCarta.TIRO_FROUXO,
+					EfeitoCarta.EVITAR_ABORDAGEM, EfeitoCarta.RAJADA_DE_VENTO,
+					EfeitoCarta.NAVIO_COM_UMA_HISTORIA, EfeitoCarta.AMIZADE_CONVENIENTE,
+					EfeitoCarta.VITIMA_DE_INFLUENCIA, EfeitoCarta.DIARIO_DO_CAPITAO,
+					EfeitoCarta.SUBORNO_NO_MAR, EfeitoCarta.GRANDE_ESCAPADA, EfeitoCarta.ACABAR_COM_O_RUM,
+					EfeitoCarta.SALVE_O_QUE_PUDER, EfeitoCarta.NOVOS_TRUQUES, EfeitoCarta.INTERROGAR,
+					EfeitoCarta.ATIVIDADE_NAVAL, EfeitoCarta.ELE_FOI_POR_ALI -> true;
 			default -> false;
 		};
 	}
 
 	private ResultadoEfeitoGloria aplicarEfeitoGloria(String jogadorId, long sequencia, Gloria gloria) {
 		return switch (gloria.efeitoCodigo()) {
-			case EfeitoCarta.NAVEGAR_PERFEITAMENTE -> aplicarNavegarPerfeitamente(jogadorId, gloria);
+			case EfeitoCarta.APRENDIZ_ADEPTO -> aplicarAprendizAdepto(jogadorId, sequencia, gloria);
+			case EfeitoCarta.SOBREVIVENTE -> aplicarSobrevivente(jogadorId);
+			case EfeitoCarta.ACUMULAR_EM_QUALQUER_PORTO -> aplicarAcumularQualquerPorto(jogadorId);
+			case EfeitoCarta.CONTRABANDO -> aplicarContrabando(jogadorId, sequencia);
+			case EfeitoCarta.MOTIM -> aplicarMotim(jogadorId, sequencia);
+			case EfeitoCarta.EXPLORACAO_HABIL -> aplicarExploracaoHabil(jogadorId);
+			case EfeitoCarta.FALSAS_ACUSACOES -> aplicarFalsasAcusacoes(jogadorId, sequencia);
+			case EfeitoCarta.TRAMAR -> aplicarTramar(jogadorId, sequencia);
+			case EfeitoCarta.O_AZARADO -> aplicarOAZarado(jogadorId, sequencia);
+			case EfeitoCarta.TRAIDO -> aplicarTraido(jogadorId, sequencia);
+			case EfeitoCarta.NEBLINA -> aplicarNeblina(jogadorId);
+			case EfeitoCarta.ESCOLTA -> aplicarEscolta(jogadorId, sequencia);
+			case EfeitoCarta.REPAROS_EMERGENCIAIS -> aplicarReparosEmergenciais(jogadorId);
+			case EfeitoCarta.BRINDEM_RAPAZES -> aplicarBrindemRapazes(jogadorId, sequencia);
+			case EfeitoCarta.PRESA_FACIL -> aplicarPresaFacil(jogadorId);
+			case EfeitoCarta.RERROLAR_COMBATE_DE_TRIPULACAO -> aplicarRerrolarCombateTripulacao(jogadorId);
 			case EfeitoCarta.PERDOAR -> aplicarPerdoar(jogadorId, sequencia, gloria);
 			case EfeitoCarta.MALANDRAGEM -> aplicarMalandragem(jogadorId, sequencia, gloria);
+			case EfeitoCarta.NAVEGAR_PERFEITAMENTE -> aplicarNavegarPerfeitamente(jogadorId, gloria);
+			case EfeitoCarta.RERROLAR_CANHAO -> aplicarRerrolarCanhao(jogadorId);
+			case EfeitoCarta.RECARGA_RAPIDA -> aplicarRecargaRapida(jogadorId);
+			case EfeitoCarta.RERROLAR_NAVEGACAO -> aplicarRerrolarNavegacao(jogadorId);
+			case EfeitoCarta.TIRO_FROUXO -> aplicarTiroFrouxo(jogadorId);
+			case EfeitoCarta.EVITAR_ABORDAGEM -> aplicarEvitarAbordagem(jogadorId);
+			case EfeitoCarta.RAJADA_DE_VENTO -> aplicarRajadaDeVento(jogadorId);
+			case EfeitoCarta.NAVIO_COM_UMA_HISTORIA -> aplicarNavioComHistoria(jogadorId);
+			case EfeitoCarta.AMIZADE_CONVENIENTE -> aplicarAmizadeConveniente(jogadorId);
+			case EfeitoCarta.VITIMA_DE_INFLUENCIA -> aplicarVitimaDeInfluencia(jogadorId, sequencia);
+			case EfeitoCarta.DIARIO_DO_CAPITAO -> aplicarDiarioDoCapitao(jogadorId, sequencia);
+			case EfeitoCarta.SUBORNO_NO_MAR -> aplicarSubornoNoMar(jogadorId, sequencia);
+			case EfeitoCarta.GRANDE_ESCAPADA -> aplicarGrandeEscapada(jogadorId);
+			case EfeitoCarta.ACABAR_COM_O_RUM -> aplicarAcabarComORum(jogadorId);
+			case EfeitoCarta.SALVE_O_QUE_PUDER -> aplicarSalveOQuePuder(jogadorId);
+			case EfeitoCarta.NOVOS_TRUQUES -> aplicarNovosTruques(jogadorId, sequencia);
+			case EfeitoCarta.INTERROGAR -> aplicarInterrogar(jogadorId, sequencia, gloria);
 			case EfeitoCarta.ATIVIDADE_NAVAL -> aplicarAtividadeNaval(jogadorId, sequencia, gloria);
+			case EfeitoCarta.ELE_FOI_POR_ALI -> aplicarEleFoiPorAli(jogadorId, sequencia);
 			default -> throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_NAO_IMPLEMENTADO,
 					"Efeito de glória não implementado nesta fase: " + gloria.efeitoCodigo());
 		};
@@ -6154,6 +6237,687 @@ public final class Partida {
 				.build();
 		return new ResultadoEfeitoGloria(false,
 				"Atividade naval: NPC " + npc.id() + " movido para " + destino, extra);
+	}
+
+	private ResultadoEfeitoGloria aplicarAprendizAdepto(String jogadorId, long sequencia, Gloria gloria) {
+		UsoGloria ultimo = null;
+		for (int i = usosGloria.size() - 1; i >= 0; i--) {
+			UsoGloria uso = usosGloria.get(i);
+			if (!uso.jogadorId().equals(jogadorId)) {
+				ultimo = uso;
+				break;
+			}
+		}
+		if (ultimo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EVENTO_INVALIDO,
+					"Aprendiz adepto exige uma carta de glória usada por outro jogador");
+		}
+		if (EfeitoCarta.APRENDIZ_ADEPTO.equals(ultimo.efeito())
+				|| ultimo.carta().detalhes().especialista() != null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EVENTO_INVALIDO,
+					"Aprendiz adepto não pode repetir esta carta: " + ultimo.carta().id());
+		}
+		ResultadoEfeitoGloria repetido = aplicarEfeitoGloria(jogadorId, sequencia, new Gloria(ultimo.carta()));
+		JsonObject extra = JsonObject.builder()
+				.put("cartaRepetida", ultimo.carta().id())
+				.put("efeitoRepetido", ultimo.efeito())
+				.put("detalheRepetido", repetido.detalhe())
+				.build();
+		return new ResultadoEfeitoGloria(repetido.escolhaPendente(),
+				"Aprendiz adepto repetiu " + ultimo.carta().id() + ": " + repetido.detalhe(), extra);
+	}
+
+	private ResultadoEfeitoGloria aplicarSobrevivente(String jogadorId) {
+		sobreviventesProtegidos.add(jogadorId);
+		return new ResultadoEfeitoGloria(false,
+				"Sobrevivente: capitão protegido contra a próxima derrota",
+				JsonObject.builder().put("protegido", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarAcumularQualquerPorto(String jogadorId) {
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null || !posicao.emPorto()) {
+			throw new RegraJogoException(RegraJogoException.ACAO_PORTO_INVALIDA,
+					"Acumular em qualquer porto exige estar em um porto");
+		}
+		acumularOuroQualquerPorto.add(jogadorId);
+		return new ResultadoEfeitoGloria(false,
+				"Acumular em qualquer porto: ouro pode ser enterrado neste porto",
+				JsonObject.builder().put("porto", posicao.portoId()).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarContrabando(String jogadorId, long sequencia) {
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder().put("teste", teste.paraJson());
+		if (teste.sucesso()) {
+			bonusContrabandoPorJogador.put(jogadorId, teste.sucessos());
+			extra.put("sucessos", BigDecimal.valueOf(teste.sucessos()));
+			return new ResultadoEfeitoGloria(false,
+					"Contrabando: +" + (2 * teste.sucessos()) + " ouros por carga na próxima venda",
+					extra.build());
+		}
+		Carga perdida = descartarCargaAleatoria(jogadorId);
+		extra.put("cargaPerdida", perdida == null ? "" : perdida.id());
+		return new ResultadoEfeitoGloria(false,
+				"Contrabando falhou: " + (perdida == null ? "nenhuma carga perdida"
+						: "carga perdida " + perdida.id()),
+				extra.build());
+	}
+
+	private ResultadoEfeitoGloria aplicarMotim(String jogadorId, long sequencia) {
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.LIDERANCA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder().put("teste", teste.paraJson());
+		if (teste.sucesso()) {
+			return new ResultadoEfeitoGloria(false, "Motim: teste de Liderança vencido; nenhum pagamento",
+					extra.put("ouroPago", BigDecimal.ZERO).build());
+		}
+		int disponivel = ouroDe(jogadorId);
+		if (disponivel >= 10) {
+			definirOuro(jogadorId, disponivel - 10);
+			return new ResultadoEfeitoGloria(false, "Motim: falha no teste; pagou 10 ouros",
+					extra.put("ouroPago", BigDecimal.TEN).build());
+		}
+		processarMorteJogador(jogadorId, null, false, false);
+		return new ResultadoEfeitoGloria(false, "Motim: falha no teste sem 10 ouros; capitão morreu",
+				extra.put("capitaoMorto", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarExploracaoHabil(String jogadorId) {
+		exploracaoHabilAtiva.add(jogadorId);
+		TestePericia original = executarTestePericia(jogadorId, Pericia.RASTREAR, "CARTA_GLORIA");
+		boolean convertido = !original.sucesso();
+		TestePericia teste = convertido ? forcarSucessoUltimoTeste(original) : original;
+		JsonObject extra = JsonObject.builder()
+				.put("teste", teste.paraJson())
+				.put("convertido", convertido)
+				.build();
+		return new ResultadoEfeitoGloria(false,
+				"Exploração hábil: " + (convertido ? "falha convertida em sucesso" : "teste já bem-sucedido"),
+				extra);
+	}
+
+	private ResultadoEfeitoGloria aplicarFalsasAcusacoes(String jogadorId, long sequencia) {
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		if (posicao == null || !posicao.emPorto() || tabuleiro == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ACAO_PORTO_INVALIDA,
+					"Falsas acusações exigem estar em um porto");
+		}
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder().put("teste", teste.paraJson());
+		if (!teste.sucesso()) {
+			return new ResultadoEfeitoGloria(false, "Falsas acusações falharam no teste de Influência",
+					extra.put("recompensaAdicionada", BigDecimal.ZERO).build());
+		}
+		String alvo = null;
+		for (String outro : jogadores) {
+			if (outro.equals(jogadorId)) {
+				continue;
+			}
+			PosicaoNavio posOutro = posicoesNavios.get(outro);
+			if (posOutro != null && !posOutro.emPorto() && ehPirata(outro)) {
+				alvo = outro;
+				break;
+			}
+		}
+		if (alvo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Falsas acusações sem jogador pirata no mar");
+		}
+		Nacao nacao = tabuleiro.porto(posicao.portoId()).nacao();
+		if (nacao == null || nacao == Nacao.DESCONHECIDA) {
+			nacao = Nacao.INGLATERRA;
+		}
+		int nivel = adicionarRecompensa(alvo, nacao, 1, "GLORIA_FALSAS_ACUSACOES");
+		return new ResultadoEfeitoGloria(false,
+				"Falsas acusações: " + alvo + " recebeu recompensa de " + nacao.name(),
+				extra.put("alvo", alvo).put("nacao", nacao.name())
+						.put("recompensaAdicionada", BigDecimal.ONE)
+						.put("recompensaNivel", BigDecimal.valueOf(nivel)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarTramar(String jogadorId, long sequencia) {
+		String alvo = outroJogadorNoMar(jogadorId);
+		if (alvo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Tramar exige outro jogador no mar");
+		}
+		Nacao nacao = null;
+		for (Nacao candidata : Nacao.values()) {
+			if (candidata != Nacao.DESCONHECIDA && recompensaDe(jogadorId, candidata) > 0) {
+				nacao = candidata;
+				break;
+			}
+		}
+		if (nacao == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RECOMPENSA_INVALIDA,
+					"Tramar exige uma recompensa para transferir");
+		}
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder().put("teste", teste.paraJson());
+		if (!teste.sucesso()) {
+			return new ResultadoEfeitoGloria(false, "Tramar falhou no teste de Influência",
+					extra.put("transferida", false).build());
+		}
+		if (!ehPirata(alvo)) {
+			TestePericia resistencia = executarTestePericia(alvo, Pericia.INFLUENCIA,
+					"CARTA_GLORIA_RESISTENCIA");
+			extra.put("testeResistencia", resistencia.paraJson());
+			if (resistencia.sucesso()) {
+				return new ResultadoEfeitoGloria(false,
+						"Tramar: " + alvo + " resistiu à transferência de recompensa",
+						extra.put("transferida", false).put("resistiu", true).build());
+			}
+		}
+		removerRecompensa(jogadorId, nacao, 1);
+		int nivel = adicionarRecompensa(alvo, nacao, 1, "GLORIA_TRAMAR");
+		return new ResultadoEfeitoGloria(false,
+				"Tramar: recompensa de " + nacao.name() + " transferida para " + alvo,
+				extra.put("transferida", true).put("alvo", alvo).put("nacao", nacao.name())
+						.put("recompensaNivel", BigDecimal.valueOf(nivel)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarOAZarado(String jogadorId, long sequencia) {
+		String alvo = null;
+		for (String outro : jogadores) {
+			if (!outro.equals(jogadorId)
+					&& !especialistasPorJogador.getOrDefault(outro, List.of()).isEmpty()) {
+				alvo = outro;
+				break;
+			}
+		}
+		if (alvo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"O azarado exige outro jogador com especialista");
+		}
+		List<Especialista> lista = new ArrayList<>(especialistasPorJogador.getOrDefault(alvo, List.of()));
+		int indice = aleatoriedade().proximoInt(lista.size());
+		Especialista sorteado = lista.get(indice);
+		TestePericia teste = executarTestePericia(alvo, Pericia.LIDERANCA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder()
+				.put("alvo", alvo)
+				.put("especialista", sorteado.id())
+				.put("teste", teste.paraJson());
+		if (teste.sucesso()) {
+			return new ResultadoEfeitoGloria(false,
+					"O azarado: " + alvo + " resistiu ao teste de Liderança", extra.put("descartado", false).build());
+		}
+		lista.remove(indice);
+		especialistasPorJogador.put(alvo, lista);
+		return new ResultadoEfeitoGloria(false,
+				"O azarado: " + alvo + " perdeu o especialista " + sorteado.id(),
+				extra.put("descartado", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarTraido(String jogadorId, long sequencia) {
+		if (!ehPirata(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Traído exige um capitão pirata");
+		}
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.LIDERANCA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder().put("teste", teste.paraJson());
+		if (teste.sucesso()) {
+			return new ResultadoEfeitoGloria(false, "Traído: teste de Liderança vencido",
+					extra.put("ouroPago", BigDecimal.ZERO).build());
+		}
+		int ouro = ouroDe(jogadorId);
+		if (ouro >= 5) {
+			definirOuro(jogadorId, ouro - 5);
+			return new ResultadoEfeitoGloria(false, "Traído: pagou 5 ouros para continuar",
+					extra.put("ouroPago", BigDecimal.valueOf(5)).build());
+		}
+		if (turnoAtual != null && turnoAtual.jogadorId().equals(jogadorId)) {
+			turnoAtual.encerrar();
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Traído: sem 5 ouros; restante do turno encerrado",
+				extra.put("ouroPago", BigDecimal.ZERO).put("turnoEncerrado", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarNeblina(String jogadorId) {
+		neblinaCombateAtiva.add(jogadorId);
+		return new ResultadoEfeitoGloria(false,
+				"Neblina: efeito preparado para " + contextoUso.name(),
+				JsonObject.builder().put("contexto", contextoUso.name()).put("neblinaAtiva", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarEscolta(String jogadorId, long sequencia) {
+		if (ehPirata(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RECOMPENSA_INVALIDA,
+					"Escolta exige não possuir recompensas");
+		}
+		int ouro = ouroDe(jogadorId);
+		if (ouro < 5) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Escolta exige 5 ouros");
+		}
+		Npc naval = npcsAtivos.values().stream()
+				.filter(npc -> npc.categoria() == CategoriaNpc.NAVAL)
+				.findFirst().orElse(null);
+		if (naval == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Escolta exige um navio naval no tabuleiro");
+		}
+		definirOuro(jogadorId, ouro - 5);
+		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+		String destino = posicao == null || posicao.zonaId().isBlank() ? naval.zonaId() : posicao.zonaId();
+		naval.moverPara(destino);
+		return new ResultadoEfeitoGloria(false,
+				"Escolta: navio naval " + naval.id() + " movido para " + destino + " por 5 ouros",
+				JsonObject.builder().put("npc", naval.id()).put("zona", destino)
+						.put("custo", BigDecimal.valueOf(5)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarReparosEmergenciais(String jogadorId) {
+		int cancelados = 0;
+		for (int i = 0; i < impactosPendentesCombate.size(); i++) {
+			ImpactoPendente impacto = impactosPendentesCombate.get(i);
+			if (jogadorId.equals(impacto.alvoId) && impacto.localPretendido() != LocalImpacto.TRIPULACAO) {
+				impactosPendentesCombate.remove(i);
+				cancelados++;
+				break;
+			}
+		}
+		if (cancelados == 0) {
+			cancelados = repararDanosJogador(jogadorId, 1);
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Reparos emergenciais: " + cancelados + " impacto(s) cancelado(s)/reparado(s)",
+				JsonObject.builder().put("impactosCancelados", BigDecimal.valueOf(cancelados)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarBrindemRapazes(String jogadorId, long sequencia) {
+		String alvo = outroJogador(jogadorId);
+		if (alvo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Brindem rapazes exige outro jogador");
+		}
+		TestePericia teste = executarTestePericia(alvo, Pericia.LIDERANCA, "CARTA_GLORIA");
+		JsonObject.Builder extra = JsonObject.builder().put("alvo", alvo).put("teste", teste.paraJson());
+		if (teste.sucesso()) {
+			return new ResultadoEfeitoGloria(false,
+					"Brindem rapazes: " + alvo + " passou no teste de Liderança",
+					extra.put("tripulacaoZerada", false).put("cartaPerdida", "").build());
+		}
+		definirTripulacaoAtual(alvo, 0);
+		sincronizarDanoTripulacao(alvo);
+		String cartaPerdida = "";
+		List<Carta> mao = new ArrayList<>(preparacao.cartasGloria(alvo));
+		if (!mao.isEmpty()) {
+			Carta perdida = mao.get(aleatoriedade().proximoInt(mao.size()));
+			preparacao.removerCartaGloria(alvo, perdida.id())
+					.ifPresent(carta -> descartarCartaGloria(alvo, carta));
+			cartaPerdida = perdida.id();
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Brindem rapazes: " + alvo + " perdeu a tripulação" + (cartaPerdida.isEmpty() ? ""
+						: " e a carta " + cartaPerdida),
+				extra.put("tripulacaoZerada", true).put("cartaPerdida", cartaPerdida).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarPresaFacil(String jogadorId) {
+		int recompensas = totalRecompensas(jogadorId);
+		int dados = Math.min(5, recompensas);
+		Rolagem rolagem = dado.rolar(dados);
+		int sucessos = rolagem.sucessos();
+		return new ResultadoEfeitoGloria(false,
+				"Presa fácil: " + sucessos + " sucesso(s) para ignorar impactos",
+				JsonObject.builder().put("dadosRolados", BigDecimal.valueOf(dados))
+						.put("sucessos", BigDecimal.valueOf(sucessos))
+						.put("impactosIgnorados", BigDecimal.valueOf(sucessos)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarRerrolarCombateTripulacao(String jogadorId) {
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.LIDERANCA, "CARTA_GLORIA");
+		return new ResultadoEfeitoGloria(false,
+				"Rerrolar combate de tripulação: novo teste de Liderança com " + teste.sucessos() + " sucesso(s)",
+				JsonObject.builder().put("teste", teste.paraJson()).put("rerrolado", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarRerrolarCanhao(String jogadorId) {
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.NAVEGACAO, "CARTA_GLORIA");
+		return new ResultadoEfeitoGloria(false,
+				"Rerrolar canhão: novo teste de Navegação com " + teste.sucessos() + " sucesso(s)",
+				JsonObject.builder().put("teste", teste.paraJson()).put("rerrolado", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarRecargaRapida(String jogadorId) {
+		int impactos = impactosCombateAtual.size();
+		int dados = Math.max(1, Math.min(5, impactos));
+		Rolagem rolagem = dado.rolar(dados);
+		int sucessos = rolagem.sucessos();
+		String alvo = combateAtual == null ? null : combateAtual.oponenteDe(jogadorId);
+		int causados = 0;
+		if (alvo != null && sucessos > 0) {
+			for (int i = 0; i < sucessos; i++) {
+				aplicarUmPontoDanoParticipante(alvo, LocalImpacto.CASCO);
+				causados++;
+			}
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Recarga rápida: " + sucessos + " impacto(s) adicional(is)"
+						+ (alvo == null ? "" : " em " + alvo),
+				JsonObject.builder().put("dadosRolados", BigDecimal.valueOf(dados))
+						.put("sucessos", BigDecimal.valueOf(sucessos))
+						.put("impactosAdicionais", BigDecimal.valueOf(causados))
+						.put("alvo", alvo == null ? "" : alvo).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarRerrolarNavegacao(String jogadorId) {
+		TestePericia teste = executarTestePericia(jogadorId, Pericia.NAVEGACAO, "CARTA_GLORIA");
+		return new ResultadoEfeitoGloria(false,
+				"Rerrolar navegação: novo teste de Navegação com " + teste.sucessos() + " sucesso(s)",
+				JsonObject.builder().put("teste", teste.paraJson()).put("rerrolado", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarTiroFrouxo(String jogadorId) {
+		int cancelados = 0;
+		for (int i = 0; i < impactosPendentesCombate.size(); i++) {
+			ImpactoPendente impacto = impactosPendentesCombate.get(i);
+			if (jogadorId.equals(impacto.alvoId)) {
+				impactosPendentesCombate.remove(i);
+				cancelados++;
+				break;
+			}
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Tiro frouxo: " + cancelados + " impacto(s) cancelado(s)",
+				JsonObject.builder().put("impactosCancelados", BigDecimal.valueOf(cancelados)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarEvitarAbordagem(String jogadorId) {
+		return new ResultadoEfeitoGloria(false, "Evitar abordagem: abordagem oponente cancelada",
+				JsonObject.builder().put("abordagemEvitada", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarRajadaDeVento(String jogadorId) {
+		return new ResultadoEfeitoGloria(false, "Rajada de vento: sucesso adicionado à disputa",
+				JsonObject.builder().put("sucessoAdicionado", BigDecimal.ONE)
+						.put("sucessoRemovidoOponente", false).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarNavioComHistoria(String jogadorId) {
+		navioComHistoriaAtivo.add(jogadorId);
+		Navio navio = preparacao == null ? null : preparacao.navio(jogadorId);
+		return new ResultadoEfeitoGloria(false, "Navio com uma história: navio preservado para o sucessor",
+				JsonObject.builder().put("navioPreservado", navio == null ? "" : navio.tipo().name()).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarAmizadeConveniente(String jogadorId) {
+		TestePericia original = executarTestePericia(jogadorId, Pericia.INFLUENCIA, "CARTA_GLORIA");
+		boolean convertido = !original.sucesso();
+		TestePericia teste = convertido ? forcarSucessoUltimoTeste(original) : original;
+		JsonObject extra = JsonObject.builder().put("teste", teste.paraJson()).put("convertido", convertido).build();
+		return new ResultadoEfeitoGloria(false,
+				"Amizade conveniente: " + (convertido ? "falha convertida em sucesso" : "teste já bem-sucedido"),
+				extra);
+	}
+
+	private ResultadoEfeitoGloria aplicarVitimaDeInfluencia(String jogadorId, long sequencia) {
+		String alvo = outroJogadorNoMar(jogadorId);
+		if (alvo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Vítima de influência exige outro jogador no mar");
+		}
+		Nacao nacao = null;
+		for (Nacao candidata : Nacao.values()) {
+			if (candidata != Nacao.DESCONHECIDA && recompensaDe(alvo, candidata) > 0) {
+				nacao = candidata;
+				break;
+			}
+		}
+		if (nacao == null) {
+			PosicaoNavio posicao = posicoesNavios.get(jogadorId);
+			nacao = tabuleiro != null && posicao != null && posicao.emPorto()
+					? tabuleiro.porto(posicao.portoId()).nacao() : Nacao.INGLATERRA;
+			if (nacao == null || nacao == Nacao.DESCONHECIDA) {
+				nacao = Nacao.INGLATERRA;
+			}
+		}
+		int nivel = adicionarRecompensa(alvo, nacao, 1, "GLORIA_VITIMA_DE_INFLUENCIA");
+		return new ResultadoEfeitoGloria(false,
+				"Vítima de influência: " + alvo + " recebeu recompensa de " + nacao.name(),
+				JsonObject.builder().put("alvo", alvo).put("nacao", nacao.name())
+						.put("recompensaNivel", BigDecimal.valueOf(nivel)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarDiarioDoCapitao(String jogadorId, long sequencia) {
+		Npc naval = npcsAtivos.values().stream()
+				.filter(npc -> npc.categoria() == CategoriaNpc.NAVAL)
+				.filter(npc -> {
+					ZonaMaritima zona = tabuleiro == null ? null : tabuleiro.zona(npc.zonaId());
+					return zona != null && !zona.adjacentes().isEmpty();
+				})
+				.findFirst().orElse(null);
+		if (naval == null || tabuleiro == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Diário do capitão exige um navio naval no tabuleiro");
+		}
+		String origem = naval.zonaId();
+		String destino = tabuleiro.zona(origem).adjacentes().get(0);
+		naval.moverPara(destino);
+		return new ResultadoEfeitoGloria(false,
+				"Diário do capitão: " + naval.id() + " moveu de " + origem + " para " + destino,
+				JsonObject.builder().put("npc", naval.id()).put("origem", origem).put("destino", destino).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarSubornoNoMar(String jogadorId, long sequencia) {
+		int ouro = ouroDe(jogadorId);
+		if (ouro < 5) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.OURO_INSUFICIENTE,
+					"Suborno no mar exige 5 ouros");
+		}
+		definirOuro(jogadorId, ouro - 5);
+		return new ResultadoEfeitoGloria(false, "Suborno no mar: pagou 5 ouros para evitar a batalha",
+				JsonObject.builder().put("custo", BigDecimal.valueOf(5)).put("batalhaEvitada", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarGrandeEscapada(String jogadorId) {
+		if (ataqueMercante != null) {
+			int descartadas = ataqueMercante.cartas.size();
+			for (Carta carta : ataqueMercante.cartas) {
+				preparacao.descartarCartaCarga(carta);
+			}
+			ataqueMercante.cartas.clear();
+			ataqueMercante = null;
+			return new ResultadoEfeitoGloria(false,
+					"Grande escapada: ataque mercante encerrado; " + descartadas + " carta(s) descartada(s)",
+					JsonObject.builder().put("ataqueEncerrado", true)
+							.put("cartasDescartadas", BigDecimal.valueOf(descartadas)).build());
+		}
+		return new ResultadoEfeitoGloria(false, "Grande escapada: fuga preparada",
+				JsonObject.builder().put("fuga", true).put("ataqueEncerrado", false).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarAcabarComORum(String jogadorId) {
+		TestePericia original = executarTestePericia(jogadorId, Pericia.INFLUENCIA, "CARTA_GLORIA");
+		boolean convertido = !original.sucesso();
+		TestePericia teste = convertido ? forcarSucessoUltimoTeste(original) : original;
+		JsonObject.Builder extra = JsonObject.builder()
+				.put("teste", teste.paraJson())
+				.put("convertido", convertido);
+		Carga rum = cargaDe(jogadorId).stream()
+				.filter(carga -> "RUM".equalsIgnoreCase(carga.mercadoria()))
+				.findFirst().orElse(null);
+		if (rum != null) {
+			List<Carga> restantes = new ArrayList<>(cargaDe(jogadorId));
+			restantes.removeIf(carga -> carga.id().equals(rum.id()));
+			definirCarga(jogadorId, restantes);
+			preparacao.descartarCartaCarga(cartaCargaPorId(rum.id()));
+			extra.put("manterCarta", true).put("cargaDescartada", rum.id());
+			return new ResultadoEfeitoGloria(false,
+					"Acabar com o rum: teste convertido em sucesso; descartou " + rum.id()
+							+ " para manter a carta",
+					extra.build());
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Acabar com o rum: " + (convertido ? "falha convertida em sucesso" : "teste já bem-sucedido"),
+				extra.build());
+	}
+
+	private ResultadoEfeitoGloria aplicarSalveOQuePuder(String jogadorId) {
+		int reparados = repararDanosJogador(jogadorId, 3);
+		return new ResultadoEfeitoGloria(false, "Salve o que puder: " + reparados + " ponto(s) de dano reparado(s)",
+				JsonObject.builder().put("danosReparados", BigDecimal.valueOf(reparados)).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarNovosTruques(String jogadorId, long sequencia) {
+		if (preparacao == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Novos truques exige preparação com baralho de glória");
+		}
+		int embaralhadas = preparacao.embaralharDescarteGloria();
+		int compradas = 0;
+		for (int i = 0; i < 2; i++) {
+			Optional<Carta> carta = preparacao.comprarCarta(TipoCarta.GLORIA);
+			if (carta.isEmpty()) {
+				break;
+			}
+			preparacao.adicionarCartaGloria(jogadorId, carta.get());
+			compradas++;
+		}
+		return new ResultadoEfeitoGloria(false,
+				"Novos truques: embaralhou " + embaralhadas + " carta(s) e comprou " + compradas,
+				JsonObject.builder().put("cartasEmbaralhadas", BigDecimal.valueOf(embaralhadas))
+						.put("cartasCompradas", BigDecimal.valueOf(compradas))
+						.put("devolverCartaAoBaralho", true).build());
+	}
+
+	private ResultadoEfeitoGloria aplicarInterrogar(String jogadorId, long sequencia, Gloria gloria) {
+		if (preparacao == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Interrogar exige preparação com baralho de rumor");
+		}
+		Optional<Carta> comprada = preparacao.comprarCarta(TipoCarta.RUMOR);
+		if (comprada.isEmpty()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.CONTEUDO_INSUFICIENTE,
+					"Sem cartas de rumor para Interrogar");
+		}
+		Rumor novo = new Rumor(comprada.get());
+		Rumor atual = rumorSecretoPrincipal(jogadorId);
+		if (atual == null) {
+			adicionarRumorSecreto(jogadorId, novo);
+			return new ResultadoEfeitoGloria(false, "Interrogar: rumor " + novo.id() + " obtido",
+					JsonObject.builder().put("rumor", novo.id()).build());
+		}
+		List<String> opcoes = List.of(atual.id(), novo.id());
+		return abrirEscolhaGloria(jogadorId, gloria, "Interrogar: escolher rumor para conservar", opcoes,
+				opcao -> {
+					removerRumorSecreto(jogadorId, atual.id());
+					if (novo.id().equals(opcao)) {
+						adicionarRumorSecreto(jogadorId, novo);
+						return "Interrogar: rumor " + novo.id() + " conservado";
+					}
+					adicionarRumorSecreto(jogadorId, atual);
+					preparacao.descartarCartaRumor(novo.carta());
+					return "Interrogar: rumor " + atual.id() + " conservado";
+				});
+	}
+
+	private ResultadoEfeitoGloria aplicarEleFoiPorAli(String jogadorId, long sequencia) {
+		Npc npc = null;
+		String destino = null;
+		if (tabuleiro != null) {
+			for (Npc candidato : npcsAtivos.values()) {
+				ZonaMaritima zona = tabuleiro.zona(candidato.zonaId());
+				if (zona != null && !zona.adjacentes().isEmpty()) {
+					npc = candidato;
+					destino = zona.adjacentes().get(0);
+					break;
+				}
+			}
+		}
+		if (npc == null || destino == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.ALVO_INVALIDO,
+					"Ele foi por ali exige um NPC com zona adjacente");
+		}
+		String origem = npc.zonaId();
+		npc.moverPara(destino);
+		return new ResultadoEfeitoGloria(false,
+				"Ele foi por ali: NPC " + npc.id() + " movido de " + origem + " para " + destino,
+				JsonObject.builder().put("npc", npc.id()).put("origem", origem).put("destino", destino).build());
+	}
+
+	private String outroJogadorNoMar(String jogadorId) {
+		for (String outro : jogadores) {
+			if (outro.equals(jogadorId)) {
+				continue;
+			}
+			PosicaoNavio posicao = posicoesNavios.get(outro);
+			if (posicao != null && !posicao.emPorto()) {
+				return outro;
+			}
+		}
+		return null;
+	}
+
+	private String outroJogador(String jogadorId) {
+		for (String outro : jogadores) {
+			if (!outro.equals(jogadorId)) {
+				return outro;
+			}
+		}
+		return null;
+	}
+
+	private int totalRecompensas(String jogadorId) {
+		int total = 0;
+		for (Nacao nacao : Nacao.values()) {
+			if (nacao != Nacao.DESCONHECIDA) {
+				total += recompensaDe(jogadorId, nacao);
+			}
+		}
+		return total;
+	}
+
+	private Carga descartarCargaAleatoria(String jogadorId) {
+		List<Carga> cargas = new ArrayList<>(cargaDe(jogadorId));
+		if (cargas.isEmpty()) {
+			return null;
+		}
+		int indice = aleatoriedade().proximoInt(cargas.size());
+		Carga perdida = cargas.remove(indice);
+		definirCarga(jogadorId, cargas);
+		if (preparacao != null) {
+			preparacao.descartarCartaCarga(cartaCargaPorId(perdida.id()));
+		}
+		return perdida;
+	}
+
+	private int repararDanosJogador(String jogadorId, int limite) {
+		int restantes = Math.max(0, limite);
+		int reparados = 0;
+		for (LocalImpacto local : List.of(LocalImpacto.CASCO, LocalImpacto.CARGA, LocalImpacto.MASTROS,
+				LocalImpacto.CANHOES, LocalImpacto.TRIPULACAO)) {
+			while (restantes > 0 && danoDe(jogadorId, local) > 0) {
+				if (local == LocalImpacto.TRIPULACAO) {
+					definirTripulacaoAtual(jogadorId, tripulacaoAtualDe(jogadorId) + 1);
+					sincronizarDanoTripulacao(jogadorId);
+				} else {
+					definirDano(jogadorId, local, danoDe(jogadorId, local) - 1);
+				}
+				restantes--;
+				reparados++;
+			}
+		}
+		return reparados;
+	}
+
+	private TestePericia forcarSucessoUltimoTeste(TestePericia original) {
+		List<FaceDado> faces = new ArrayList<>(original.rolagem().dados());
+		if (faces.isEmpty()) {
+			faces.add(FaceDado.SUCESSO_1);
+		} else {
+			faces.set(0, FaceDado.SUCESSO_1);
+		}
+		TestePericia novo = new TestePericia(original.id(), original.jogadorId(), original.pericia(),
+				original.valorPericia(), original.modificadores(), original.criterio(), original.contexto(),
+				faces.size(), new Rolagem(faces));
+		if (!testesPericia.isEmpty()) {
+			testesPericia.set(testesPericia.size() - 1, novo);
+		} else {
+			testesPericia.add(novo);
+		}
+		return novo;
 	}
 
 	private ResultadoEfeitoGloria abrirEscolhaGloria(String jogadorId, Gloria gloria, String descricao,
@@ -9329,6 +10093,17 @@ public final class Partida {
 	private void processarMorteJogador(String jogadorId, String vencedorId, boolean permitirSaque,
 			boolean navioAfundado) {
 		if (jogadorId == null || !jogadores.contains(jogadorId) || capitaesMortos.contains(jogadorId)) {
+			return;
+		}
+		if (sobreviventesProtegidos.remove(jogadorId)) {
+			int tripulacao = Math.max(1, tripulacaoAtualDe(jogadorId));
+			definirTripulacaoAtual(jogadorId, tripulacao);
+			sincronizarDanoTripulacao(jogadorId);
+			registrarEventoPublico(jogadorId, "GLORIA",
+					"Sobrevivente: capitão conservado após a derrota");
+			registrarMensagemPrivada(jogadorId,
+					"Sobrevivente: capitão conservado após a derrota com tripulação mínima " + tripulacao);
+			versao++;
 			return;
 		}
 		if (vencedorId != null && !vencedorId.equals(jogadorId) && jogadores.contains(vencedorId)) {

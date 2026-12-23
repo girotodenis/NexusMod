@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
@@ -57,6 +58,22 @@ class TabuleiroPanelTest {
 		assertFalse(panel.isAnimando());
 		panel.liberarRecursos();
 		assertFalse(panel.isAnimando());
+	}
+
+	@Test
+	void fundoDoNavioUsaCorDoJogadorComTransparencia() {
+		for (boolean proprio : new boolean[] { false, true }) {
+			BufferedImage imagem = new BufferedImage(240, 240, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = imagem.createGraphics();
+			try {
+				TabuleiroPanel.desenharNavioToken(g, 120, 120, 40, new Color(0xE27D7D), proprio, false, null, true);
+			} finally {
+				g.dispose();
+			}
+			Color fundo = new Color(imagem.getRGB(164, 120), true);
+			assertTrue(fundo.getAlpha() > 0 && fundo.getAlpha() < 255, "fundo do navio deve ser translúcido");
+			assertTrue(fundo.getRed() > fundo.getBlue(), "fundo do navio deve usar a cor avermelhada do jogador");
+		}
 	}
 
 	@Test

@@ -66,9 +66,9 @@ class CatalogoSessao04Test {
 		assertFalse(gloria.efeitoConfirmado());
 		assertTrue(gloria.podeSerUsadaEm(ContextoUso.COMBATE_NAVAL));
 
-		Carta semJanela = carta(catalogo, TipoCarta.GLORIA, "CARTA-GLORIA-01");
-		assertFalse(new Gloria(semJanela).podeSerUsadaEm(ContextoUso.FORA_COMBATE),
-				"carta reativa sem janela confirmada não pode ser usada por suposição");
+		assertTrue(new Gloria(aprendiz).podeSerUsadaEm(ContextoUso.FORA_COMBATE),
+				"janela provisória transcrita permite o uso da carta reativa");
+		assertTrue(new Gloria(aprendiz).efeitoProvisorioAplicavel());
 	}
 
 	@Test
