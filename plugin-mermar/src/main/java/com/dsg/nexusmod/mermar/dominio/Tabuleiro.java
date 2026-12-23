@@ -168,8 +168,7 @@ public final class Tabuleiro {
 		List<Ficha> recompensasFichas = preparacao.catalogo().fichas(TipoFicha.RECOMPENSA);
 		this.fichasRecompensa = List.copyOf(recompensasFichas);
 		this.trilhaRecompensasPlaceholder = recompensasFichas.isEmpty()
-				|| recompensasFichas.stream().anyMatch(ficha -> ficha.placeholder() || ficha.valor() == null
-						|| ficha.posicao().isEmpty());
+				|| recompensasFichas.stream().anyMatch(ficha -> !FichaRecompensa.dadosMinimos(ficha));
 
 		Map<String, Integer> gloria = new LinkedHashMap<>();
 		Map<String, Map<Nacao, Integer>> recompensas = new LinkedHashMap<>();
@@ -455,6 +454,7 @@ public final class Tabuleiro {
 		if (trilhaRecompensasPlaceholder) {
 			builder.put("aviso", "Mecânica de recompensa implementada; fichas oficiais de valores/posições "
 					+ "pendentes de confirmação (seção 19)");
+			builder.put("motivoPlaceholder", motivoRecompensasPendentes());
 			return builder.build();
 		}
 		List<JsonValue> fichasJson = new ArrayList<>(fichasRecompensa.size());
@@ -463,14 +463,9 @@ public final class Tabuleiro {
 					.put("id", ficha.id())
 					.put("descricao", ficha.descricao())
 					.put("placeholder", ficha.placeholder());
-			Nacao nacao = ficha.nacionalidade();
-			String metaNacao = ficha.metadado("nacao");
-			if (metaNacao != null && !metaNacao.isBlank()) {
-				nacao = Nacao.valueOf(metaNacao.trim().toUpperCase(java.util.Locale.ROOT));
-			}
-			if (nacao != Nacao.DESCONHECIDA) {
-				fichaJson.put("nacionalidade", nacao.name());
-			}
+			FichaRecompensa.nacao(ficha)
+					.filter(nacao -> nacao != Nacao.DESCONHECIDA)
+					.ifPresent(nacao -> fichaJson.put("nacionalidade", nacao.name()));
 			if (!ficha.posicao().isEmpty()) {
 				fichaJson.put("posicao", ficha.posicao());
 			}
@@ -481,6 +476,20 @@ public final class Tabuleiro {
 		}
 		builder.put("fichas", JsonArray.of(fichasJson.toArray(JsonValue[]::new)));
 		return builder.build();
+	}
+
+	private String motivoRecompensasPendentes() {
+		if (fichasRecompensa.isEmpty()) {
+			return "nenhuma ficha de recompensa no catálogo";
+		}
+		List<String> pendentes = new ArrayList<>();
+		for (Ficha ficha : fichasRecompensa) {
+			List<String> faltantes = FichaRecompensa.dadosFaltantes(ficha);
+			if (!faltantes.isEmpty()) {
+				pendentes.add(ficha.id() + " (" + String.join(", ", faltantes) + ")");
+			}
+		}
+		return "fichas sem dados mínimos: " + String.join("; ", pendentes);
 	}
 
 	/**

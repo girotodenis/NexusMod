@@ -341,6 +341,74 @@ class CatalogoSessao05Test {
 	}
 
 	@Test
+	void fichasDeRecompensaSeguemVintePlaceholdersComDadosMinimos() {
+		Catalogo catalogo = Catalogo.carregar();
+		List<Ficha> recompensas = catalogo.fichas(TipoFicha.RECOMPENSA);
+
+		assertEquals(20, recompensas.size());
+		Map<String, Integer> porNacao = new LinkedHashMap<>();
+		Map<String, Integer> porPosicao = new LinkedHashMap<>();
+		for (int i = 0; i < recompensas.size(); i++) {
+			Ficha ficha = recompensas.get(i);
+			assertEquals("FICHA-RECOMPENSA-" + String.format("%02d", i + 1), ficha.id(),
+					"ids estáveis das 20 fichas");
+			assertTrue(ficha.placeholder(), "CM-13 sem conferência oficial: " + ficha.id());
+			assertTrue(FichaRecompensa.dadosMinimos(ficha), "dados mínimos provisórios: " + ficha.id());
+			assertTrue(FichaRecompensa.possuiPendencia(ficha, "trilhas"),
+					"pendência de trilha preservada: " + ficha.id());
+			assertTrue(FichaRecompensa.possuiPendencia(ficha, "valores"),
+					"pendência de valores preservada: " + ficha.id());
+			assertEquals(Integer.valueOf(5), ficha.valor());
+			porNacao.merge(FichaRecompensa.nacao(ficha).orElseThrow().name(), 1, Integer::sum);
+			porPosicao.merge(ficha.posicao(), 1, Integer::sum);
+		}
+		assertEquals(Map.of("ESPANHA", 5, "INGLATERRA", 5, "FRANCA", 5, "HOLANDA", 5), porNacao,
+				"cinco fichas por nação");
+		for (int nivel = 1; nivel <= 5; nivel++) {
+			assertEquals(4, porPosicao.get("TRILHA-" + nivel), "uma ficha por nação na posição TRILHA-" + nivel);
+		}
+		assertTrue(catalogo.contemPlaceholders());
+	}
+
+	@Test
+	void recusaFichaDeRecompensaComNacaoInvalidaOuDivergente() {
+		String invalida = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-recompensa-invalida">
+					<familia tipo="RECOMPENSA" quantidade-oficial="1" data-placeholder="true">
+						<item id="FICHA-RECOMPENSA-X" data-placeholder="true">
+							<descricao>Ficha com nação inválida</descricao>
+							<posicao>TRILHA-1</posicao>
+							<valor>5</valor>
+							<meta nome="nacao" valor="ATLANTIDA" />
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erroNacao = assertThrows(IllegalStateException.class,
+				() -> catalogoComFichas(invalida));
+		assertTrue(erroNacao.getMessage().contains("Nacionalidade inválida na ficha de recompensa"));
+
+		String divergente = """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<catalogo data-placeholder="true" fonte="fixture-recompensa-divergente">
+					<familia tipo="RECOMPENSA" quantidade-oficial="1" data-placeholder="true">
+						<item id="FICHA-RECOMPENSA-Y" data-placeholder="true">
+							<descricao>Ficha com nações divergentes</descricao>
+							<nacionalidade>ESPANHA</nacionalidade>
+							<posicao>TRILHA-1</posicao>
+							<valor>5</valor>
+							<meta nome="nacao" valor="INGLATERRA" />
+						</item>
+					</familia>
+				</catalogo>
+				""";
+		IllegalStateException erroDivergente = assertThrows(IllegalStateException.class,
+				() -> catalogoComFichas(divergente));
+		assertTrue(erroDivergente.getMessage().contains("declara nacionalidades divergentes"));
+	}
+
+	@Test
 	void recusaFichaDeMercadorComRevelacaoInvalidaOuConflitante() {
 		String revelacaoInvalida = """
 				<?xml version="1.0" encoding="UTF-8"?>

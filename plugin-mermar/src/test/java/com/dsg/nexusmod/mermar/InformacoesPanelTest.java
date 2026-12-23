@@ -84,6 +84,8 @@ class InformacoesPanelTest {
 		assertTrue(mesa.contains("Missões expostas:"));
 		assertTrue(mesa.contains("Glória pública:"));
 		assertTrue(mesa.contains("Recompensas:"));
+		assertTrue(mesa.contains("trilha: 20 fichas estruturadas"));
+		assertFalse(mesa.contains("trilha pendente"));
 		assertTrue(mesa.contains("Mercadores: 17"));
 		assertTrue(mesa.contains("Navios públicos:"));
 
@@ -104,6 +106,26 @@ class InformacoesPanelTest {
 
 		painelJ1.limpar();
 		assertTrue(painelJ1.textoIndicadores().contains("Sem partida iniciada"));
+	}
+
+	@Test
+	void trilhaDeRecompensasPendenteExibeMotivoNaMesa() {
+		JsonObject publicaPendente = JsonObject.builder()
+				.put("tabuleiro", JsonObject.builder()
+						.put("trilhaRecompensas", JsonObject.builder()
+								.put("placeholder", true)
+								.put("aviso", "Mecânica de recompensa implementada; fichas oficiais pendentes (seção 19)")
+								.put("motivoPlaceholder",
+										"fichas sem dados mínimos: FICHA-RECOMPENSA-01 (nacionalidade, posicao, valor)")
+								.build())
+						.build())
+				.build();
+		InformacoesPanel painel = new InformacoesPanel();
+		painel.atualizar(publicaPendente, JsonObject.empty(), null);
+		String mesa = painel.textoMesa();
+		assertTrue(mesa.contains("trilha pendente:"));
+		assertTrue(mesa.contains("FICHA-RECOMPENSA-01"));
+		assertFalse(mesa.contains("trilha: 20 fichas estruturadas"));
 	}
 
 	@Test

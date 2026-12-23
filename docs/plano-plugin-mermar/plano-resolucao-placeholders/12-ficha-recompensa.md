@@ -1,5 +1,12 @@
 # 12 — Ficha de recompensa
 
+> **Status:** base provisória implementada. As 20 fichas de `fichas.xml`
+> continuam `data-placeholder="true"`, com estrutura provisória derivada das
+> regras (4 nações × 5 posições `TRILHA-1..5`, valor 5 ouros por nível) e
+> `confirmacao-pendente="trilhas,valores,posicoes,fonte"`; a trilha é liberada
+> por dados mínimos (`nacionalidade`, `posicao`, `valor`) e mantém o selo
+> provisório nos cartões.
+
 ## Objetivo
 
 Transcrever as 20 fichas da trilha de recompensa e substituir o aviso de
@@ -102,3 +109,27 @@ Após concluir a implementação:
 4. Com os testes passando, fazer o commit local:
    `git add <arquivos da família>` e
    `git commit -m "feat(plugin-mermar): estruturar fichas de recompensa provisórias"`.
+
+> **Registro da execução:** `fichas.xml` passou a ter as 20 fichas
+> `FICHA-RECOMPENSA-01..20`, ainda `data-placeholder="true"`, com descrição
+> provisória, `<nacionalidade>`, `<posicao>TRILHA-1..5</posicao>`,
+> `<valor>5</valor>` e
+> `<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte"/>`;
+> a estrutura assume 5 posições por nação (regra 11.1) e 5 ouros por nível
+> (regra 11.3), sem afirmar conferência oficial. O helper `FichaRecompensa`
+> centraliza nacionalidade (lida de `<nacionalidade>` ou metadado `nacao`),
+> dados mínimos e pendências; o `Catalogo` recusa `nacao` inválida ou divergente.
+> `Tabuleiro.trilhaRecompensasPlaceholder` passou a depender apenas dos dados
+> mínimos por ficha, expondo `motivoPlaceholder` (fichas/campos faltantes)
+> quando pendente e `fichas` com nacionalidade/posição/valor quando completa,
+> mantendo `placeholder=true` em cada cartão. `InformacoesPanel` mostra a trilha
+> estruturada ou o motivo de pendência. `RecompensaPremioTest`,
+> `EventoNpcTest`, `MovimentoTest` e a mecânica de níveis 0..5 permanecem
+> inalterados. Testes da família (`RecompensaPremioTest`,
+> `CatalogoSessao05Test`, `TabuleiroTest`, `MovimentoTest`, `EventoNpcTest`)
+> rodaram 68 testes com apenas a falha pré-existente de coordenadas do mapa em
+> `TabuleiroTest`; a suíte do plugin rodou 471 testes com as 2 falhas
+> pré-existentes de coordenadas (`CatalogoMetadadosTest`/`TabuleiroTest`). Fica
+> registrada como pendência a conferência oficial de nacionalidade, posições e
+> valores individuais das 20 fichas (CM-13) e a relação com fichas de bônus de
+> prêmio.

@@ -413,10 +413,20 @@ final class InformacoesPanel extends JPanel {
 		}
 		texto.append("Glória pública: ").append(mapaValores(gloria));
 
-		JsonObject recompensas = mesa.getObject("trilhaRecompensas")
-				.flatMap(trilha -> trilha.getObject("porJogador"))
-				.orElse(JsonObject.empty());
+		JsonObject trilhaRecompensas = mesa.getObject("trilhaRecompensas").orElse(JsonObject.empty());
+		JsonObject recompensas = trilhaRecompensas.getObject("porJogador").orElse(JsonObject.empty());
 		texto.append("\nRecompensas: ").append(mapaValores(recompensas));
+		if (!trilhaRecompensas.isEmpty()) {
+			if (trilhaRecompensas.getBoolean("placeholder").orElse(false)) {
+				String motivo = trilhaRecompensas.getString("motivoPlaceholder")
+						.or(() -> trilhaRecompensas.getString("aviso"))
+						.orElse("fichas provisórias sem dados mínimos");
+				texto.append(" | trilha pendente: ").append(motivo);
+			} else {
+				int fichasRecompensa = trilhaRecompensas.getArray("fichas").map(JsonArray::size).orElse(0);
+				texto.append(" | trilha: ").append(fichasRecompensa).append(" fichas estruturadas");
+			}
+		}
 
 		int mercadores = mesa.getArray("trilhaMercadores").map(JsonArray::size).orElse(0);
 		int fichasNaTrilha = numeroInteiro(mesa, "fichasNaTrilhaMercadores");

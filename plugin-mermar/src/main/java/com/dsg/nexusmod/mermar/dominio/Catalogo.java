@@ -776,6 +776,9 @@ public final class Catalogo {
 			if (tipo == TipoFicha.MERCADOR) {
 				validarMercadores(itens);
 			}
+			if (tipo == TipoFicha.RECOMPENSA) {
+				validarRecompensas(itens);
+			}
 			todas.addAll(itens);
 		}
 		return todas;
@@ -818,6 +821,31 @@ public final class Catalogo {
 			if (revelacao != null && ficha.nacionalidadeConhecida()) {
 				throw new IllegalStateException("Ficha de mercador " + ficha.id()
 						+ " declara nacionalidade e revelação pela zona ao mesmo tempo");
+			}
+		}
+	}
+
+	/**
+	 * Fichas de RECOMPENSA aceitam nacionalidade em {@code <nacionalidade>} ou no
+	 * metadado {@code nacao}; quando os dois existem devem coincidir. Fichas sem
+	 * dados mínimos continuam placeholder e mantêm a trilha pendente.
+	 */
+	private static void validarRecompensas(List<Ficha> recompensas) {
+		for (Ficha ficha : recompensas) {
+			String textoNacao = ficha.metadado(FichaRecompensa.META_NACAO);
+			if (textoNacao == null || textoNacao.isBlank()) {
+				continue;
+			}
+			Nacao nacaoMeta;
+			try {
+				nacaoMeta = Nacao.valueOf(textoNacao.trim().toUpperCase(Locale.ROOT));
+			} catch (IllegalArgumentException e) {
+				throw new IllegalStateException("Nacionalidade inválida na ficha de recompensa "
+						+ ficha.id() + ": " + textoNacao, e);
+			}
+			if (ficha.nacionalidadeConhecida() && ficha.nacionalidade() != nacaoMeta) {
+				throw new IllegalStateException("Ficha de recompensa " + ficha.id()
+						+ " declara nacionalidades divergentes: " + ficha.nacionalidade() + " e " + nacaoMeta);
 			}
 		}
 	}

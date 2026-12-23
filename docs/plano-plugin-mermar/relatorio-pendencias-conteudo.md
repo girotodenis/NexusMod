@@ -43,7 +43,7 @@ em log (`WARN`). O plugin carrega o catálogo ao iniciar e expõe
 | Armas especiais | 12 | 12 (`CARTA-ARMA_ESPECIAL-01..12`, placeholder) | 4 cópias provisórias de cada tipo de §13.3 (Ganchos, Tiros de corrente, Tiros de estilhaços) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso em combate provisórios; distribuição individual, confirmação e direitos pendentes. |
 | Fichas de demanda | 24 | 24 (`FICHA-DEMANDA-01..24`, placeholder) | Classificação provisória por mercadoria validada contra o catálogo de cargas (3 cópias de cada uma das 8 mercadorias, alinhada aos tokens de `carga.jpeg`); distribuição 16+8, venda/reposição e Praga exercitados sem depender de `placeholder=false`; direitos e conferência oficial pendentes. |
 | Fichas de mercador | 17 | 17 (`FICHA-MERCADOR-01..17`, placeholder) | 17 fichas estruturadas com `nacionalidade-revelacao=zona` e `confirmacao-pendente`, sem nacionalidade impressa/ícones inventados; encontro/ataque provisórios usam a nacionalidade da zona (zona sem nacionalidade mantém bloqueio); conferência oficial e direitos pendentes. |
-| Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-PLACEHOLDER-01..20`) | Trilhas e valores não conferidos. |
+| Fichas de recompensa | 20 | 20 (`FICHA-RECOMPENSA-01..20`, placeholder) | 20 fichas estruturadas provisoriamente com `<nacionalidade>`, `<posicao>TRILHA-1..5</posicao>`, `<valor>5</valor>` e `confirmacao-pendente` (5 posições por nação); a trilha é liberada por dados mínimos e mantém o selo provisório; conferência oficial e direitos pendentes. |
 
 Total: 343 itens oficiais, todos em placeholder nesta fase. `TipoFicha`
 mantém `MODIFICACAO` e `ARMA_ESPECIAL` para as fichas de porto das fases
@@ -152,10 +152,12 @@ duplicar a família.
   revelação explícita no servidor (`revelarDemanda`/`revelarModificacao`); os
   identificadores e textos ocultos não entram na visão pública.
 - A trilha de glória usa os valores públicos já existentes e a meta padrão 10
-  das regras. A trilha de recompensas permanece marcada como placeholder
-  (`trilhaRecompensas.placeholder=true`) até valores/posições oficiais; as
-  trilhas de mercadores mostram as 17 fichas viradas para baixo e as reservas
-  vêm das quantidades oficiais dos catálogos.
+  das regras. A trilha de recompensas passou a usar os dados mínimos
+  provisórios das 20 fichas (`nacionalidade`, `posicao` e `valor`); sem esses
+  dados ela permanece `placeholder=true` com `motivoPlaceholder`, e as fichas
+  mantêm o selo `placeholder=true`. As trilhas de mercadores mostram as 17
+  fichas viradas para baixo e as reservas vêm das quantidades oficiais dos
+  catálogos.
 - As posições públicas distinguem **porto** (`local=PORTO`, com porto e zona) e
   **mar** (`local=MAR`). Após a atualização de protótipo, os capitães
   placeholder usam portos provisórios `P01..P16` do mapa placeholder, então a
@@ -449,9 +451,10 @@ duplicar a família.
   guerra usa uma regra provisória: exclui nações em guerra com a
   nacionalidade do vencedor (`definirGuerra`/`encerrarGuerra`); a seção 19
   ainda exige confirmação das restrições oficiais da nação pagadora e da
-  guerra em vigor. A trilha pública segue marcada como `placeholder=true`
-  porque os valores/posições das 20 fichas oficiais de recompensa continuam
-  pendentes.
+  guerra em vigor. A trilha pública usa os dados mínimos provisórios das 20
+  fichas de recompensa (`placeholder=false` na trilha, fichas ainda
+  `placeholder=true`); sem dados mínimos ela volta a `placeholder=true` com o
+  motivo da pendência.
 - **Portos:** a proibição por recompensa continua usando a nacionalidade do
   porto com exceção do porto de origem e de `excecaoPortoProibido`. Port Royal
   passou a ser reconhecido como exceção pelo id/nome (`port royal`); a regra
@@ -769,7 +772,7 @@ placeholders e bloqueios explícitos foram preservados.
 | CM-10 | Armas especiais (12) | `divergente` | 12 cartas transcritas provisoriamente (4 cópias hipotéticas de cada tipo de §13.3) com `arma-tipo`/`efeito`, parâmetros e pendências; compra/venda e uso provisórios em combate aplicados. | Distribuição 4/4/4, detalhes individuais e direitos não confirmados. |
 | CM-11 | Fichas de demanda (24) | `parcial` | 24 fichas com mercadoria provisória validada contra o catálogo de cargas (3 × 8 mercadorias), distribuição 16+8 e demandas sempre públicas no `plugin-mermar`; venda em demanda, reposição e Praga cobertas com tokens placeholder. | Valores, posições/distribuição oficiais, reembaralhamento do descarte em DR-04 e direitos. |
 | CM-12 | Fichas de mercador (17) | `parcial` | 17 fichas placeholder com `<meta nome="nacionalidade-revelacao" valor="zona"/>` e `confirmacao-pendente`; encontro/ataque provisório usa a nacionalidade da zona do encontro (zona sem nacionalidade bloqueada) e a ficha revelada vai à trilha. | Nacionalidade impressa, efeitos/valores, distribuição e ícones não conferidos; direitos. |
-| CM-13 | Fichas de recompensa (20) | `ausente` | Somente a quantidade oficial (20) está registrada; trilha em placeholder. | Trilhas, valores e posições não conferidos; direitos. |
+| CM-13 | Fichas de recompensa (20) | `parcial` | 20 fichas placeholder com `<nacionalidade>`, `<posicao>TRILHA-1..5</posicao>`, `<valor>5</valor>` e `confirmacao-pendente` (5 posições por nação); a trilha é liberada por dados mínimos e mantém o selo provisório. | Nacionalidade, posições e valores individuais oficiais não conferidos; direitos. |
 
 ### DR-01..DR-08 — decisões formalmente bloqueadas
 
@@ -837,7 +840,7 @@ Verificação de **21/12/2026**:
 | CM-10 Armas especiais | Nenhum; 12 placeholders | Não registrada | Bloqueado |
 | CM-11 Fichas de demanda | `<mercadoria>` provisória nas 24 fichas | Não registrada | Bloqueado (conferência/direitos) |
 | CM-12 Fichas de mercador | `<meta nome="nacionalidade-revelacao" valor="zona"/>` e `confirmacao-pendente` nas 17 fichas | Não registrada | Bloqueado (conferência/direitos) |
-| CM-13 Fichas de recompensa | Nenhum; 20 placeholders | Não registrada | Bloqueado |
+| CM-13 Fichas de recompensa | `<nacionalidade>`, `<posicao>`, `<valor>` e `confirmacao-pendente` nas 20 fichas | Não registrada | Bloqueado (conferência/direitos) |
 
 **Conclusão parcial do CM-14:** a regra de não incorporar PDFs/reproduções no
 JAR está cumprida e verificada; a autorização de direitos continua pendente e
@@ -963,12 +966,16 @@ itens oficiais em placeholder.
 
 ### CM-13, IM-04 e IM-19 — trilhas
 
-- **CM-13 bloqueado:** as 20 fichas de recompensa seguem placeholder; trilhas,
-  valores e posições oficiais não foram inventados.
-- `trilhaRecompensas.placeholder` passou a ser derivado do catálogo (ficha
-  placeholder ou sem posição/valor). Hoje permanece `true` com o aviso; com as
-  20 fichas confirmadas fica `false` e a visão expõe `fichas`
-  (nacionalidade, posição e valor).
+- **CM-13 em base provisória:** as 20 fichas de recompensa seguem
+  `data-placeholder="true"`, com nacionalidade, posição e valor provisórios
+  derivados das regras (4 nações × 5 posições, 5 ouros por nível) e
+  `confirmacao-pendente`; a conferência oficial e os direitos continuam
+  bloqueados.
+- `trilhaRecompensas.placeholder` é derivado dos dados mínimos por ficha
+  (nacionalidade, posição e valor), não do selo do catálogo; com as 20 fichas
+  preenchidas fica `false` e a visão expõe `fichas` (nacionalidade, posição e
+  valor, cada uma com `placeholder=true`); sem dados mínimos permanece `true`
+  com `aviso` e `motivoPlaceholder` indicando as fichas/campos pendentes.
 - `trilhaMercadores` deriva `placeholder` de cada ficha (placeholder ou
   nacionalidade desconhecida); permanece `true` no catálogo atual.
 - `mercadoresNaTrilha` expõe a ficha revelada com a nacionalidade conhecida no
@@ -1250,6 +1257,27 @@ conferido; todas as cartas transcritas seguem `data-placeholder="true"`,
   `nacionalidade-revelacao=zona` e `confirmacao-pendente`; o encontro/ataque
   abre pela nacionalidade da zona e só permanece pendente quando não há dados
   mínimos ou a zona não tem nacionalidade.
+
+### CM-13 — Fichas de recompensa (20)
+
+- Nenhuma fonte oficial transcreve nacionalidade, posição ou valor individuais
+  das 20 fichas; `fichas.xml` passou a ter `FICHA-RECOMPENSA-01..20`, ainda
+  `data-placeholder="true"`, com estrutura provisória derivada das regras
+  (regra 11.1: trilha própria com máximo 5 por nação; regra 11.3: 5 ouros por
+  nível), descrição, `<nacionalidade>`, `<posicao>TRILHA-1..5</posicao>`,
+  `<valor>5</valor>` e `confirmacao-pendente="trilhas,valores,posicoes,fonte"`.
+- `FichaRecompensa` centraliza a nacionalidade (aceita `<nacionalidade>` ou
+  metadado `nacao`), os dados mínimos (`nacionalidade`, `posicao`, `valor`) e as
+  pendências; o `Catalogo` recusa `nacao` inválida ou divergente.
+- `Tabuleiro` calcula `trilhaRecompensas.placeholder` pela verificação de dados
+  mínimos por ficha (não pelo selo do catálogo) e expõe `motivoPlaceholder`
+  com as fichas/campos faltantes; quando completa, expõe `fichas` mantendo o
+  selo `placeholder=true` em cada cartão.
+- `InformacoesPanel` mostra a trilha estruturada sem aviso quando os dados
+  estão completos e exibe `trilha pendente` com o motivo quando faltam dados.
+- **Atualização do plano 12:** a mecânica de níveis 0..5 em `Partida` e
+  `Tabuleiro`, o perdão e a proibição de porto por recompensa não mudaram;
+  `RecompensaPremioTest`, `EventoNpcTest` e `MovimentoTest` permanecem verdes.
 
 ### IM-18, IM-20 e IM-21
 

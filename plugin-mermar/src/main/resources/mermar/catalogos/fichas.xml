@@ -15,6 +15,12 @@
   declara <meta nome="nacionalidade-revelacao" valor="zona"/> para a revelação
   provisória seguir a nacionalidade da zona do encontro (regra 10.2) e mantém
   <meta nome="confirmacao-pendente"/> com as pendências de conferência.
+  As 20 fichas de recompensa (CM-13) seguem data-placeholder="true": nenhuma
+  fonte oficial transcreve nacionalidade, posição ou valor individuais. A
+  estrutura provisória adota 5 posições (TRILHA-1..5) para cada uma das quatro
+  nações (regra 11.1: trilha própria, máximo 5 por nação) e valor 5 ouros por
+  nível (regra 11.3), com confirmacao-pendente="trilhas,valores,posicoes,fonte".
+  A quantidade por nação/posição é 1 ficha para cada par nação × nível.
 -->
 <catalogo data-placeholder="true"
 	fonte="Manual p. 2 (quantidades oficiais); estrutura provisória da Fase 02">
@@ -204,8 +210,145 @@
 		</item>
 	</familia>
 	<familia tipo="RECOMPENSA" quantidade-oficial="20" data-placeholder="true">
-		<item id="FICHA-RECOMPENSA-PLACEHOLDER-01" data-placeholder="true">
-			<descricao>[placeholder] Ficha de recompensa pendente de confirmação</descricao>
+		<item id="FICHA-RECOMPENSA-01" data-placeholder="true">
+			<descricao>Ficha de recompensa — Espanha (trilha 1)</descricao>
+			<nacionalidade>ESPANHA</nacionalidade>
+			<posicao>TRILHA-1</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-02" data-placeholder="true">
+			<descricao>Ficha de recompensa — Espanha (trilha 2)</descricao>
+			<nacionalidade>ESPANHA</nacionalidade>
+			<posicao>TRILHA-2</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-03" data-placeholder="true">
+			<descricao>Ficha de recompensa — Espanha (trilha 3)</descricao>
+			<nacionalidade>ESPANHA</nacionalidade>
+			<posicao>TRILHA-3</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-04" data-placeholder="true">
+			<descricao>Ficha de recompensa — Espanha (trilha 4)</descricao>
+			<nacionalidade>ESPANHA</nacionalidade>
+			<posicao>TRILHA-4</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-05" data-placeholder="true">
+			<descricao>Ficha de recompensa — Espanha (trilha 5)</descricao>
+			<nacionalidade>ESPANHA</nacionalidade>
+			<posicao>TRILHA-5</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-06" data-placeholder="true">
+			<descricao>Ficha de recompensa — Inglaterra (trilha 1)</descricao>
+			<nacionalidade>INGLATERRA</nacionalidade>
+			<posicao>TRILHA-1</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-07" data-placeholder="true">
+			<descricao>Ficha de recompensa — Inglaterra (trilha 2)</descricao>
+			<nacionalidade>INGLATERRA</nacionalidade>
+			<posicao>TRILHA-2</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-08" data-placeholder="true">
+			<descricao>Ficha de recompensa — Inglaterra (trilha 3)</descricao>
+			<nacionalidade>INGLATERRA</nacionalidade>
+			<posicao>TRILHA-3</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-09" data-placeholder="true">
+			<descricao>Ficha de recompensa — Inglaterra (trilha 4)</descricao>
+			<nacionalidade>INGLATERRA</nacionalidade>
+			<posicao>TRILHA-4</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-10" data-placeholder="true">
+			<descricao>Ficha de recompensa — Inglaterra (trilha 5)</descricao>
+			<nacionalidade>INGLATERRA</nacionalidade>
+			<posicao>TRILHA-5</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-11" data-placeholder="true">
+			<descricao>Ficha de recompensa — França (trilha 1)</descricao>
+			<nacionalidade>FRANCA</nacionalidade>
+			<posicao>TRILHA-1</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-12" data-placeholder="true">
+			<descricao>Ficha de recompensa — França (trilha 2)</descricao>
+			<nacionalidade>FRANCA</nacionalidade>
+			<posicao>TRILHA-2</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-13" data-placeholder="true">
+			<descricao>Ficha de recompensa — França (trilha 3)</descricao>
+			<nacionalidade>FRANCA</nacionalidade>
+			<posicao>TRILHA-3</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-14" data-placeholder="true">
+			<descricao>Ficha de recompensa — França (trilha 4)</descricao>
+			<nacionalidade>FRANCA</nacionalidade>
+			<posicao>TRILHA-4</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-15" data-placeholder="true">
+			<descricao>Ficha de recompensa — França (trilha 5)</descricao>
+			<nacionalidade>FRANCA</nacionalidade>
+			<posicao>TRILHA-5</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-16" data-placeholder="true">
+			<descricao>Ficha de recompensa — Holanda (trilha 1)</descricao>
+			<nacionalidade>HOLANDA</nacionalidade>
+			<posicao>TRILHA-1</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-17" data-placeholder="true">
+			<descricao>Ficha de recompensa — Holanda (trilha 2)</descricao>
+			<nacionalidade>HOLANDA</nacionalidade>
+			<posicao>TRILHA-2</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-18" data-placeholder="true">
+			<descricao>Ficha de recompensa — Holanda (trilha 3)</descricao>
+			<nacionalidade>HOLANDA</nacionalidade>
+			<posicao>TRILHA-3</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-19" data-placeholder="true">
+			<descricao>Ficha de recompensa — Holanda (trilha 4)</descricao>
+			<nacionalidade>HOLANDA</nacionalidade>
+			<posicao>TRILHA-4</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
+		</item>
+		<item id="FICHA-RECOMPENSA-20" data-placeholder="true">
+			<descricao>Ficha de recompensa — Holanda (trilha 5)</descricao>
+			<nacionalidade>HOLANDA</nacionalidade>
+			<posicao>TRILHA-5</posicao>
+			<valor>5</valor>
+			<meta nome="confirmacao-pendente" valor="trilhas,valores,posicoes,fonte" />
 		</item>
 	</familia>
 </catalogo>

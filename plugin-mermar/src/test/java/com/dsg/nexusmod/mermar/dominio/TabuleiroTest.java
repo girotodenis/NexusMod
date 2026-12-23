@@ -196,12 +196,40 @@ class TabuleiroTest {
 			assertFalse(mercador.getBoolean("placeholder").orElse(true));
 		}
 
-		Tabuleiro placeholder = new Tabuleiro(preparacao());
+		Preparacao catalogoComFichasIncompletas = new Preparacao(FixtureFase09.catalogoTeste(), List.of("J1", "J2"),
+				new AleatoriedadeFixa());
+		Tabuleiro placeholder = new Tabuleiro(catalogoComFichasIncompletas);
 		JsonObject trilhaPlaceholder = placeholder.visaoPublicaJson().getObject("trilhaRecompensas")
 				.orElseThrow();
 		assertTrue(trilhaPlaceholder.getBoolean("placeholder").orElse(false));
 		assertTrue(trilhaPlaceholder.getString("aviso").orElse("").contains("seção 19"));
+		assertTrue(trilhaPlaceholder.getString("motivoPlaceholder").orElse("")
+				.contains("FICHA-RECOMPENSA-01"), "motivo de pendência exposto por ficha");
+		assertTrue(trilhaPlaceholder.getString("motivoPlaceholder").orElse("").contains("nacionalidade"));
 		assertFalse(trilhaPlaceholder.getArray("fichas").isPresent());
+	}
+
+	@Test
+	void trilhaDeRecompensasUsaDadosMinimosProvisoriosDoCatalogo() {
+		Tabuleiro tabuleiro = new Tabuleiro(preparacao());
+		JsonObject trilha = tabuleiro.visaoPublicaJson().getObject("trilhaRecompensas").orElseThrow();
+
+		assertFalse(trilha.getBoolean("placeholder").orElse(true),
+				"20 fichas provisórias com nacionalidade, posição e valor liberam a trilha");
+		assertFalse(trilha.contains("aviso"));
+		assertFalse(trilha.contains("motivoPlaceholder"));
+		assertEquals(20, trilha.getArray("fichas").map(JsonArray::size).orElse(0));
+		Map<String, Integer> porNacao = new java.util.LinkedHashMap<>();
+		for (var valor : trilha.getArray("fichas").orElseThrow().values()) {
+			JsonObject ficha = (JsonObject) valor;
+			assertTrue(ficha.getBoolean("placeholder").orElse(false), "selo provisório no cartão: "
+					+ ficha.getString("id").orElse(""));
+			assertTrue(ficha.getString("nacionalidade").isPresent());
+			assertTrue(ficha.getString("posicao").orElse("").matches("TRILHA-[1-5]"));
+			assertEquals(5, ficha.getNumber("valor").orElseThrow().intValue());
+			porNacao.merge(ficha.getString("nacionalidade").orElse(""), 1, Integer::sum);
+		}
+		assertEquals(Map.of("ESPANHA", 5, "INGLATERRA", 5, "FRANCA", 5, "HOLANDA", 5), porNacao);
 	}
 
 	@Test
@@ -220,8 +248,10 @@ class TabuleiroTest {
 		assertEquals(16, mesa.getArray("portos").map(JsonArray::size).orElse(0));
 		assertEquals(17, mesa.getArray("trilhaMercadores").map(JsonArray::size).orElse(0));
 		assertEquals(2, mesa.getArray("missoesReveladas").map(JsonArray::size).orElse(0));
-		assertTrue(mesa.getObject("trilhaRecompensas")
-				.flatMap(trilha -> trilha.getBoolean("placeholder")).orElse(false));
+		assertFalse(mesa.getObject("trilhaRecompensas")
+				.flatMap(trilha -> trilha.getBoolean("placeholder")).orElse(true));
+		assertEquals(20, mesa.getObject("trilhaRecompensas")
+				.flatMap(trilha -> trilha.getArray("fichas")).map(JsonArray::size).orElse(0));
 		assertEquals(10, mesa.getObject("trilhaGloria").flatMap(trilha -> trilha.getNumber("meta"))
 				.map(valor -> valor.intValue()).orElse(0));
 		assertEquals(20, mesa.getObject("reservas").flatMap(reservas -> reservas.getNumber("recompensas"))
