@@ -21,6 +21,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -44,9 +45,13 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
+import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.DetalhesCarta;
+import com.dsg.nexusmod.mermar.dominio.EfeitoCarta;
 import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
 import com.dsg.nexusmod.mermar.dominio.Tabuleiro;
+import com.dsg.nexusmod.mermar.dominio.TipoCarta;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
@@ -200,6 +205,7 @@ public class TabuleiroPanel extends JPanel {
 	private Set<String> alvosRastreadosTurno = Set.of();
 	private Set<String> atividadesPortoUtilizadas = Set.of();
 	private JsonObject rumorAtivo = JsonObject.empty();
+	private JsonObject missaoAtiva = JsonObject.empty();
 	private boolean tripulacaoDisponivel;
 	private int tripulacaoAtual;
 	private int capacidadeTripulacao;
@@ -464,6 +470,7 @@ public class TabuleiroPanel extends JPanel {
 				: Set.copyOf(atividadesPortoUtilizadas);
 		lerTripulacao(visaoPrivada);
 		lerRumor(visaoPrivada);
+		lerMissao(visaoPrivada);
 		String jogadorAtivoAnterior = this.jogadorAtivo;
 		String meuJogadorAnterior = this.meuJogadorId;
 		this.ultimaVisaoPublica = visaoPublica;
@@ -638,6 +645,7 @@ public class TabuleiroPanel extends JPanel {
 		alvosRastreadosTurno = Set.of();
 		atividadesPortoUtilizadas = Set.of();
 		rumorAtivo = JsonObject.empty();
+		missaoAtiva = JsonObject.empty();
 		tripulacaoDisponivel = false;
 		tripulacaoAtual = 0;
 		capacidadeTripulacao = 0;
@@ -1435,9 +1443,10 @@ public class TabuleiroPanel extends JPanel {
 		String motivoMissao = motivoMissaoIndisponivel(missoesPorto);
 		String motivoRecrutar = motivoRecrutarIndisponivel();
 		MenuAcoesFlutuante.RumorMenu rumorMenu = montarRumorMenu(emPorto, portoAtualId, zonaId);
+		MenuAcoesFlutuante.MissaoMenu missaoMenu = montarMissaoMenu(emPorto, portoAtualId, zonaId);
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
 				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao,
-				motivoRecrutar, rumorMenu);
+				motivoRecrutar, rumorMenu, missaoMenu);
 	}
 
 	private void lerRumor(JsonObject visaoPrivada) {
@@ -1481,6 +1490,157 @@ public class TabuleiroPanel extends JPanel {
 			return "Já investigou um rumor neste turno";
 		}
 		return "";
+	}
+
+	private void lerMissao(JsonObject visaoPrivada) {
+		JsonObject missao = visaoPrivada == null ? null
+				: visaoPrivada.getObject("recursos")
+						.flatMap(recursos -> recursos.getObject("missao")).orElse(null);
+		missaoAtiva = missao == null ? JsonObject.empty() : missao;
+	}
+
+	private MenuAcoesFlutuante.MissaoMenu montarMissaoMenu(boolean emPorto, String portoAtualId,
+			String zonaId) {
+		if (missaoAtiva == null || missaoAtiva.isEmpty()) {
+			return null;
+		}
+		String id = missaoAtiva.getString("id").orElse("");
+		if (id.isBlank()) {
+			return null;
+		}
+		Carta carta = localizarCartaMissao(id);
+		DetalhesCarta detalhes = carta == null ? null : carta.detalhes();
+		String conclusao = missaoAtiva.getString("conclusao").orElse("");
+		if (conclusao.isBlank() && detalhes != null && detalhes.conclusaoMissao() != null) {
+			conclusao = detalhes.conclusaoMissao().name();
+		}
+		boolean paraPorto = switch (conclusao) {
+			case "ACAO_PORTO", "TRANSPORTE_ENTRE_PORTOS", "SEQUENCIA_DE_TESTES", "PROGRESSO_EM_PORTOS" -> true;
+			default -> false;
+		};
+		boolean paraRastrear = "RASTREAR_NO_MAR".equals(conclusao);
+		if (!paraPorto && !paraRastrear) {
+			return null;
+		}
+		String nome = missaoAtiva.getString("nome").orElse("");
+		if (nome.isBlank() && detalhes != null) {
+			nome = detalhes.nome();
+		}
+		if (nome.isBlank()) {
+			nome = id;
+		}
+		String localConclusao = missaoAtiva.getString("localConclusao").orElse("");
+		if (localConclusao.isBlank() && detalhes != null) {
+			localConclusao = detalhes.localConclusao();
+		}
+		String pericia = missaoAtiva.getString("requisitoPericia").orElse("");
+		if (pericia.isBlank() && detalhes != null && detalhes.pericia() != null) {
+			pericia = detalhes.pericia().name();
+		}
+		boolean dadosProvisorios = missaoAtiva.getBoolean("dadosProvisorios").orElse(true);
+		int postos = missaoAtiva.getNumber("postosEstabelecidos").map(BigDecimal::intValue).orElse(0);
+		int postosNecessarios = missaoAtiva.getNumber("postosNecessarios").map(BigDecimal::intValue)
+				.orElse(detalhes == null ? 0 : inteiroMeta(detalhes, "postos", 0));
+		String motivo = "";
+		if (!dadosProvisorios) {
+			String motivoPlaceholder = missaoAtiva.getString("motivoPlaceholder").orElse("");
+			motivo = motivoPlaceholder.isBlank() ? "Missão sem dados para jogar (placeholder)"
+					: "Missão placeholder: " + motivoPlaceholder;
+		} else if (paraPorto && emPorto) {
+			if (!portoCasaConclusao(portoAtualId, localConclusao, detalhes)) {
+				motivo = "Concluir em " + rotuloPortoMissao(localConclusao);
+			} else if (atividadesPortoUtilizadas.stream()
+					.anyMatch(chave -> chave.equalsIgnoreCase(AcaoPorto.ATIVIDADE_MISSAO))) {
+				motivo = "Atividade de porto já usada";
+			} else if (detalhes != null
+					&& EfeitoCarta.POSTOS_COMERCIAIS_HOLANDESES.equals(detalhes.efeito().codigo())
+					&& postos < postosNecessarios) {
+				motivo = "Estabeleça " + postosNecessarios + " postos (" + postos + "/" + postosNecessarios
+						+ ")";
+			}
+		} else if (paraRastrear) {
+			String zonaConclusao = missaoAtiva.getString("conclusaoZona").orElse("");
+			if (zonaConclusao.isBlank() && detalhes != null) {
+				zonaConclusao = detalhes.metadado("conclusao-zona");
+			}
+			zonaConclusao = zonaConclusao == null ? "" : zonaConclusao.trim();
+			if (zonaConclusao.isBlank()) {
+				return null;
+			}
+			if (emPorto || zonaId == null || !zonaConclusao.equals(zonaId)) {
+				motivo = "Rastrear exige estar no mar da zona "
+						+ RotulosMapa.nomeZona(catalogo, zonaConclusao, zonaConclusao);
+			}
+		}
+		return new MenuAcoesFlutuante.MissaoMenu(id, nome, conclusao, localConclusao, pericia,
+				dadosProvisorios, postos, postosNecessarios, motivo);
+	}
+
+	private boolean portoCasaConclusao(String portoAtualId, String localConclusao, DetalhesCarta detalhes) {
+		if (localConclusao == null || localConclusao.isBlank()) {
+			return portoAtualId != null && !portoAtualId.isBlank();
+		}
+		if (localConclusao.equals(portoAtualId)) {
+			return true;
+		}
+		return detalhes != null
+				&& EfeitoCarta.CARGA_PRECIOSA.equals(detalhes.efeito().codigo())
+				&& portoEhFrances(portoAtualId);
+	}
+
+	private boolean portoEhFrances(String portoId) {
+		if (portoId == null || portoId.isBlank()) {
+			return false;
+		}
+		for (PortoRender porto : portosRender) {
+			if (porto.id().equals(portoId)) {
+				return "FRANCA".equalsIgnoreCase(porto.nacionalidade());
+			}
+		}
+		return false;
+	}
+
+	private Carta localizarCartaMissao(String id) {
+		if (catalogo == null || id == null || id.isBlank()) {
+			return null;
+		}
+		for (Carta carta : catalogo.cartas(TipoCarta.MISSAO)) {
+			if (carta.id().equals(id)) {
+				return carta;
+			}
+		}
+		return null;
+	}
+
+	private String rotuloPortoMissao(String portoId) {
+		if (portoId == null || portoId.isBlank()) {
+			return "?";
+		}
+		for (PortoRender porto : portosRender) {
+			if (porto.id().equals(portoId)) {
+				return rotuloPorto(porto);
+			}
+		}
+		if (catalogo != null && catalogo.mapa() != null) {
+			ZonaMapa zona = catalogo.mapa().portosPorId().get(portoId);
+			if (zona != null) {
+				String nome = zona.porto().isBlank() ? zona.nome() : zona.porto();
+				return nome.replaceAll("\\s+", " ").trim();
+			}
+		}
+		return portoId;
+	}
+
+	private static int inteiroMeta(DetalhesCarta detalhes, String chave, int padrao) {
+		String valor = detalhes == null ? null : detalhes.metadado(chave);
+		if (valor == null || valor.isBlank()) {
+			return padrao;
+		}
+		try {
+			return Integer.parseInt(valor.trim());
+		} catch (NumberFormatException e) {
+			return padrao;
+		}
 	}
 
 	private void lerTripulacao(JsonObject visaoPrivada) {

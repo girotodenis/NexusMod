@@ -85,10 +85,13 @@ class CatalogoSessao03Test {
 				habilidadesPendentes++;
 			}
 		}
-		assertEquals(7, habilidadesPendentes, "as 7 habilidades ambíguas registram a pendência");
+		assertEquals(0, habilidadesPendentes, "as 7 decisões pendentes foram resolvidas no catálogo");
 		assertEquals("RASTREAR", catalogo.capitaes().get(6).habilidade().parametro("pericia"));
-		assertTrue(catalogo.capitaes().get(7).habilidade().parametro("confirmacao-pendente")
-				.contains("ausencia-recompensas"));
+		assertEquals("ESPANHOL", catalogo.capitaes().get(7).habilidade().parametro("navio"));
+		for (Capitao capitao : catalogo.capitaes()) {
+			assertTrue(capitao.habilidade().efeitoProvisorioAplicavel(),
+					"habilidade estruturada suficiente para aplicar provisoriamente: " + capitao.id());
+		}
 	}
 
 	@Test

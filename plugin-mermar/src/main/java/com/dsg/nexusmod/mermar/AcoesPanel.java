@@ -153,7 +153,7 @@ final class AcoesPanel extends JPanel {
 	private final JTextField tripulantesField = new JTextField(4);
 	private final JButton recrutarButton = new JButton("Recrutar");
 	private final JComboBox<Opcao> missaoCombo = new JComboBox<>();
-	private final JComboBox<String> operacaoMissaoCombo = new JComboBox<>(new String[] { "REIVINDICAR", "CONCLUIR" });
+	private final JComboBox<String> operacaoMissaoCombo = new JComboBox<>(new String[] { "REIVINDICAR" });
 	private final JButton missaoButton = new JButton("Executar missão");
 	private final JButton rumorButton = new JButton("Obter rumor");
 	private final JButton investigarRumorPortoButton = new JButton("Investigar rumor (porto)");
@@ -1587,6 +1587,26 @@ final class AcoesPanel extends JPanel {
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", "INVESTIGAR")
 				.build(), "Resolver rumor (porto)");
+	}
+
+	void acionarResolverMissaoMenu(String conclusao, String missaoId) {
+		String tipo = conclusao == null ? "" : conclusao.trim().toUpperCase(Locale.ROOT);
+		if ("RASTREAR_NO_MAR".equals(tipo)) {
+			enviar(JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).build(),
+					"Resolver missão (mar)");
+			return;
+		}
+		if (missaoId == null || missaoId.isBlank()) {
+			mostrarFeedback("Missão inválida para resolver.", new Color(0xD9534F));
+			return;
+		}
+		String id = missaoId.trim();
+		enviar(JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_MISSAO)
+				.put("operacao", "CONCLUIR")
+				.put("missao", id)
+				.build(), "Resolver missão " + id);
 	}
 
 	private void enviar(JsonObject comando, String descricao) {

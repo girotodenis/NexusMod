@@ -37,20 +37,36 @@ public final class AcaoPorto {
 	public static final String RECRUTAMENTO_CONFIRMAR = "CONFIRMAR";
 	public static final String RECRUTAMENTO_CANCELAR = "CANCELAR";
 
-	public record ItemOferta(String id, String mercadoria) {
+	public record ItemOferta(String id, String mercadoria, Integer custoFixo, String habilidade) {
+
+		public ItemOferta(String id, String mercadoria) {
+			this(id, mercadoria, null, "");
+		}
 
 		public ItemOferta {
 			if (id == null || id.isBlank()) {
 				throw new IllegalArgumentException("id do item da oferta é obrigatório");
 			}
 			mercadoria = mercadoria == null ? "" : mercadoria.trim();
+			habilidade = habilidade == null ? "" : habilidade.trim();
+			if (custoFixo != null && custoFixo < 0) {
+				throw new IllegalArgumentException("custo fixo da oferta não pode ser negativo");
+			}
+		}
+
+		public boolean ofertaExtra() {
+			return custoFixo != null;
 		}
 
 		public JsonObject paraJson() {
-			return JsonObject.builder()
+			JsonObject.Builder builder = JsonObject.builder()
 					.put("id", id)
-					.put("mercadoria", mercadoria)
-					.build();
+					.put("mercadoria", mercadoria);
+			if (custoFixo != null) {
+				builder.put("custo", java.math.BigDecimal.valueOf(custoFixo))
+						.put("habilidade", habilidade);
+			}
+			return builder.build();
 		}
 	}
 

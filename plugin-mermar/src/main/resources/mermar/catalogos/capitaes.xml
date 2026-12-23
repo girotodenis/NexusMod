@@ -3,10 +3,10 @@
   Catálogo de capitães (CM-02 — transcrição provisória da Sessão 03).
   Fonte provisória: docs/plano-plugin-mermar/plano-jogo/capitaes.md (16 capitães,
   portos, quatro atributos e resumos das habilidades). A conferência visual com
-  fonte autorizada, as 7 habilidades ambíguas e os direitos de uso continuam
-  pendentes (Sessão 00); por isso todos os itens permanecem
-  data-placeholder="true" e as habilidades ficam confirmado="false" (apenas
-  metadado de catálogo, sem efeito automático).
+  fonte autorizada e os direitos de uso continuam pendentes (Sessão 00); por
+  isso todos os itens permanecem data-placeholder="true" e as habilidades
+  ficam confirmado="false" (aplicadas provisoriamente pelos parâmetros
+  estruturados).
   porto-origem usa os ids do mapa (P01..P16); a nacionalidade é derivada da
   zona/porto do mapa quando o elemento <nacionalidade> estiver ausente ou for
   DESCONHECIDA.
@@ -81,7 +81,6 @@
 		<habilidade-especial>Pode obrigar piratas a repetir os dados bem-sucedidos em um teste de Rastrear; abrangência e momento da decisão pendentes.</habilidade-especial>
 		<habilidade codigo="REPETIR_SUCESSOS_RASTREAR_PIRATAS" confirmado="false">
 			<parametro nome="pericia" valor="RASTREAR" />
-			<parametro nome="confirmacao-pendente" valor="abrangencia-piratas,momento-decisao" />
 		</habilidade>
 	</item>
 	<item id="CAP-08" data-placeholder="true" fonte="capitaes.md (provisório)">
@@ -91,7 +90,6 @@
 		<habilidade-especial>Quando um navio espanhol se move, pode escolher sua direção ou cancelar o movimento, sob condição ainda não confirmada.</habilidade-especial>
 		<habilidade codigo="CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL" confirmado="false">
 			<parametro nome="navio" valor="ESPANHOL" />
-			<parametro nome="confirmacao-pendente" valor="condicao-ausencia-recompensas-vs-vantagem,abrangencia" />
 		</habilidade>
 	</item>
 	<item id="CAP-09" data-placeholder="true" fonte="capitaes.md (provisório)">
@@ -102,7 +100,6 @@
 		<habilidade codigo="DOIS_RUMORES_E_REPETIR_INFLUENCIA" confirmado="false">
 			<parametro nome="limiteRumores" valor="2" />
 			<parametro nome="pericia" valor="INFLUENCIA" />
-			<parametro nome="confirmacao-pendente" valor="repeticao-todos-ou-selecao" />
 		</habilidade>
 	</item>
 	<item id="CAP-10" data-placeholder="true" fonte="capitaes.md (provisório)">
@@ -132,7 +129,6 @@
 		<habilidade-especial>Pode entrar em qualquer porto; para realizar ação de porto em local normalmente proibido, precisa testar Influência; resultado da falha e restrições pendentes.</habilidade-especial>
 		<habilidade codigo="ENTRAR_EM_QUALQUER_PORTO_COM_TESTE_INFLUENCIA" confirmado="false">
 			<parametro nome="pericia" valor="INFLUENCIA" />
-			<parametro nome="confirmacao-pendente" valor="resultado-falha,restricoes" />
 		</habilidade>
 	</item>
 	<item id="CAP-13" data-placeholder="true" fonte="capitaes.md (provisório)">
@@ -143,7 +139,6 @@
 		<habilidade codigo="CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR" confirmado="false">
 			<parametro nome="nacao" valor="FRANCA" />
 			<parametro nome="ouroExtraPorAcucar" valor="1" />
-			<parametro nome="confirmacao-pendente" valor="janela-carta-extra" />
 		</habilidade>
 	</item>
 	<item id="CAP-14" data-placeholder="true" fonte="capitaes.md (provisório)">
@@ -161,7 +156,6 @@
 		<habilidade codigo="COMPRAR_CARGA_EXTRA_PORTO_INGLES" confirmado="false">
 			<parametro nome="nacao" valor="INGLATERRA" />
 			<parametro nome="custo" valor="1" />
-			<parametro nome="confirmacao-pendente" valor="interacao-oferta-preco" />
 		</habilidade>
 	</item>
 	<item id="CAP-16" data-placeholder="true" fonte="capitaes.md (provisório)">
@@ -170,7 +164,6 @@
 		<pericias navegacao="3" rastrear="1" lideranca="2" influencia="4" />
 		<habilidade-especial>Pode pegar cartas de glória descartadas por outros jogadores, inclusive em consequência de mortes; momento e limite pendentes.</habilidade-especial>
 		<habilidade codigo="PEGAR_CARTAS_GLORIA_DESCARTADAS" confirmado="false">
-			<parametro nome="confirmacao-pendente" valor="momento-escolha,limite-mao" />
 		</habilidade>
 	</item>
 </catalogo>

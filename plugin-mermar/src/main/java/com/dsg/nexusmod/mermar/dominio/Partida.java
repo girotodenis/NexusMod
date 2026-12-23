@@ -75,6 +75,8 @@ public final class Partida {
 	public static final String OPCAO_USAR_GANCHOS = "USAR_GANCHOS";
 	public static final String OPCAO_USAR_HABILIDADE = "USAR_HABILIDADE";
 	public static final String OPCAO_NAO_USAR = "NAO_USAR";
+	public static final String OPCAO_CANCELAR_MOVIMENTO = "CANCELAR_MOVIMENTO";
+	public static final String CONTEXTO_APORTAR = "APORTAR";
 
 	public record Evento(long sequencia, String jogadorId, String acao, String detalhePublico) {
 
@@ -471,7 +473,8 @@ public final class Partida {
 	private final Map<String, Set<String>> portosMissaoPorChave = new LinkedHashMap<>();
 	private final Map<String, String> origemCargaPorChave = new LinkedHashMap<>();
 	private final Set<String> beneficiosMissao = new LinkedHashSet<>();
-	private final Map<String, Rumor> rumorSecretoPorJogador = new LinkedHashMap<>();
+	private final Map<String, List<Rumor>> rumoresSecretosPorJogador = new LinkedHashMap<>();
+	private final Map<String, List<Carta>> cartasGloriaParaRecolherPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<Rumor>> rumoresVisiveisPorJogador = new LinkedHashMap<>();
 	private final Map<String, List<EfeitoRumorAtivo>> efeitosRumorTurnoPorJogador = new LinkedHashMap<>();
 	private final Map<String, ResolucaoRumor> resolucaoRumorPorJogador = new LinkedHashMap<>();
@@ -832,7 +835,41 @@ public final class Partida {
 					"Posição do navio indisponível para " + jogadorId);
 		}
 		PosicaoNavio destino = portoId.isBlank() ? PosicaoNavio.noMar(zonaId) : PosicaoNavio.emPorto(zonaId, portoId);
-		validarMovimento(jogadorId, sequencia, origem, destino);
+		boolean exigeTesteAporte = validarMovimento(jogadorId, sequencia, origem, destino);
+		TestePericia testeAporte = null;
+		String habilidadeAporte = "";
+		if (exigeTesteAporte) {
+			HabilidadeCapitao habilidade = habilidadeEntrarQualquerPorto(jogadorId).orElseThrow();
+			Pericia pericia = Pericia.INFLUENCIA;
+			String periciaParam = habilidade.parametro("pericia");
+			if (periciaParam != null && !periciaParam.isBlank()) {
+				pericia = Pericia.valueOf(periciaParam.trim().toUpperCase(Locale.ROOT));
+			}
+			testeAporte = executarTestePericia(jogadorId, pericia, CONTEXTO_APORTAR);
+			habilidadeAporte = habilidade.codigo();
+			if (!testeAporte.sucesso()) {
+				turnoAtual.consumirAcao();
+				turnoAtual.registrarFalhaAportar();
+				String detalheFalha = "Habilidade do capitão " + habilidade.codigo() + ": teste de "
+						+ pericia + " falhou ao tentar aportar em " + portoId + " ("
+						+ testeAporte.sucessos() + " sucesso(s)); tentativa de Aportar encerrada neste turno";
+				registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO", detalheFalha);
+				registrarMensagemPrivada(jogadorId, detalheFalha);
+				JsonObject extraFalha = JsonObject.builder()
+						.put("origem", origem.paraJson())
+						.put("destino", destino.paraJson())
+						.put("aporte", true)
+						.put("sucesso", false)
+						.put("teste", testeAporte.paraJson())
+						.put("habilidade", habilidade.codigo())
+						.build();
+				return new ResultadoAcao(detalheFalha, extraFalha, false);
+			}
+			String detalheSucesso = "Habilidade do capitão " + habilidade.codigo() + ": teste de "
+					+ pericia + " aprovado para aportar em " + portoId;
+			registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO", detalheSucesso);
+			registrarMensagemPrivada(jogadorId, detalheSucesso);
+		}
 		int cargaDescartada = 0;
 		if (origem.emPorto() && !destino.emPorto()) {
 			cargaDescartada = descartarExcedenteDeCarga(jogadorId);
@@ -851,11 +888,17 @@ public final class Partida {
 		if (cargaDescartada > 0) {
 			detalhe += " (carga excedente descartada: " + cargaDescartada + ")";
 		}
-		JsonObject extra = JsonObject.builder()
+		JsonObject.Builder extraMovimento = JsonObject.builder()
 				.put("origem", origem.paraJson())
 				.put("destino", destino.paraJson())
-				.put("cargaDescartada", BigDecimal.valueOf(cargaDescartada))
-				.build();
+				.put("cargaDescartada", BigDecimal.valueOf(cargaDescartada));
+		if (testeAporte != null) {
+			extraMovimento.put("aporte", true)
+					.put("sucesso", true)
+					.put("teste", testeAporte.paraJson())
+					.put("habilidade", habilidadeAporte);
+		}
+		JsonObject extra = extraMovimento.build();
 		if (!destino.emPorto()) {
 			boolean abriuSuspensao = verificarRastreioNpcs(jogadorId, "ENTRADA_MAR");
 			if (!abriuSuspensao) {
@@ -868,7 +911,7 @@ public final class Partida {
 		return new ResultadoAcao(detalhe, extra, false);
 	}
 
-	private void validarMovimento(String jogadorId, long sequencia, PosicaoNavio origem, PosicaoNavio destino) {
+	private boolean validarMovimento(String jogadorId, long sequencia, PosicaoNavio origem, PosicaoNavio destino) {
 		if (tabuleiro == null) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
 					"A partida não possui tabuleiro");
@@ -890,7 +933,7 @@ public final class Partida {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
 						"Saída de porto só pode ir para o mar da própria zona " + origem.zonaId());
 			}
-			return;
+			return false;
 		}
 		ZonaMaritima zonaOrigem = tabuleiro.zona(origem.zonaId());
 		if (zonaOrigem == null) {
@@ -898,6 +941,10 @@ public final class Partida {
 					"Zona de origem desconhecida no tabuleiro: " + origem.zonaId());
 		}
 		if (destino.emPorto()) {
+			if (turnoAtual != null && turnoAtual.falhaAportar()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
+						"Tentativa de Aportar já falhou neste turno");
+			}
 			Porto porto = tabuleiro.porto(destino.portoId());
 			if (porto == null || !porto.zonaId().equals(origem.zonaId())) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
@@ -912,16 +959,18 @@ public final class Partida {
 						"Entrada bloqueada no porto " + porto.nome() + ": efeito de Praga ativo");
 			}
 			boolean entradaSemprePermitida = portoEhDoEfeitoVisivel(jogadorId, EfeitoCarta.ABANDONADO, porto.id());
-			if (!entradaSemprePermitida && tabuleiro.recompensa(jogadorId, porto.nacao()) > 0
-					&& !portoPermitido(jogadorId, porto)) {
+			boolean bloqueioRecompensa = !entradaSemprePermitida
+					&& tabuleiro.recompensa(jogadorId, porto.nacao()) > 0 && !portoPermitido(jogadorId, porto);
+			boolean bloqueioGuerra = !entradaSemprePermitida && guerraProibePorto(jogadorId, porto);
+			if (bloqueioRecompensa || bloqueioGuerra) {
+				if (habilidadeEntrarQualquerPorto(jogadorId).isPresent()) {
+					return true;
+				}
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_PROIBIDO,
-						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): recompensa ativa");
+						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): "
+								+ (bloqueioRecompensa ? "recompensa ativa" : "nação em guerra"));
 			}
-			if (!entradaSemprePermitida && guerraProibePorto(jogadorId, porto)) {
-				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.PORTO_PROIBIDO,
-						"Entrada proibida no porto " + porto.nome() + " (" + porto.nacao() + "): nação em guerra");
-			}
-			return;
+			return false;
 		}
 		if (zonaOrigem.id().equals(destino.zonaId())) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
@@ -931,6 +980,7 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.MOVIMENTO_INVALIDO,
 					"Zona " + destino.zonaId() + " não é adjacente à zona atual " + zonaOrigem.id());
 		}
+		return false;
 	}
 
 	private boolean portoPermitido(String jogadorId, Porto porto) {
@@ -1052,6 +1102,45 @@ public final class Partida {
 		return habilidadeProvisoria(jogadorId, codigo).isPresent();
 	}
 
+	private Optional<HabilidadeCapitao> habilidadeEntrarQualquerPorto(String jogadorId) {
+		Optional<HabilidadeCapitao> habilidade = habilidadeProvisoria(jogadorId,
+				HabilidadeCapitao.ENTRAR_EM_QUALQUER_PORTO_COM_TESTE_INFLUENCIA);
+		if (habilidade.isEmpty()) {
+			return Optional.empty();
+		}
+		String pericia = habilidade.get().parametro("pericia");
+		if (pericia != null && !pericia.isBlank()
+				&& !Pericia.INFLUENCIA.name().equalsIgnoreCase(pericia.trim())) {
+			return Optional.empty();
+		}
+		return habilidade;
+	}
+
+	private Optional<HabilidadeCapitao> habilidadeCargaExtraPortoFrances(String jogadorId) {
+		return habilidadeProvisoria(jogadorId,
+				HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR);
+	}
+
+	private Optional<HabilidadeCapitao> habilidadeCompraCargaExtraPortoIngles(String jogadorId) {
+		return habilidadeProvisoria(jogadorId, HabilidadeCapitao.COMPRAR_CARGA_EXTRA_PORTO_INGLES);
+	}
+
+	private boolean portoDaNacaoHabilidade(String portoId, HabilidadeCapitao habilidade, Nacao padrao) {
+		if (portoId == null || portoId.isBlank()) {
+			return true;
+		}
+		Nacao alvo = habilidade == null ? null : nacaoHabilidade(habilidade.parametro("nacao"));
+		if (alvo == null) {
+			alvo = padrao;
+		}
+		Porto porto = tabuleiro == null ? null : tabuleiro.porto(portoId);
+		return porto != null && porto.nacao() == alvo;
+	}
+
+	private boolean portoDaNacaoHabilidade(String portoId, HabilidadeCapitao habilidade) {
+		return portoDaNacaoHabilidade(portoId, habilidade, Nacao.DESCONHECIDA);
+	}
+
 	private int cargaAdicionalHabilidade(String jogadorId) {
 		return habilidadeProvisoria(jogadorId, HabilidadeCapitao.CARGA_ADICIONAL_E_MUNICOES_INICIAIS)
 				.map(habilidade -> Math.max(0, habilidade.parametroInteiro("cargaAdicional", 1)))
@@ -1073,6 +1162,61 @@ public final class Partida {
 		} catch (NumberFormatException e) {
 			return Integer.MAX_VALUE;
 		}
+	}
+
+	private int limiteRumores(String jogadorId) {
+		return habilidadeProvisoria(jogadorId, HabilidadeCapitao.DOIS_RUMORES_E_REPETIR_INFLUENCIA)
+				.map(habilidade -> Math.max(1, habilidade.parametroInteiro("limiteRumores", 2)))
+				.orElse(1);
+	}
+
+	private List<Rumor> rumoresSecretos(String jogadorId) {
+		List<Rumor> lista = rumoresSecretosPorJogador.get(jogadorId);
+		return lista == null ? List.of() : List.copyOf(lista);
+	}
+
+	private List<Rumor> rumoresSecretosMutaveis(String jogadorId) {
+		return rumoresSecretosPorJogador.computeIfAbsent(jogadorId, chave -> new ArrayList<>());
+	}
+
+	private Rumor rumorSecretoPrincipal(String jogadorId) {
+		List<Rumor> lista = rumoresSecretosPorJogador.get(jogadorId);
+		return lista == null || lista.isEmpty() ? null : lista.get(0);
+	}
+
+	private void adicionarRumorSecreto(String jogadorId, Rumor rumor) {
+		if (rumor == null) {
+			return;
+		}
+		List<Rumor> lista = rumoresSecretosMutaveis(jogadorId);
+		if (lista.stream().noneMatch(existente -> existente.id().equals(rumor.id()))) {
+			lista.add(rumor);
+		}
+	}
+
+	private boolean removerRumorSecreto(String jogadorId, String rumorId) {
+		List<Rumor> lista = rumoresSecretosPorJogador.get(jogadorId);
+		if (lista == null || rumorId == null || rumorId.isBlank()) {
+			return false;
+		}
+		boolean removido = lista.removeIf(rumor -> rumor.id().equals(rumorId));
+		if (lista.isEmpty()) {
+			rumoresSecretosPorJogador.remove(jogadorId);
+		}
+		return removido;
+	}
+
+	private List<Rumor> removerTodosRumoresSecretos(String jogadorId) {
+		List<Rumor> lista = rumoresSecretosPorJogador.remove(jogadorId);
+		return lista == null ? List.of() : List.copyOf(lista);
+	}
+
+	private Rumor selecionarRumorSecreto(String jogadorId, String rumorId) {
+		List<Rumor> lista = rumoresSecretos(jogadorId);
+		if (rumorId != null && !rumorId.isBlank()) {
+			return lista.stream().filter(rumor -> rumor.id().equals(rumorId.trim())).findFirst().orElse(null);
+		}
+		return lista.size() == 1 ? lista.get(0) : null;
 	}
 
 	private boolean alvoEhPirata(String id) {
@@ -1341,6 +1485,48 @@ public final class Partida {
 		return alvo;
 	}
 
+	private Optional<HabilidadeCapitao> habilidadeRepetirSucessosRastrear(String jogadorId,
+			AlvoRastreio alvo, TestePericia teste) {
+		if (alvo == null || teste == null || teste.sucessos() <= 0
+				|| !alvoEhPirata(alvo.identificador())) {
+			return Optional.empty();
+		}
+		Optional<HabilidadeCapitao> habilidade = habilidadeProvisoria(jogadorId,
+				HabilidadeCapitao.REPETIR_SUCESSOS_RASTREAR_PIRATAS);
+		if (habilidade.isEmpty()) {
+			return Optional.empty();
+		}
+		String pericia = habilidade.get().parametro("pericia");
+		if (pericia != null && !pericia.isBlank() && !Pericia.RASTREAR.name().equalsIgnoreCase(pericia.trim())) {
+			return Optional.empty();
+		}
+		return habilidade;
+	}
+
+	private String detalheTesteRastreio(String alvo, TestePericia teste) {
+		String detalhe = "Perícia RASTREAR: " + teste.quantidadeDados() + " dado(s), "
+				+ teste.sucessos() + " sucesso(s), resultado " + (teste.sucesso() ? "SUCESSO" : "FALHA");
+		if (alvo != null) {
+			detalhe += "; alvo " + alvo;
+		}
+		return detalhe;
+	}
+
+	private JsonObject.Builder extraBaseRastreio(String alvo, AlvoRastreio alvoValidado, TestePericia teste) {
+		JsonObject.Builder extraBuilder = JsonObject.builder()
+				.put("teste", teste.paraJson())
+				.put("sucesso", teste.sucesso())
+				.put("sucessos", BigDecimal.valueOf(teste.sucessos()))
+				.put("somaNumerica", BigDecimal.valueOf(teste.somaNumerica()));
+		if (alvo != null) {
+			extraBuilder.put("alvo", alvo);
+		}
+		if (alvoValidado != null) {
+			extraBuilder.put("tipoAlvo", alvoValidado.tipo().name());
+		}
+		return extraBuilder;
+	}
+
 	private ResultadoAcao executarRastreio(String jogadorId, long sequencia, JsonObject comando) {
 		boolean investigarRumor = comando.getBoolean("investigarRumor").orElse(false)
 				|| comando.getString("rumor").map(texto -> !texto.isBlank()).orElse(false);
@@ -1370,16 +1556,50 @@ public final class Partida {
 		turnoAtual.consumirAcao();
 		turnoAtual.registrarAlvoRastreado(alvo);
 		turnoAtual.registrarAlvoRastreado(chaveAlvo);
-		String detalhe = "Perícia RASTREAR: " + teste.quantidadeDados() + " dado(s), "
-				+ teste.sucessos() + " sucesso(s), resultado " + (teste.sucesso() ? "SUCESSO" : "FALHA");
-		if (alvo != null) {
-			detalhe += "; alvo " + alvo;
+		Optional<HabilidadeCapitao> habilidade = habilidadeRepetirSucessosRastrear(jogadorId, alvoValidado, teste);
+		if (habilidade.isPresent()) {
+			String detalhe = detalheTesteRastreio(alvo, teste);
+			JsonObject.Builder extraBuilder = extraBaseRastreio(alvo, alvoValidado, teste)
+					.put("escolhaPendente", true)
+					.put("habilidade", habilidade.get().codigo());
+			String idDecisao = "RASTREAR_HABILIDADE_" + (proximoIdDecisao++);
+			final TestePericia testeOriginal = teste;
+			List<Integer> indiceSucessos = new ArrayList<>();
+			List<FaceDado> faces = teste.rolagem().dados();
+			for (int i = 0; i < faces.size(); i++) {
+				if (faces.get(i).sucesso()) {
+					indiceSucessos.add(i);
+				}
+			}
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
+					"Habilidade do capitão " + habilidade.get().codigo() + ": obrigar o alvo pirata " + alvo
+							+ " a repetir os " + indiceSucessos.size() + " dado(s) bem-sucedido(s) uma vez?",
+					List.of(OPCAO_USAR_HABILIDADE, OPCAO_NAO_USAR), opcao -> {
+						TestePericia testeFinal = testeOriginal;
+						if (OPCAO_USAR_HABILIDADE.equals(opcao)) {
+							TestePericia repetido = repetirTesteComNovoId(ArmasEspeciais.repetirDados(
+									testeOriginal, indiceSucessos, dado));
+							testesPericia.add(repetido);
+							testeFinal = repetido;
+							String detalheHab = "Habilidade do capitão "
+									+ HabilidadeCapitao.REPETIR_SUCESSOS_RASTREAR_PIRATAS
+									+ ": dados bem-sucedidos repetidos (" + indiceSucessos.size() + "/"
+									+ testeOriginal.quantidadeDados() + "; " + repetido.sucessos()
+									+ " sucesso(s))";
+							registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO", detalheHab);
+							registrarMensagemPrivada(jogadorId, detalheHab);
+						}
+						concluirRastreio(jogadorId, alvo, alvoValidado, testeFinal);
+					}, null), this::avancarTurnoSeSemAcoes);
+			return new ResultadoAcao(detalhe, extraBuilder.build(), false);
 		}
-		JsonObject.Builder extraBuilder = JsonObject.builder()
-				.put("teste", teste.paraJson())
-				.put("sucesso", teste.sucesso())
-				.put("sucessos", BigDecimal.valueOf(teste.sucessos()))
-				.put("somaNumerica", BigDecimal.valueOf(teste.somaNumerica()));
+		return concluirRastreio(jogadorId, alvo, alvoValidado, teste);
+	}
+
+	private ResultadoAcao concluirRastreio(String jogadorId, String alvo, AlvoRastreio alvoValidado,
+			TestePericia teste) {
+		String detalhe = detalheTesteRastreio(alvo, teste);
+		JsonObject.Builder extraBuilder = extraBaseRastreio(alvo, alvoValidado, teste);
 		Missao missaoRastreio = missaoAtivaDoTipo(jogadorId, TipoConclusaoMissao.RASTREAR_NO_MAR);
 		if (missaoRastreio != null) {
 			PosicaoNavio posicaoAtual = posicoesNavios.get(jogadorId);
@@ -1395,9 +1615,12 @@ public final class Partida {
 					preencherConclusaoMissao(extraBuilder, missaoRastreio, resultado, jogadorId);
 					detalhe += "; missão " + missaoRastreio.id() + " concluída";
 				} else {
-					falharMissao(missaoRastreio, jogadorId,
+					boolean mantida = falharMissao(missaoRastreio, jogadorId,
 							"Rastrear falhou na zona de conclusão " + zonaConclusao);
-					extraBuilder.put("missao", missaoRastreio.id()).put("missaoFalhada", true);
+					extraBuilder.put("missao", missaoRastreio.id()).put("missaoFalhada", true)
+							.put("missaoCarta", missaoRastreio.paraJson())
+							.put("missaoRemovidaDoTabuleiro", !mantida)
+							.put("missaoMantida", mantida);
 					detalhe += "; missão " + missaoRastreio.id() + " fracassou";
 				}
 			} else if (EfeitoCarta.SIGA_O_CAMINHO.equals(missaoRastreio.detalhes().efeito().codigo())
@@ -1409,12 +1632,6 @@ public final class Partida {
 				preencherConclusaoMissao(extraBuilder, missaoRastreio, resultado, jogadorId);
 				detalhe += "; missão " + missaoRastreio.id() + " concluída";
 			}
-		}
-		if (alvo != null) {
-			extraBuilder.put("alvo", alvo);
-		}
-		if (alvoValidado != null) {
-			extraBuilder.put("tipoAlvo", alvoValidado.tipo().name());
 		}
 		if (teste.sucesso() && alvoValidado != null && alvoValidado.tipo() == TipoAlvoRastreio.MERCADOR) {
 			return iniciarEncontroMercador(jogadorId, alvoValidado, teste, detalhe, extraBuilder);
@@ -2321,6 +2538,11 @@ public final class Partida {
 		int emDemanda = 0;
 		int total = 0;
 		int bonusMissaoVenda = 0;
+		int bonusAcucarTotal = 0;
+		int bonusAcucarPorCarta = habilidadeProvisoria(jogadorId,
+				HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR)
+				.map(habilidade -> Math.max(0, habilidade.parametroInteiro("ouroExtraPorAcucar", 1)))
+				.orElse(0);
 		boolean peritoConcluido = false;
 		boolean contratadorConcluido = false;
 		List<JsonValue> detalhesVenda = new ArrayList<>();
@@ -2350,18 +2572,27 @@ public final class Partida {
 				bonusMissaoVenda += bonusMissaoCarga;
 				contratadorConcluido = true;
 			}
+			int bonusAcucarCarga = 0;
+			if (bonusAcucarPorCarta > 0 && "ACUCAR".equalsIgnoreCase(carga.mercadoria())) {
+				bonusAcucarCarga = bonusAcucarPorCarta;
+				preco += bonusAcucarCarga;
+				bonusAcucarTotal += bonusAcucarCarga;
+			}
 			if (casaDemanda) {
 				emDemanda++;
 			}
 			total += preco;
-			detalhesVenda.add(JsonObject.builder()
+			JsonObject.Builder detalheCarga = JsonObject.builder()
 					.put("id", carga.id())
 					.put("mercadoria", carga.mercadoria())
 					.put("preco", BigDecimal.valueOf(preco))
 					.put("bonusRumor", BigDecimal.valueOf(bonusCarga))
 					.put("bonusMissao", BigDecimal.valueOf(bonusMissaoCarga))
-					.put("emDemanda", casaDemanda)
-					.build());
+					.put("emDemanda", casaDemanda);
+			if (bonusAcucarCarga > 0) {
+				detalheCarga.put("bonusAcucar", BigDecimal.valueOf(bonusAcucarCarga));
+			}
+			detalhesVenda.add(detalheCarga.build());
 		}
 		List<Carga> restantes = new ArrayList<>();
 		for (Carga carga : cargaDe(jogadorId)) {
@@ -2410,6 +2641,10 @@ public final class Partida {
 		if (bonusMissaoVenda > 0) {
 			extraBuilder.put("bonusMissao", BigDecimal.valueOf(bonusMissaoVenda));
 		}
+		if (bonusAcucarTotal > 0) {
+			extraBuilder.put("bonusAcucar", BigDecimal.valueOf(bonusAcucarTotal))
+					.put("habilidade", HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR);
+		}
 		if (missaoVendaConcluida) {
 			extraBuilder.put("missao", missaoVenda.id()).put("missaoConcluida", true);
 		}
@@ -2421,6 +2656,9 @@ public final class Partida {
 		}
 		if (bonusMissaoVenda > 0) {
 			detalhe += " — bônus de missão: +" + bonusMissaoVenda + " ouros";
+		}
+		if (bonusAcucarTotal > 0) {
+			detalhe += " — bônus de açúcar: +" + bonusAcucarTotal + " ouros";
 		}
 		if (missaoVendaConcluida) {
 			detalhe += " — missão " + missaoVenda.id() + " concluída";
@@ -2441,9 +2679,14 @@ public final class Partida {
 						"Consulte a oferta antes de escolher as cargas");
 			}
 			int tamanho = tamanhoOfertaCompra(jogadorId, portoId);
-			List<AcaoPorto.ItemOferta> oferta = montarOfertaCompra(portoId, tamanho);
+			List<AcaoPorto.ItemOferta> oferta = new ArrayList<>(montarOfertaCompra(portoId, tamanho));
+			AcaoPorto.ItemOferta ofertaExtraIngles = criarOfertaCargaExtraIngles(jogadorId, portoId);
+			if (ofertaExtraIngles != null) {
+				oferta.add(0, ofertaExtraIngles);
+			}
+			Carta cargaExtraFrancesa = concederCargaExtraFrancesa(jogadorId, portoId);
 			acaoPortoAtual.abrirOferta(oferta);
-			return consultaAbertaResultado(portoId);
+			return consultaAbertaResultado(portoId, cargaExtraFrancesa);
 		}
 		if (!comando.contains("cargas")) {
 			return consultaAbertaResultado(portoId);
@@ -2481,11 +2724,15 @@ public final class Partida {
 		}
 		Map<String, Integer> quantidadeOferta = new LinkedHashMap<>();
 		for (AcaoPorto.ItemOferta item : oferta) {
-			quantidadeOferta.merge(item.mercadoria(), 1, Integer::sum);
+			if (!item.ofertaExtra()) {
+				quantidadeOferta.merge(item.mercadoria(), 1, Integer::sum);
+			}
 		}
 		Map<String, Integer> quantidadeCompra = new LinkedHashMap<>();
 		for (AcaoPorto.ItemOferta item : escolhidos) {
-			quantidadeCompra.merge(item.mercadoria(), 1, Integer::sum);
+			if (!item.ofertaExtra()) {
+				quantidadeCompra.merge(item.mercadoria(), 1, Integer::sum);
+			}
 		}
 		EfeitoRumorAtivo grandeSuprimento = efeitoRumorAtivo(jogadorId, EfeitoCarta.GRANDE_SUPRIMENTO);
 		boolean aplicaGrandeSuprimento = grandeSuprimento != null
@@ -2493,20 +2740,34 @@ public final class Partida {
 		int custoGrandeSuprimento = aplicaGrandeSuprimento
 				? grandeSuprimento.rumor().parametroInteiro("custo-por-carta", 1) : 0;
 		int total = 0;
+		int custoExtra = 0;
+		String habilidadeExtra = "";
 		List<JsonValue> detalhesCompra = new ArrayList<>();
 		for (AcaoPorto.ItemOferta item : escolhidos) {
 			int qtdOferta = quantidadeOferta.getOrDefault(item.mercadoria(), 0);
 			int qtdCompra = quantidadeCompra.getOrDefault(item.mercadoria(), 0);
-			int preco = aplicaGrandeSuprimento ? custoGrandeSuprimento
-					: interpretacaoPreco.precoUnitario(qtdOferta, qtdCompra);
+			int preco;
+			if (item.ofertaExtra()) {
+				preco = item.custoFixo();
+				custoExtra += preco;
+				if (habilidadeExtra.isEmpty()) {
+					habilidadeExtra = item.habilidade();
+				}
+			} else {
+				preco = aplicaGrandeSuprimento ? custoGrandeSuprimento
+						: interpretacaoPreco.precoUnitario(qtdOferta, qtdCompra);
+			}
 			total += preco;
-			detalhesCompra.add(JsonObject.builder()
+			JsonObject.Builder detalheItem = JsonObject.builder()
 					.put("id", item.id())
 					.put("mercadoria", item.mercadoria())
 					.put("quantidadeNaOferta", BigDecimal.valueOf(qtdOferta))
 					.put("quantidadeComprada", BigDecimal.valueOf(qtdCompra))
-					.put("precoUnitario", BigDecimal.valueOf(preco))
-					.build());
+					.put("precoUnitario", BigDecimal.valueOf(preco));
+			if (item.ofertaExtra()) {
+				detalheItem.put("ofertaExtra", true).put("habilidade", item.habilidade());
+			}
+			detalhesCompra.add(detalheItem.build());
 		}
 		int disponivel = saldoDisponivelNoPorto(jogadorId);
 		if (total > disponivel) {
@@ -2528,30 +2789,95 @@ public final class Partida {
 		ultimaCompraPorJogador.put(jogadorId,
 				new UltimaCompra(portoId, turnosJogados.getOrDefault(jogadorId, 0)));
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_COMPRAR);
-		JsonObject extra = extraPorto(JsonObject.builder()
+		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
 				.put("consulta", false)
 				.put("cargasCompradas", JsonArray.of(detalhesCompra.toArray(JsonValue[]::new)))
 				.put("totalOuros", BigDecimal.valueOf(total))
 				.put("interpretacaoPreco", interpretacaoPreco.name())
-				.put("ouro", BigDecimal.valueOf(ouroDepois))
-				.build());
+				.put("ouro", BigDecimal.valueOf(ouroDepois));
+		if (!habilidadeExtra.isEmpty()) {
+			extraBuilder.put("custoExtra", BigDecimal.valueOf(custoExtra))
+					.put("habilidade", habilidadeExtra);
+		}
+		JsonObject extra = extraPorto(extraBuilder.build());
 		String detalhe = "Comprou " + escolhidos.size() + " carga(s) no porto " + portoId;
 		if (total > 0) {
 			detalhe += " (" + total + " ouros)";
 		}
+		if (!habilidadeExtra.isEmpty()) {
+			detalhe += " — inclui carga extra da habilidade " + habilidadeExtra;
+		}
 		return new ResultadoAcao(detalhe, extra, false);
 	}
 
+	private AcaoPorto.ItemOferta criarOfertaCargaExtraIngles(String jogadorId, String portoId) {
+		Optional<HabilidadeCapitao> habilidade = habilidadeCompraCargaExtraPortoIngles(jogadorId);
+		if (habilidade.isEmpty() || !portoDaNacaoHabilidade(portoId, habilidade.get(), Nacao.INGLATERRA)) {
+			return null;
+		}
+		Optional<Carta> carta = preparacao.comprarCartaCarga();
+		if (carta.isEmpty()) {
+			return null;
+		}
+		int custo = Math.max(0, habilidade.get().parametroInteiro("custo", 1));
+		String mercadoria = preparacao.catalogo().mercadoriaDaCarta(carta.get().id()).orElse("");
+		registrarMensagemPrivada(jogadorId, "Habilidade do capitão " + habilidade.get().codigo()
+				+ ": oferta de carga extra por " + custo + " ouro(s) antes das compras normais");
+		return new AcaoPorto.ItemOferta(carta.get().id(), mercadoria, custo, habilidade.get().codigo());
+	}
+
+	private Carta concederCargaExtraFrancesa(String jogadorId, String portoId) {
+		Optional<HabilidadeCapitao> habilidade = habilidadeCargaExtraPortoFrances(jogadorId);
+		if (habilidade.isEmpty() || !portoDaNacaoHabilidade(portoId, habilidade.get(), Nacao.FRANCA)) {
+			return null;
+		}
+		List<Carga> carga = new ArrayList<>(cargaDe(jogadorId));
+		if (carga.size() >= capacidadeDeCarga(jogadorId)) {
+			registrarMensagemPrivada(jogadorId, "Habilidade do capitão " + habilidade.get().codigo()
+					+ ": sem espaço livre no porão para a carta de carga extra");
+			return null;
+		}
+		Optional<Carta> carta = preparacao.comprarCartaCarga();
+		if (carta.isEmpty()) {
+			registrarMensagemPrivada(jogadorId, "Habilidade do capitão " + habilidade.get().codigo()
+					+ ": baralho de carga esgotado para a carta extra");
+			return null;
+		}
+		String mercadoria = preparacao.catalogo().mercadoriaDaCarta(carta.get().id()).orElse("");
+		carga.add(new Carga(carta.get().id(), mercadoria));
+		definirCarga(jogadorId, carga);
+		registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO",
+				"Habilidade do capitão " + habilidade.get().codigo() + ": carta de carga extra recebida em "
+						+ portoId + " (" + carta.get().id() + ")");
+		registrarMensagemPrivada(jogadorId,
+				"Habilidade do capitão " + habilidade.get().codigo() + ": carta de carga extra recebida ("
+						+ carta.get().id() + ", " + mercadoria + ")");
+		return carta.get();
+	}
+
 	private ResultadoAcao consultaAbertaResultado(String portoId) {
+		return consultaAbertaResultado(portoId, null);
+	}
+
+	private ResultadoAcao consultaAbertaResultado(String portoId, Carta cargaExtraFrancesa) {
 		List<AcaoPorto.ItemOferta> oferta = acaoPortoAtual.ofertaAberta().orElse(List.of());
-		JsonObject extra = extraPorto(JsonObject.builder()
+		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
 				.put("consulta", true)
 				.put("tamanhoOferta", BigDecimal.valueOf(oferta.size()))
 				.put("interpretacaoPreco", interpretacaoPreco.name())
-				.put("oferta", ofertaJson(oferta))
-				.build());
+				.put("oferta", ofertaJson(oferta));
+		if (cargaExtraFrancesa != null) {
+			extraBuilder.put("cargaExtra", JsonObject.builder()
+					.put("id", cargaExtraFrancesa.id())
+					.put("mercadoria", preparacao.catalogo().mercadoriaDaCarta(cargaExtraFrancesa.id())
+							.orElse(""))
+					.put("habilidade", HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR)
+					.build())
+					.put("habilidade", HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR);
+		}
+		JsonObject extra = extraPorto(extraBuilder.build());
 		return new ResultadoAcao("Consulta de compra secreta no porto " + portoId, extra, false);
 	}
 
@@ -2589,15 +2915,24 @@ public final class Partida {
 	private static JsonArray ofertaJson(List<AcaoPorto.ItemOferta> oferta) {
 		Map<String, Integer> quantidade = new LinkedHashMap<>();
 		for (AcaoPorto.ItemOferta item : oferta) {
-			quantidade.merge(item.mercadoria(), 1, Integer::sum);
+			if (!item.ofertaExtra()) {
+				quantidade.merge(item.mercadoria(), 1, Integer::sum);
+			}
 		}
 		List<JsonValue> valores = new ArrayList<>(oferta.size());
 		for (AcaoPorto.ItemOferta item : oferta) {
-			valores.add(JsonObject.builder()
+			JsonObject.Builder builder = JsonObject.builder()
 					.put("id", item.id())
-					.put("mercadoria", item.mercadoria())
-					.put("quantidadeNaOferta", BigDecimal.valueOf(quantidade.getOrDefault(item.mercadoria(), 0)))
-					.build());
+					.put("mercadoria", item.mercadoria());
+			if (item.ofertaExtra()) {
+				builder.put("quantidadeNaOferta", BigDecimal.ONE)
+						.put("custo", BigDecimal.valueOf(item.custoFixo()))
+						.put("habilidade", item.habilidade());
+			} else {
+				builder.put("quantidadeNaOferta",
+						BigDecimal.valueOf(quantidade.getOrDefault(item.mercadoria(), 0)));
+			}
+			valores.add(builder.build());
 		}
 		return JsonArray.of(valores.toArray(JsonValue[]::new));
 	}
@@ -3250,6 +3585,85 @@ public final class Partida {
 		return true;
 	}
 
+	private void descartarCartaGloria(String donoId, Carta carta) {
+		if (carta == null) {
+			return;
+		}
+		if (preparacao != null) {
+			preparacao.descartarCartaGloria(carta);
+		}
+		if (donoId == null) {
+			return;
+		}
+		for (String jogador : jogadores) {
+			if (jogador.equals(donoId) || capitaesMortos.contains(jogador)) {
+				continue;
+			}
+			if (!possuiHabilidadeProvisoria(jogador, HabilidadeCapitao.PEGAR_CARTAS_GLORIA_DESCARTADAS)) {
+				continue;
+			}
+			List<Carta> fila = cartasGloriaParaRecolherPorJogador.computeIfAbsent(jogador,
+					chave -> new ArrayList<>());
+			if (fila.stream().noneMatch(existente -> existente.id().equals(carta.id()))) {
+				fila.add(carta);
+			}
+		}
+	}
+
+	private void processarRecolhaGloriaDescartada(String jogadorId) {
+		if (!possuiHabilidadeProvisoria(jogadorId, HabilidadeCapitao.PEGAR_CARTAS_GLORIA_DESCARTADAS)) {
+			return;
+		}
+		List<Carta> disponiveis = cartasGloriaParaRecolherPorJogador.get(jogadorId);
+		if (disponiveis == null || disponiveis.isEmpty() || decisaoPendente != null) {
+			return;
+		}
+		List<Carta> copia = List.copyOf(disponiveis);
+		if (copia.size() == 1) {
+			coletarCartaGloriaDescartada(jogadorId, copia.get(0));
+			return;
+		}
+		List<String> opcoes = copia.stream().map(Carta::id).toList();
+		String idDecisao = "GLORIA_RECOLHA_" + (proximoIdDecisao++);
+		registrarMensagemPrivada(jogadorId, "Habilidade do capitão "
+				+ HabilidadeCapitao.PEGAR_CARTAS_GLORIA_DESCARTADAS
+				+ ": cartas de glória descartadas disponíveis para recolha: "
+				+ String.join(", ", opcoes));
+		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
+				"Habilidade do capitão " + HabilidadeCapitao.PEGAR_CARTAS_GLORIA_DESCARTADAS
+						+ ": escolher qual carta de glória descartada recolher",
+				opcoes, opcao -> {
+					Carta escolhida = copia.stream().filter(carta -> carta.id().equals(opcao))
+							.findFirst().orElse(null);
+					if (escolhida != null) {
+						coletarCartaGloriaDescartada(jogadorId, escolhida);
+					}
+				}, null), this::avancarTurnoSeSemAcoes);
+	}
+
+	private void coletarCartaGloriaDescartada(String jogadorId, Carta carta) {
+		List<Carta> fila = cartasGloriaParaRecolherPorJogador.get(jogadorId);
+		if (fila != null) {
+			fila.removeIf(existente -> existente.id().equals(carta.id()));
+			if (fila.isEmpty()) {
+				cartasGloriaParaRecolherPorJogador.remove(jogadorId);
+			}
+		}
+		if (preparacao == null) {
+			return;
+		}
+		preparacao.removerCartaGloriaDoDescarte(carta.id());
+		preparacao.adicionarCartaGloria(jogadorId, carta);
+		String detalhe = "Habilidade do capitão " + HabilidadeCapitao.PEGAR_CARTAS_GLORIA_DESCARTADAS
+				+ ": carta de glória descartada " + carta.id() + " recolhida no início do turno";
+		registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO", detalhe);
+		registrarMensagemPrivada(jogadorId, detalhe);
+		if (preparacao.cartasGloria(jogadorId).size() > limiteMaoGloria(jogadorId)) {
+			abrirDescarteObrigatorioGloria(jogadorId);
+		}
+		versao++;
+	}
+
 	private void abrirDescarteObrigatorioGloria(String jogadorId) {
 		List<Carta> mao = preparacao.cartasGloria(jogadorId);
 		if (mao.size() <= limiteMaoGloria(jogadorId) || decisaoPendente != null) {
@@ -3260,7 +3674,7 @@ public final class Partida {
 		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
 				"Mão de glória com " + mao.size() + " cartas: escolher uma para descartar antes de usar qualquer carta",
 				opcoes, opcao -> preparacao.removerCartaGloria(jogadorId, opcao).ifPresent(carta -> {
-					preparacao.descartarCartaGloria(carta);
+					descartarCartaGloria(jogadorId, carta);
 					registrarMensagemPrivada(jogadorId,
 							"Carta de glória descartada pelo limite de mão: " + carta.id());
 				})), this::avancarTurnoSeSemAcoes);
@@ -4107,10 +4521,10 @@ public final class Partida {
 		}
 		int rumores = missao.parametroInteiro("recompensa-rumor", 0);
 		if (rumores > 0) {
-			if (rumorSecretoPorJogador.containsKey(jogadorId)) {
+			if (rumoresSecretos(jogadorId).size() + rumores > limiteRumores(jogadorId)) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.EFEITO_PLACEHOLDER,
 						"Recompensa de rumor da missão " + missaoId
-								+ " pendente de confirmação: limite de um rumor já atingido (limite-rumores)");
+								+ ": limite de rumores atingido (" + limiteRumores(jogadorId) + ")");
 			}
 			if (preparacao == null || preparacao.cartasRestantes(TipoCarta.RUMOR) < rumores) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.CONTEUDO_INSUFICIENTE,
@@ -4124,7 +4538,7 @@ public final class Partida {
 					() -> new RegraJogoException(RegraJogoException.CONTEUDO_INSUFICIENTE,
 							"Baralho de rumores esgotado para a recompensa da missão " + missaoId));
 			rumorRecebido = new Rumor(cartaRumor);
-			rumorSecretoPorJogador.put(jogadorId, rumorRecebido);
+			adicionarRumorSecreto(jogadorId, rumorRecebido);
 			registrarMensagemPrivada(jogadorId,
 					"Recompensa da missão " + missao.id() + ": rumor obtido em segredo");
 		}
@@ -4198,8 +4612,11 @@ public final class Partida {
 			return new ResultadoAcao("Missão " + missao.id() + " concluída por " + jogadorId,
 					extraPorto(extraBuilder.build()), false);
 		}
-		falharMissao(missao, jogadorId, "sequência de testes não concluída com sucesso");
+		boolean mantida = falharMissao(missao, jogadorId, "sequência de testes não concluída com sucesso");
 		extraBuilder.put("sucesso", false).put("missao", missao.id()).put("missaoFalhada", true)
+				.put("missaoCarta", missao.paraJson())
+				.put("missaoRemovidaDoTabuleiro", !mantida)
+				.put("missaoMantida", mantida)
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
 		return new ResultadoAcao("Missão " + missao.id() + " fracassou na sequência de testes",
 				extraPorto(extraBuilder.build()), false);
@@ -4237,8 +4654,11 @@ public final class Partida {
 			preencherConclusaoMissao(extraBuilder, missao, resultado, jogadorId);
 			detalhe = "Missão " + missao.id() + " concluída: modificações custam 1 ouro";
 		} else {
-			falharMissao(missao, jogadorId, "teste de " + pericia + " falhou");
+			boolean mantida = falharMissao(missao, jogadorId, "teste de " + pericia + " falhou");
 			extraBuilder.put("sucesso", false).put("missaoFalhada", true)
+					.put("missaoCarta", missao.paraJson())
+					.put("missaoRemovidaDoTabuleiro", !mantida)
+					.put("missaoMantida", mantida)
 					.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
 			detalhe = "Missão " + missao.id() + " fracassou no teste de " + pericia;
 		}
@@ -4274,7 +4694,8 @@ public final class Partida {
 		};
 	}
 
-	private record ResultadoConclusaoMissao(int ouroRecebido, boolean gloriaGanha) {
+	private record ResultadoConclusaoMissao(int ouroRecebido, boolean gloriaGanha,
+			boolean cartaGloriaConcedida) {
 	}
 
 	private ResultadoConclusaoMissao aplicarConclusaoMissao(Missao missao, String jogadorId, int ouroRecebido) {
@@ -4284,30 +4705,45 @@ public final class Partida {
 		missao.concluir();
 		limparEstadoMissao(jogadorId, missao.id());
 		sincronizarMissoes();
+		int registrosAntes = registrosGloria.size();
 		boolean gloriaGanha = concederGloriaPublica(jogadorId, MotivoGloria.MISSAO_CONCLUIDA);
+		boolean cartaGloriaConcedida = registrosGloria.size() > registrosAntes
+				&& registrosGloria.get(registrosGloria.size() - 1).cartaConcedida();
 		String detalhe = "Missão " + missao.id() + " concluída"
 				+ (ouroRecebido > 0 ? " (+" + ouroRecebido + " ouros)" : "");
 		registrarEventoPublico(jogadorId, "MISSAO", detalhe);
 		registrarMensagemPrivada(jogadorId, detalhe);
-		return new ResultadoConclusaoMissao(ouroRecebido, gloriaGanha);
+		return new ResultadoConclusaoMissao(ouroRecebido, gloriaGanha, cartaGloriaConcedida);
 	}
 
 	private void preencherConclusaoMissao(JsonObject.Builder builder, Missao missao,
 			ResultadoConclusaoMissao resultado, String jogadorId) {
 		builder.put("missao", missao.id())
 				.put("missaoConcluida", true)
+				.put("missaoCarta", missao.paraJson())
+				.put("missaoRemovidaDoTabuleiro", true)
+				.put("missaoMantida", false)
 				.put("ouroRecebido", BigDecimal.valueOf(resultado.ouroRecebido()))
 				.put("gloriaGanha", resultado.gloriaGanha())
+				.put("cartaGloriaConcedida", resultado.cartaGloriaConcedida())
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
 	}
 
-	private void falharMissao(Missao missao, String jogadorId, String motivo) {
-		missao.descartar();
-		limparEstadoMissao(jogadorId, missao.id());
+	/** A carta pode pedir, via metadado {@code mantem-em-falha}, que a missão continue ativa. */
+	private boolean falharMissao(Missao missao, String jogadorId, String motivo) {
+		boolean mantida = "true".equalsIgnoreCase(missao.metadado("mantem-em-falha"));
+		if (mantida) {
+			missao.registrarFalha(jogadorId, turnosJogados.getOrDefault(jogadorId, 0));
+		} else {
+			missao.descartar();
+			limparEstadoMissao(jogadorId, missao.id());
+		}
 		sincronizarMissoes();
-		String detalhe = "Missão " + missao.id() + " fracassou: " + motivo;
+		String detalhe = "Missão " + missao.id() + " fracassou: " + motivo
+				+ (mantida ? " (missão mantida no Tabuleiro do Jogador)" : "");
 		registrarEventoPublico(jogadorId, "MISSAO", detalhe);
 		registrarMensagemPrivada(jogadorId, detalhe);
+		return mantida;
 	}
 
 	private Missao missaoAtivaDoTipo(String jogadorId, TipoConclusaoMissao tipo) {
@@ -4317,6 +4753,20 @@ public final class Partida {
 			return null;
 		}
 		return missao;
+	}
+
+	private Optional<HabilidadeCapitao> habilidadeRepetirInfluenciaRumor(String jogadorId) {
+		Optional<HabilidadeCapitao> habilidade = habilidadeProvisoria(jogadorId,
+				HabilidadeCapitao.DOIS_RUMORES_E_REPETIR_INFLUENCIA);
+		if (habilidade.isEmpty()) {
+			return Optional.empty();
+		}
+		String pericia = habilidade.get().parametro("pericia");
+		if (pericia != null && !pericia.isBlank()
+				&& !Pericia.INFLUENCIA.name().equalsIgnoreCase(pericia.trim())) {
+			return Optional.empty();
+		}
+		return habilidade;
 	}
 
 	private ResultadoAcao executarRumorPorto(String jogadorId, long sequencia, JsonObject comando,
@@ -4347,15 +4797,54 @@ public final class Partida {
 		if (custo > 0) {
 			debitarOuroNoPorto(jogadorId, custo);
 		}
-		TestePericia teste = null;
-		boolean sucesso;
-		if (abandonado || visitaMarques) {
-			sucesso = true;
-		} else {
-			teste = executarTestePericia(jogadorId, Pericia.INFLUENCIA, AcaoPorto.ATIVIDADE_RUMOR);
-			sucesso = teste.sucesso();
-		}
+		TestePericia teste = (abandonado || visitaMarques) ? null
+				: executarTestePericia(jogadorId, Pericia.INFLUENCIA, AcaoPorto.ATIVIDADE_RUMOR);
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_RUMOR);
+		Optional<HabilidadeCapitao> habilidadeReroll = teste == null ? Optional.empty()
+				: habilidadeRepetirInfluenciaRumor(jogadorId);
+		if (habilidadeReroll.isPresent() && teste.quantidadeDados() > 0) {
+			List<Integer> selecionaveis = new ArrayList<>();
+			for (int i = 0; i < teste.quantidadeDados(); i++) {
+				selecionaveis.add(i);
+			}
+			JsonObject.Builder extraBuilder = JsonObject.builder()
+					.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
+					.put("operacao", "OBTER")
+					.put("teste", teste.paraJson())
+					.put("escolhaPendente", true)
+					.put("habilidade", HabilidadeCapitao.DOIS_RUMORES_E_REPETIR_INFLUENCIA)
+					.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
+			String idDecisao = "RUMOR_HABILIDADE_" + (proximoIdDecisao++);
+			final TestePericia testeOriginal = teste;
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
+					"Habilidade do capitão " + HabilidadeCapitao.DOIS_RUMORES_E_REPETIR_INFLUENCIA
+							+ ": escolher dados de Influência para repetir uma vez (vazio = nenhum)",
+					List.of(OPCAO_USAR_HABILIDADE, OPCAO_NAO_USAR), selecionaveis, (opcao, dados) -> {
+						TestePericia testeFinal = testeOriginal;
+						if (OPCAO_USAR_HABILIDADE.equals(opcao) && dados != null && !dados.isEmpty()) {
+							TestePericia repetido = repetirTesteComNovoId(
+									ArmasEspeciais.repetirDados(testeOriginal, dados, dado));
+							testesPericia.add(repetido);
+							testeFinal = repetido;
+							String detalhe = "Habilidade do capitão "
+									+ HabilidadeCapitao.DOIS_RUMORES_E_REPETIR_INFLUENCIA + ": dados de "
+									+ Pericia.INFLUENCIA + " repetidos (" + dados.size() + "/"
+									+ testeOriginal.quantidadeDados() + "; " + repetido.sucessos()
+									+ " sucesso(s))";
+							registrarEventoPublico(jogadorId, "HABILIDADE_CAPITAO", detalhe);
+							registrarMensagemPrivada(jogadorId, detalhe);
+						}
+						finalizarObterRumorPorto(jogadorId, abandonado, visitaMarques, testeFinal, custo, true);
+					}, null), this::avancarTurnoSeSemAcoes);
+			return new ResultadoAcao("Atividade de porto: rumor",
+					extraPorto(extraBuilder.build()), false);
+		}
+		return finalizarObterRumorPorto(jogadorId, abandonado, visitaMarques, teste, custo, false);
+	}
+
+	private ResultadoAcao finalizarObterRumorPorto(String jogadorId, boolean abandonado,
+			boolean visitaMarques, TestePericia teste, int custo, boolean habilidadeAplicada) {
+		boolean sucesso = abandonado || visitaMarques || (teste != null && teste.sucesso());
 		JsonObject.Builder extraBuilder = JsonObject.builder()
 				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
 				.put("operacao", "OBTER")
@@ -4363,6 +4852,9 @@ public final class Partida {
 				.put("ouro", BigDecimal.valueOf(ouroDe(jogadorId)));
 		if (teste != null) {
 			extraBuilder.put("teste", teste.paraJson());
+		}
+		if (habilidadeAplicada) {
+			extraBuilder.put("habilidade", HabilidadeCapitao.DOIS_RUMORES_E_REPETIR_INFLUENCIA);
 		}
 		if (abandonado) {
 			extraBuilder.put("efeitoRumor", EfeitoCarta.ABANDONADO);
@@ -4386,37 +4878,75 @@ public final class Partida {
 			extraBuilder.put("rumor", novo.paraJson()).put("rumorEspecial", true);
 			return new ResultadoAcao("Atividade de porto: rumor especial", extraPorto(extraBuilder.build()), false);
 		}
-		Rumor atual = rumorSecretoPorJogador.get(jogadorId);
-		if (atual == null) {
-			rumorSecretoPorJogador.put(jogadorId, novo);
+		List<Rumor> atuais = rumoresSecretos(jogadorId);
+		int limite = limiteRumores(jogadorId);
+		if (atuais.size() < limite) {
+			adicionarRumorSecreto(jogadorId, novo);
 			registrarMensagemPrivada(jogadorId, "Rumor obtido em segredo: " + novo.id());
 			extraBuilder.put("rumor", novo.paraJson());
 			return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
 		}
 		String idDecisao = "RUMOR_ESCOLHA_" + (proximoIdDecisao++);
-		final Rumor atualFinal = atual;
+		if (limite <= 1) {
+			final Rumor atualFinal = atuais.get(0);
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
+					"Limite de um rumor: escolher qual manter; o rejeitado volta ao baralho",
+					List.of(atualFinal.id(), novo.id()), opcao -> {
+						if (opcao.equals(novo.id())) {
+							preparacao.devolverCartaEmbaralhada(TipoCarta.RUMOR, atualFinal.carta());
+							removerRumorSecreto(jogadorId, atualFinal.id());
+							adicionarRumorSecreto(jogadorId, novo);
+						} else {
+							preparacao.devolverCartaEmbaralhada(TipoCarta.RUMOR, novo.carta());
+						}
+						List<Rumor> mantidos = rumoresSecretos(jogadorId);
+						registrarMensagemPrivada(jogadorId,
+								"Rumor mantido em segredo: " + (mantidos.isEmpty() ? "" : mantidos.get(0).id()));
+					}), this::avancarTurnoSeSemAcoes);
+			extraBuilder.put("escolhaPendente", true).put("rumorAtual", atualFinal.id());
+			return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
+		}
+		List<String> opcoes = new ArrayList<>();
+		for (Rumor rumor : atuais) {
+			opcoes.add(rumor.id());
+		}
+		opcoes.add(novo.id());
 		abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, jogadorId,
-				"Limite de um rumor: escolher qual manter; o rejeitado volta ao baralho",
-				List.of(atualFinal.id(), novo.id()), opcao -> {
-					if (opcao.equals(novo.id())) {
-						preparacao.devolverCartaEmbaralhada(TipoCarta.RUMOR, atualFinal.carta());
-						rumorSecretoPorJogador.put(jogadorId, novo);
-					} else {
-						preparacao.devolverCartaEmbaralhada(TipoCarta.RUMOR, novo.carta());
+				"Limite de " + limite + " rumores: escolher qual descartar; o descartado volta ao baralho",
+				opcoes, opcao -> {
+					Rumor removido = atuais.stream().filter(rumor -> rumor.id().equals(opcao))
+							.findFirst().orElse(null);
+					if (removido != null) {
+						preparacao.devolverCartaEmbaralhada(TipoCarta.RUMOR, removido.carta());
+						removerRumorSecreto(jogadorId, removido.id());
 					}
+					if (novo.id().equals(opcao)) {
+						preparacao.devolverCartaEmbaralhada(TipoCarta.RUMOR, novo.carta());
+					} else {
+						adicionarRumorSecreto(jogadorId, novo);
+					}
+					List<String> mantidos = rumoresSecretos(jogadorId).stream().map(Rumor::id).toList();
 					registrarMensagemPrivada(jogadorId,
-							"Rumor mantido em segredo: " + rumorSecretoPorJogador.get(jogadorId).id());
+							"Rumores mantidos em segredo: " + String.join(", ", mantidos));
 				}), this::avancarTurnoSeSemAcoes);
-		extraBuilder.put("escolhaPendente", true).put("rumorAtual", atual.id());
+		extraBuilder.put("escolhaPendente", true)
+				.put("rumorAtual", atuais.get(0).id())
+				.put("limiteRumores", BigDecimal.valueOf(limite));
 		return new ResultadoAcao("Atividade de porto: rumor", extraPorto(extraBuilder.build()), false);
 	}
 
 	private ResultadoAcao executarInvestigarRumorPorto(String jogadorId, long sequencia, JsonObject comando,
 			PosicaoNavio posicao) {
-		Rumor rumor = rumorSecretoPorJogador.get(jogadorId);
+		String idInformado = textoObrigatorio(comando, "rumor");
+		Rumor rumor = selecionarRumorSecreto(jogadorId, idInformado);
 		if (rumor == null) {
+			if (rumoresSecretos(jogadorId).isEmpty()) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RUMOR_INVALIDO,
+						"Jogador não possui rumor para investigar");
+			}
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RUMOR_INVALIDO,
-					"Jogador não possui rumor para investigar");
+					"Informe no campo 'rumor' qual rumor investigar: " + rumoresSecretos(jogadorId).stream()
+							.map(Rumor::id).toList());
 		}
 		validarRumorInvestigavel(jogadorId, sequencia, rumor, TipoAcaoRumor.PORTO);
 		if (rumor.local().isEmpty() || !rumor.local().equals(posicao.portoId())) {
@@ -4441,15 +4971,26 @@ public final class Partida {
 	}
 
 	private ResultadoAcao executarInvestigacaoRumorNoMar(String jogadorId, long sequencia, JsonObject comando) {
-		Rumor rumor = rumorSecretoPorJogador.get(jogadorId);
-		if (rumor == null) {
+		List<Rumor> lista = rumoresSecretos(jogadorId);
+		if (lista.isEmpty()) {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RUMOR_INVALIDO,
 					"Jogador não possui rumor para investigar");
 		}
 		String idInformado = textoObrigatorio(comando, "rumor");
-		if (idInformado != null && !idInformado.equals(rumor.id())) {
+		Rumor rumor;
+		if (idInformado != null) {
+			rumor = lista.stream().filter(candidato -> candidato.id().equals(idInformado))
+					.findFirst().orElse(null);
+			if (rumor == null) {
+				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RUMOR_INVALIDO,
+						"Rumor informado não pertence ao jogador: " + idInformado);
+			}
+		} else if (lista.size() == 1) {
+			rumor = lista.get(0);
+		} else {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.RUMOR_INVALIDO,
-					"Rumor informado não pertence ao jogador: " + idInformado);
+					"Informe no campo 'rumor' qual rumor investigar: "
+							+ lista.stream().map(Rumor::id).toList());
 		}
 		validarRumorInvestigavel(jogadorId, sequencia, rumor, TipoAcaoRumor.RASTREAR);
 		PosicaoNavio posicao = posicoesNavios.get(jogadorId);
@@ -4522,7 +5063,7 @@ public final class Partida {
 	}
 
 	private ResultadoInvestigacao resolverInvestigacaoRumor(String jogadorId, Rumor rumor, TestePericia teste) {
-		rumorSecretoPorJogador.remove(jogadorId);
+		removerRumorSecreto(jogadorId, rumor.id());
 		boolean revelar = rumor.revelarAoInvestigar() || rumor.manterVisivelAposInvestigar();
 		if (!teste.sucesso()) {
 			if (preparacao != null) {
@@ -4644,11 +5185,11 @@ public final class Partida {
 	private String aplicarLasTresTorresOpcao2(String jogadorId) {
 		concederOuroRumor(jogadorId, 5);
 		Rumor novo = null;
-		if (preparacao != null && rumorSecretoPorJogador.get(jogadorId) == null) {
+		if (preparacao != null && rumoresSecretos(jogadorId).isEmpty()) {
 			Optional<Carta> carta = preparacao.comprarCarta(TipoCarta.RUMOR);
 			if (carta.isPresent()) {
 				novo = new Rumor(carta.get());
-				rumorSecretoPorJogador.put(jogadorId, novo);
+				adicionarRumorSecreto(jogadorId, novo);
 				registrarMensagemPrivada(jogadorId, "Rumor obtido em segredo: " + novo.id());
 			}
 		}
@@ -4986,7 +5527,8 @@ public final class Partida {
 					"Efeito da carta " + cartaId + " não implementado nesta fase: " + codigo);
 		}
 		ResultadoEfeitoGloria resultado = aplicarEfeitoGloria(jogadorId, sequencia, gloria);
-		preparacao.removerCartaGloria(jogadorId, cartaId).ifPresent(preparacao::descartarCartaGloria);
+		preparacao.removerCartaGloria(jogadorId, cartaId)
+				.ifPresent(descartada -> descartarCartaGloria(jogadorId, descartada));
 		registrarResolucaoGloria(jogadorId, gloria, resultado);
 		JsonObject.Builder extra = JsonObject.builder()
 				.put("carta", cartaId)
@@ -5678,8 +6220,29 @@ public final class Partida {
 		return JsonArray.of(testes.toArray(JsonValue[]::new));
 	}
 
-	private JsonObject montarRecursos(String jogadorId, JsonObject preparacaoPrivada, JsonObject estadoPrivado) {
-		Map<String, JsonValue> valores = new LinkedHashMap<>();
+	private JsonObject missaoPrivadaJson(Missao missao, String jogadorId) {
+		JsonObject base = missao.paraJson();
+		String conclusaoZona = missao.metadado("conclusao-zona");
+		boolean postos = EfeitoCarta.POSTOS_COMERCIAIS_HOLANDESES.equals(missao.detalhes().efeito().codigo());
+		if (conclusaoZona.isBlank() && !postos) {
+			return base;
+		}
+		JsonObject.Builder builder = JsonObject.builder();
+		for (String chave : base.keys()) {
+			builder.put(chave, base.get(chave));
+		}
+		if (!conclusaoZona.isBlank()) {
+			builder.put("conclusaoZona", conclusaoZona);
+		}
+		if (postos) {
+			builder.put("postosEstabelecidos",
+					BigDecimal.valueOf(portosMissao(jogadorId, missao.id()).size()))
+					.put("postosNecessarios", BigDecimal.valueOf(missao.parametroInteiro("postos", 4)));
+		}
+		return builder.build();
+	}
+
+	private JsonObject montarRecursos(String jogadorId, JsonObject preparacaoPrivada, JsonObject estadoPrivado) {		Map<String, JsonValue> valores = new LinkedHashMap<>();
 		for (String chave : List.of("capitao", "navio", "posicao", "locaisImpacto", "tripulacao", "ouro",
 				"cartasGloria")) {
 			JsonValue valor = preparacaoPrivada.get(chave);
@@ -5697,13 +6260,16 @@ public final class Partida {
 		}
 		Missao missao = missaoAtivaDoJogador(jogadorId);
 		if (missao != null) {
-			valores.put("missao", missao.paraJson());
+			valores.put("missao", missaoPrivadaJson(missao, jogadorId));
 		} else {
 			valores.putIfAbsent("missao", JsonNull.INSTANCE);
 		}
-		Rumor rumor = rumorSecretoPorJogador.get(jogadorId);
+		List<Rumor> rumoresSecretosJogador = rumoresSecretos(jogadorId);
+		Rumor rumor = rumoresSecretosJogador.isEmpty() ? null : rumoresSecretosJogador.get(0);
 		if (rumor != null) {
 			valores.put("rumor", rumor.paraJson());
+			valores.put("rumores", JsonArray.of(rumoresSecretosJogador.stream().map(Rumor::paraJson)
+					.toArray(JsonValue[]::new)));
 		} else {
 			valores.putIfAbsent("rumor", JsonNull.INSTANCE);
 		}
@@ -5715,6 +6281,11 @@ public final class Partida {
 					.toArray(JsonValue[]::new)));
 		} else {
 			valores.putIfAbsent("especialistas", JsonArray.empty());
+		}
+		List<Carta> gloriaDescartada = cartasGloriaParaRecolherPorJogador.getOrDefault(jogadorId, List.of());
+		if (!gloriaDescartada.isEmpty()) {
+			valores.put("cartasGloriaDescartadas", JsonArray.ofStrings(
+					gloriaDescartada.stream().map(Carta::id).toList()));
 		}
 		List<Rumor> visiveis = rumoresVisiveisPorJogador.getOrDefault(jogadorId, List.of());
 		if (!visiveis.isEmpty()) {
@@ -5931,6 +6502,92 @@ public final class Partida {
 			}
 		}
 		return vigentes;
+	}
+
+	private String jogadorControladorNavioEspanhol(Npc npc) {
+		if (npc == null || npc.categoria() != CategoriaNpc.NAVAL || npc.nacao() != Nacao.ESPANHA) {
+			return null;
+		}
+		for (String jogador : ordemDeTurnos()) {
+			if (capitaesMortos.contains(jogador)) {
+				continue;
+			}
+			Optional<HabilidadeCapitao> habilidade = habilidadeProvisoria(jogador,
+					HabilidadeCapitao.CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL);
+			if (habilidade.isEmpty()) {
+				continue;
+			}
+			String navio = habilidade.get().parametro("navio");
+			if (navio != null && !navio.isBlank() && !"ESPANHOL".equalsIgnoreCase(navio.trim())) {
+				continue;
+			}
+			if (tabuleiro != null && tabuleiro.recompensa(jogador, Nacao.ESPANHA) > 0) {
+				continue;
+			}
+			return jogador;
+		}
+		return null;
+	}
+
+	private void processarAtivacoesDoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento, int indice,
+			List<String> resultado, Runnable aoConcluir) {
+		if (evento == null || indice >= evento.ativacoes().size()) {
+			aoConcluir.run();
+			return;
+		}
+		AtivacaoNpc ativacao = evento.ativacoes().get(indice);
+		Npc npc = npcsAtivos.get(ativacao.chaveNpc());
+		if (npc == null) {
+			processarAtivacoesDoEvento(evento, indice + 1, resultado, aoConcluir);
+			return;
+		}
+		String controlador = jogadorControladorNavioEspanhol(npc);
+		if (controlador != null && tabuleiro != null) {
+			String origem = npc.zonaId();
+			ZonaMaritima zona = tabuleiro.zona(origem);
+			List<String> opcoes = new ArrayList<>();
+			if (zona != null) {
+				for (String adjacente : zona.adjacentes()) {
+					if (!adjacente.equals(origem) && tabuleiro.zona(adjacente) != null) {
+						opcoes.add(adjacente);
+					}
+				}
+			}
+			opcoes.add(OPCAO_CANCELAR_MOVIMENTO);
+			String idDecisao = "NPC_ESPANHOL_" + (proximoIdDecisao++);
+			abrirJanelaSuspensao(new JanelaSuspensao(idDecisao, controlador,
+					"Habilidade do capitão " + HabilidadeCapitao.CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL
+							+ ": escolher direção alternativa ou cancelar o movimento do navio espanhol "
+							+ npc.id() + " em " + origem,
+					opcoes, opcao -> {
+						if (OPCAO_CANCELAR_MOVIMENTO.equals(opcao)) {
+							resultado.add(npc.id() + ":" + origem);
+							String detalhe = "Habilidade do capitão "
+									+ HabilidadeCapitao.CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL
+									+ ": movimento do navio espanhol " + npc.id() + " cancelado neste turno";
+							registrarEventoPublico(controlador, "HABILIDADE_CAPITAO", detalhe);
+							registrarMensagemPrivada(controlador, detalhe);
+						} else {
+							npc.moverPara(opcao);
+							resultado.add(npc.id() + ":" + opcao);
+							String detalhe = "Habilidade do capitão "
+									+ HabilidadeCapitao.CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL
+									+ ": navio espanhol " + npc.id() + " movido para " + opcao;
+							registrarEventoPublico(controlador, "HABILIDADE_CAPITAO", detalhe);
+							registrarMensagemPrivada(controlador, detalhe);
+							registrarEventoPublico(jogadores.get(0), "NPC_MOVIMENTO",
+									"NPC " + npc.id() + " moveu para " + npc.zonaId());
+						}
+						versao++;
+						processarAtivacoesDoEvento(evento, indice + 1, resultado, aoConcluir);
+					}), null);
+			return;
+		}
+		ResultadoAtivacaoNpc movimentacao = ativarNpcPorChaveInterno(ativacao.chaveNpc(), ativacao.direcao());
+		if (movimentacao != null) {
+			resultado.add(movimentacao.npcId() + ":" + movimentacao.zonaDestino());
+		}
+		processarAtivacoesDoEvento(evento, indice + 1, resultado, aoConcluir);
 	}
 
 	private List<String> ativarNpcsDoEvento(com.dsg.nexusmod.mermar.dominio.Evento evento) {
@@ -6205,6 +6862,7 @@ public final class Partida {
 						"Tempestade (intensidade " + intensidade + "): uma ação a menos neste turno");
 			}
 		}
+		processarRecolhaGloriaDescartada(jogadorId);
 	}
 
 	private int intensidadeTempestadeAtual() {
@@ -8083,7 +8741,7 @@ public final class Partida {
 		List<Carga> cargas = new ArrayList<>(cargaDe(derrotadoId));
 		List<Carta> cartas = preparacao == null ? List.of()
 				: new ArrayList<>(preparacao.cartasGloria(derrotadoId));
-		Rumor rumor = rumorSecretoPorJogador.get(derrotadoId);
+		Rumor rumor = rumorSecretoPrincipal(derrotadoId);
 		List<String> armas = new ArrayList<>(armasDe(derrotadoId));
 		List<Especialista> especialistas = new ArrayList<>(
 				especialistasPorJogador.getOrDefault(derrotadoId, List.of()));
@@ -8165,13 +8823,19 @@ public final class Partida {
 			List<Carta> cartas = preparacao.removerTodasCartasGloria(jogadorId);
 			if (!preservarParaSaque) {
 				for (Carta carta : cartas) {
-					preparacao.descartarCartaGloria(carta);
+					descartarCartaGloria(jogadorId, carta);
+				}
+			} else if (cartas.size() > 1) {
+				for (int i = 1; i < cartas.size(); i++) {
+					descartarCartaGloria(jogadorId, cartas.get(i));
 				}
 			}
 		}
-		Rumor rumor = rumorSecretoPorJogador.remove(jogadorId);
-		if (!preservarParaSaque && rumor != null && preparacao != null) {
-			preparacao.descartarCartaRumor(rumor.carta());
+		List<Rumor> rumores = removerTodosRumoresSecretos(jogadorId);
+		if (!preservarParaSaque && preparacao != null) {
+			for (Rumor rumor : rumores) {
+				preparacao.descartarCartaRumor(rumor.carta());
+			}
 		}
 		rumoresVisiveisPorJogador.remove(jogadorId);
 		List<Carga> cargas = cargaDe(jogadorId);
@@ -8674,7 +9338,7 @@ public final class Partida {
 				especialistas.add(especialista.id());
 			}
 		}
-		boolean rumor = op.rumor() != null && rumorSecretoPorJogador.get(vencedorId) == null;
+		boolean rumor = op.rumor() != null && rumoresSecretos(vencedorId).size() < limiteRumores(vencedorId);
 		Saque.Escolha escolha = new Saque.Escolha(op.ouroDisponivel(), cargas, cartas, rumor, armas,
 				especialistas, false);
 		return aplicarSaque(vencedorId, escolha);
@@ -8755,9 +9419,9 @@ public final class Partida {
 			throw new RegraJogoException(RegraJogoException.SAQUE_INVALIDO,
 					"Alvo não possui rumor para saquear");
 		}
-		if (escolha.rumor() && rumorSecretoPorJogador.get(vencedorId) != null) {
+		if (escolha.rumor() && rumoresSecretos(vencedorId).size() >= limiteRumores(vencedorId)) {
 			throw new RegraJogoException(RegraJogoException.SAQUE_INVALIDO,
-					"Limite de um rumor: jogador já possui rumor");
+					"Limite de rumores atingido: jogador já possui " + limiteRumores(vencedorId));
 		}
 		validarIdsUnicos(escolha.armas(), "armas");
 		Set<String> tiposArmas = new LinkedHashSet<>();
@@ -8853,7 +9517,7 @@ public final class Partida {
 		}
 		String rumorRecebido = null;
 		if (escolha.rumor() && op.rumor() != null) {
-			rumorSecretoPorJogador.put(vencedorId, op.rumor());
+			adicionarRumorSecreto(vencedorId, op.rumor());
 			rumorRecebido = op.rumor().id();
 		}
 		List<String> armasRecebidas = new ArrayList<>();
@@ -8939,7 +9603,7 @@ public final class Partida {
 		}
 		for (Carta carta : op.cartasGloria()) {
 			if (!escolha.cartas().contains(carta.id())) {
-				preparacao.descartarCartaGloria(carta);
+				descartarCartaGloria(op.alvoId(), carta);
 			}
 		}
 		if (op.rumor() != null && !escolha.rumor()) {
@@ -9067,16 +9731,18 @@ public final class Partida {
 		eventosDaRodada.clear();
 		com.dsg.nexusmod.mermar.dominio.Evento eventoRodada = new com.dsg.nexusmod.mermar.dominio.Evento(
 				cartaEvento);
-		List<String> ativacoes = ativarNpcsDoEvento(eventoRodada);
-		ganchos.ativarNpcs(this, numero, cartaEvento);
-		nova.registrarEtapa(Rodada.Etapa.ATIVAR_NPCS, String.join(",", ativacoes));
-		resolverEventoDaRodada(eventoRodada, ativacoes);
-		Optional<JanelaSuspensao> suspensao = ganchos.resolverEvento(this, numero, cartaEvento);
-		if (suspensao.isPresent()) {
-			abrirJanelaSuspensao(suspensao.get(), () -> concluirRodadaEIniciarTurnos(nova, cartaEvento));
-			return;
-		}
-		concluirRodadaEIniciarTurnos(nova, cartaEvento);
+		List<String> ativacoes = new ArrayList<>();
+		processarAtivacoesDoEvento(eventoRodada, 0, ativacoes, () -> {
+			ganchos.ativarNpcs(this, numero, cartaEvento);
+			nova.registrarEtapa(Rodada.Etapa.ATIVAR_NPCS, String.join(",", ativacoes));
+			resolverEventoDaRodada(eventoRodada, ativacoes);
+			Optional<JanelaSuspensao> suspensao = ganchos.resolverEvento(this, numero, cartaEvento);
+			if (suspensao.isPresent()) {
+				abrirJanelaSuspensao(suspensao.get(), () -> concluirRodadaEIniciarTurnos(nova, cartaEvento));
+				return;
+			}
+			concluirRodadaEIniciarTurnos(nova, cartaEvento);
+		});
 	}
 
 	private void concluirRodadaEIniciarTurnos(Rodada rodada, Carta evento) {
@@ -9808,7 +10474,17 @@ public final class Partida {
 
 	public synchronized Optional<Rumor> rumorDe(String jogadorId) {
 		validarJogador(jogadorId);
-		return Optional.ofNullable(rumorSecretoPorJogador.get(jogadorId));
+		return Optional.ofNullable(rumorSecretoPrincipal(jogadorId));
+	}
+
+	public synchronized List<Rumor> rumoresSecretosDe(String jogadorId) {
+		validarJogador(jogadorId);
+		return rumoresSecretos(jogadorId);
+	}
+
+	public synchronized List<Carta> cartasGloriaDescartadasParaRecolher(String jogadorId) {
+		validarJogador(jogadorId);
+		return List.copyOf(cartasGloriaParaRecolherPorJogador.getOrDefault(jogadorId, List.of()));
 	}
 
 	public synchronized List<Rumor> rumoresVisiveisDe(String jogadorId) {

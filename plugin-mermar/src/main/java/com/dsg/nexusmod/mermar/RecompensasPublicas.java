@@ -93,7 +93,7 @@ final class RecompensasPublicas {
 		}
 	}
 
-	private static String rotuloNacao(String codigo) {
+	static String rotuloNacao(String codigo) {
 		String chave = codigo == null ? "" : codigo.trim().toUpperCase(Locale.ROOT);
 		return switch (chave) {
 			case "ESPANHA" -> "Espanha";

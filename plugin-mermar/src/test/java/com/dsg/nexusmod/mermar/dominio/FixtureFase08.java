@@ -44,6 +44,15 @@ final class FixtureFase08 {
 			""";
 
 	static Catalogo catalogoTeste() {
+		return catalogo(false);
+	}
+
+	/** Catálogo de teste com uma missão extra que pede para permanecer ativa na falha. */
+	static Catalogo catalogoComMissaoMantidaNaFalha() {
+		return catalogo(true);
+	}
+
+	private static Catalogo catalogo(boolean missaoMantemFalha) {
 		ClassLoader base = FixtureFase08.class.getClassLoader();
 		ClassLoader comFixtures = new ClassLoader(base) {
 			@Override
@@ -52,7 +61,7 @@ final class FixtureFase08 {
 					return stream(CAPITAES_TESTE);
 				}
 				if ("mermar/catalogos/cartas.xml".equals(name)) {
-					return stream(cartasXml());
+					return stream(cartasXml(missaoMantemFalha));
 				}
 				if ("mermar/catalogos/fichas.xml".equals(name)) {
 					return stream(fichasXml());
@@ -67,7 +76,7 @@ final class FixtureFase08 {
 		return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
 	}
 
-	private static String cartasXml() {
+	private static String cartasXml(boolean missaoMantemFalha) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<catalogo data-placeholder=\"true\" fonte=\"fixture-teste-fase08\">\n");
@@ -106,6 +115,18 @@ final class FixtureFase08 {
 		sb.append("\t<texto>[fixture] Missão sem metadados confirmados</texto>\n");
 		sb.append("\t<efeito-resolvido>false</efeito-resolvido>\n");
 		sb.append("</item>\n");
+		if (missaoMantemFalha) {
+			sb.append("<item id=\"MISSAO-05\" data-placeholder=\"false\" fonte=\"fixture-teste-fase08\">\n");
+			sb.append("\t<nome>Missão que permanece na falha</nome>\n");
+			sb.append("\t<texto>[fixture] Sequência de testes que mantém a missão ativa na falha</texto>\n");
+			sb.append("\t<efeito-resolvido>true</efeito-resolvido>\n");
+			sb.append("\t<detalhes placeholder=\"false\" local=\"P01\" pericia=\"INFLUENCIA\""
+					+ " local-conclusao=\"P01\" conclusao=\"SEQUENCIA_DE_TESTES\" recompensa-ouro=\"10\""
+					+ " efeito=\"MISSAO_PADRAO\" efeito-confirmado=\"true\">\n");
+			sb.append("\t\t<meta nome=\"mantem-em-falha\" valor=\"true\" />\n");
+			sb.append("\t</detalhes>\n");
+			sb.append("</item>\n");
+		}
 		sb.append("</familia>\n");
 
 		sb.append("<familia tipo=\"RUMOR\" quantidade-oficial=\"25\" data-placeholder=\"true\">\n");

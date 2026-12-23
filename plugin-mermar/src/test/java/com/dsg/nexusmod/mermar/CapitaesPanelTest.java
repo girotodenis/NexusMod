@@ -205,14 +205,14 @@ class CapitaesPanelTest {
 	}
 
 	@Test
-	void cartoesDistinguemHabilidadeProvisoriaDePendente() {
+	void cartoesIndicamHabilidadesProvisoriasAplicadas() {
 		Catalogo catalogo = Catalogo.carregar();
 		CapitaesPanel painel = new CapitaesPanel(catalogo);
 
-		assertEquals("Provisória aplicada", painel.statusHabilidadeDoCapitao("CAP-01"));
-		assertEquals("Provisória aplicada", painel.statusHabilidadeDoCapitao("CAP-14"));
-		assertEquals("Pendente", painel.statusHabilidadeDoCapitao("CAP-07"));
-		assertEquals("Pendente", painel.statusHabilidadeDoCapitao("CAP-16"));
+		for (Capitao capitao : catalogo.capitaes()) {
+			assertEquals("Provisória aplicada", painel.statusHabilidadeDoCapitao(capitao.id()),
+					capitao.id());
+		}
 	}
 
 	@Test

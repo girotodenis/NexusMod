@@ -15,6 +15,7 @@ public final class Turno {
 	private int acoesRestantes = ACOES_PRINCIPAIS;
 	private boolean acaoPortoUtilizada;
 	private boolean acaoExecutada;
+	private boolean falhaAportar;
 	private boolean encerrado;
 	private final Set<String> alvosRastreados = new LinkedHashSet<>();
 
@@ -100,6 +101,15 @@ public final class Turno {
 		}
 	}
 
+	public boolean falhaAportar() {
+		return falhaAportar;
+	}
+
+	public void registrarFalhaAportar() {
+		falhaAportar = true;
+		acaoExecutada = true;
+	}
+
 	public void encerrar() {
 		encerrado = true;
 		acoesRestantes = 0;
@@ -111,6 +121,7 @@ public final class Turno {
 				.put("acoesRestantes", java.math.BigDecimal.valueOf(acoesRestantes))
 				.put("acaoPortoUtilizada", acaoPortoUtilizada)
 				.put("acaoExecutada", acaoExecutada)
+				.put("falhaAportar", falhaAportar)
 				.put("encerrado", encerrado)
 				.putStrings("alvosRastreados", alvosRastreados)
 				.build();

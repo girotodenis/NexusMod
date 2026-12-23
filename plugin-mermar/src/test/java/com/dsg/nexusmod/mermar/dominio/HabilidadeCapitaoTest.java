@@ -78,7 +78,7 @@ class HabilidadeCapitaoTest {
 	}
 
 	@Test
-	void catalogoClassificaNoveHabilidadesProvisoriasESetePendentes() {
+	void catalogoClassificaDezesseisHabilidadesProvisoriasSemPendentes() {
 		Catalogo catalogo = Catalogo.carregar();
 		long aplicaveis = catalogo.capitaes().stream()
 				.filter(capitao -> capitao.habilidade().efeitoProvisorioAplicavel())
@@ -86,15 +86,15 @@ class HabilidadeCapitaoTest {
 		long pendentes = catalogo.capitaes().stream()
 				.filter(capitao -> !capitao.habilidade().efeitoProvisorioAplicavel())
 				.count();
-		assertEquals(9, aplicaveis);
-		assertEquals(7, pendentes);
+		assertEquals(16, aplicaveis);
+		assertEquals(0, pendentes);
 		for (Capitao capitao : catalogo.capitaes()) {
 			assertTrue(capitao.habilidade().bloqueada(),
 					"catálogo segue sem confirmação oficial: " + capitao.id());
-			if (capitao.habilidade().pendenteConfirmacao()) {
-				assertEquals("PENDENTE", capitao.habilidade().statusProvisorio());
-				assertFalse(capitao.habilidade().efeitoProvisorioAplicavel());
-			}
+			assertFalse(capitao.habilidade().pendenteConfirmacao(),
+					"decisões das 7 habilidades pendentes já foram registradas: " + capitao.id());
+			assertEquals("PROVISORIA_APLICADA", capitao.habilidade().statusProvisorio());
+			assertEquals("", capitao.habilidade().motivoPlaceholder());
 		}
 		Capitao ignorarTempestades = catalogo.capitaes().stream()
 				.filter(capitao -> HabilidadeCapitao.IGNORAR_TEMPESTADES

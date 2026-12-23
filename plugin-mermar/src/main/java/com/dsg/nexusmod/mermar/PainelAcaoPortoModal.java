@@ -92,7 +92,7 @@ final class PainelAcaoPortoModal extends JPanel {
 	private final JTextField tripulantesField = new JTextField(4);
 	private final JButton recrutarButton = new JButton("Recrutar");
 	private final JComboBox<Opcao> missaoCombo = new JComboBox<>();
-	private final JComboBox<String> operacaoMissaoCombo = new JComboBox<>(new String[] { "REIVINDICAR", "CONCLUIR" });
+	private final JComboBox<String> operacaoMissaoCombo = new JComboBox<>(new String[] { "REIVINDICAR" });
 	private final JButton missaoButton = new JButton("Executar missão");
 	private final JButton rumorButton = new JButton("Obter rumor");
 	private final JButton investigarRumorPortoButton = new JButton("Investigar rumor (porto)");

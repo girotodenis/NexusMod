@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonValue;
 
 /**
  * Exercita os efeitos das habilidades especiais usando os capitães do catálogo
@@ -47,17 +50,8 @@ class EfeitosHabilidadesCapitaesTest {
 			Map.entry("CAP-16", "PEGAR_CARTAS_GLORIA_DESCARTADAS"));
 
 	private static final Set<String> CAPITAES_COM_CENARIO_DE_EFEITO = Set.of(
-			"CAP-01", "CAP-02", "CAP-03", "CAP-04", "CAP-05", "CAP-06",
-			"CAP-10", "CAP-11", "CAP-14");
-
-	private static final Map<String, String> MOTIVOS_PENDENTES = Map.of(
-			"CAP-07", "confirmação pendente: abrangencia-piratas,momento-decisao",
-			"CAP-08", "confirmação pendente: condicao-ausencia-recompensas-vs-vantagem,abrangencia",
-			"CAP-09", "confirmação pendente: repeticao-todos-ou-selecao",
-			"CAP-12", "confirmação pendente: resultado-falha,restricoes",
-			"CAP-13", "confirmação pendente: janela-carta-extra",
-			"CAP-15", "confirmação pendente: interacao-oferta-preco",
-			"CAP-16", "confirmação pendente: momento-escolha,limite-mao");
+			"CAP-01", "CAP-02", "CAP-03", "CAP-04", "CAP-05", "CAP-06", "CAP-07", "CAP-08",
+			"CAP-09", "CAP-10", "CAP-11", "CAP-12", "CAP-13", "CAP-14", "CAP-15", "CAP-16");
 
 	private static Catalogo catalogo;
 	private static Map<String, Capitao> capitaes;
@@ -121,6 +115,86 @@ class EfeitosHabilidadesCapitaesTest {
 		return JsonObject.builder().put("acao", Partida.ACAO_PASSAR).build();
 	}
 
+	private static JsonObject mover(String zona, String porto) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("acao", Partida.ACAO_MOVER)
+				.put("zona", zona);
+		if (porto != null && !porto.isBlank()) {
+			builder.put("porto", porto);
+		}
+		return builder.build();
+	}
+
+	private static JsonObject abrirCompra() {
+		return JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.build();
+	}
+
+	private static JsonObject selecionarCompra(String... ids) {
+		return JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_COMPRAR)
+				.put("cargas", JsonArray.ofStrings(List.of(ids)))
+				.build();
+	}
+
+	private static JsonObject vender(String... ids) {
+		return JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_VENDER)
+				.put("cargas", JsonArray.ofStrings(List.of(ids)))
+				.build();
+	}
+
+	private static JsonObject atividadeRumor() {
+		return JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_RUMOR)
+				.put("operacao", "OBTER")
+				.build();
+	}
+
+	private static Partida.ResultadoComando responderComDados(Partida partida, String opcao, int... dados) {
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao, "esperava decisão pendente");
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("acao", Partida.ACAO_RESOLVER_DECISAO)
+				.put("decisaoId", decisao.id())
+				.put("opcao", opcao);
+		if (dados != null && dados.length > 0) {
+			builder.put("dados", JsonArray.ofStrings(Arrays.stream(dados)
+					.mapToObj(String::valueOf).toList()));
+		}
+		return enviar(partida, decisao.jogadorId(), builder.build());
+	}
+
+	private static List<JsonValue> itensOferta(JsonObject resultado) {
+		JsonArray oferta = resultado.getArray("oferta").orElseThrow();
+		return oferta.values();
+	}
+
+	private static List<String> idsOferta(JsonObject resultado) {
+		List<String> ids = new ArrayList<>();
+		for (JsonValue valor : itensOferta(resultado)) {
+			if (valor instanceof JsonObject item) {
+				ids.add(item.getString("id").orElse(""));
+			}
+		}
+		return ids;
+	}
+
+	private static Npc navalEspanhol(String id, String zona) {
+		return new Npc(id, "Capitão " + id, CategoriaNpc.NAVAL, Nacao.ESPANHA, TipoNavio.FRAGATA,
+				new Pericias(2, 2, 2, 0), zona, false);
+	}
+
+	private static boolean possuiCartaGloria(Partida partida, String jogador, String cartaId) {
+		return partida.preparacao().cartasGloria(jogador).stream()
+				.anyMatch(carta -> carta.id().equals(cartaId));
+	}
+
 	@Test
 	void inventarioCobreOsDezesseisCapitaesDoCatalogo() {
 		Set<String> idsCatalogo = catalogo.capitaes().stream()
@@ -139,36 +213,22 @@ class EfeitosHabilidadesCapitaesTest {
 	}
 
 	@Test
-	void noveHabilidadesAplicaveisTemCenarioDeEfeitoEAsSeteSeguemPendentes() {
+	void todasAsDezesseisHabilidadesSaoAplicaveisETemCenarioDeEfeito() {
 		Set<String> aplicaveis = new LinkedHashSet<>();
-		Set<String> pendentes = new LinkedHashSet<>();
 		for (Capitao capitao : catalogo.capitaes()) {
 			HabilidadeCapitao habilidade = capitao.habilidade();
-			if (habilidade.efeitoProvisorioAplicavel()) {
-				aplicaveis.add(capitao.id());
-				assertEquals("PROVISORIA_APLICADA", habilidade.statusProvisorio());
-				assertEquals("", habilidade.motivoPlaceholder());
-				assertTrue(HabilidadeCapitao.EfeitoProvisorio.de(habilidade.codigo()).isPresent());
-			} else {
-				pendentes.add(capitao.id());
-				assertEquals("PENDENTE", habilidade.statusProvisorio());
-				assertTrue(HabilidadeCapitao.EfeitoProvisorio.de(habilidade.codigo()).isEmpty(),
-						"pendente não pode ter efeito registrado: " + capitao.id());
-			}
+			assertTrue(habilidade.efeitoProvisorioAplicavel(),
+					"habilidade deve ter efeito provisório implementado: " + capitao.id());
+			assertTrue(habilidade.bloqueada(), "selo oficial permanece sem confirmação: " + capitao.id());
+			assertFalse(habilidade.pendenteConfirmacao(), capitao.id());
+			assertEquals("PROVISORIA_APLICADA", habilidade.statusProvisorio());
+			assertEquals("", habilidade.motivoPlaceholder());
+			assertTrue(HabilidadeCapitao.EfeitoProvisorio.de(habilidade.codigo()).isPresent());
+			aplicaveis.add(capitao.id());
 		}
 		assertEquals(CAPITAES_COM_CENARIO_DE_EFEITO, aplicaveis,
 				"toda habilidade aplicável deve ter cenário exercitado aqui");
-		assertEquals(MOTIVOS_PENDENTES.keySet(), pendentes);
-	}
-
-	@Test
-	void habilidadesPendentesInformamMotivoDeBloqueio() {
-		for (Map.Entry<String, String> entrada : MOTIVOS_PENDENTES.entrySet()) {
-			HabilidadeCapitao habilidade = capitao(entrada.getKey()).habilidade();
-			assertFalse(habilidade.efeitoProvisorioAplicavel(), entrada.getKey());
-			assertTrue(habilidade.bloqueada(), entrada.getKey());
-			assertEquals(entrada.getValue(), habilidade.motivoPlaceholder(), entrada.getKey());
-		}
+		assertEquals(HABILIDADE_POR_CAPITAO.keySet(), aplicaveis);
 	}
 
 	@Test
@@ -446,4 +506,414 @@ class EfeitosHabilidadesCapitaesTest {
 		assertTrue(publica.getArray("eventos").orElse(JsonArray.empty()).toString()
 				.contains(HabilidadeCapitao.IGNORAR_TEMPESTADES));
 	}
+	@Test
+	void cap07SikumaObrigaPirataARepetirDadosBemSucedidosNoRastrear() {
+		Partida partida = FixtureFase10.partida(Dado.comResultadosFixos(
+				FaceDado.SUCESSO_1, FaceDado.UM,
+				FaceDado.UM), FixtureFase10.EVENTO_NEUTRO);
+		definirCapitao(partida, "CAP-07");
+		partida.rodada();
+		partida.registrarMovimento("J1", "Z01", "");
+		partida.inserirNpc(FixtureFase11.npcPirata("NPC-PI", "Z01"));
+
+		Partida.ResultadoComando rastreio = enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_RASTREAR)
+				.put("alvo", "NPC-PI")
+				.build());
+		assertTrue(rastreio.aplicado());
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao);
+		assertTrue(decisao.id().startsWith("RASTREAR_HABILIDADE_"));
+		assertEquals("J1", decisao.jogadorId());
+		assertEquals(List.of(Partida.OPCAO_USAR_HABILIDADE, Partida.OPCAO_NAO_USAR), decisao.opcoes());
+		assertEquals(1, partida.testesPericia().size());
+		TestePericia original = partida.testesPericia().get(0);
+		assertEquals(List.of(FaceDado.SUCESSO_1, FaceDado.UM), original.rolagem().dados());
+
+		responder(partida, Partida.OPCAO_USAR_HABILIDADE);
+		assertNull(partida.decisaoPendente());
+		assertEquals(2, partida.testesPericia().size());
+		TestePericia repetido = partida.testesPericia().get(1);
+		assertEquals(List.of(FaceDado.UM, FaceDado.UM), repetido.rolagem().dados(),
+				"apenas o dado bem-sucedido foi repetido uma vez");
+		assertEquals(0, repetido.sucessos());
+		assertTrue(partida.visaoPublicaPara("J1").paraJson().toString()
+				.contains(HabilidadeCapitao.REPETIR_SUCESSOS_RASTREAR_PIRATAS));
+	}
+
+	@Test
+	void cap08GasparAlteraDirecaoOuCancelaMovimentoDeNavioEspanhol() {
+		String evento = FixtureFase10.evento("EV-ES", EfeitoCarta.FORTE_NO_CRIME, "",
+				FixtureFase10.ativacaoNaval(Nacao.ESPANHA, Direcao.LESTE));
+		Partida partida = FixtureFase10.partida(evento);
+		partida.inserirNpc(navalEspanhol("NPC-ES", "Z01"));
+		definirCapitao(partida, "CAP-08");
+
+		partida.rodada();
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao);
+		assertTrue(decisao.id().startsWith("NPC_ESPANHOL_"));
+		assertEquals("J1", decisao.jogadorId());
+		assertTrue(decisao.opcoes().contains(Partida.OPCAO_CANCELAR_MOVIMENTO));
+		List<String> adjacentes = partida.tabuleiro().zona("Z01").adjacentes();
+		assertTrue(decisao.opcoes().containsAll(adjacentes));
+		assertFalse(decisao.opcoes().contains("Z01"));
+
+		String destino = adjacentes.stream().filter(zona -> !"Z04".equals(zona))
+				.findFirst().orElse(adjacentes.get(0));
+		responder(partida, destino);
+		assertNull(partida.decisaoPendente());
+		assertEquals(destino, partida.npcPorId("NPC-ES").orElseThrow().zonaId());
+		assertEquals("J1", partida.jogadorAtivo(), "a rodada inicia após a escolha");
+		assertTrue(partida.ultimaResolucaoEvento().orElseThrow().ativacoes()
+				.contains("NPC-ES:" + destino));
+
+		Partida cancelada = FixtureFase10.partida(evento);
+		cancelada.inserirNpc(navalEspanhol("NPC-ES", "Z01"));
+		definirCapitao(cancelada, "CAP-08");
+		cancelada.rodada();
+		responder(cancelada, Partida.OPCAO_CANCELAR_MOVIMENTO);
+		assertEquals("Z01", cancelada.npcPorId("NPC-ES").orElseThrow().zonaId());
+		assertTrue(cancelada.ultimaResolucaoEvento().orElseThrow().ativacoes()
+				.contains("NPC-ES:Z01"));
+		assertTrue(cancelada.visaoPublicaPara("J1").paraJson().toString()
+				.contains(HabilidadeCapitao.CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL));
+
+		Partida comRecompensa = FixtureFase10.partida(evento);
+		comRecompensa.inserirNpc(navalEspanhol("NPC-ES", "Z01"));
+		definirCapitao(comRecompensa, "CAP-08");
+		comRecompensa.definirRecompensa("J1", Nacao.ESPANHA, 1);
+		comRecompensa.rodada();
+		assertNull(comRecompensa.decisaoPendente(),
+				"recompensa ativa contra Espanha bloqueia o controle do movimento");
+		assertEquals("Z04", comRecompensa.npcPorId("NPC-ES").orElseThrow().zonaId(),
+				"movimento programado normal LESTE/Sudeste a partir de Nassau");
+	}
+
+	@Test
+	void cap09FredericoRepeteDadosSelecionadosNoTesteDeInfluenciaParaRumor() {
+		Partida partida = FixtureFase08.partida(Dado.comResultadosFixos(
+				FaceDado.UM, FaceDado.DOIS,
+				FaceDado.SUCESSO_1, FaceDado.UM));
+		definirCapitao(partida, "CAP-09");
+
+		Partida.ResultadoComando obter = enviar(partida, "J1", atividadeRumor());
+		assertTrue(obter.aplicado());
+		assertTrue(obter.resultado().getBoolean("escolhaPendente").orElse(false));
+		Partida.DecisaoPendente decisao = partida.decisaoPendente();
+		assertNotNull(decisao);
+		assertTrue(decisao.id().startsWith("RUMOR_HABILIDADE_"));
+		assertEquals(List.of(Partida.OPCAO_USAR_HABILIDADE, Partida.OPCAO_NAO_USAR), decisao.opcoes());
+		assertEquals(List.of(0, 1), decisao.dadosSelecionaveis());
+		assertTrue(partida.rumorDe("J1").isEmpty(), "resultado do rumor só fecha após a repetição");
+		assertEquals(1, partida.testesPericia().size());
+
+		responderComDados(partida, Partida.OPCAO_USAR_HABILIDADE, 0, 1);
+		assertNull(partida.decisaoPendente());
+		assertEquals(2, partida.testesPericia().size());
+		TestePericia repetido = partida.testesPericia().get(1);
+		assertEquals(List.of(FaceDado.SUCESSO_1, FaceDado.UM), repetido.rolagem().dados(),
+				"os dados escolhidos foram repetidos uma vez");
+		assertEquals(1, repetido.sucessos());
+		assertEquals("RUMOR-01", partida.rumorDe("J1").orElseThrow().id());
+	}
+
+	@Test
+	void cap09FredericoMantemDoisRumoresESoExigeTrocaNoTerceiro() {
+		Partida partida = FixtureFase08.partida(Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		definirCapitao(partida, "CAP-09");
+
+		assertTrue(enviar(partida, "J1", atividadeRumor()).aplicado());
+		assertTrue(partida.decisaoPendente().id().startsWith("RUMOR_HABILIDADE_"));
+		responder(partida, Partida.OPCAO_NAO_USAR);
+		assertNull(partida.decisaoPendente());
+		assertEquals(1, partida.rumoresSecretosDe("J1").size());
+
+		assertTrue(enviar(partida, "J1", passar()).aplicado());
+		assertTrue(enviar(partida, "J2", passar()).aplicado());
+		assertEquals("J1", partida.jogadorAtivo());
+		assertTrue(enviar(partida, "J1", atividadeRumor()).aplicado());
+		responder(partida, Partida.OPCAO_NAO_USAR);
+		assertNull(partida.decisaoPendente(), "segundo rumor entra sem troca obrigatória");
+		assertEquals(List.of("RUMOR-01", "RUMOR-02"),
+				partida.rumoresSecretosDe("J1").stream().map(Rumor::id).toList());
+
+		assertTrue(enviar(partida, "J1", passar()).aplicado());
+		assertTrue(enviar(partida, "J2", passar()).aplicado());
+		int restantesAntes = partida.preparacao().cartasRestantes(TipoCarta.RUMOR);
+		assertTrue(enviar(partida, "J1", atividadeRumor()).aplicado());
+		responder(partida, Partida.OPCAO_NAO_USAR);
+		Partida.DecisaoPendente troca = partida.decisaoPendente();
+		assertNotNull(troca);
+		assertTrue(troca.id().startsWith("RUMOR_ESCOLHA_"));
+		assertEquals(List.of("RUMOR-01", "RUMOR-02", "RUMOR-03"), troca.opcoes());
+		responder(partida, "RUMOR-03");
+		assertNull(partida.decisaoPendente());
+		assertEquals(List.of("RUMOR-01", "RUMOR-02"),
+				partida.rumoresSecretosDe("J1").stream().map(Rumor::id).toList());
+		assertEquals(restantesAntes, partida.preparacao().cartasRestantes(TipoCarta.RUMOR),
+				"rumor rejeitado volta ao baralho");
+	}
+
+	@Test
+	void cap12AlexandreTestaInfluenciaParaEntrarEmPortoBloqueado() {
+		Partida falha = FixtureFase07.partida(Dado.comResultadosFixos(FaceDado.UM, FaceDado.DOIS));
+		definirCapitao(falha, "CAP-12");
+		falha.registrarMovimento("J1", "Z02", "");
+		falha.definirRecompensa("J1", Nacao.ESPANHA, 1);
+
+		Partida.ResultadoComando tentativa = enviar(falha, "J1", mover("Z02", "P02"));
+		assertTrue(tentativa.aplicado());
+		assertTrue(tentativa.resultado().getBoolean("aporte").orElse(false));
+		assertFalse(tentativa.resultado().getBoolean("sucesso").orElse(true));
+		assertEquals(HabilidadeCapitao.ENTRAR_EM_QUALQUER_PORTO_COM_TESTE_INFLUENCIA,
+				tentativa.resultado().getString("habilidade").orElse(""));
+		assertEquals(2, falha.acoesRestantes(), "custo da ação assumido na tentativa falhada");
+		assertEquals(PosicaoNavio.noMar("Z02"), falha.posicaoNavio("J1"));
+		assertTrue(falha.turnoAtual().falhaAportar());
+		RegraJogoException segundaTentativa = assertThrows(RegraJogoException.class,
+				() -> enviar(falha, "J1", mover("Z02", "P02")));
+		assertEquals(RegraJogoException.MOVIMENTO_INVALIDO, segundaTentativa.codigo());
+
+		Partida sucesso = FixtureFase07.partida(Dado.comResultadosFixos(FaceDado.SUCESSO_1, FaceDado.UM));
+		definirCapitao(sucesso, "CAP-12");
+		sucesso.registrarMovimento("J1", "Z02", "");
+		sucesso.definirRecompensa("J1", Nacao.ESPANHA, 1);
+		Partida.ResultadoComando entrada = enviar(sucesso, "J1", mover("Z02", "P02"));
+		assertTrue(entrada.aplicado());
+		assertTrue(entrada.resultado().getBoolean("aporte").orElse(false));
+		assertTrue(entrada.resultado().getBoolean("sucesso").orElse(false));
+		assertEquals(PosicaoNavio.emPorto("Z02", "P02"), sucesso.posicaoNavio("J1"));
+		assertEquals(2, sucesso.acoesRestantes());
+		assertTrue(sucesso.testesPericia().stream().anyMatch(teste ->
+				teste.pericia() == Pericia.INFLUENCIA && Partida.CONTEXTO_APORTAR.equals(teste.contexto())));
+
+		Partida guerra = FixtureFase07.partida(Dado.comResultadosFixos(FaceDado.SUCESSO_1, FaceDado.UM));
+		definirCapitao(guerra, "CAP-12");
+		guerra.registrarMovimento("J1", "Z02", "");
+		guerra.definirGuerra(Nacao.FRANCA, Nacao.ESPANHA);
+		Partida.ResultadoComando entradaGuerra = enviar(guerra, "J1", mover("Z02", "P02"));
+		assertTrue(entradaGuerra.resultado().getBoolean("sucesso").orElse(false));
+		assertEquals(PosicaoNavio.emPorto("Z02", "P02"), guerra.posicaoNavio("J1"));
+
+		Partida livre = FixtureFase07.partida();
+		definirCapitao(livre, "CAP-12");
+		livre.registrarMovimento("J1", "Z02", "");
+		Partida.ResultadoComando semTeste = enviar(livre, "J1", mover("Z02", "P02"));
+		assertTrue(semTeste.aplicado());
+		assertTrue(livre.testesPericia().isEmpty(), "porto sem restrição não exige teste");
+		assertEquals("", semTeste.resultado().getString("habilidade").orElse(""));
+	}
+
+	@Test
+	void cap13NicolasRecebeCargaExtraEmPortoFrancesEGanhaOuroExtraPorAcucar() {
+		Partida baseline = FixtureFase07.partida();
+		baseline.registrarMovimento("J1", "Z05", "P05");
+		assertTrue(enviar(baseline, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compraBase = enviar(baseline, "J1", abrirCompra());
+		assertTrue(compraBase.aplicado());
+		List<String> ofertaNormal = idsOferta(compraBase.resultado());
+
+		Partida partida = FixtureFase07.partida();
+		definirCapitao(partida, "CAP-13");
+		assertTrue(enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compra = enviar(partida, "J1", abrirCompra());
+		assertTrue(compra.aplicado());
+		assertTrue(compra.resultado().getBoolean("consulta").orElse(false));
+		assertEquals(ofertaNormal, idsOferta(compra.resultado()),
+				"carta extra não retira opções da montra normal");
+		assertEquals(1, partida.carga("J1").size(), "carta extra recebida ao abrir a compra");
+		JsonObject cargaExtra = compra.resultado().getObject("cargaExtra").orElseThrow();
+		assertEquals(cargaExtra.getString("id").orElse(""), partida.carga("J1").get(0).id());
+		assertEquals(HabilidadeCapitao.CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR,
+				compra.resultado().getString("habilidade").orElse(""));
+
+		assertTrue(enviar(partida, "J1", selecionarCompra()).aplicado());
+		RegraJogoException repetida = assertThrows(RegraJogoException.class,
+				() -> enviar(partida, "J1", abrirCompra()));
+		assertEquals(RegraJogoException.ATIVIDADE_REPETIDA, repetida.codigo());
+		assertEquals(1, partida.carga("J1").size(), "carta extra não é duplicada na visita");
+
+		Partida cheia = FixtureFase07.partida();
+		definirCapitao(cheia, "CAP-13");
+		cheia.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("carga", JsonArray.ofStrings(List.of("CARGA-05", "CARGA-06")))
+				.build());
+		assertTrue(enviar(cheia, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compraCheia = enviar(cheia, "J1", abrirCompra());
+		assertEquals(2, cheia.carga("J1").size(), "sem espaço livre a carta extra não entra");
+		assertTrue(compraCheia.resultado().getObject("cargaExtra").isEmpty());
+
+		Partida liberada = FixtureFase07.partida();
+		definirCapitao(liberada, "CAP-13");
+		liberada.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("carga", JsonArray.ofStrings(List.of("CARGA-05", "CARGA-06")))
+				.build());
+		assertTrue(enviar(liberada, "J1", vender("CARGA-05")).aplicado());
+		assertTrue(enviar(liberada, "J1", abrirCompra()).aplicado());
+		assertEquals(2, liberada.carga("J1").size(),
+				"libertação prévia de carga permite receber a carta extra");
+
+		Partida baseVenda = FixtureFase07.partida();
+		baseVenda.registrarMovimento("J1", "Z05", "P05");
+		baseVenda.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("carga", JsonArray.ofStrings(List.of("CARGA-01", "CARGA-05")))
+				.build());
+		Partida.ResultadoComando vendaBase = enviar(baseVenda, "J1",
+				vender("CARGA-01", "CARGA-05"));
+		int totalBase = vendaBase.resultado().getNumber("totalOuros").orElseThrow().intValue();
+
+		Partida doce = FixtureFase07.partida();
+		definirCapitao(doce, "CAP-13");
+		doce.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("carga", JsonArray.ofStrings(List.of("CARGA-01", "CARGA-05")))
+				.build());
+		Partida.ResultadoComando vendaDoce = enviar(doce, "J1",
+				vender("CARGA-01", "CARGA-05"));
+		assertEquals(totalBase + 1, vendaDoce.resultado().getNumber("totalOuros").orElseThrow().intValue(),
+				"uma carta de açúcar vendida rende 1 ouro extra");
+		assertEquals(1, vendaDoce.resultado().getNumber("bonusAcucar").orElseThrow().intValue());
+	}
+
+	@Test
+	void cap15PercivalOfertaCargaExtraPorUmOuroNoTopoSemAlterarMercado() {
+		Partida baseline = FixtureFase07.partida();
+		baseline.registrarMovimento("J1", "Z03", "P03");
+		assertTrue(enviar(baseline, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compraBase = enviar(baseline, "J1", abrirCompra());
+		List<String> ofertaNormal = idsOferta(compraBase.resultado());
+		assertEquals(6, ofertaNormal.size());
+
+		Partida partida = FixtureFase07.partida();
+		definirCapitao(partida, "CAP-15");
+		assertTrue(enviar(partida, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compra = enviar(partida, "J1", abrirCompra());
+		List<JsonValue> oferta = itensOferta(compra.resultado());
+		assertEquals(7, oferta.size());
+		JsonObject primeiro = (JsonObject) oferta.get(0);
+		assertEquals(1, primeiro.getNumber("custo").orElseThrow().intValue());
+		assertEquals(HabilidadeCapitao.COMPRAR_CARGA_EXTRA_PORTO_INGLES,
+				primeiro.getString("habilidade").orElse(""));
+		assertEquals(ofertaNormal, idsOferta(compra.resultado()).subList(1, 7));
+		String extraId = idsOferta(compra.resultado()).get(0);
+
+		String normalId = ofertaNormal.get(4);
+		Partida.ResultadoComando compraBaseUma = enviar(baseline, "J1", selecionarCompra(normalId));
+		int precoNormal = compraBaseUma.resultado().getNumber("totalOuros").orElseThrow().intValue();
+		Partida.ResultadoComando compraComExtra = enviar(partida, "J1",
+				selecionarCompra(extraId, normalId));
+		assertTrue(compraComExtra.aplicado());
+		assertEquals(precoNormal + 1,
+				compraComExtra.resultado().getNumber("totalOuros").orElseThrow().intValue(),
+				"carga extra custa 1 ouro fixo e não altera o preço de mercado");
+		assertEquals(1, compraComExtra.resultado().getNumber("custoExtra").orElseThrow().intValue());
+		assertEquals(2, partida.carga("J1").size());
+
+		Partida cheia = FixtureFase07.partida();
+		definirCapitao(cheia, "CAP-15");
+		cheia.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("carga", JsonArray.ofStrings(List.of("CARGA-05", "CARGA-06")))
+				.build());
+		assertTrue(enviar(cheia, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compraCheia = enviar(cheia, "J1", abrirCompra());
+		String extraCheio = idsOferta(compraCheia.resultado()).get(0);
+		RegraJogoException semEspaco = assertThrows(RegraJogoException.class,
+				() -> enviar(cheia, "J1", selecionarCompra(extraCheio)));
+		assertEquals(RegraJogoException.COMPRA_INVALIDA, semEspaco.codigo());
+		assertEquals(2, cheia.carga("J1").size());
+
+		Partida naoIngles = FixtureFase07.partida();
+		definirCapitao(naoIngles, "CAP-15");
+		naoIngles.registrarMovimento("J1", "Z02", "P02");
+		assertTrue(enviar(naoIngles, "J1", JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO).build()).aplicado());
+		Partida.ResultadoComando compraNaoIngles = enviar(naoIngles, "J1", abrirCompra());
+		assertEquals(6, itensOferta(compraNaoIngles.resultado()).size());
+		assertTrue(itensOferta(compraNaoIngles.resultado()).stream()
+				.allMatch(valor -> valor instanceof JsonObject item && item.getNumber("custo").isEmpty()));
+	}
+
+	@Test
+	void cap16ThomasRecolheCartaDeGloriaDescartadaNoInicioDoProprioTurno() {
+		Partida partida = FixtureFase12.partida(5, Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		definirCapitao(partida, "CAP-16");
+		partida.rodada();
+		assertEquals("J1", partida.jogadorAtivo());
+
+		for (int i = 0; i < 4; i++) {
+			partida.concederGloriaPublica("J2", MotivoGloria.COMBATE_VENCIDO);
+		}
+		Partida.DecisaoPendente descarte = partida.decisaoPendente();
+		assertNotNull(descarte);
+		assertTrue(descarte.id().startsWith("DESCARTE_GLORIA_"));
+		String descartada = descarte.opcoes().get(0);
+		responder(partida, descartada);
+		assertNull(partida.decisaoPendente());
+		assertTrue(partida.cartasGloriaDescartadasParaRecolher("J1").stream()
+				.anyMatch(carta -> carta.id().equals(descartada)),
+				"descarte de outro jogador entra na fila de recolha");
+
+		int cartasAntes = partida.preparacao().cartasGloria("J1").size();
+		assertTrue(enviar(partida, "J1", passar()).aplicado());
+		assertTrue(enviar(partida, "J2", passar()).aplicado());
+		assertEquals("J1", partida.jogadorAtivo());
+		assertEquals(cartasAntes + 1, partida.preparacao().cartasGloria("J1").size());
+		assertTrue(possuiCartaGloria(partida, "J1", descartada));
+		assertTrue(partida.cartasGloriaDescartadasParaRecolher("J1").isEmpty());
+	}
+
+	@Test
+	void cap16ThomasEscolheEntreDescartesEDescartaExcedenteSemReenfileirar() {
+		Partida partida = FixtureFase12.partida(5, Dado.comSorteio(() -> FaceDado.SUCESSO_1));
+		definirCapitao(partida, "CAP-16");
+		partida.rodada();
+
+		List<String> descartadas = new ArrayList<>();
+		for (int rodadaDescarte = 0; rodadaDescarte < 2; rodadaDescarte++) {
+			int adicoes = rodadaDescarte == 0 ? 4 : 1;
+			for (int i = 0; i < adicoes; i++) {
+				partida.concederGloriaPublica("J2", MotivoGloria.COMBATE_VENCIDO);
+			}
+			Partida.DecisaoPendente descarte = partida.decisaoPendente();
+			assertNotNull(descarte);
+			assertTrue(descarte.id().startsWith("DESCARTE_GLORIA_"));
+			String id = descarte.opcoes().get(0);
+			descartadas.add(id);
+			responder(partida, id);
+		}
+		assertEquals(2, partida.cartasGloriaDescartadasParaRecolher("J1").size());
+		while (partida.preparacao().cartasGloria("J1").size() < Partida.LIMITE_MAO_GLORIA) {
+			Carta carta = partida.preparacao().comprarCarta(TipoCarta.GLORIA).orElseThrow();
+			partida.preparacao().adicionarCartaGloria("J1", carta);
+		}
+
+		assertTrue(enviar(partida, "J1", passar()).aplicado());
+		assertTrue(enviar(partida, "J2", passar()).aplicado());
+		assertEquals("J1", partida.jogadorAtivo());
+		Partida.DecisaoPendente escolha = partida.decisaoPendente();
+		assertNotNull(escolha);
+		assertTrue(escolha.id().startsWith("GLORIA_RECOLHA_"));
+		assertTrue(escolha.opcoes().containsAll(descartadas));
+		String escolhida = descartadas.get(0);
+		responder(partida, escolhida);
+
+		Partida.DecisaoPendente excesso = partida.decisaoPendente();
+		assertNotNull(excesso);
+		assertTrue(excesso.id().startsWith("DESCARTE_GLORIA_"));
+		responder(partida, escolhida);
+		assertNull(partida.decisaoPendente());
+		assertEquals(Partida.LIMITE_MAO_GLORIA, partida.preparacao().cartasGloria("J1").size());
+		List<Carta> restantes = partida.cartasGloriaDescartadasParaRecolher("J1");
+		assertEquals(1, restantes.size());
+		assertEquals(descartadas.get(1), restantes.get(0).id(),
+				"a própria carta recém-descartada não volta ao ciclo de coleta");
+		assertFalse(restantes.stream().anyMatch(carta -> carta.id().equals(escolhida)));
+	}
+
 }

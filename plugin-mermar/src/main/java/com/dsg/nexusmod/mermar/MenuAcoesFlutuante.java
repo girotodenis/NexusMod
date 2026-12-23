@@ -105,10 +105,40 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
+	/**
+	 * Missão ativa do jogador exposta ao menu: {@code conclusao} decide se ela
+	 * aparece no submenu PORTO ou no submenu RASTREAR; {@code motivoBloqueio}
+	 * explica por que não pode ser resolvida agora (local, atividade, postos ou
+	 * placeholder).
+	 */
+	record MissaoMenu(String id, String nome, String conclusao, String localConclusao, String pericia,
+			boolean dadosProvisorios, int postos, int postosNecessarios, String motivoBloqueio) {
+
+		MissaoMenu {
+			id = id == null ? "" : id.trim();
+			nome = nome == null ? "" : nome.trim();
+			conclusao = conclusao == null ? "" : conclusao.trim().toUpperCase(java.util.Locale.ROOT);
+			localConclusao = localConclusao == null ? "" : localConclusao.trim();
+			pericia = pericia == null ? "" : pericia.trim();
+			motivoBloqueio = motivoBloqueio == null ? "" : motivoBloqueio.trim();
+		}
+
+		boolean paraPorto() {
+			return switch (conclusao) {
+				case "ACAO_PORTO", "TRANSPORTE_ENTRE_PORTOS", "SEQUENCIA_DE_TESTES", "PROGRESSO_EM_PORTOS" -> true;
+				default -> false;
+			};
+		}
+
+		boolean paraRastrear() {
+			return "RASTREAR_NO_MAR".equals(conclusao);
+		}
+	}
+
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
-			RumorMenu rumorMenu) {
+			RumorMenu rumorMenu, MissaoMenu missaoMenu) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -124,9 +154,17 @@ final class MenuAcoesFlutuante {
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
+				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
+				RumorMenu rumorMenu) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null);
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, null);
+					missoesPorto, motivoMissao, motivoRecrutar, null, null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -208,6 +246,43 @@ final class MenuAcoesFlutuante {
 			return "";
 		}
 
+		boolean temMissaoNoPorto() {
+			return emPorto && missaoMenu != null && missaoMenu.paraPorto();
+		}
+
+		boolean temMissaoNoMar() {
+			return !emPorto && missaoMenu != null && missaoMenu.paraRastrear();
+		}
+
+		boolean podeResolverMissaoNoPorto() {
+			return podeAgir() && temMissaoNoPorto() && motivoResolverMissao().isBlank();
+		}
+
+		boolean podeResolverMissaoNoMar() {
+			return podeAgir() && temMissaoNoMar() && motivoResolverMissao().isBlank();
+		}
+
+		String rotuloResolverMissao() {
+			return "RESOLVER MISSÃO";
+		}
+
+		String rotuloResolverMissaoMar() {
+			return "RESOLVER MISSÃO — RASTREAR";
+		}
+
+		String motivoResolverMissao() {
+			if (missaoMenu == null) {
+				return "";
+			}
+			if (!missaoMenu.motivoBloqueio().isBlank()) {
+				return missaoMenu.motivoBloqueio();
+			}
+			if (!podeAgir()) {
+				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
+			}
+			return "";
+		}
+
 		String motivoRastrear() {
 			if (!podeAgir()) {
 				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
@@ -216,9 +291,12 @@ final class MenuAcoesFlutuante {
 				return "Indisponível enquanto atracado no porto";
 			}
 			if (alvosRastrear.isEmpty()) {
-				return temRumorNoMar() ? "Rumor ativo nesta zona" : "Nenhum alvo disponível nesta zona";
+				if (temRumorNoMar()) {
+					return "Rumor ativo nesta zona";
+				}
+				return temMissaoNoMar() ? "Missão ativa nesta zona" : "Nenhum alvo disponível nesta zona";
 			}
-			if (!temAlvoRastrearHabilitado() && !temRumorNoMar()) {
+			if (!temAlvoRastrearHabilitado() && !temRumorNoMar() && !temMissaoNoMar()) {
 				return "Todos os alvos já foram rastreados neste turno";
 			}
 			return "Jogadores, NPCs ou Mercador na mesma zona";
@@ -275,6 +353,9 @@ final class MenuAcoesFlutuante {
 		}
 
 		default void aoResolverRumor() {
+		}
+
+		default void aoResolverMissao() {
 		}
 
 		default void aoAtracar(String zona, String porto) {
@@ -335,6 +416,11 @@ final class MenuAcoesFlutuante {
 					false, null);
 		}
 
+		static ItemSubmenu resolverMissao(String rotulo, String detalhe, boolean habilitado) {
+			return new ItemSubmenu(ATIVIDADE_RESOLVER_MISSAO, null, null, rotulo, detalhe, null, habilitado,
+					false, null);
+		}
+
 		static ItemSubmenu cabecalho(String rotulo, Retangulo area) {
 			return new ItemSubmenu(null, null, null, rotulo, "", area, false, true, null);
 		}
@@ -370,6 +456,7 @@ final class MenuAcoesFlutuante {
 	}
 
 	static final String ATIVIDADE_RESOLVER_RUMOR = "RESOLVER_RUMOR";
+	static final String ATIVIDADE_RESOLVER_MISSAO = "RESOLVER_MISSAO";
 
 	private static final List<DefinicaoPorto> ACOES_PORTO = List.of(
 			new DefinicaoPorto(AcaoPorto.ATIVIDADE_VENDER, "VENDER MERCADORIA", 0),
@@ -491,6 +578,8 @@ final class MenuAcoesFlutuante {
 			if (ouvinte != null) {
 				if (ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade())) {
 					ouvinte.aoResolverRumor();
+				} else if (ATIVIDADE_RESOLVER_MISSAO.equals(item.atividade())) {
+					ouvinte.aoResolverMissao();
 				} else if (item.missaoId() != null && !item.missaoId().isBlank()) {
 					ouvinte.aoPortoMissao(item.missaoId());
 				} else if (item.destino() != null) {
@@ -622,7 +711,7 @@ final class MenuAcoesFlutuante {
 				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
 		String dicaRastrear = ctx.motivoRastrear();
 		boolean rastrearHabilitado = ctx.podeAgir() && !ctx.emPorto()
-				&& (ctx.temAlvoRastrearHabilitado() || ctx.temRumorNoMar());
+				&& (ctx.temAlvoRastrearHabilitado() || ctx.temRumorNoMar() || ctx.temMissaoNoMar());
 		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", dicaRastrear,
 				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
 				dicaRastrear));
@@ -648,8 +737,12 @@ final class MenuAcoesFlutuante {
 			if (ctx.temRumorNoMar()) {
 				submenus.add(itemResolverRumor(ctx, ctx.podeResolverRumorNoMar()));
 			}
+			if (ctx.temMissaoNoMar()) {
+				submenus.add(itemResolverMissao(ctx, ctx.podeResolverMissaoNoMar(),
+						ctx.rotuloResolverMissaoMar()));
+			}
 			if (ctx.alvosRastrear().isEmpty()) {
-				if (!ctx.temRumorNoMar()) {
+				if (!ctx.temRumorNoMar() && !ctx.temMissaoNoMar()) {
 					submenus.add(new ItemSubmenu(null, null, ctx.motivoRastrear(), null, false));
 				}
 			} else {
@@ -721,22 +814,30 @@ final class MenuAcoesFlutuante {
 		return ItemSubmenu.resolverRumor(ctx.rotuloResolverRumor(), detalhe, habilitado);
 	}
 
+	private static ItemSubmenu itemResolverMissao(Contexto ctx, boolean habilitado, String rotulo) {
+		MissaoMenu missao = ctx.missaoMenu();
+		String detalhe = habilitado ? (missao == null ? "" : missao.nome()) : ctx.motivoResolverMissao();
+		return ItemSubmenu.resolverMissao(rotulo, detalhe, habilitado);
+	}
+
 	private static void adicionarItensMissao(List<ItemSubmenu> submenus, DefinicaoPorto definicao,
 			Contexto ctx) {
 		if (!ctx.podeReivindicarMissao()) {
 			submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
 					ctx.motivoMissaoIndisponivel(), false));
-			return;
-		}
-		if (ctx.missoesPorto().size() == 1) {
+		} else if (ctx.missoesPorto().size() == 1) {
 			submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(), "", true));
-			return;
+		} else {
+			submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
+					"Escolha a missão abaixo", false));
+			for (OpcaoMissao missao : ctx.missoesPorto()) {
+				submenus.add(ItemSubmenu.missao(definicao.atividade(), missao.id(), missao.rotuloCompleto(),
+						"", null, true));
+			}
 		}
-		submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
-				"Escolha a missão abaixo", false));
-		for (OpcaoMissao missao : ctx.missoesPorto()) {
-			submenus.add(ItemSubmenu.missao(definicao.atividade(), missao.id(), missao.rotuloCompleto(),
-					"", null, true));
+		if (ctx.temMissaoNoPorto()) {
+			submenus.add(itemResolverMissao(ctx, ctx.podeResolverMissaoNoPorto(),
+					ctx.rotuloResolverMissao()));
 		}
 	}
 
@@ -887,6 +988,8 @@ final class MenuAcoesFlutuante {
 				Color corIcone = item.habilitado() ? COR_BORDA : COR_DESABILITADO;
 				if (ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade())) {
 					desenharIconePorto(g, 7, area.x() + 18, area.centroY(), 9, corIcone);
+				} else if (ATIVIDADE_RESOLVER_MISSAO.equals(item.atividade())) {
+					desenharIconePorto(g, 5, area.x() + 18, area.centroY(), 9, corIcone);
 				} else {
 					TipoAlvoRastrear tipo = item.alvo() == null ? TipoAlvoRastrear.MERCADOR : item.alvo().tipo();
 					desenharIconeAlvo(g, tipo, area.x() + 18, area.centroY(), corIcone);
@@ -910,7 +1013,8 @@ final class MenuAcoesFlutuante {
 							(float) (area.x() + 46), (float) (area.centroY() + 4));
 				} else {
 					int indiceIcone = ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade()) ? 7
-							: localizarIconePorto(item.atividade());
+							: ATIVIDADE_RESOLVER_MISSAO.equals(item.atividade()) ? 5
+									: localizarIconePorto(item.atividade());
 					desenharIconePorto(g, indiceIcone, area.x() + 22, area.centroY(), 9,
 							item.habilitado() ? COR_BORDA : COR_DESABILITADO);
 					g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));

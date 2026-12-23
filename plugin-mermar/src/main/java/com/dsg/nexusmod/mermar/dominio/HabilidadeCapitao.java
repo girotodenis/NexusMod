@@ -25,6 +25,13 @@ public record HabilidadeCapitao(String codigo, Map<String, String> parametros, b
 	public static final String EVITAR_IMPACTO_CANHAO_PIRATA_UMA_VEZ_POR_BATALHA = "EVITAR_IMPACTO_CANHAO_PIRATA_UMA_VEZ_POR_BATALHA";
 	public static final String DUAS_CARTAS_GLORIA_SEM_LIMITE_MAO = "DUAS_CARTAS_GLORIA_SEM_LIMITE_MAO";
 	public static final String IGNORAR_TEMPESTADES = "IGNORAR_TEMPESTADES";
+	public static final String REPETIR_SUCESSOS_RASTREAR_PIRATAS = "REPETIR_SUCESSOS_RASTREAR_PIRATAS";
+	public static final String CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL = "CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL";
+	public static final String DOIS_RUMORES_E_REPETIR_INFLUENCIA = "DOIS_RUMORES_E_REPETIR_INFLUENCIA";
+	public static final String ENTRAR_EM_QUALQUER_PORTO_COM_TESTE_INFLUENCIA = "ENTRAR_EM_QUALQUER_PORTO_COM_TESTE_INFLUENCIA";
+	public static final String CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR = "CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR";
+	public static final String COMPRAR_CARGA_EXTRA_PORTO_INGLES = "COMPRAR_CARGA_EXTRA_PORTO_INGLES";
+	public static final String PEGAR_CARTAS_GLORIA_DESCARTADAS = "PEGAR_CARTAS_GLORIA_DESCARTADAS";
 
 	public enum EfeitoProvisorio {
 		MODIFICACOES_POR_UM_OURO(List.of("custo")),
@@ -35,7 +42,14 @@ public record HabilidadeCapitao(String codigo, Map<String, String> parametros, b
 		MUDAR_LOCAL_IMPACTO_UMA_VEZ_POR_BATALHA(List.of("usos", "ataqueMercante")),
 		EVITAR_IMPACTO_CANHAO_PIRATA_UMA_VEZ_POR_BATALHA(List.of("usos", "origem")),
 		DUAS_CARTAS_GLORIA_SEM_LIMITE_MAO(List.of("cartasGloriaIniciais", "limiteMao")),
-		IGNORAR_TEMPESTADES(List.of());
+		IGNORAR_TEMPESTADES(List.of()),
+		REPETIR_SUCESSOS_RASTREAR_PIRATAS(List.of("pericia")),
+		CONTROLAR_MOVIMENTO_NAVIO_ESPANHOL(List.of("navio")),
+		DOIS_RUMORES_E_REPETIR_INFLUENCIA(List.of("limiteRumores", "pericia")),
+		ENTRAR_EM_QUALQUER_PORTO_COM_TESTE_INFLUENCIA(List.of("pericia")),
+		CARGA_ADICIONAL_PORTO_FRANCES_E_OURO_EXTRA_ACUCAR(List.of("nacao", "ouroExtraPorAcucar")),
+		COMPRAR_CARGA_EXTRA_PORTO_INGLES(List.of("nacao", "custo")),
+		PEGAR_CARTAS_GLORIA_DESCARTADAS(List.of());
 
 		private final List<String> parametrosObrigatorios;
 

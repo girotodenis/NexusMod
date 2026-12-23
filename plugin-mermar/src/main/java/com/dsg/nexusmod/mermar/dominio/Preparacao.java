@@ -804,6 +804,19 @@ public final class Preparacao {
 		return descarteGloria.size();
 	}
 
+	/** Retira uma carta de glória do descarte (ex.: recolha do capitão CAP-16). */
+	public synchronized Optional<Carta> removerCartaGloriaDoDescarte(String cartaId) {
+		if (cartaId == null || cartaId.isBlank()) {
+			return Optional.empty();
+		}
+		for (int i = 0; i < descarteGloria.size(); i++) {
+			if (descarteGloria.get(i).id().equals(cartaId.trim())) {
+				return Optional.of(descarteGloria.remove(i));
+			}
+		}
+		return Optional.empty();
+	}
+
 	public synchronized void descartarCartaEvento(Carta carta) {
 		if (carta != null) {
 			descarteEvento.add(carta);
