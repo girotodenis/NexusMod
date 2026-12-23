@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -17,6 +18,7 @@ import java.util.function.Predicate;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JScrollPane;
@@ -91,6 +93,37 @@ class AcoesPanelTest {
 			}
 		}
 		return null;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T extends Component> T acharPorNome(Container raiz, Class<T> tipo, String nome) {
+		for (Component componente : raiz.getComponents()) {
+			if (tipo.isInstance(componente) && nome.equals(componente.getName())) {
+				return (T) componente;
+			}
+			if (componente instanceof Container container) {
+				T encontrado = acharPorNome(container, tipo, nome);
+				if (encontrado != null) {
+					return encontrado;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static int contarPorNome(Component raiz, String nome) {
+		int total = nome.equals(raiz.getName()) ? 1 : 0;
+		if (raiz instanceof Container container) {
+			for (Component filho : container.getComponents()) {
+				total += contarPorNome(filho, nome);
+			}
+		}
+		return total;
+	}
+
+	private static void clicar(Component componente) {
+		componente.dispatchEvent(new MouseEvent(componente, MouseEvent.MOUSE_CLICKED,
+				System.currentTimeMillis(), 0, 5, 5, 1, false, MouseEvent.BUTTON1));
 	}
 
 	private static JsonObject aguardarComando(List<JsonObject> enviados, Predicate<JsonObject> condicao) {
@@ -1214,5 +1247,112 @@ class AcoesPanelTest {
 
 	private static void aplicar(Partida partida, String jogador, JsonObject comando) {
 		assertTrue(partida.aplicarComando(jogador, partida.ultimaSequencia(jogador) + 1, comando).aplicado());
+	}
+
+	@Test
+	void cartaoDoCapitaoExibeOuroDisponivelEAcoesRestantesAoLadoDoNome() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadCartasJogador(0, 2, false, false));
+
+		String capitao = painel.cartasJogador().textoCapitao();
+		assertTrue(capitao.contains("Ouro disponível 10"), "ouro disponível vem de recursos.ouro");
+		assertTrue(capitao.contains("Ações restantes 2/3"), "ações restantes vêm da visão pública");
+	}
+
+	@Test
+	void cartaoDaEmbarcacaoExibeMelhoriasEArmasEspeciais() {
+		JsonObject payload = comEquipamento(payloadCartasJogador(0, 2, false, false),
+				JsonArray.ofStrings(List.of("DORMITORIOS_EXTRAS", "VELAS_E_AMARRACOES_AVANCADAS")),
+				JsonArray.ofStrings(List.of("GANCHOS")));
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payload);
+
+		String embarcacao = painel.cartasJogador().textoEmbarcacao();
+		assertTrue(embarcacao.contains("Melhorias: Dormitórios extras, Velas e amarrações avançadas"));
+		assertTrue(embarcacao.contains("Armas especiais: Ganchos"));
+	}
+
+	@Test
+	void cartaoDaEmbarcacaoSemEquipamentoIndicaAusencia() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadCartasJogador(0, 2, false, false));
+
+		String embarcacao = painel.cartasJogador().textoEmbarcacao();
+		assertTrue(embarcacao.contains("Melhorias: Nenhuma"));
+		assertTrue(embarcacao.contains("Armas especiais: Nenhuma"));
+	}
+
+	private static JsonObject comEquipamento(JsonObject payload, JsonArray modificacoes, JsonArray armasEspeciais) {
+		JsonObject privada = payload.getObject("visaoPrivada").orElseThrow();
+		JsonObject recursos = privada.getObject("recursos").orElseThrow();
+		JsonObject.Builder recursosNovos = JsonObject.builder();
+		for (String chave : recursos.keys()) {
+			recursosNovos.put(chave, recursos.get(chave));
+		}
+		recursosNovos.put("modificacoes", modificacoes);
+		recursosNovos.put("armasEspeciais", armasEspeciais);
+		JsonObject.Builder privadaNova = JsonObject.builder();
+		for (String chave : privada.keys()) {
+			if (!"recursos".equals(chave)) {
+				privadaNova.put(chave, privada.get(chave));
+			}
+		}
+		privadaNova.put("recursos", recursosNovos.build());
+		JsonObject.Builder total = JsonObject.builder();
+		for (String chave : payload.keys()) {
+			if (!"visaoPrivada".equals(chave)) {
+				total.put(chave, payload.get(chave));
+			}
+		}
+		total.put("visaoPrivada", privadaNova.build());
+		return total.build();
+	}
+
+	@Test
+	void cliqueNaImagemDoCapitaoAcionaAberturaDoMenuDeAcoes() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		int[] aberturas = { 0 };
+		painel.definirAbrirMenuAcoes(() -> aberturas[0]++);
+		painel.atualizar(payloadCartasJogador(0, 2, false, false));
+
+		JComponent avatar = acharPorNome(painel, JComponent.class, "avatarCapitao");
+		assertNotNull(avatar, "imagem do capitão deve estar presente no card");
+		clicar(avatar);
+
+		assertEquals(1, aberturas[0], "clique na imagem do capitão pede a abertura do menu flutuante");
+	}
+
+	@Test
+	void cliqueNoNomeOuIconeDaZonaAcionaAberturaDoMenuDaZona() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		List<String> zonasAbertas = new CopyOnWriteArrayList<>();
+		painel.definirAbrirMenuZona(zonasAbertas::add);
+		painel.atualizar(payloadZona(JsonObject.builder().put("revelada", false).build(),
+				JsonObject.builder().put("revelada", false).build(), false));
+
+		JComponent icone = acharPorNome(painel, JComponent.class, "iconeZona");
+		JLabel nome = acharPorNome(painel, JLabel.class, "nomeZona");
+		assertNotNull(icone, "ícone da zona atual deve estar presente no card");
+		assertNotNull(nome, "nome da zona atual deve estar presente no card");
+
+		clicar(icone);
+		clicar(nome);
+
+		assertEquals(List.of("Z02", "Z02"), zonasAbertas);
+		assertEquals("Z02", painel.zonaIdAtual());
+	}
+
+	@Test
+	void abasABordoExibemCartasEmCartoesPequenos() {
+		AcoesPanel painel = new AcoesPanel(comando -> { });
+		painel.atualizar(payloadCartasJogador(0, 2, true, true));
+
+		var abas = painel.cartasJogador().abasABordo();
+		assertEquals(1, contarPorNome(abas.getComponentAt(1), "cartaPequena"),
+				"cartas de glória aparecem como cartas pequenas");
+		assertEquals(1, contarPorNome(abas.getComponentAt(2), "cartaPequena"),
+				"missão aparece como carta pequena");
+		assertEquals(1, contarPorNome(abas.getComponentAt(3), "cartaPequena"),
+				"rumor aparece como carta pequena");
 	}
 }

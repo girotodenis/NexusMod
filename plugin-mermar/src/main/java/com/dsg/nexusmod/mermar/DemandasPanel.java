@@ -7,7 +7,6 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -51,13 +50,11 @@ final class DemandasPanel extends JPanel implements Scrollable {
 
 	private static final long serialVersionUID = 1L;
 
-	private static final Color OURO = new Color(0xD9B45F);
-	private static final Color OURO_CLARO = new Color(0xF0D48A);
-	private static final Color CARTA_TOPO = new Color(0x0C2836);
-	private static final Color CARTA_BASE = new Color(0x123B49);
-	private static final Color TEXTO_CLARO = new Color(0xDDE6E8);
-	private static final Color TEXTO_SUAVE = new Color(0x9FB4BB);
-	private static final Color SELO = new Color(0xE0B45C);
+	private static final Color OURO = new Color(0x8A6418);
+	private static final Color OURO_CLARO = new Color(0x7A5414);
+	private static final Color TEXTO_CLARO = EstiloComercioPorto.TINTA;
+	private static final Color TEXTO_SUAVE = EstiloComercioPorto.TINTA_SUAVE;
+	private static final Color SELO = new Color(0x8A6418);
 
 	static final int TOKEN_LADO = 108;
 	static final int ALTURA_LINHA = 132;
@@ -94,6 +91,7 @@ final class DemandasPanel extends JPanel implements Scrollable {
 	DemandasPanel(Catalogo catalogo) {
 		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
 		setLayout(new BorderLayout(0, 10));
+		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
 		PaletaTela paleta = PaletaTela.atual();
@@ -463,13 +461,7 @@ final class DemandasPanel extends JPanel implements Scrollable {
 			int w = getWidth();
 			int h = getHeight();
 			if (w > 0 && h > 0) {
-				g2.setColor(new Color(0, 0, 0, 50));
-				g2.fill(new RoundRectangle2D.Float(4, 5, w - 6, h - 6, 16, 16));
-				g2.setPaint(new GradientPaint(0, 3, CARTA_TOPO, 0, Math.max(4, h - 3), CARTA_BASE));
-				g2.fill(new RoundRectangle2D.Float(2, 2, w - 4, h - 4, 16, 16));
-				g2.setColor(OURO);
-				g2.setStroke(new BasicStroke(1.5f));
-				g2.draw(new RoundRectangle2D.Float(2, 2, w - 4, h - 4, 16, 16));
+				EstiloComercioPorto.pintarCartaoPergaminho(g2, w, h);
 			}
 			g2.dispose();
 			super.paintComponent(g);
@@ -613,22 +605,8 @@ final class DemandasPanel extends JPanel implements Scrollable {
 	private record PaletaTela(Color base, Color texto, Color suave) {
 
 		static PaletaTela atual() {
-			Color base = corOu("Panel.background", new Color(0x2B2B2B));
-			Color texto = corOu("Label.foreground", new Color(0xDDE3EA));
-			Color suave = misturar(texto, base, 0.42);
-			return new PaletaTela(base, texto, suave);
-		}
-
-		private static Color corOu(String chave, Color padrao) {
-			Color cor = UIManager.getColor(chave);
-			return cor == null ? padrao : cor;
-		}
-
-		private static Color misturar(Color a, Color b, double pesoB) {
-			double p = Math.max(0, Math.min(1, pesoB));
-			return new Color((int) Math.round(a.getRed() * (1 - p) + b.getRed() * p),
-					(int) Math.round(a.getGreen() * (1 - p) + b.getGreen() * p),
-					(int) Math.round(a.getBlue() * (1 - p) + b.getBlue() * p));
+			return new PaletaTela(EstiloComercioPorto.PERGAMINHO, EstiloComercioPorto.OURO_CLARO,
+					new Color(0xD8C9A8));
 		}
 	}
 

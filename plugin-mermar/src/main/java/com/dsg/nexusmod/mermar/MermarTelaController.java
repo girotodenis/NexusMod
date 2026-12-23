@@ -146,6 +146,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
 		estado.definirAbridorObterRumor(this::abrirTelaObterRumor);
+		estado.definirAbridorMenuAcoes(tabuleiro::abrirMenuAcoes);
+		estado.definirAbridorMenuZona(tabuleiro::abrirMenuZona);
 		estado.definirTelaJogoVisivel(true);
 		tabuleiro.iniciarAnimacao();
 		iniciarOuvinte();
@@ -164,6 +166,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
 		estado.definirAbridorObterRumor(this::abrirTelaObterRumor);
+		estado.definirAbridorMenuAcoes(tabuleiro::abrirMenuAcoes);
+		estado.definirAbridorMenuZona(tabuleiro::abrirMenuZona);
 		estado.definirTelaJogoVisivel(true);
 		tabuleiro.iniciarAnimacao();
 		iniciarOuvinte();

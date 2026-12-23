@@ -345,20 +345,28 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     o mesmo menu da zona do NPC;
   - **painel lateral fixo de ações** (`mermar.acoes`, DOCKED) com split
     redimensionável, rolagem vertical e três abas superiores — **Jogador**,
-    **Partida** e **Demanda** —, com cartões em fontes compactas:
+    **Partida** e **Demanda** —, com cartões em fontes compactas no tema do
+    estaleiro (fundo de madeira, cartões de pergaminho, títulos e bordas em
+    ouro, abas em madeira/ouro e placa **AÇÕES DA PARTIDA** no topo):
     - **Seu capitão:** retrato recortado de `mermar/arte/capitaes.jpeg`,
-      nome, porto de origem, habilidade especial, perícias (Navegação,
-      Rastrear, Liderança e Influência), situação de pirataria e nações que o
+      nome e porto de origem, **ouro disponível** e **ações restantes**
+      (`x / 3`) ao lado do nome, no mesmo estilo do cabeçalho do estaleiro;
+      habilidade especial, perícias (Navegação, Rastrear, Liderança e
+      Influência), situação de pirataria e nações que o
       caçam com o nível de recompensa de cada uma (extraídos da trilha pública
-      de recompensas), glória pública e ouro enterrado privado. No menu
+      de recompensas), glória pública e ouro enterrado privado. Clicar na
+      imagem do capitão abre o menu flutuante de ações do jogador; fora da vez
+      do jogador as opções ficam desabilitadas. No menu
       **Capitães**, os cartões dos capitães em jogo também mostram o nome do
       jogador e essa situação de pirataria/recompensas;
     - **Sua embarcação:** imagem recortada de `mermar/arte/barcos.jpeg`
       conforme a cor do jogador e o tipo do navio, locais de impacto (Casco,
       Mastros, Carga, Tripulação e Canhões) com barras atuais/máximas,
-      indicação de danos, manobrabilidade e ouro a bordo; contém o cartão
+      indicação de danos, **melhorias** instaladas e **armas especiais** a
+      bordo, manobrabilidade e ouro a bordo; contém o cartão
       **A bordo** com abas **Carga**, **Cartas de glória**, **Missão** e
-      **Rumor** (contagens e conteúdo da visão privada); a lista de carga exibe
+      **Rumor** (contagens e conteúdo da visão privada), exibindo cartas de
+      glória, missão e rumor como **cartas pequenas**; a lista de carga exibe
       o token da mercadoria recortado de `mermar/arte/carga.jpeg` ao lado do
       nome (mercadorias sem token na folha usam um selo vetorial com iniciais, e
       cartas ainda sem mercadoria classificada usam o selo `?`).
@@ -371,7 +379,8 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
       **habilidade da zona** (`efeitoLocal`), estado da **demanda** do porto
       (disponível/revelada, oculta virada para baixo, já usada neste turno ou
       sem demanda) e da **modificação à venda** (pública com rótulo/efeito,
-      oculta virada para baixo ou ausente);
+      oculta virada para baixo ou ausente); clicar no nome ou no ícone da zona
+      abre o menu flutuante da zona no tabuleiro;
     - botão **Abrir ações da partida** exibindo as abas **Turno**, **Porto**,
       **Decisão** e **Saque** (abertas automaticamente quando há decisão ou
       saque pendente), com **Voltar à zona**:
@@ -408,6 +417,11 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     mostram o token virado e as zonas sem porto ou sem partida ativa aparecem
     com o estado correspondente. Sem partida ativa, as zonas do catálogo são
     listadas com o aviso **Sem partida ativa**.
+
+O indicador de vez/ações do Mermar no cabeçalho da aplicação (**Sua vez** /
+**Aguarde a vez do jogador …**, ações usadas e resultado do último teste de
+perícia) usa o mesmo tema de madeira e ouro do estaleiro, com moldura
+arredondada e tipografia serifada.
 
 O servidor expõe o comando `APLICAR_SAQUE` (modos `TUDO`, `CAPTURAR`,
 `NENHUM` e `SELECAO`) para completar o fluxo de saque pela rede; em `SELECAO`
@@ -495,9 +509,13 @@ Além dos testes de domínio das fases 01–13, a fase 14 acrescentou:
   porto, consulta de compra e movimento com perfil placeholder explícito;
 - `AcoesPanelTest` — habilitação por turno, comandos das abas Turno, Porto,
   Decisão e Saque, escolha de embarcação pelos botões-token no card
-  **Sua embarcação**, seleção guiada de alvos/armas/especialistas, decisão
-  vinda da visão privada, seleção item a item do saque e card da zona atual;
-- `MenuAcoesFlutuanteTest` — abertura pelo clique no próprio navio, submenu de
+  **Sua embarcação**, ouro disponível/ações restantes e atalhos do menu no card
+  do capitão, melhorias e armas especiais no card da embarcação, cartas
+  pequenas nas abas **A bordo**, seleção guiada de alvos/armas/especialistas,
+  decisão vinda da visão privada, seleção item a item do saque e card da zona
+  atual (incluindo o clique no nome/ícone que abre o menu flutuante da zona);
+- `MenuAcoesFlutuanteTest` — abertura pelo clique no próprio navio e pelos
+  atalhos do painel lateral, submenu de
   Mover com destinos legais, submenu de Porto com as sete atividades,
   submenus encostados ao menu, desabilitação fora da vez, limites do layout no
   painel e abertura da modal de porto sem envio imediato de comando;

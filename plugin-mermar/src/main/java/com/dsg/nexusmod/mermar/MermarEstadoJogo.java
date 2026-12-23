@@ -38,6 +38,8 @@ final class MermarEstadoJogo {
 	private volatile AcoesPanel acoesPanelAtivo;
 	private volatile Consumer<String> abridorResolucaoRumor;
 	private volatile Runnable abridorObterRumor;
+	private volatile Runnable abridorMenuAcoes;
+	private volatile Consumer<String> abridorMenuZona;
 
 	MermarEstadoJogo(Catalogo catalogo) {
 		this(catalogo, ConfiguracaoRede.carregar());
@@ -211,6 +213,32 @@ final class MermarEstadoJogo {
 		}
 	}
 
+	/** Registra quem abre o menu flutuante de ações (a tela de jogo). */
+	void definirAbridorMenuAcoes(Runnable abridor) {
+		this.abridorMenuAcoes = abridor;
+	}
+
+	/** Solicita a abertura do menu flutuante de ações pelo atalho do painel lateral. */
+	void solicitarAbrirMenuAcoes() {
+		Runnable abridor = abridorMenuAcoes;
+		if (abridor != null) {
+			abridor.run();
+		}
+	}
+
+	/** Registra quem abre o menu flutuante de uma zona (a tela de jogo). */
+	void definirAbridorMenuZona(Consumer<String> abridor) {
+		this.abridorMenuZona = abridor;
+	}
+
+	/** Solicita a abertura do menu flutuante da zona pelo card de zona atual. */
+	void solicitarAbrirMenuZona(String zonaId) {
+		Consumer<String> abridor = abridorMenuZona;
+		if (abridor != null) {
+			abridor.accept(zonaId == null ? "" : zonaId.trim());
+		}
+	}
+
 	/** Registra quem abre a tela de obter rumor (a tela de jogo). */
 	void definirAbridorObterRumor(Runnable abridor) {
 		this.abridorObterRumor = abridor;
@@ -228,6 +256,8 @@ final class MermarEstadoJogo {
 		acoesPanelAtivo = null;
 		abridorResolucaoRumor = null;
 		abridorObterRumor = null;
+		abridorMenuAcoes = null;
+		abridorMenuZona = null;
 		sessaoRede.barramento().removerOuvinte(ouvinteCache);
 		limparCache();
 		definirTelaJogoVisivel(false);

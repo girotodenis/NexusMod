@@ -1,13 +1,20 @@
 package com.dsg.nexusmod.mermar;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.RoundRectangle2D;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -29,10 +36,10 @@ final class MermarCabecalhoPanel extends JPanel {
 
 	private static final long serialVersionUID = 1L;
 
-	static final Color COR_SUA_VEZ = new Color(0x3FB950);
-	static final Color COR_AGUARDE = new Color(0xE3B341);
-	static final Color COR_SUCESSO = new Color(0x3FB950);
-	static final Color COR_FRACASSO = new Color(0xF85149);
+	static final Color COR_SUA_VEZ = EstiloComercioPorto.VERDE_OK;
+	static final Color COR_AGUARDE = EstiloComercioPorto.OURO;
+	static final Color COR_SUCESSO = EstiloComercioPorto.VERDE_OK;
+	static final Color COR_FRACASSO = EstiloComercioPorto.VERMELHO_ERRO;
 
 	private final MermarEstadoJogo estado;
 	private final JLabel statusLabel = new JLabel();
@@ -46,15 +53,19 @@ final class MermarCabecalhoPanel extends JPanel {
 		this.estado = estado;
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
-		setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
-		statusLabel.setFont(statusLabel.getFont().deriveFont(Font.BOLD, 12f));
-		acoesLabel.setFont(acoesLabel.getFont().deriveFont(Font.PLAIN, 11f));
-		resultadoLabel.setFont(resultadoLabel.getFont().deriveFont(Font.BOLD, 13f));
+		setBorder(BorderFactory.createEmptyBorder(1, 12, 1, 14));
+		statusLabel.setFont(EstiloComercioPorto.fonte(Font.BOLD, 12.5f));
+		statusLabel.setForeground(EstiloComercioPorto.OURO_CLARO);
+		acoesLabel.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 10f));
+		acoesLabel.setForeground(EstiloComercioPorto.CREME);
+		resultadoLabel.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 10.5f));
+		resultadoLabel.setForeground(EstiloComercioPorto.CREME);
 		resultadoLabel.setVisible(false);
 		for (JLabel label : new JLabel[] { statusLabel, acoesLabel, resultadoLabel }) {
 			label.setAlignmentX(Component.LEFT_ALIGNMENT);
 			add(label);
 		}
+		add(Box.createVerticalGlue());
 		ouvinte = new BarramentoRede.Ouvinte() {
 			@Override
 			public void aoReceber(Envelope envelope) {
@@ -157,7 +168,29 @@ final class MermarCabecalhoPanel extends JPanel {
 
 	private void aplicarCor(Color cor) {
 		statusLabel.setForeground(cor);
-		acoesLabel.setForeground(cor);
+	}
+
+	@Override
+	protected void paintComponent(Graphics g) {
+		Graphics2D g2 = EstiloComercioPorto.preparar(g);
+		int largura = getWidth();
+		int altura = getHeight();
+		if (largura > 0 && altura > 0) {
+			RoundRectangle2D forma = new RoundRectangle2D.Double(0, 0, largura - 1, altura - 1, 12, 12);
+			g2.setColor(new Color(0, 0, 0, 90));
+			g2.fill(new RoundRectangle2D.Double(2, 3, largura - 1, altura - 1, 12, 12));
+			g2.setPaint(new GradientPaint(0, 0, new Color(0x3E2615), 0, altura, new Color(0x1C1008)));
+			g2.fill(forma);
+			g2.setColor(EstiloComercioPorto.OURO_ESCURO);
+			g2.setStroke(new BasicStroke(1.6f));
+			g2.draw(forma);
+			g2.setColor(EstiloComercioPorto.OURO);
+			g2.setStroke(new BasicStroke(1f));
+			g2.draw(new RoundRectangle2D.Double(3, 3, largura - 7, altura - 7, 9, 9));
+			g2.setColor(EstiloComercioPorto.OURO);
+			g2.fillOval(2, altura / 2 - 3, 5, 5);
+		}
+		g2.dispose();
 	}
 
 	private String meuId(JsonObject payload) {

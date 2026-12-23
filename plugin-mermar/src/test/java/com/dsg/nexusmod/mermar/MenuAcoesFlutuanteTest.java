@@ -1812,4 +1812,34 @@ class MenuAcoesFlutuanteTest {
 		assertEquals(List.of("passar"), eventos);
 		panel.liberarRecursos();
 	}
+
+	@Test
+	void atalhoDoPainelAbreMenuDeAcoesComOpcoesDesabilitadasForaDaVez() {
+		Partida partida = partida();
+		passarTurno(partida, "J1");
+		TabuleiroPanel panel = painelCom(partida);
+		assertFalse(panel.menuAcoes().isAberto());
+
+		assertTrue(panel.abrirMenuAcoes(), "atalho da imagem do capitão abre o menu flutuante");
+		assertTrue(panel.menuAcoes().isAberto());
+		MenuAcoesFlutuante.Layout layout = layoutAtual(panel);
+		assertFalse(layout.itens().isEmpty());
+		assertTrue(layout.itens().stream().noneMatch(MenuAcoesFlutuante.ItemPrincipal::habilitado),
+				"fora da vez do jogador todas as opções ficam desabilitadas");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void atalhoDoCardDeZonaAbreMenuDaZonaAtual() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelCom(partida);
+		String zona = partida.posicaoNavio("J1").zonaId();
+
+		assertTrue(panel.abrirMenuZona(zona));
+		assertTrue(panel.menuZona().isAberto());
+		assertEquals(zona, panel.menuZona().zonaId());
+		assertFalse(panel.abrirMenuZona("Z99"), "zona desconhecida não abre o menu");
+		assertFalse(panel.abrirMenuZona(" "), "zona em branco não abre o menu");
+		panel.liberarRecursos();
+	}
 }

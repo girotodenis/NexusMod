@@ -8,7 +8,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
+import java.awt.Rectangle;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,9 +23,9 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.Scrollable;
 import javax.swing.JTextArea;
 import javax.swing.JToolTip;
-import javax.swing.UIManager;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonNull;
@@ -42,7 +42,7 @@ import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
  * perícia, histórico público e mensagens privadas. Exibe somente os dados
  * presentes nas visões pública/privada enviadas pelo servidor.
  */
-final class InformacoesPanel extends JPanel {
+final class InformacoesPanel extends JPanel implements Scrollable {
 
 	private static final long serialVersionUID = 1L;
 
@@ -85,6 +85,31 @@ final class InformacoesPanel extends JPanel {
 		adicionarSecao("Mensagens privadas", mensagensArea);
 
 		limpar();
+	}
+
+	@Override
+	public Dimension getPreferredScrollableViewportSize() {
+		return getPreferredSize();
+	}
+
+	@Override
+	public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+		return 16;
+	}
+
+	@Override
+	public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+		return 64;
+	}
+
+	@Override
+	public boolean getScrollableTracksViewportWidth() {
+		return true;
+	}
+
+	@Override
+	public boolean getScrollableTracksViewportHeight() {
+		return false;
 	}
 
 	private void adicionarSecao(String tituloSecao, JTextArea area) {
@@ -176,13 +201,8 @@ final class InformacoesPanel extends JPanel {
 
 		@Override
 		protected void paintComponent(Graphics g) {
-			PaletaInfo p = PaletaInfo.atual();
-			Graphics2D g2 = (Graphics2D) g.create();
-			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g2.setColor(p.cartao());
-			g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
-			g2.setColor(p.borda());
-			g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			EstiloComercioPorto.pintarCartaoPergaminho(g2, getWidth(), getHeight());
 			g2.dispose();
 			super.paintComponent(g);
 		}
@@ -191,32 +211,8 @@ final class InformacoesPanel extends JPanel {
 	private record PaletaInfo(Color cartao, Color borda, Color texto, Color acento) {
 
 		static PaletaInfo atual() {
-			Color base = UIManager.getColor("Panel.background");
-			if (base == null) {
-				base = new Color(0x2B2B2B);
-			}
-			Color texto = UIManager.getColor("Label.foreground");
-			if (texto == null) {
-				texto = new Color(0xDDE3EA);
-			}
-			boolean escuro = luminancia(base) < 0.5;
-			Color cartao = escuro ? misturar(base, new Color(0x18302C), 0.35)
-					: misturar(base, Color.WHITE, 0.7);
-			Color borda = misturar(cartao, texto, escuro ? 0.16 : 0.18);
-			Color acento = escuro ? new Color(0xD9B45F) : new Color(0x946F17);
-			return new PaletaInfo(cartao, borda, texto, acento);
-		}
-
-		private static double luminancia(Color cor) {
-			return (0.299 * cor.getRed() + 0.587 * cor.getGreen() + 0.114 * cor.getBlue()) / 255.0;
-		}
-
-		private static Color misturar(Color a, Color b, double pesoB) {
-			double p = Math.max(0, Math.min(1, pesoB));
-			int r = (int) Math.round(a.getRed() * (1 - p) + b.getRed() * p);
-			int g = (int) Math.round(a.getGreen() * (1 - p) + b.getGreen() * p);
-			int bl = (int) Math.round(a.getBlue() * (1 - p) + b.getBlue() * p);
-			return new Color(r, g, bl);
+			return new PaletaInfo(EstiloComercioPorto.PERGAMINHO, new Color(0x8B6A32),
+					EstiloComercioPorto.TINTA, new Color(0x8A6418));
 		}
 	}
 

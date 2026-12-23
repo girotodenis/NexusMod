@@ -9,15 +9,20 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.font.FontRenderContext;
 import java.awt.font.LineBreakMeasurer;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.text.AttributedString;
@@ -26,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
@@ -38,16 +44,22 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.ArmasEspeciais;
+import com.dsg.nexusmod.mermar.dominio.Carta;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.LocalImpacto;
 import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
+import com.dsg.nexusmod.mermar.dominio.TipoCarta;
+import com.dsg.nexusmod.mermar.dominio.TipoModificacao;
 import com.dsg.nexusmod.mermar.dominio.TipoNavio;
+import com.dsg.nexusmod.mermar.dominio.Turno;
 import com.dsg.nexusmod.mermar.dominio.ZonaMapa;
 
 /**
@@ -69,15 +81,17 @@ final class CartasJogadorPanel extends JPanel {
 	private final CartaoCapitao cartaoCapitao;
 	private final CartaoEmbarcacao cartaoEmbarcacao;
 	private final CartaoZona cartaoZona;
+	private Runnable aoAbrirMenuAcoes;
+	private Consumer<String> aoAbrirMenuZona;
 
 	CartasJogadorPanel(Catalogo catalogo) {
 		this(catalogo, null);
 	}
 
 	CartasJogadorPanel(Catalogo catalogo, Consumer<TipoNavio> ouvinteEscolhaNavio) {
-		this.cartaoCapitao = new CartaoCapitao(catalogo);
+		this.cartaoCapitao = new CartaoCapitao(catalogo, this::solicitarMenuAcoes);
 		this.cartaoEmbarcacao = new CartaoEmbarcacao(catalogo, ouvinteEscolhaNavio);
-		this.cartaoZona = new CartaoZona(catalogo);
+		this.cartaoZona = new CartaoZona(catalogo, this::solicitarMenuZona);
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
@@ -86,6 +100,30 @@ final class CartasJogadorPanel extends JPanel {
 		add(cartaoCapitao);
 		add(Box.createVerticalStrut(7));
 		add(cartaoEmbarcacao);
+	}
+
+	void definirAoAbrirMenuAcoes(Runnable callback) {
+		this.aoAbrirMenuAcoes = callback;
+	}
+
+	void definirAoAbrirMenuZona(Consumer<String> callback) {
+		this.aoAbrirMenuZona = callback;
+	}
+
+	private void solicitarMenuAcoes() {
+		if (aoAbrirMenuAcoes != null) {
+			aoAbrirMenuAcoes.run();
+		}
+	}
+
+	private void solicitarMenuZona(String zonaId) {
+		if (aoAbrirMenuZona != null && zonaId != null && !zonaId.isBlank()) {
+			aoAbrirMenuZona.accept(zonaId);
+		}
+	}
+
+	String zonaIdAtual() {
+		return cartaoZona.zonaId();
 	}
 
 	void atualizar(JsonObject visaoPublica, JsonObject visaoPrivada, JsonObject payloadCompleto, String jogadorId) {
@@ -153,15 +191,8 @@ final class CartasJogadorPanel extends JPanel {
 
 		@Override
 		protected void paintComponent(Graphics g) {
-			Paleta p = Paleta.atual();
-			Graphics2D g2 = (Graphics2D) g.create();
-			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			int largura = getWidth();
-			int altura = getHeight();
-			g2.setColor(p.cartao());
-			g2.fillRoundRect(0, 0, largura - 1, altura - 1, 14, 14);
-			g2.setColor(p.borda());
-			g2.drawRoundRect(0, 0, largura - 1, altura - 1, 14, 14);
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			EstiloComercioPorto.pintarCartaoPergaminho(g2, getWidth(), getHeight());
 			g2.dispose();
 			super.paintComponent(g);
 		}
@@ -180,6 +211,7 @@ final class CartasJogadorPanel extends JPanel {
 		private final Catalogo catalogo;
 		private final Cabecalho cabecalho = new Cabecalho("SEU CAPITÃO", "Visão do jogador", true);
 		private final Avatar avatar = new Avatar();
+		private final EstatisticasTurno estatisticas = new EstatisticasTurno();
 		private final JLabel nomeLabel = new JLabel("Aguardando capitão");
 		private final JLabel origemLabel = new JLabel("Porto de origem · —");
 		private final TextoQuebrado habilidadeTexto = new TextoQuebrado();
@@ -196,8 +228,9 @@ final class CartasJogadorPanel extends JPanel {
 		private String cacadoPor = "—";
 		private int[] pericias = { 0, 0, 0, 0 };
 
-		CartaoCapitao(Catalogo catalogo) {
+		CartaoCapitao(Catalogo catalogo, Runnable aoAbrirMenuAcoes) {
 			this.catalogo = catalogo;
+			avatar.definirAoClique(aoAbrirMenuAcoes);
 			setLayout(new BorderLayout());
 			add(cabecalho, BorderLayout.NORTH);
 
@@ -225,7 +258,11 @@ final class CartasJogadorPanel extends JPanel {
 			textos.add(Box.createVerticalStrut(1));
 			textos.add(origemLabel);
 			textos.setAlignmentY(Component.CENTER_ALIGNMENT);
+			textos.setMaximumSize(new Dimension(132, Integer.MAX_VALUE));
 			identidade.add(textos);
+			identidade.add(Box.createHorizontalGlue());
+			estatisticas.setAlignmentY(Component.CENTER_ALIGNMENT);
+			identidade.add(estatisticas);
 			corpo.add(identidade);
 			corpo.add(Box.createVerticalStrut(7));
 
@@ -286,6 +323,7 @@ final class CartasJogadorPanel extends JPanel {
 						.orElse(null);
 			}
 			Paleta p = Paleta.atual();
+			estatisticas.definir(inteiro(recursos, "ouro"), acoesRestantes(publica));
 			if (capitao == null || capitao.isEmpty()) {
 				nome = "—";
 				origem = "—";
@@ -313,8 +351,8 @@ final class CartasJogadorPanel extends JPanel {
 				habilidade = habilidade + " [" + statusHabilidade + "]";
 			}
 			habilidadeTexto.definir(habilidade, fonteBase(Font.PLAIN, 10f), p.texto());
-			nomeLabel.setText(nome);
-			origemLabel.setText("Porto de origem · " + origem);
+			nomeLabel.setText(elidir(nome, nomeLabel.getFont(), 128));
+			origemLabel.setText(elidir("Porto de origem · " + origem, origemLabel.getFont(), 128));
 			BufferedImage retrato = ArtesMermar.retratoCapitao(catalogo, capitao.getString("id").orElse(""), nome,
 					capitao.getString("nacionalidade").orElse(""));
 			avatar.definirRetrato(nome, retrato);
@@ -340,6 +378,9 @@ final class CartasJogadorPanel extends JPanel {
 					+ ", Liderança " + pericias[2] + ", Influência " + pericias[3]
 					+ " | Glória pública " + gloriaValor.getText()
 					+ " | Ouro enterrado " + ouroEnterradoValor.getText() + " · privado"
+					+ " | Ouro disponível " + estatisticas.ouro()
+					+ " | Ações restantes " + estatisticas.acoesRestantes() + "/"
+					+ EstatisticasTurno.ACOES_POR_TURNO
 					+ " | Pirataria: " + situacaoPirata
 					+ " | Caçado por: " + cacadoPor;
 		}
@@ -358,6 +399,8 @@ final class CartasJogadorPanel extends JPanel {
 		private final JLabel subtituloLabel = new JLabel("Seu navio atual");
 		private final IconeNavio iconeNavio = new IconeNavio();
 		private final BarrasNavio barras = new BarrasNavio();
+		private final TextoQuebrado melhoriasTexto = new TextoQuebrado();
+		private final TextoQuebrado armasTexto = new TextoQuebrado();
 		private final CartaoABordo aBordo = new CartaoABordo();
 		private final JLabel manobrabilidadeValor = new JLabel("—");
 		private final JLabel ouroValor = new JLabel("0");
@@ -368,6 +411,8 @@ final class CartasJogadorPanel extends JPanel {
 
 		private String tipo = "—";
 		private String status = "Sem dados";
+		private String melhoriasResumo = "Nenhuma";
+		private String armasResumo = "Nenhuma";
 
 		CartaoEmbarcacao(Catalogo catalogo, Consumer<TipoNavio> ouvinteEscolhaNavio) {
 			this.catalogo = catalogo;
@@ -407,6 +452,28 @@ final class CartasJogadorPanel extends JPanel {
 			barras.setAlignmentX(Component.LEFT_ALIGNMENT);
 			corpo.add(barras);
 			corpo.add(Box.createVerticalStrut(4));
+
+			CaixaHabilidade caixaEquipamento = new CaixaHabilidade();
+			JLabel tituloMelhorias = new JLabel("Melhorias");
+			tituloMelhorias.setFont(fonteBase(Font.BOLD, 10f));
+			tituloMelhorias.setForeground(p.ouro());
+			tituloMelhorias.setAlignmentX(Component.LEFT_ALIGNMENT);
+			caixaEquipamento.add(tituloMelhorias);
+			caixaEquipamento.add(Box.createVerticalStrut(1));
+			melhoriasTexto.setAlignmentX(Component.LEFT_ALIGNMENT);
+			caixaEquipamento.add(melhoriasTexto);
+			caixaEquipamento.add(Box.createVerticalStrut(5));
+			JLabel tituloArmas = new JLabel("Armas especiais");
+			tituloArmas.setFont(fonteBase(Font.BOLD, 10f));
+			tituloArmas.setForeground(p.ouro());
+			tituloArmas.setAlignmentX(Component.LEFT_ALIGNMENT);
+			caixaEquipamento.add(tituloArmas);
+			caixaEquipamento.add(Box.createVerticalStrut(1));
+			armasTexto.setAlignmentX(Component.LEFT_ALIGNMENT);
+			caixaEquipamento.add(armasTexto);
+			caixaEquipamento.setAlignmentX(Component.LEFT_ALIGNMENT);
+			corpo.add(caixaEquipamento);
+			corpo.add(Box.createVerticalStrut(5));
 
 			aBordo.setAlignmentX(Component.LEFT_ALIGNMENT);
 			corpo.add(aBordo);
@@ -548,9 +615,40 @@ final class CartasJogadorPanel extends JPanel {
 			subtituloLabel.setText(mostrarEscolha ? "Escolha secreta"
 					: escolhaRegistrada ? "Escolha registrada — aguardando revelação" : "Seu navio atual");
 			ouroValor.setText(String.valueOf(inteiro(recursos, "ouro")));
+			definirEquipamento(recursos);
 			aBordo.atualizar(recursos, publica, prepPriv);
 			revalidate();
 			repaint();
+		}
+
+		private void definirEquipamento(JsonObject recursos) {
+			Paleta p = Paleta.atual();
+			JsonArray mods = recursos == null ? JsonArray.empty()
+					: recursos.getArray("modificacoes").orElse(JsonArray.empty());
+			JsonArray armas = recursos == null ? JsonArray.empty()
+					: recursos.getArray("armasEspeciais").orElse(JsonArray.empty());
+			List<String> rotulosMods = new ArrayList<>();
+			for (JsonValue valor : mods.values()) {
+				String rotulo = rotuloModificacao(valor);
+				if (!rotulo.isBlank()) {
+					rotulosMods.add(rotulo);
+				}
+			}
+			List<String> rotulosArmas = new ArrayList<>();
+			for (JsonValue valor : armas.values()) {
+				String rotulo = rotuloArmaEspecial(catalogo, valor);
+				if (!rotulo.isBlank()) {
+					rotulosArmas.add(rotulo);
+				}
+			}
+			melhoriasResumo = rotulosMods.isEmpty() ? "Nenhuma" : String.join(", ", rotulosMods);
+			armasResumo = rotulosArmas.isEmpty() ? "Nenhuma" : String.join(", ", rotulosArmas);
+			melhoriasTexto.definir(rotulosMods.isEmpty() ? "Nenhuma melhoria instalada."
+					: String.join(" · ", rotulosMods), fonteBase(Font.PLAIN, 10f),
+					rotulosMods.isEmpty() ? p.suave() : p.texto());
+			armasTexto.definir(rotulosArmas.isEmpty() ? "Nenhuma arma especial a bordo."
+					: String.join(" · ", rotulosArmas), fonteBase(Font.PLAIN, 10f),
+					rotulosArmas.isEmpty() ? p.suave() : p.texto());
 		}
 
 		JTabbedPane abasABordo() {
@@ -563,7 +661,8 @@ final class CartasJogadorPanel extends JPanel {
 
 		String resumo() {
 			return tipo + " | " + status + " | " + barras.resumo() + " | Manobrabilidade "
-					+ manobrabilidadeValor.getText() + " | Ouro a bordo " + ouroValor.getText();
+					+ manobrabilidadeValor.getText() + " | Ouro a bordo " + ouroValor.getText()
+					+ " | Melhorias: " + melhoriasResumo + " | Armas especiais: " + armasResumo;
 		}
 
 		private static final class BotaoTokenNavio extends JButton {
@@ -662,14 +761,17 @@ final class CartasJogadorPanel extends JPanel {
 		private final TextoQuebrado demandaTexto = new TextoQuebrado();
 		private final TextoQuebrado modificacaoTexto = new TextoQuebrado();
 
+		private final Consumer<String> aoAbrirMenuZona;
 		private String nome = "—";
 		private String local = "—";
 		private String habilidade = "";
 		private String demanda = "";
 		private String modificacao = "";
+		private String zonaIdAtual = "";
 
-		CartaoZona(Catalogo catalogo) {
+		CartaoZona(Catalogo catalogo, Consumer<String> aoAbrirMenuZona) {
 			this.catalogo = catalogo;
+			this.aoAbrirMenuZona = aoAbrirMenuZona;
 			setLayout(new BorderLayout());
 			add(cabecalho, BorderLayout.NORTH);
 
@@ -698,6 +800,10 @@ final class CartasJogadorPanel extends JPanel {
 			textos.add(localLabel);
 			textos.setAlignmentY(Component.CENTER_ALIGNMENT);
 			identidade.add(textos);
+			icone.setName("iconeZona");
+			nomeLabel.setName("nomeZona");
+			tornarClicavel(icone);
+			tornarClicavel(nomeLabel);
 			corpo.add(identidade);
 			corpo.add(Box.createVerticalStrut(7));
 
@@ -749,9 +855,28 @@ final class CartasJogadorPanel extends JPanel {
 			return caixa;
 		}
 
+		private void tornarClicavel(JComponent componente) {
+			componente.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			componente.setToolTipText("Abrir menu flutuante da zona atual");
+			componente.addMouseListener(new MouseAdapter() {
+				@Override
+				public void mouseClicked(MouseEvent e) {
+					if (SwingUtilities.isLeftMouseButton(e) && !zonaIdAtual.isBlank()
+							&& aoAbrirMenuZona != null) {
+						aoAbrirMenuZona.accept(zonaIdAtual);
+					}
+				}
+			});
+		}
+
+		String zonaId() {
+			return zonaIdAtual;
+		}
+
 		private void atualizarVazio(Paleta p) {
 			nome = "—";
 			local = "—";
+			zonaIdAtual = "";
 			habilidade = "A posição do navio aparecerá quando a partida começar.";
 			demanda = "—";
 			modificacao = "—";
@@ -780,6 +905,7 @@ final class CartasJogadorPanel extends JPanel {
 				atualizarVazio(p);
 				return;
 			}
+			zonaIdAtual = zonaId;
 			JsonObject zonaJson = localizarZona(publica, zonaId);
 			ZonaMapa zonaCatalogo = zonaDoCatalogo(zonaId);
 			nome = zonaJson != null ? zonaJson.getString("nome").orElse(zonaId)
@@ -1011,7 +1137,7 @@ final class CartasJogadorPanel extends JPanel {
 		private static final long serialVersionUID = 1L;
 
 		private final Cabecalho cabecalho = new Cabecalho("A BORDO", "Somente você", true);
-		private final JTabbedPane abas = new JTabbedPane();
+		private final JTabbedPane abas = new AbasMermar();
 		private final PainelLista painelCarga = new PainelLista();
 		private final PainelLista painelCartas = new PainelLista();
 		private final PainelLista painelMissao = new PainelLista();
@@ -1020,8 +1146,6 @@ final class CartasJogadorPanel extends JPanel {
 		CartaoABordo() {
 			setLayout(new BorderLayout());
 			add(cabecalho, BorderLayout.NORTH);
-			abas.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
-			abas.setFont(fonteBase(Font.PLAIN, 10f));
 			abas.setBorder(BorderFactory.createEmptyBorder(0, 4, 4, 4));
 			abas.addTab("Carga 0", painelCarga);
 			abas.addTab("Cartas de glória 0", painelCartas);
@@ -1059,9 +1183,9 @@ final class CartasJogadorPanel extends JPanel {
 				painelCarga.listaCargas(itensCarga, null);
 			}
 
-			List<String> itensCartas = new ArrayList<>();
+			List<PainelLista.ItemCarta> itensCartas = new ArrayList<>();
 			for (JsonValue valor : cartas.values()) {
-				itensCartas.add(descreverCarta(valor));
+				itensCartas.add(itemCartaGloria(valor));
 			}
 			String rodapeCartas = "Limite normal de cartas de glória na mão: " + limite + ".";
 			if (resolucaoGloria != null) {
@@ -1076,14 +1200,17 @@ final class CartasJogadorPanel extends JPanel {
 							"Cartas de glória recebidas aparecerão aqui, em sua área privada.");
 				}
 			} else {
-				painelCartas.lista(itensCartas, rodapeCartas);
+				painelCartas.cartas(itensCartas, rodapeCartas);
 			}
 
 			if (missao == null) {
 				painelMissao.vazio("Nenhuma missão em andamento",
 						"Missões aceitas no porto aparecerão aqui.");
 			} else {
-				painelMissao.detalhe(tituloCarta(missao), missao.getString("texto").orElse(""));
+				String tituloMissao = tituloCarta(missao);
+				String textoMissao = missao.getString("texto").orElse("");
+				painelMissao.cartas(List.of(new PainelLista.ItemCarta(tituloMissao, textoMissao, "",
+						tituloMissao + (textoMissao.isBlank() ? "" : "\n" + textoMissao))), null);
 			}
 
 			if (rumor != null) {
@@ -1091,11 +1218,15 @@ final class CartasJogadorPanel extends JPanel {
 				if (rumor.getBoolean("dadosProvisorios").orElse(false)) {
 					descricao += "\nEfeito provisório aplicável";
 				}
-				painelRumor.detalhe(tituloCarta(rumor), descricao);
+				String tituloRumor = tituloCarta(rumor);
+				painelRumor.cartas(List.of(new PainelLista.ItemCarta(tituloRumor, descricao, "",
+						tituloRumor + (descricao.isBlank() ? "" : "\n" + descricao))), null);
 			} else if (resolucaoRumor != null) {
 				String rumorId = resolucaoRumor.getString("rumorId").orElse("");
 				String titulo = "Rumor resolvido" + (rumorId.isBlank() ? "" : " — " + rumorId);
-				painelRumor.detalhe(titulo, resolucaoRumor.getString("detalhe").orElse(""));
+				String detalhe = resolucaoRumor.getString("detalhe").orElse("");
+				painelRumor.cartas(List.of(new PainelLista.ItemCarta(titulo, detalhe, "",
+						titulo + (detalhe.isBlank() ? "" : "\n" + detalhe))), null);
 			} else {
 				painelRumor.vazio("Nenhum rumor em mãos",
 						"Rumores descobertos aparecerão aqui, em sua área privada.");
@@ -1118,12 +1249,86 @@ final class CartasJogadorPanel extends JPanel {
 		}
 	}
 
+	private static final class CartaoCartaPequena extends JPanel {
+
+		private static final long serialVersionUID = 1L;
+
+		CartaoCartaPequena(PainelLista.ItemCarta item) {
+			setName("cartaPequena");
+			setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+			setOpaque(false);
+			setBorder(BorderFactory.createEmptyBorder(7, 26, 8, 10));
+			Paleta p = Paleta.atual();
+			JPanel topo = painelEsticavelX();
+			JLabel tituloLabel = new JLabel(item.titulo());
+			tituloLabel.setFont(EstiloComercioPorto.fonte(Font.BOLD, 12f));
+			tituloLabel.setForeground(p.texto());
+			tituloLabel.setAlignmentY(Component.CENTER_ALIGNMENT);
+			topo.add(tituloLabel);
+			if (!item.selo().isBlank()) {
+				topo.add(Box.createHorizontalGlue());
+				JLabel seloLabel = new JLabel(item.selo());
+				seloLabel.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 8.5f));
+				seloLabel.setForeground(p.ouro());
+				seloLabel.setAlignmentY(Component.CENTER_ALIGNMENT);
+				topo.add(seloLabel);
+			}
+			topo.setAlignmentX(Component.LEFT_ALIGNMENT);
+			add(topo);
+			if (!item.texto().isBlank()) {
+				add(Box.createVerticalStrut(2));
+				TextoQuebrado texto = new TextoQuebrado();
+				texto.setAlignmentX(Component.LEFT_ALIGNMENT);
+				texto.definir(item.texto(), EstiloComercioPorto.fonteSans(Font.PLAIN, 10f), p.suave());
+				add(texto);
+			}
+		}
+
+		@Override
+		public Dimension getMaximumSize() {
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Graphics2D g2 = EstiloComercioPorto.preparar(g);
+			int largura = getWidth();
+			int altura = getHeight();
+			g2.setColor(new Color(0, 0, 0, 36));
+			g2.fill(new RoundRectangle2D.Double(3, 4, largura - 6, altura - 5, 10, 10));
+			RoundRectangle2D forma = new RoundRectangle2D.Double(1, 1, largura - 4, altura - 4, 10, 10);
+			g2.setPaint(new GradientPaint(0, 1, new Color(0xF8EED4), 0, Math.max(2, altura - 2),
+					new Color(0xE4CFA0)));
+			g2.fill(forma);
+			g2.setColor(new Color(0x8B6A32));
+			g2.setStroke(new BasicStroke(1.4f));
+			g2.draw(forma);
+			Ellipse2D selo = new Ellipse2D.Double(7, 9, 14, 14);
+			g2.setPaint(new GradientPaint(7, 9, new Color(0xD8C094), 21, 23, new Color(0xA8834C)));
+			g2.fill(selo);
+			g2.setColor(new Color(0x6E5233));
+			g2.setStroke(new BasicStroke(1.2f));
+			g2.draw(selo);
+			g2.dispose();
+			super.paintComponent(g);
+		}
+	}
+
 	private static final class PainelLista extends JPanel {
 
 		private static final long serialVersionUID = 1L;
 		private static final int TOKEN_CARGA_TAMANHO = 20;
 
 		record ItemLista(String texto, Icon icone) {
+		}
+
+		record ItemCarta(String titulo, String texto, String selo, String resumo) {
+			ItemCarta {
+				titulo = titulo == null ? "" : titulo;
+				texto = texto == null ? "" : texto;
+				selo = selo == null ? "" : selo;
+				resumo = resumo == null ? "" : resumo;
+			}
 		}
 
 		private String resumo = "";
@@ -1156,20 +1361,18 @@ final class CartasJogadorPanel extends JPanel {
 			revalidate();
 		}
 
-		void lista(List<String> itens, String rodape) {
+		void cartas(List<ItemCarta> itens, String rodape) {
 			limpar();
 			Paleta p = Paleta.atual();
 			StringBuilder textoCompleto = new StringBuilder();
 			for (int i = 0; i < itens.size(); i++) {
 				if (i > 0) {
-					add(Box.createVerticalStrut(3));
+					add(Box.createVerticalStrut(6));
 				}
-				TextoQuebrado linha = new TextoQuebrado();
-				linha.setAlignmentX(Component.LEFT_ALIGNMENT);
-				String texto = "• " + itens.get(i);
-				linha.definir(texto, fonteBase(Font.PLAIN, 10.5f), p.texto());
-				add(linha);
-				textoCompleto.append(texto).append('\n');
+				CartaoCartaPequena cartao = new CartaoCartaPequena(itens.get(i));
+				cartao.setAlignmentX(Component.LEFT_ALIGNMENT);
+				add(cartao);
+				textoCompleto.append(itens.get(i).resumo()).append('\n');
 			}
 			adicionarRodape(rodape, p, textoCompleto);
 			resumo = textoCompleto.toString().trim();
@@ -1260,6 +1463,14 @@ final class CartasJogadorPanel extends JPanel {
 		void definirDireita(String texto) {
 			direitaLabel.setText(texto);
 		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			super.paintComponent(g);
+			Paleta p = Paleta.atual();
+			g.setColor(p.borda());
+			g.drawLine(10, getHeight() - 1, getWidth() - 10, getHeight() - 1);
+		}
 	}
 
 	private static final class CaixaHabilidade extends JPanel {
@@ -1300,9 +1511,26 @@ final class CartasJogadorPanel extends JPanel {
 		private BufferedImage retrato;
 
 		Avatar() {
+			setName("avatarCapitao");
 			setPreferredSize(new Dimension(46, 46));
 			setMinimumSize(new Dimension(46, 46));
 			setMaximumSize(new Dimension(46, 46));
+		}
+
+		void definirAoClique(Runnable aoClicar) {
+			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			setToolTipText("Abrir menu flutuante de ações");
+			if (aoClicar == null) {
+				return;
+			}
+			addMouseListener(new MouseAdapter() {
+				@Override
+				public void mouseClicked(MouseEvent e) {
+					if (SwingUtilities.isLeftMouseButton(e)) {
+						aoClicar.run();
+					}
+				}
+			});
 		}
 
 		void definirRetrato(String nome, BufferedImage novoRetrato) {
@@ -1534,6 +1762,78 @@ final class CartasJogadorPanel extends JPanel {
 		}
 	}
 
+	/** Indicadores de ouro disponível e ações restantes, no estilo do cabeçalho do estaleiro. */
+	private static final class EstatisticasTurno extends JComponent {
+
+		private static final long serialVersionUID = 1L;
+		static final int ACOES_POR_TURNO = Turno.ACOES_PRINCIPAIS;
+		private static final int LARGURA = 178;
+		private static final int ALTURA = 42;
+
+		private int ouro;
+		private int acoesRestantes;
+
+		EstatisticasTurno() {
+			setOpaque(false);
+			setPreferredSize(new Dimension(LARGURA, ALTURA));
+			setMinimumSize(new Dimension(LARGURA, ALTURA));
+			setMaximumSize(new Dimension(LARGURA, ALTURA));
+		}
+
+		void definir(int novoOuro, int novasAcoesRestantes) {
+			ouro = Math.max(0, novoOuro);
+			acoesRestantes = Math.max(0, novasAcoesRestantes);
+			repaint();
+		}
+
+		int ouro() {
+			return ouro;
+		}
+
+		int acoesRestantes() {
+			return acoesRestantes;
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Paleta p = Paleta.atual();
+			Graphics2D g2 = (Graphics2D) g.create();
+			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+					RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+			int larguraBloco = getWidth() / 2;
+			desenharBloco(g2, p, 0, larguraBloco, "OURO DISPONÍVEL",
+					EstiloComercioPorto.numero(ouro), 0);
+			desenharBloco(g2, p, larguraBloco, getWidth() - larguraBloco, "AÇÕES RESTANTES",
+					acoesRestantes + " / " + ACOES_POR_TURNO, 1);
+			g2.dispose();
+		}
+
+		private void desenharBloco(Graphics2D g2, Paleta p, int x, int largura, String rotulo, String valor,
+				int tipoIcone) {
+			int centroX = x + largura / 2;
+			Font fonteRotulo = EstiloComercioPorto.fonteSans(Font.BOLD, 8f);
+			g2.setFont(fonteRotulo);
+			g2.setColor(p.ouro());
+			EstiloComercioPorto.textoCentralizado(g2,
+					EstiloComercioPorto.textoQueCabe(g2, rotulo, fonteRotulo, largura - 2), centroX, 10);
+			Font fonteValor = EstiloComercioPorto.fonte(Font.BOLD, 15f);
+			g2.setFont(fonteValor);
+			String valorVisivel = EstiloComercioPorto.textoQueCabe(g2, valor, fonteValor, largura - 24);
+			int larguraValor = g2.getFontMetrics().stringWidth(valorVisivel);
+			int inicio = centroX - (larguraValor + 18) / 2;
+			int iconeY = 24;
+			if (tipoIcone == 0) {
+				EstiloComercioPorto.desenharMoeda(g2, inicio + 6, iconeY, 6);
+			} else {
+				EstiloComercioPorto.desenharAncora(g2, inicio + 6, iconeY, 13);
+			}
+			g2.setFont(fonteValor);
+			g2.setColor(p.texto());
+			g2.drawString(valorVisivel, inicio + 16, iconeY + 5);
+		}
+	}
+
 	private static final class IconeCadeado implements Icon {
 
 		private final Color cor;
@@ -1659,27 +1959,9 @@ final class CartasJogadorPanel extends JPanel {
 			Color vermelho, Color trilho) {
 
 		static Paleta atual() {
-			Color base = corOu("Panel.background", new Color(0x2B2B2B));
-			Color texto = corOu("Label.foreground", new Color(0xDDE3EA));
-			boolean escuro = luminancia(base) < 0.5;
-			Color cartao = escuro ? misturar(base, new Color(0x18302C), 0.30)
-					: misturar(base, Color.WHITE, 0.65);
-			Color cartaoInterno = misturar(cartao, escuro ? Color.WHITE : Color.BLACK, 0.07);
-			Color borda = misturar(cartao, texto, escuro ? 0.16 : 0.18);
-			Color suave = misturar(texto, cartao, 0.42);
-			Color ouro = escuro ? new Color(0xD9B45F) : new Color(0x946F17);
-			Color vermelho = new Color(0xC6544D);
-			Color trilho = misturar(cartao, texto, escuro ? 0.12 : 0.14);
-			return new Paleta(cartao, cartaoInterno, borda, texto, suave, ouro, vermelho, trilho);
-		}
-
-		private static Color corOu(String chave, Color padrao) {
-			Color cor = UIManager.getColor(chave);
-			return cor == null ? padrao : cor;
-		}
-
-		private static double luminancia(Color cor) {
-			return (0.299 * cor.getRed() + 0.587 * cor.getGreen() + 0.114 * cor.getBlue()) / 255.0;
+			return new Paleta(EstiloComercioPorto.PERGAMINHO, new Color(0xF4E8CA),
+					new Color(0x8B6A32), EstiloComercioPorto.TINTA, EstiloComercioPorto.TINTA_SUAVE,
+					new Color(0x8A6418), new Color(0xA63B32), EstiloComercioPorto.PERGAMINHO_ESCURO);
 		}
 
 		private static Color misturar(Color a, Color b, double pesoB) {
@@ -1765,6 +2047,25 @@ final class CartasJogadorPanel extends JPanel {
 		Map<TextAttribute, Object> atributos = new HashMap<>();
 		atributos.put(TextAttribute.TRACKING, tracking);
 		return fonteBase(estilo, tamanho).deriveFont(atributos);
+	}
+
+	private static String elidir(String texto, Font fonte, int larguraMaxima) {
+		String limpo = texto == null ? "" : texto;
+		if (limpo.isEmpty()) {
+			return "";
+		}
+		BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g2 = scratch.createGraphics();
+		FontMetrics fm = g2.getFontMetrics(fonte);
+		g2.dispose();
+		if (fm.stringWidth(limpo) <= larguraMaxima) {
+			return limpo;
+		}
+		String cortado = limpo;
+		while (cortado.length() > 1 && fm.stringWidth(cortado + "...") > larguraMaxima) {
+			cortado = cortado.substring(0, cortado.length() - 1);
+		}
+		return cortado + "...";
 	}
 
 	private static void desenharCentrado(Graphics2D g2, String texto, int centroX, int baseY) {
@@ -1895,6 +2196,93 @@ final class CartasJogadorPanel extends JPanel {
 		}
 		Icon icone = TokensCarga.icone(mercadoria, PainelLista.TOKEN_CARGA_TAMANHO);
 		return new PainelLista.ItemLista(texto, icone);
+	}
+
+	private static PainelLista.ItemCarta itemCartaGloria(JsonValue valor) {
+		if (valor instanceof JsonObject objeto) {
+			String titulo = tituloCarta(objeto);
+			String texto = objeto.getString("texto").orElse("");
+			String selo = situacaoCartaGloria(objeto).replaceFirst("^\\s*—\\s*", "");
+			return new PainelLista.ItemCarta(titulo, resumir(texto, 140), selo, descreverCarta(valor));
+		}
+		if (valor instanceof JsonString texto) {
+			return new PainelLista.ItemCarta(texto.value(), "", "", texto.value());
+		}
+		String texto = String.valueOf(valor.toJavaObject());
+		return new PainelLista.ItemCarta(texto, "", "", texto);
+	}
+
+	private static String rotuloModificacao(JsonValue valor) {
+		if (valor instanceof JsonObject objeto) {
+			String rotulo = objeto.getString("rotulo").orElse("");
+			if (!rotulo.isBlank()) {
+				return rotulo;
+			}
+			return rotuloModificacao(objeto.getString("id").orElse(objeto.getString("tipo").orElse("")));
+		}
+		String bruto = valor instanceof JsonString texto ? texto.value()
+				: valor == null ? "" : String.valueOf(valor.toJavaObject());
+		return rotuloModificacao(bruto);
+	}
+
+	private static String rotuloModificacao(String bruto) {
+		if (bruto == null || bruto.isBlank()) {
+			return "";
+		}
+		String limpo = bruto.trim();
+		try {
+			return TipoModificacao.valueOf(limpo.toUpperCase(Locale.ROOT)).rotulo();
+		} catch (IllegalArgumentException e) {
+			String humanizado = limpo.replace('_', ' ').toLowerCase(Locale.ROOT).trim();
+			if (humanizado.isBlank()) {
+				return limpo;
+			}
+			return Character.toUpperCase(humanizado.charAt(0)) + humanizado.substring(1);
+		}
+	}
+
+	private static String rotuloArmaEspecial(Catalogo catalogo, JsonValue valor) {
+		if (valor instanceof JsonObject objeto) {
+			String rotulo = objeto.getString("rotulo").orElse(objeto.getString("nome").orElse(""));
+			if (!rotulo.isBlank()) {
+				return rotulo;
+			}
+			return rotuloArmaEspecial(catalogo, objeto.getString("id").orElse(""));
+		}
+		String id = valor instanceof JsonString texto ? texto.value()
+				: valor == null ? "" : String.valueOf(valor.toJavaObject());
+		return rotuloArmaEspecial(catalogo, id);
+	}
+
+	private static String rotuloArmaEspecial(Catalogo catalogo, String id) {
+		if (id == null || id.isBlank()) {
+			return "";
+		}
+		String limpo = id.trim();
+		if (catalogo != null) {
+			for (Carta carta : catalogo.cartas(TipoCarta.ARMA_ESPECIAL)) {
+				if (!carta.id().equals(limpo)) {
+					continue;
+				}
+				Optional<ArmasEspeciais.Tipo> tipo = ArmasEspeciais.classificar(carta);
+				if (tipo.isPresent()) {
+					return tipo.get().rotulo();
+				}
+				String nome = carta.detalhes().nome();
+				if (nome != null && !nome.isBlank()) {
+					return nome;
+				}
+				break;
+			}
+		}
+		return ArmasEspeciais.classificarId(limpo).map(ArmasEspeciais.Tipo::rotulo).orElse(limpo);
+	}
+
+	private static int acoesRestantes(JsonObject publica) {
+		if (publica == null) {
+			return 0;
+		}
+		return publica.getNumber("acoesRestantes").map(BigDecimal::intValue).orElse(0);
 	}
 
 	private static String descreverCarga(JsonValue valor) {

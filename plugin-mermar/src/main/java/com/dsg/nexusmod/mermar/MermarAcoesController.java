@@ -56,6 +56,8 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 		estado.registrarAcoesPanel(acoesPanel);
 		acoesPanel.definirAoResolverRumor(estado::solicitarResolucaoRumor);
 		acoesPanel.definirAoObterRumor(estado::solicitarObterRumor);
+		acoesPanel.definirAbrirMenuAcoes(estado::solicitarAbrirMenuAcoes);
+		acoesPanel.definirAbrirMenuZona(estado::solicitarAbrirMenuZona);
 		iniciarOuvinte();
 		aplicarCache();
 	}
@@ -66,6 +68,8 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 		estado.registrarAcoesPanel(acoesPanel);
 		acoesPanel.definirAoResolverRumor(estado::solicitarResolucaoRumor);
 		acoesPanel.definirAoObterRumor(estado::solicitarObterRumor);
+		acoesPanel.definirAbrirMenuAcoes(estado::solicitarAbrirMenuAcoes);
+		acoesPanel.definirAbrirMenuZona(estado::solicitarAbrirMenuZona);
 		iniciarOuvinte();
 		aplicarCache();
 	}

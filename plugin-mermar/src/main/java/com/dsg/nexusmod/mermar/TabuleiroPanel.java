@@ -1363,6 +1363,39 @@ public class TabuleiroPanel extends JPanel {
 		menuZona.abrir(zona.id(), nome, itens);
 	}
 
+	/**
+	 * Abre o menu flutuante de ações ancorado no navio do jogador. Usado pelos
+	 * atalhos do painel lateral (imagem do capitão) e equivale ao clique no
+	 * próprio navio no tabuleiro.
+	 */
+	boolean abrirMenuAcoes() {
+		NavioTela meu = localizarMeuNavio(calcularNaviosTela(getWidth(), getHeight()));
+		if (meu == null) {
+			return false;
+		}
+		menuZona.fechar();
+		menuAcoes.abrir();
+		repaint();
+		return true;
+	}
+
+	/**
+	 * Abre o menu flutuante da zona indicada. Usado pelo card "Zona atual" do
+	 * painel lateral e equivale ao clique na zona no tabuleiro.
+	 */
+	boolean abrirMenuZona(String zonaId) {
+		if (zonaId == null || zonaId.isBlank()) {
+			return false;
+		}
+		int indice = indiceDaZona(zonaId);
+		if (indice < 0) {
+			return false;
+		}
+		abrirMenuZona(zonasRender.get(indice));
+		repaint();
+		return true;
+	}
+
 	private void tratarCliqueMenu(MouseEvent e) {
 		int largura = getWidth();
 		int altura = getHeight();
