@@ -234,6 +234,19 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     atual, quando houver). Os submenus ficam encostados ao menu (sem vão que
     feche o submenu ao mover o mouse). Mover, Atracar/Desatracar e Passar a vez
     enviam o comando direto.
+    Quando há rumor ativo e o navio está no local correto do rumor (atracado
+    no porto do rumor `PORTO` ou no mar da zona do rumor `RASTREAR`), o menu
+    oferece **RESOLVER RUMOR** no submenu **Porto** (junto de **Obter um
+    rumor**) ou no submenu **Rastrear**; o item fica desabilitado com o motivo
+    quando o rumor ainda é placeholder ou quando a atividade
+    `INVESTIGAR_RUMOR` já foi usada neste turno. Clicar abre a **tela dedicada
+    de Resolução de Rumor** no lugar do tabuleiro, em três blocos — carta do
+    rumor revelada (`cartas_rumor.jpeg`, requisito, recompensa e nota de
+    descarte), teste de perícia com os dados e a dificuldade, e
+    veredito/desfecho com banner **RUMOR VERDADEIRO!**/**RUMOR FALSO!**, glória,
+    carta de glória e destino da carta — e envia o comando de investigação
+    (porto ou mar); o botão **CONFIRMAR E RETORNAR AO MAPA** (ou Esc) volta ao
+    tabuleiro.
     **Comprar mercadoria** e **Vender mercadoria** abrem **telas dedicadas**
     no lugar do tabuleiro, com cabeçalho do capitão/demanda/ouro/porão/ações,
     cartões de mercadoria com token e controles de quantidade, porão/resumo e
@@ -309,12 +322,15 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
       saque pendente), com **Voltar à zona**:
       - **Turno:** mover (zona/porto), rastrear alvo em lista guiada (jogadores
         no mar da zona atual, NPCs da zona e ficha de mercador local),
-        investigar rumor no mar, passar, declarar vitória, aposentar, usar
-        carta de glória e enterrar ouro;
+        investigar rumor no mar (o botão legado fica habilitado só no mar da
+        zona do rumor e abre a tela de Resolução de Rumor), passar, declarar
+        vitória, aposentar, usar carta de glória e enterrar ouro;
       - **Porto:** abrir ação de porto, vender cargas, consultar/comprar oferta,
         estaleiro (comprar navio, reparar, modificação e arma especial escolhida
         do catálogo/armas possuídas), recrutar, missão (reivindicar/concluir),
-        obter/investigar rumor, especialista em lista guiada pelo porto atual e
+        obter/investigar rumor (o botão legado de investigar fica habilitado só
+        no porto do rumor e abre a tela de Resolução de Rumor), especialista em
+        lista guiada pelo porto atual e
         enterrar ouro; as listas de venda e da oferta de compra mostram o token
         e o nome da mercadoria;
       - **Decisão:** opções legais de qualquer janela pendente (combate, reação,

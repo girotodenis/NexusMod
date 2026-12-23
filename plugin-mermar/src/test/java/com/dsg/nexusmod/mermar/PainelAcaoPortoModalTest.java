@@ -173,4 +173,57 @@ class PainelAcaoPortoModalTest {
 		assertEquals("Rumor obtido", painel.textoFeedback());
 		assertFalse(painel.textoStatus().isBlank());
 	}
+
+	private static JsonObject comRumorDePorto(JsonObject payload) {
+		JsonObject privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
+		JsonObject recursos = privada.getObject("recursos").orElse(JsonObject.empty());
+		JsonObject.Builder recursosBuilder = JsonObject.builder();
+		for (String chave : recursos.keys()) {
+			recursosBuilder.put(chave, recursos.get(chave));
+		}
+		recursosBuilder.put("rumor", JsonObject.builder()
+				.put("id", "RUMOR-01")
+				.put("nome", "Rumor")
+				.put("local", "P01")
+				.put("acao", "PORTO")
+				.put("pericia", "INFLUENCIA")
+				.put("dadosProvisorios", true)
+				.put("placeholder", false)
+				.put("manterVisivel", false)
+				.build());
+		JsonObject.Builder privadaBuilder = JsonObject.builder();
+		for (String chave : privada.keys()) {
+			privadaBuilder.put(chave, privada.get(chave));
+		}
+		privadaBuilder.put("recursos", recursosBuilder.build());
+		JsonObject.Builder payloadBuilder = JsonObject.builder();
+		for (String chave : payload.keys()) {
+			payloadBuilder.put(chave, payload.get(chave));
+		}
+		payloadBuilder.put("visaoPrivada", privadaBuilder.build());
+		return payloadBuilder.build();
+	}
+
+	@Test
+	void investigarRumorPortoRedirecionaParaFluxoDedicadoQuandoHaCallback() {
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		PainelAcaoPortoModal painel = new PainelAcaoPortoModal(Catalogo.carregar(), enviados::add,
+				AcaoPorto.ATIVIDADE_RUMOR);
+		List<Boolean> redirecionados = new CopyOnWriteArrayList<>();
+		painel.definirAoInvestigarRumor(() -> redirecionados.add(true));
+		painel.atualizar(comRumorDePorto(payloadPorto("J1")));
+
+		JButton investigar = achar(painel, JButton.class, "Investigar rumor (porto)");
+		assertNotNull(investigar);
+		assertTrue(investigar.isEnabled(), "rumor de porto no porto atual habilita o botão");
+		investigar.doClick();
+		assertEquals(1, redirecionados.size());
+		assertTrue(enviados.isEmpty(), "redirecionar não envia comando direto");
+
+		PainelAcaoPortoModal semRumor = new PainelAcaoPortoModal(Catalogo.carregar(), enviados::add,
+				AcaoPorto.ATIVIDADE_RUMOR);
+		semRumor.atualizar(payloadPorto("J1"));
+		assertFalse(achar(semRumor, JButton.class, "Investigar rumor (porto)").isEnabled(),
+				"sem rumor ativo o botão legado fica desabilitado");
+	}
 }

@@ -308,17 +308,27 @@ public final class Partida {
 	}
 
 	public record ResolucaoRumor(String rumorId, String efeitoCodigo, boolean verdadeiro,
-			boolean cartaRevelada, String detalhe, boolean escolhaPendente) {
+			boolean cartaRevelada, String detalhe, boolean escolhaPendente, boolean cartaMantida,
+			boolean cartaDescartada, boolean gloriaGanha, boolean cartaGloriaConcedida, int ouroRecebido,
+			Rumor rumor) {
 
 		public JsonObject paraJson() {
-			return JsonObject.builder()
+			JsonObject.Builder builder = JsonObject.builder()
 					.put("rumorId", rumorId)
 					.put("efeitoCodigo", efeitoCodigo)
 					.put("verdadeiro", verdadeiro)
 					.put("cartaRevelada", cartaRevelada)
 					.put("detalhe", detalhe)
 					.put("escolhaPendente", escolhaPendente)
-					.build();
+					.put("cartaMantida", cartaMantida)
+					.put("cartaDescartada", cartaDescartada)
+					.put("gloriaGanha", gloriaGanha)
+					.put("cartaGloriaConcedida", cartaGloriaConcedida)
+					.put("ouroRecebido", BigDecimal.valueOf(ouroRecebido));
+			if (rumor != null) {
+				builder.put("rumor", rumor.paraJson());
+			}
+			return builder.build();
 		}
 	}
 
@@ -3658,7 +3668,9 @@ public final class Partida {
 	}
 
 	private record ResultadoInvestigacao(boolean verdadeiro, String detalhePublico, boolean cartaRevelada,
-			String efeitoCodigo, String efeitoDetalhe, boolean escolhaPendente) {
+			String efeitoCodigo, String efeitoDetalhe, boolean escolhaPendente, Rumor rumor,
+			boolean cartaMantida, boolean cartaDescartada, boolean gloriaGanha,
+			boolean cartaGloriaConcedida, int ouroRecebido) {
 	}
 
 	private void sincronizarMissoes() {
@@ -4471,6 +4483,14 @@ public final class Partida {
 		if (resolucao.escolhaPendente()) {
 			builder.put("escolhaPendente", true);
 		}
+		if (resolucao.rumor() != null) {
+			builder.put("rumor", resolucao.rumor().paraJson());
+		}
+		builder.put("cartaMantida", resolucao.cartaMantida())
+				.put("cartaDescartada", resolucao.cartaDescartada())
+				.put("gloriaGanha", resolucao.gloriaGanha())
+				.put("cartaGloriaConcedida", resolucao.cartaGloriaConcedida())
+				.put("ouroRecebido", BigDecimal.valueOf(resolucao.ouroRecebido()));
 	}
 
 	private void validarRumorInvestigavel(String jogadorId, long sequencia, Rumor rumor,
@@ -4512,14 +4532,17 @@ public final class Partida {
 					"Rumor " + rumor.id() + " investigado: FALSO; carta descartada");
 			String detalhe = revelar ? "Rumor falso revelado e descartado: " + rumor.id()
 					: "Rumor investigado: falso e descartado (carta não revelada)";
-			registrarResolucaoRumor(jogadorId, rumor, false, revelar, detalhe, false);
-			return new ResultadoInvestigacao(false, detalhe, revelar, rumor.efeitoCodigo(), "", false);
+			ResultadoInvestigacao resolucao = new ResultadoInvestigacao(false, detalhe, revelar,
+					rumor.efeitoCodigo(), "", false, rumor, false, true, false, false, 0);
+			registrarResolucaoRumor(jogadorId, resolucao, detalhe);
+			return resolucao;
 		}
 		int ouroRecebido = rumor.recompensaOuro();
 		if (ouroRecebido > 0) {
 			definirOuro(jogadorId, ouroDe(jogadorId) + ouroRecebido);
 		}
-		if (rumor.manterVisivelAposInvestigar()) {
+		boolean cartaMantida = rumor.manterVisivelAposInvestigar();
+		if (cartaMantida) {
 			rumoresVisiveisPorJogador.computeIfAbsent(jogadorId, chave -> new ArrayList<>()).add(rumor);
 			registrarMensagemPrivada(jogadorId,
 					"Rumor " + rumor.id() + " verdadeiro; carta mantida visível");
@@ -4530,13 +4553,18 @@ public final class Partida {
 			registrarMensagemPrivada(jogadorId, "Rumor " + rumor.id() + " verdadeiro; resolvido");
 		}
 		ResultadoEfeitoRumor efeito = aplicarEfeitoRumor(jogadorId, rumor);
-		concederGloriaPublica(jogadorId, MotivoGloria.RUMOR_VERDADEIRO);
+		int registrosAntes = registrosGloria.size();
+		boolean gloriaGanha = concederGloriaPublica(jogadorId, MotivoGloria.RUMOR_VERDADEIRO);
+		boolean cartaGloriaConcedida = registrosGloria.size() > registrosAntes
+				&& registrosGloria.get(registrosGloria.size() - 1).cartaConcedida();
 		String detalhe = revelar ? "Rumor verdadeiro resolvido: " + rumor.id()
 				: "Rumor verdadeiro resolvido (carta não revelada)";
 		String detalhePrivado = efeito.detalhe().isBlank() ? detalhe : detalhe + " — " + efeito.detalhe();
-		registrarResolucaoRumor(jogadorId, rumor, true, revelar, detalhePrivado, efeito.escolhaPendente());
-		return new ResultadoInvestigacao(true, detalhe, revelar, rumor.efeitoCodigo(),
-				efeito.detalhe(), efeito.escolhaPendente());
+		ResultadoInvestigacao resolucao = new ResultadoInvestigacao(true, detalhe, revelar,
+				rumor.efeitoCodigo(), efeito.detalhe(), efeito.escolhaPendente(), rumor, cartaMantida,
+				!cartaMantida, gloriaGanha, cartaGloriaConcedida, ouroRecebido);
+		registrarResolucaoRumor(jogadorId, resolucao, detalhePrivado);
+		return resolucao;
 	}
 
 	private ResultadoEfeitoRumor aplicarEfeitoRumor(String jogadorId, Rumor rumor) {
@@ -4777,10 +4805,13 @@ public final class Partida {
 		return valor.equalsIgnoreCase(excecao.trim());
 	}
 
-	private void registrarResolucaoRumor(String jogadorId, Rumor rumor, boolean verdadeiro,
-			boolean revelar, String detalhe, boolean escolhaPendente) {
-		resolucaoRumorPorJogador.put(jogadorId, new ResolucaoRumor(rumor.id(), rumor.efeitoCodigo(),
-				verdadeiro, revelar, detalhe, escolhaPendente));
+	private void registrarResolucaoRumor(String jogadorId, ResultadoInvestigacao resolucao, String detalhe) {
+		Rumor rumor = resolucao.rumor();
+		resolucaoRumorPorJogador.put(jogadorId, new ResolucaoRumor(
+				rumor == null ? "" : rumor.id(), rumor == null ? "" : rumor.efeitoCodigo(),
+				resolucao.verdadeiro(), resolucao.cartaRevelada(), detalhe, resolucao.escolhaPendente(),
+				resolucao.cartaMantida(), resolucao.cartaDescartada(), resolucao.gloriaGanha(),
+				resolucao.cartaGloriaConcedida(), resolucao.ouroRecebido(), rumor));
 	}
 
 	private void atualizarResolucaoRumor(String jogadorId, Rumor rumor, String detalhe) {
@@ -4789,9 +4820,16 @@ public final class Partida {
 		boolean revelar = atual == null
 				? rumor.revelarAoInvestigar() || rumor.manterVisivelAposInvestigar()
 				: atual.cartaRevelada();
+		boolean cartaMantida = atual != null && atual.cartaMantida();
+		boolean cartaDescartada = atual != null ? atual.cartaDescartada()
+				: !rumor.manterVisivelAposInvestigar();
+		boolean gloriaGanha = atual != null && atual.gloriaGanha();
+		boolean cartaGloriaConcedida = atual != null && atual.cartaGloriaConcedida();
+		int ouroRecebido = atual == null ? 0 : atual.ouroRecebido();
 		String texto = "Rumor " + rumor.id() + " resolvido: " + detalhe;
 		resolucaoRumorPorJogador.put(jogadorId, new ResolucaoRumor(rumor.id(), rumor.efeitoCodigo(),
-				verdadeiro, revelar, texto, false));
+				verdadeiro, revelar, texto, false, cartaMantida, cartaDescartada, gloriaGanha,
+				cartaGloriaConcedida, ouroRecebido, rumor));
 		registrarMensagemPrivada(jogadorId, "Rumor " + rumor.id() + " efeito: " + detalhe);
 	}
 

@@ -111,6 +111,11 @@ final class PainelAcaoPortoModal extends JPanel {
 	private boolean decisaoPendente;
 	private boolean atualizando;
 	private boolean operacaoConfirmada;
+	private Runnable aoInvestigarRumor;
+
+	void definirAoInvestigarRumor(Runnable callback) {
+		this.aoInvestigarRumor = callback;
+	}
 
 	PainelAcaoPortoModal(Catalogo catalogo, Enviador enviador, String atividadeInicial) {
 		this.catalogo = catalogo == null ? Catalogo.carregar() : catalogo;
@@ -280,7 +285,7 @@ final class PainelAcaoPortoModal extends JPanel {
 		recrutarButton.addActionListener(evento -> enviarRecrutamento());
 		missaoButton.addActionListener(evento -> enviarMissao());
 		rumorButton.addActionListener(evento -> enviarAtividadeRumor("OBTER"));
-		investigarRumorPortoButton.addActionListener(evento -> enviarAtividadeRumor("INVESTIGAR"));
+		investigarRumorPortoButton.addActionListener(evento -> resolverRumorPorto());
 		especialistaButton.addActionListener(evento -> enviarEspecialista());
 		enterrarPortoButton.addActionListener(evento -> enviarEnterro());
 		for (TipoNavio tipo : TipoNavio.values()) {
@@ -483,7 +488,7 @@ final class PainelAcaoPortoModal extends JPanel {
 		operacaoMissaoCombo.setEnabled(pode);
 		missaoButton.setEnabled(pode);
 		rumorButton.setEnabled(pode);
-		investigarRumorPortoButton.setEnabled(pode);
+		investigarRumorPortoButton.setEnabled(pode && motivoResolverRumorPorto().isBlank());
 		especialistaCombo.setEnabled(pode);
 		especialistaButton.setEnabled(pode && especialistaCombo.getSelectedItem() != null);
 		enterrarQtdField.setEnabled(pode);
@@ -507,6 +512,46 @@ final class PainelAcaoPortoModal extends JPanel {
 		}
 		return publica.getObject("posicoes").flatMap(posicoes -> posicoes.getObject(meuId))
 				.flatMap(posicao -> posicao.getString("porto")).orElse("");
+	}
+
+	private String motivoResolverRumorPorto() {
+		JsonObject rumor = privada.getObject("recursos")
+				.flatMap(recursos -> recursos.getObject("rumor")).orElse(null);
+		if (rumor == null) {
+			return "Sem rumor ativo";
+		}
+		if (!"PORTO".equalsIgnoreCase(rumor.getString("acao").orElse(""))) {
+			return "Ação incompatível com o rumor";
+		}
+		if (!rumor.getBoolean("dadosProvisorios").orElse(true)) {
+			String motivo = rumor.getString("motivoPlaceholder").orElse("");
+			return motivo.isBlank() ? "Rumor sem dados estruturados (placeholder)"
+					: "Rumor placeholder: " + motivo;
+		}
+		String local = rumor.getString("local").orElse("");
+		String porto = portoAtualId();
+		if (!local.isBlank() && !local.equals(porto)) {
+			return "Rumor de outro porto";
+		}
+		JsonObject portoAberto = privada.getObject("porto").orElse(null);
+		if (portoAberto != null) {
+			for (JsonValue valor : portoAberto.getArray("atividadesUtilizadas")
+					.orElse(JsonArray.empty()).values()) {
+				if (AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR
+						.equalsIgnoreCase(String.valueOf(valor.toJavaObject()))) {
+					return "Já investigou um rumor neste turno";
+				}
+			}
+		}
+		return "";
+	}
+
+	private void resolverRumorPorto() {
+		if (aoInvestigarRumor != null) {
+			aoInvestigarRumor.run();
+			return;
+		}
+		enviarAtividadeRumor("INVESTIGAR");
 	}
 
 	private void enviarEstaleiro() {

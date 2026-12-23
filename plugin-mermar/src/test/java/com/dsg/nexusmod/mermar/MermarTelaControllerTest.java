@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
@@ -292,6 +293,125 @@ class MermarTelaControllerTest {
 
 		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2, payload));
 		assertNull(controller.telaAtaque(), "decisão dispensada não deve reabrir a tela sozinha");
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	private static JsonObject rumorInvestigavel(String acao, String local) {
+		return JsonObject.builder()
+				.put("id", "RUMOR-01")
+				.put("nome", "Rumor de teste")
+				.put("texto", "[placeholder] Rumor de teste")
+				.put("placeholder", true)
+				.put("dadosProvisorios", true)
+				.put("recompensaOuro", BigDecimal.valueOf(5))
+				.put("manterVisivel", false)
+				.put("local", local)
+				.put("acao", acao)
+				.put("pericia", "PORTO".equals(acao) ? "INFLUENCIA" : "RASTREAR")
+				.put("efeitoCodigo", "RUMOR_PADRAO")
+				.build();
+	}
+
+	private static JsonObject payloadComRumor(JsonObject rumor, boolean emPorto, String local) {
+		JsonObject posicao = emPorto
+				? JsonObject.builder().put("zona", "Z01").put("porto", local).put("local", "PORTO").build()
+				: JsonObject.builder().put("zona", local).put("porto", "").put("local", "MAR").build();
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", "J1")
+						.put("acoesRestantes", BigDecimal.valueOf(2))
+						.put("posicoes", JsonObject.builder().put("J1", posicao).build())
+						.put("tabuleiro", JsonObject.builder()
+								.put("portos", JsonArray.of(JsonObject.builder()
+										.put("id", "P01").put("nome", "Nassau").build()))
+								.put("zonas", JsonArray.of(JsonObject.builder()
+										.put("id", "Z01").put("nome", "Nassau").build()))
+								.build())
+						.build())
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", JsonObject.builder()
+								.put("capitao", JsonObject.builder()
+										.put("id", "CAP-01").put("nome", "Edward Taylor").build())
+								.put("navio", JsonObject.builder()
+										.put("id", "NAV-1").put("tipo", "GALEAO")
+										.put("tipoRotulo", "Galeão").build())
+								.put("ouro", BigDecimal.valueOf(10))
+								.put("rumor", rumor)
+								.build())
+						.build())
+				.build();
+	}
+
+	private static JsonObject aguardarComando(List<JsonObject> enviados,
+			java.util.function.Predicate<JsonObject> condicao) {
+		long prazo = System.nanoTime() + 2_000_000_000L;
+		while (System.nanoTime() < prazo) {
+			for (JsonObject comando : enviados) {
+				if (condicao.test(comando)) {
+					return comando;
+				}
+			}
+			try {
+				Thread.sleep(5);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new AssertionError(e);
+			}
+		}
+		throw new AssertionError("Comando não enviado; enviados=" + enviados);
+	}
+
+	@Test
+	void abrirTelaResolucaoRumorNoPortoEnviaInvestigacaoEVoltaAoTabuleiro() {
+		MermarEstadoJogo estado = estadoSincrono();
+		List<JsonObject> enviados = new java.util.concurrent.CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadComRumor(rumorInvestigavel("PORTO", "P01"), true, "P01")));
+
+		controller.abrirTelaResolucaoRumor();
+		assertNotNull(controller.telaRumor());
+		assertTrue(contem(controller.getPanel(), TelaResolucaoRumor.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
+						&& AcaoPorto.ATIVIDADE_RUMOR.equals(c.getString("atividade").orElse("")));
+		assertEquals("INVESTIGAR", comando.getString("operacao").orElse(""));
+
+		controller.telaRumor().botaoConfirmar().doClick();
+		assertNull(controller.telaRumor());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void abrirTelaResolucaoRumorNoMarEnviaRastrearComInvestigacaoEFecharRemoveTela() {
+		MermarEstadoJogo estado = estadoSincrono();
+		List<JsonObject> enviados = new java.util.concurrent.CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadComRumor(rumorInvestigavel("RASTREAR", "Z01"), false, "Z01")));
+
+		controller.abrirTelaResolucaoRumor();
+		assertNotNull(controller.telaRumor());
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_RASTREAR.equals(c.getString("acao").orElse("")));
+		assertTrue(comando.getBoolean("investigarRumor").orElse(false));
+		assertEquals("RUMOR-01", comando.getString("rumor").orElse(""));
+
+		controller.onHide();
+		assertNull(controller.telaRumor());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
 		controller.onDispose();
 		estado.encerrar();
 	}

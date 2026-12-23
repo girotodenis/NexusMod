@@ -50,6 +50,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	private TelaAtaqueMercante telaAtaque;
 	private TelaRelatorioMissao telaRelatorio;
 	private TelaRecrutamentoTripulacao telaRecrutamento;
+	private TelaResolucaoRumor telaResolucaoRumor;
 	private String decisaoMercanteIgnorada = "";
 	private BarramentoRede.Ouvinte ouvintePartida;
 	private boolean ouvindo;
@@ -106,6 +107,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			public void aoPassar() {
 				executarPassarMenu();
 			}
+
+			@Override
+			public void aoResolverRumor() {
+				abrirTelaResolucaoRumor();
+			}
 		});
 	}
 
@@ -126,9 +132,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	public void onInit(UiHost host) {
 		this.host = host;
 		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
-				|| telaRecrutamento != null) {
+				|| telaRecrutamento != null || telaResolucaoRumor != null) {
 			voltarAoTabuleiro();
 		}
+		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
 		estado.definirTelaJogoVisivel(true);
 		tabuleiro.iniciarAnimacao();
 		iniciarOuvinte();
@@ -141,9 +148,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	public void onChange(UiHost host) {
 		this.host = host;
 		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
-				|| telaRecrutamento != null) {
+				|| telaRecrutamento != null || telaResolucaoRumor != null) {
 			voltarAoTabuleiro();
 		}
+		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
 		estado.definirTelaJogoVisivel(true);
 		tabuleiro.iniciarAnimacao();
 		iniciarOuvinte();
@@ -215,7 +223,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			decisaoMercanteIgnorada = "";
 			return;
 		}
-		if (telaComercio != null || telaRelatorio != null || telaRecrutamento != null) {
+		if (telaComercio != null || telaRelatorio != null || telaRecrutamento != null
+				|| telaResolucaoRumor != null) {
 			return;
 		}
 		String id = decisao.getString("id").orElse("");
@@ -239,6 +248,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			telaRecrutamento.desativar();
 			panel.remove(telaRecrutamento);
 			telaRecrutamento = null;
+		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
 		}
 		telaAtaque = new TelaAtaqueMercante(estado.catalogo(), estado.rede()::enviarComando,
 				estado.rede().barramento(), this::voltarAoTabuleiro);
@@ -466,6 +480,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaRecrutamento);
 			telaRecrutamento = null;
 		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
+		}
 		telaRelatorio = new TelaRelatorioMissao(estado.catalogo(), estado.rede()::enviarComando,
 				estado.rede().barramento(), this::voltarAoTabuleiro, missaoId);
 		tabuleiro.pararAnimacao();
@@ -477,6 +496,78 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		panel.revalidate();
 		panel.repaint();
 		statusLabel.setText(telaRelatorio.statusRodape());
+	}
+
+	void abrirTelaResolucaoRumor() {
+		JsonObject payload = estado.ultimoEstadoPartida();
+		JsonObject rumor = payload == null ? null
+				: payload.getObject("visaoPrivada")
+						.flatMap(privada -> privada.getObject("recursos"))
+						.flatMap(recursos -> recursos.getObject("rumor")).orElse(null);
+		abrirTelaResolucaoRumor(rumor);
+	}
+
+	void abrirTelaResolucaoRumor(JsonObject rumor) {
+		if (rumor == null || rumor.isEmpty()) {
+			return;
+		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+		}
+		if (telaComercio != null) {
+			telaComercio.desativar();
+			panel.remove(telaComercio);
+			telaComercio = null;
+		}
+		if (telaAtaque != null) {
+			telaAtaque.desativar();
+			panel.remove(telaAtaque);
+			telaAtaque = null;
+		}
+		if (telaRelatorio != null) {
+			telaRelatorio.desativar();
+			panel.remove(telaRelatorio);
+			telaRelatorio = null;
+		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
+		}
+		telaResolucaoRumor = new TelaResolucaoRumor(estado.catalogo(), estado.rede()::enviarComando,
+				estado.rede().barramento(), this::voltarAoTabuleiro);
+		tabuleiro.pararAnimacao();
+		if (tabuleiro.getParent() == panel) {
+			panel.remove(tabuleiro);
+		}
+		panel.add(telaResolucaoRumor, BorderLayout.CENTER);
+		telaResolucaoRumor.iniciar(estado.ultimoEstadoPartida(), rumor);
+		panel.revalidate();
+		panel.repaint();
+		statusLabel.setText(telaResolucaoRumor.statusRodape());
+		enviarComandoResolverRumor(rumor);
+	}
+
+	private void enviarComandoResolverRumor(JsonObject rumor) {
+		String acao = rumor.getString("acao").orElse("").trim().toUpperCase(Locale.ROOT);
+		String rumorId = rumor.getString("id").orElse("");
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			acoes.acionarResolverRumorMenu(acao, rumorId);
+			return;
+		}
+		JsonObject.Builder comando;
+		if ("RASTREAR".equals(acao)) {
+			comando = JsonObject.builder().put("acao", Partida.ACAO_RASTREAR).put("investigarRumor", true);
+			if (!rumorId.isBlank()) {
+				comando.put("rumor", rumorId);
+			}
+		} else {
+			comando = JsonObject.builder().put("acao", Partida.ACAO_PORTO)
+					.put("atividade", AcaoPorto.ATIVIDADE_RUMOR).put("operacao", "INVESTIGAR");
+		}
+		enviarComandoMenu(comando.build());
 	}
 
 	void abrirTelaRecrutamento() {
@@ -498,6 +589,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			telaAtaque.desativar();
 			panel.remove(telaAtaque);
 			telaAtaque = null;
+		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
 		}
 		telaRecrutamento = new TelaRecrutamentoTripulacao(estado.catalogo(), enviadorTela(),
 				estado.rede().barramento(), this::voltarAoTabuleiro);
@@ -558,6 +654,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaRecrutamento);
 			telaRecrutamento = null;
 		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
+		}
 		telaComercio = tela;
 		tabuleiro.pararAnimacao();
 		if (tabuleiro.getParent() == panel) {
@@ -579,6 +680,12 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		telaRelatorio = null;
 		TelaRecrutamentoTripulacao recrutamento = telaRecrutamento;
 		telaRecrutamento = null;
+		TelaResolucaoRumor resolucaoRumor = telaResolucaoRumor;
+		telaResolucaoRumor = null;
+		if (resolucaoRumor != null) {
+			resolucaoRumor.desativar();
+			panel.remove(resolucaoRumor);
+		}
 		if (recrutamento != null) {
 			recrutamento.desativar();
 			panel.remove(recrutamento);
@@ -629,8 +736,14 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaRecrutamento);
 			telaRecrutamento = null;
 		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
+		}
 		if (telaComercio == null && telaAtaque == null && telaRelatorio == null
-				&& telaRecrutamento == null && tabuleiro.getParent() != panel) {
+				&& telaRecrutamento == null && telaResolucaoRumor == null
+				&& tabuleiro.getParent() != panel) {
 			panel.add(tabuleiro, BorderLayout.CENTER);
 		}
 		panel.revalidate();
@@ -651,6 +764,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 	TelaRecrutamentoTripulacao telaRecrutamento() {
 		return telaRecrutamento;
+	}
+
+	TelaResolucaoRumor telaRumor() {
+		return telaResolucaoRumor;
 	}
 
 	void abrirModalAcaoPorto(String atividade) {
@@ -679,6 +796,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	@OnHide
 	public void onHide() {
 		estado.definirTelaJogoVisivel(false);
+		estado.definirAbridorResolucaoRumor(null);
 		fecharTelasDedicadas();
 		tabuleiro.fecharMenuAcoes();
 		tabuleiro.fecharMenuZona();
@@ -691,6 +809,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	@OnDispose
 	public void onDispose() {
 		estado.definirTelaJogoVisivel(false);
+		estado.definirAbridorResolucaoRumor(null);
 		fecharTelasDedicadas();
 		tabuleiro.fecharMenuAcoes();
 		tabuleiro.fecharMenuZona();

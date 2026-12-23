@@ -41,6 +41,12 @@ final class DialogoAcaoPorto extends JDialog {
 				estado == null || estado.rede() == null ? null
 						: comando -> estado.rede().enviarComando(comando),
 				atividadeInicial);
+		if (estado != null) {
+			this.painel.definirAoInvestigarRumor(() -> {
+				dispose();
+				estado.solicitarResolucaoRumor("PORTO");
+			});
+		}
 
 		JButton cancelarButton = new JButton("Cancelar");
 		cancelarButton.setToolTipText("Fecha a janela; se nenhuma operação foi confirmada, a ação é cancelada");

@@ -43,6 +43,7 @@ import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonString;
 import com.dsg.nexusmod.json.JsonValue;
+import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.MapaCatalogo;
 import com.dsg.nexusmod.mermar.dominio.Tabuleiro;
@@ -198,6 +199,7 @@ public class TabuleiroPanel extends JPanel {
 	private Map<String, String> nomesJogadores = Map.of();
 	private Set<String> alvosRastreadosTurno = Set.of();
 	private Set<String> atividadesPortoUtilizadas = Set.of();
+	private JsonObject rumorAtivo = JsonObject.empty();
 	private boolean tripulacaoDisponivel;
 	private int tripulacaoAtual;
 	private int capacidadeTripulacao;
@@ -461,6 +463,7 @@ public class TabuleiroPanel extends JPanel {
 		this.atividadesPortoUtilizadas = atividadesPortoUtilizadas == null ? Set.of()
 				: Set.copyOf(atividadesPortoUtilizadas);
 		lerTripulacao(visaoPrivada);
+		lerRumor(visaoPrivada);
 		String jogadorAtivoAnterior = this.jogadorAtivo;
 		String meuJogadorAnterior = this.meuJogadorId;
 		this.ultimaVisaoPublica = visaoPublica;
@@ -634,6 +637,7 @@ public class TabuleiroPanel extends JPanel {
 		nomesJogadores = Map.of();
 		alvosRastreadosTurno = Set.of();
 		atividadesPortoUtilizadas = Set.of();
+		rumorAtivo = JsonObject.empty();
 		tripulacaoDisponivel = false;
 		tripulacaoAtual = 0;
 		capacidadeTripulacao = 0;
@@ -1430,9 +1434,53 @@ public class TabuleiroPanel extends JPanel {
 		List<MenuAcoesFlutuante.OpcaoMissao> missoesPorto = missoesDisponiveisNoPorto(portoAtualId);
 		String motivoMissao = motivoMissaoIndisponivel(missoesPorto);
 		String motivoRecrutar = motivoRecrutarIndisponivel();
+		MenuAcoesFlutuante.RumorMenu rumorMenu = montarRumorMenu(emPorto, portoAtualId, zonaId);
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
 				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao,
-				motivoRecrutar);
+				motivoRecrutar, rumorMenu);
+	}
+
+	private void lerRumor(JsonObject visaoPrivada) {
+		JsonObject rumor = visaoPrivada == null ? null
+				: visaoPrivada.getObject("recursos")
+						.flatMap(recursos -> recursos.getObject("rumor")).orElse(null);
+		rumorAtivo = rumor == null ? JsonObject.empty() : rumor;
+	}
+
+	private MenuAcoesFlutuante.RumorMenu montarRumorMenu(boolean emPorto, String portoAtualId, String zonaId) {
+		if (rumorAtivo == null || rumorAtivo.isEmpty()) {
+			return null;
+		}
+		String id = rumorAtivo.getString("id").orElse("");
+		if (id.isBlank()) {
+			return null;
+		}
+		String acao = rumorAtivo.getString("acao").orElse("");
+		String local = rumorAtivo.getString("local").orElse("");
+		boolean paraPorto = "PORTO".equalsIgnoreCase(acao);
+		boolean paraRastrear = "RASTREAR".equalsIgnoreCase(acao);
+		boolean casaLocal = (paraPorto && emPorto && !local.isBlank() && local.equals(portoAtualId))
+				|| (paraRastrear && !emPorto && !local.isBlank() && local.equals(zonaId));
+		if (!casaLocal) {
+			return null;
+		}
+		String nome = rumorAtivo.getString("nome").orElse("");
+		String pericia = rumorAtivo.getString("pericia").orElse("");
+		return new MenuAcoesFlutuante.RumorMenu(id, nome, local, acao, pericia,
+				motivoRumorBloqueado(paraPorto), true);
+	}
+
+	private String motivoRumorBloqueado(boolean paraPorto) {
+		if (!rumorAtivo.getBoolean("dadosProvisorios").orElse(true)) {
+			String motivo = rumorAtivo.getString("motivoPlaceholder").orElse("");
+			return motivo.isBlank() ? "Rumor sem dados estruturados (placeholder)"
+					: "Rumor placeholder: " + motivo;
+		}
+		if (paraPorto && atividadesPortoUtilizadas.stream()
+				.anyMatch(chave -> chave.equalsIgnoreCase(AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR))) {
+			return "Já investigou um rumor neste turno";
+		}
+		return "";
 	}
 
 	private void lerTripulacao(JsonObject visaoPrivada) {

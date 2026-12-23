@@ -371,6 +371,68 @@ final class EstiloComercioPorto {
 		return cortado + "...";
 	}
 
+	/** Medalhão vetorial de Ponto de Glória (sem arte externa). */
+	static void desenharMedalhaoGloria(Graphics2D g2, int centroX, int centroY, int raio) {
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setColor(OURO_CLARO);
+			g.fill(new Ellipse2D.Double(centroX - raio, centroY - raio, raio * 2.0, raio * 2.0));
+			g.setColor(OURO_ESCURO);
+			g.setStroke(new BasicStroke(Math.max(1.2f, raio * 0.16f)));
+			g.draw(new Ellipse2D.Double(centroX - raio, centroY - raio, raio * 2.0, raio * 2.0));
+			Path2D estrela = new Path2D.Double();
+			double r = raio * 0.58;
+			for (int i = 0; i < 10; i++) {
+				double angulo = -Math.PI / 2 + i * Math.PI / 5;
+				double raioPonto = i % 2 == 0 ? r : r * 0.45;
+				double px = centroX + Math.cos(angulo) * raioPonto;
+				double py = centroY + Math.sin(angulo) * raioPonto;
+				if (i == 0) {
+					estrela.moveTo(px, py);
+				} else {
+					estrela.lineTo(px, py);
+				}
+			}
+			estrela.closePath();
+			g.setColor(OURO_ESCURO);
+			g.fill(estrela);
+		} finally {
+			g.dispose();
+		}
+	}
+
+	/** Pergaminho vetorial de Carta de Glória (sem arte externa). */
+	static void desenharPergaminhoGloria(Graphics2D g2, int centroX, int centroY, int tamanho) {
+		Graphics2D g = (Graphics2D) g2.create();
+		try {
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			double largura = tamanho * 0.82;
+			double altura = tamanho;
+			RoundRectangle2D folha = new RoundRectangle2D.Double(centroX - largura / 2.0,
+					centroY - altura / 2.0, largura, altura, tamanho * 0.14, tamanho * 0.14);
+			g.setColor(PERGAMINHO);
+			g.fill(folha);
+			g.setColor(OURO_ESCURO);
+			g.setStroke(new BasicStroke(Math.max(1.2f, tamanho * 0.09f)));
+			g.draw(folha);
+			g.setColor(cor(0x8B6A32, 170));
+			g.setStroke(new BasicStroke(Math.max(1f, tamanho * 0.06f)));
+			for (int i = -1; i <= 1; i++) {
+				double y = centroY + i * altura * 0.22;
+				g.drawLine((int) Math.round(centroX - largura * 0.28), (int) Math.round(y),
+						(int) Math.round(centroX + largura * 0.28), (int) Math.round(y));
+			}
+			double selo = tamanho * 0.2;
+			g.setColor(OURO);
+			g.fill(new Ellipse2D.Double(centroX + largura * 0.16, centroY + altura * 0.2, selo, selo));
+			g.setColor(OURO_ESCURO);
+			g.draw(new Ellipse2D.Double(centroX + largura * 0.16, centroY + altura * 0.2, selo, selo));
+		} finally {
+			g.dispose();
+		}
+	}
+
 	static String iniciais(String nome) {
 		String limpo = nome == null ? "" : nome.trim();
 		if (limpo.isEmpty()) {

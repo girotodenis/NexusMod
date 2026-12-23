@@ -54,6 +54,7 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 	public void onInit() {
 		estado.definirPainelAcoesVisivel(true);
 		estado.registrarAcoesPanel(acoesPanel);
+		acoesPanel.definirAoResolverRumor(estado::solicitarResolucaoRumor);
 		iniciarOuvinte();
 		aplicarCache();
 	}
@@ -62,6 +63,7 @@ final class MermarAcoesController implements ControllerContent<JPanel> {
 	public void onChange() {
 		estado.definirPainelAcoesVisivel(true);
 		estado.registrarAcoesPanel(acoesPanel);
+		acoesPanel.definirAoResolverRumor(estado::solicitarResolucaoRumor);
 		iniciarOuvinte();
 		aplicarCache();
 	}

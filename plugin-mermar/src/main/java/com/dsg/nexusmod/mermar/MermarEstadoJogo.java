@@ -1,6 +1,8 @@
 package com.dsg.nexusmod.mermar;
 
+import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
@@ -34,6 +36,7 @@ final class MermarEstadoJogo {
 	private volatile boolean telaJogoVisivel;
 	private volatile boolean painelAcoesVisivel;
 	private volatile AcoesPanel acoesPanelAtivo;
+	private volatile Consumer<String> abridorResolucaoRumor;
 
 	MermarEstadoJogo(Catalogo catalogo) {
 		this(catalogo, ConfiguracaoRede.carregar());
@@ -194,8 +197,22 @@ final class MermarEstadoJogo {
 		return acoesPanelAtivo;
 	}
 
+	/** Registra quem abre a tela de resolução de rumor (a tela de jogo). */
+	void definirAbridorResolucaoRumor(Consumer<String> abridor) {
+		this.abridorResolucaoRumor = abridor;
+	}
+
+	/** Solicita a abertura da tela de resolução de rumor para a ação informada. */
+	void solicitarResolucaoRumor(String acaoRumor) {
+		Consumer<String> abridor = abridorResolucaoRumor;
+		if (abridor != null) {
+			abridor.accept(acaoRumor == null ? "" : acaoRumor.trim().toUpperCase(Locale.ROOT));
+		}
+	}
+
 	void encerrar() {
 		acoesPanelAtivo = null;
+		abridorResolucaoRumor = null;
 		sessaoRede.barramento().removerOuvinte(ouvinteCache);
 		limparCache();
 		definirTelaJogoVisivel(false);

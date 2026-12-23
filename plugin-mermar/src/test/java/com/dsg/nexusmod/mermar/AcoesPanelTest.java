@@ -1036,4 +1036,87 @@ class AcoesPanelTest {
 		assertTrue(trocar.contains("fuga 1"));
 		assertEquals("Parar e resolver ataque", String.valueOf(opcoes.getItemAt(1)));
 	}
+
+	private static JsonObject comRumor(JsonObject payload, String acao, String local) {
+		JsonObject privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
+		JsonObject recursos = privada.getObject("recursos").orElse(JsonObject.empty());
+		JsonObject.Builder recursosBuilder = JsonObject.builder();
+		for (String chave : recursos.keys()) {
+			recursosBuilder.put(chave, recursos.get(chave));
+		}
+		recursosBuilder.put("rumor", JsonObject.builder()
+				.put("id", "RUMOR-01")
+				.put("nome", "Rumor")
+				.put("local", local)
+				.put("acao", acao)
+				.put("pericia", "PORTO".equals(acao) ? "INFLUENCIA" : "RASTREAR")
+				.put("dadosProvisorios", true)
+				.put("placeholder", false)
+				.put("manterVisivel", false)
+				.build());
+		JsonObject.Builder privadaBuilder = JsonObject.builder();
+		for (String chave : privada.keys()) {
+			privadaBuilder.put(chave, privada.get(chave));
+		}
+		privadaBuilder.put("recursos", recursosBuilder.build());
+		if ("PORTO".equals(acao)) {
+			privadaBuilder.put("porto", JsonObject.builder()
+					.put("porto", local)
+					.put("vendasBloqueadas", false)
+					.put("compraEmAndamento", false)
+					.put("atividadesUtilizadas", JsonArray.empty())
+					.build());
+		}
+		JsonObject.Builder payloadBuilder = JsonObject.builder();
+		for (String chave : payload.keys()) {
+			payloadBuilder.put(chave, payload.get(chave));
+		}
+		payloadBuilder.put("visaoPrivada", privadaBuilder.build());
+		return payloadBuilder.build();
+	}
+
+	@Test
+	void botaoLegadoDeRumorNoPortoSoHabilitaNoLocalCorretoERedirecionaParaResolucao() {
+		Partida partida = partidaRevelada();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		List<String> acionados = new CopyOnWriteArrayList<>();
+		painel.definirAoResolverRumor(acionados::add);
+		painel.atualizar(comRumor(partida.visaoPara("J1"), "PORTO", "P01"));
+
+		JButton porto = achar(painel, JButton.class, "Investigar rumor (porto)");
+		JButton mar = achar(painel, JButton.class, "Investigar rumor (mar)");
+		assertNotNull(porto);
+		assertNotNull(mar);
+		assertTrue(porto.isEnabled(), "rumor de porto no porto atual habilita o botão legado");
+		assertFalse(mar.isEnabled(), "atracado no porto não habilita investigação no mar");
+		porto.doClick();
+		assertEquals(List.of("PORTO"), acionados);
+		assertTrue(enviados.isEmpty(), "redirecionar não envia comando direto");
+
+		painel.atualizar(comRumor(partida.visaoPara("J1"), "PORTO", "P02"));
+		assertFalse(achar(painel, JButton.class, "Investigar rumor (porto)").isEnabled(),
+				"rumor de outro porto não habilita o botão legado");
+	}
+
+	@Test
+	void botaoLegadoDeRumorNoMarSoHabilitaNaZonaDoRumorEEnviaQuandoSemCallback() {
+		Partida partida = partidaRevelada();
+		partida.registrarMovimento("J1", "Z01", "");
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		AcoesPanel painel = new AcoesPanel(enviados::add);
+		painel.atualizar(comRumor(partida.visaoPara("J1"), "RASTREAR", "Z01"));
+
+		JButton mar = achar(painel, JButton.class, "Investigar rumor (mar)");
+		assertTrue(mar.isEnabled(), "rumor de mar na zona atual habilita o botão legado");
+		mar.doClick();
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_RASTREAR.equals(c.getString("acao").orElse("")));
+		assertTrue(comando.getBoolean("investigarRumor").orElse(false));
+
+		painel.atualizar(comRumor(partida.visaoPara("J1"), "RASTREAR", "Z99"));
+		assertFalse(achar(painel, JButton.class, "Investigar rumor (mar)").isEnabled(),
+				"rumor de outra zona não habilita o botão legado");
+	}
 }

@@ -78,9 +78,37 @@ final class MenuAcoesFlutuante {
 		}
 	}
 
+	/**
+	 * Rumor ativo do jogador exposto ao menu: {@code resolvivel} indica que a
+	 * condição de local/ação do rumor foi satisfeita; {@code motivoBloqueio}
+	 * explica por que ele não pode ser jogado agora (placeholder ou atividade
+	 * já usada no turno).
+	 */
+	record RumorMenu(String id, String nome, String local, String acao, String pericia,
+			String motivoBloqueio, boolean resolvivel) {
+
+		RumorMenu {
+			id = id == null ? "" : id.trim();
+			nome = nome == null ? "" : nome.trim();
+			local = local == null ? "" : local.trim();
+			acao = acao == null ? "" : acao.trim().toUpperCase(java.util.Locale.ROOT);
+			pericia = pericia == null ? "" : pericia.trim();
+			motivoBloqueio = motivoBloqueio == null ? "" : motivoBloqueio.trim();
+		}
+
+		boolean paraPorto() {
+			return "PORTO".equals(acao);
+		}
+
+		boolean paraRastrear() {
+			return "RASTREAR".equals(acao);
+		}
+	}
+
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
-			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
+			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
+			RumorMenu rumorMenu) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -96,15 +124,22 @@ final class MenuAcoesFlutuante {
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
+				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
+			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
+					missoesPorto, motivoMissao, motivoRecrutar, null);
+		}
+
+		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
+				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, "");
+					missoesPorto, motivoMissao, "", null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					List.of(), "", "");
+					List.of(), "", "", null);
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -140,6 +175,39 @@ final class MenuAcoesFlutuante {
 			return !alvosRastrear.isEmpty() && !temAlvoRastrearHabilitado();
 		}
 
+		boolean temRumorNoPorto() {
+			return emPorto && rumorMenu != null && rumorMenu.resolvivel() && rumorMenu.paraPorto();
+		}
+
+		boolean temRumorNoMar() {
+			return !emPorto && rumorMenu != null && rumorMenu.resolvivel() && rumorMenu.paraRastrear();
+		}
+
+		boolean podeResolverRumorNoPorto() {
+			return podeAgir() && temRumorNoPorto() && rumorMenu.motivoBloqueio().isBlank();
+		}
+
+		boolean podeResolverRumorNoMar() {
+			return podeAgir() && temRumorNoMar() && rumorMenu.motivoBloqueio().isBlank();
+		}
+
+		String rotuloResolverRumor() {
+			return "RESOLVER RUMOR";
+		}
+
+		String motivoResolverRumor() {
+			if (rumorMenu == null) {
+				return "";
+			}
+			if (!rumorMenu.motivoBloqueio().isBlank()) {
+				return rumorMenu.motivoBloqueio();
+			}
+			if (!podeAgir()) {
+				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
+			}
+			return "";
+		}
+
 		String motivoRastrear() {
 			if (!podeAgir()) {
 				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
@@ -148,9 +216,9 @@ final class MenuAcoesFlutuante {
 				return "Indisponível enquanto atracado no porto";
 			}
 			if (alvosRastrear.isEmpty()) {
-				return "Nenhum alvo disponível nesta zona";
+				return temRumorNoMar() ? "Rumor ativo nesta zona" : "Nenhum alvo disponível nesta zona";
 			}
-			if (!temAlvoRastrearHabilitado()) {
+			if (!temAlvoRastrearHabilitado() && !temRumorNoMar()) {
 				return "Todos os alvos já foram rastreados neste turno";
 			}
 			return "Jogadores, NPCs ou Mercador na mesma zona";
@@ -206,6 +274,9 @@ final class MenuAcoesFlutuante {
 			aoPorto(AcaoPorto.ATIVIDADE_MISSAO);
 		}
 
+		default void aoResolverRumor() {
+		}
+
 		default void aoAtracar(String zona, String porto) {
 		}
 
@@ -259,6 +330,11 @@ final class MenuAcoesFlutuante {
 			return new ItemSubmenu(atividade, null, null, rotulo, detalhe, area, habilitado, false, missaoId);
 		}
 
+		static ItemSubmenu resolverRumor(String rotulo, String detalhe, boolean habilitado) {
+			return new ItemSubmenu(ATIVIDADE_RESOLVER_RUMOR, null, null, rotulo, detalhe, null, habilitado,
+					false, null);
+		}
+
 		static ItemSubmenu cabecalho(String rotulo, Retangulo area) {
 			return new ItemSubmenu(null, null, null, rotulo, "", area, false, true, null);
 		}
@@ -292,6 +368,8 @@ final class MenuAcoesFlutuante {
 
 	private record DefinicaoPorto(String atividade, String rotulo, int icone) {
 	}
+
+	static final String ATIVIDADE_RESOLVER_RUMOR = "RESOLVER_RUMOR";
 
 	private static final List<DefinicaoPorto> ACOES_PORTO = List.of(
 			new DefinicaoPorto(AcaoPorto.ATIVIDADE_VENDER, "VENDER MERCADORIA", 0),
@@ -411,7 +489,9 @@ final class MenuAcoesFlutuante {
 				return true;
 			}
 			if (ouvinte != null) {
-				if (item.missaoId() != null && !item.missaoId().isBlank()) {
+				if (ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade())) {
+					ouvinte.aoResolverRumor();
+				} else if (item.missaoId() != null && !item.missaoId().isBlank()) {
 					ouvinte.aoPortoMissao(item.missaoId());
 				} else if (item.destino() != null) {
 					ouvinte.aoMover(item.destino());
@@ -541,7 +621,8 @@ final class MenuAcoesFlutuante {
 		itens.add(new ItemPrincipal(AcaoPrincipal.ATRACAR, rotuloAncoragem, subtituloAncoragem,
 				areaItem(x, y, 1, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), ancoragemHabilitada));
 		String dicaRastrear = ctx.motivoRastrear();
-		boolean rastrearHabilitado = ctx.podeAgir() && !ctx.emPorto() && ctx.temAlvoRastrearHabilitado();
+		boolean rastrearHabilitado = ctx.podeAgir() && !ctx.emPorto()
+				&& (ctx.temAlvoRastrearHabilitado() || ctx.temRumorNoMar());
 		itens.add(new ItemPrincipal(AcaoPrincipal.RASTREAR, "RASTREAR", dicaRastrear,
 				areaItem(x, y, 2, LARGURA_PRINCIPAL, ALTURA_ITEM_PRINCIPAL), rastrearHabilitado,
 				dicaRastrear));
@@ -564,8 +645,13 @@ final class MenuAcoesFlutuante {
 				}
 			}
 		} else if (submenuAtivo == AcaoPrincipal.RASTREAR) {
+			if (ctx.temRumorNoMar()) {
+				submenus.add(itemResolverRumor(ctx, ctx.podeResolverRumorNoMar()));
+			}
 			if (ctx.alvosRastrear().isEmpty()) {
-				submenus.add(new ItemSubmenu(null, null, ctx.motivoRastrear(), null, false));
+				if (!ctx.temRumorNoMar()) {
+					submenus.add(new ItemSubmenu(null, null, ctx.motivoRastrear(), null, false));
+				}
 			} else {
 				for (TipoAlvoRastrear tipo : TipoAlvoRastrear.values()) {
 					List<OpcaoRastrear> doTipo = ctx.alvosRastrear().stream()
@@ -591,6 +677,9 @@ final class MenuAcoesFlutuante {
 							ctx.motivoRecrutarIndisponivel(), ctx.podeRecrutar()));
 				} else {
 					submenus.add(new ItemSubmenu(definicao.atividade(), null, definicao.rotulo(), null, habilitado));
+				}
+				if (AcaoPorto.ATIVIDADE_RUMOR.equals(definicao.atividade()) && ctx.temRumorNoPorto()) {
+					submenus.add(itemResolverRumor(ctx, ctx.podeResolverRumorNoPorto()));
 				}
 			}
 		}
@@ -624,6 +713,12 @@ final class MenuAcoesFlutuante {
 		}
 		return new Layout(caixaPrincipal, List.copyOf(itens), caixaSubmenu, List.copyOf(submenusComArea),
 				submenuAtivo);
+	}
+
+	private static ItemSubmenu itemResolverRumor(Contexto ctx, boolean habilitado) {
+		RumorMenu rumor = ctx.rumorMenu();
+		String detalhe = habilitado ? (rumor == null ? "" : rumor.nome()) : ctx.motivoResolverRumor();
+		return ItemSubmenu.resolverRumor(ctx.rotuloResolverRumor(), detalhe, habilitado);
 	}
 
 	private static void adicionarItensMissao(List<ItemSubmenu> submenus, DefinicaoPorto definicao,
@@ -789,9 +884,13 @@ final class MenuAcoesFlutuante {
 			}
 			Color corTexto = item.habilitado() ? (sobMouse ? Color.WHITE : COR_TEXTO) : COR_DESABILITADO;
 			if (rastrear) {
-				TipoAlvoRastrear tipo = item.alvo() == null ? TipoAlvoRastrear.MERCADOR : item.alvo().tipo();
 				Color corIcone = item.habilitado() ? COR_BORDA : COR_DESABILITADO;
-				desenharIconeAlvo(g, tipo, area.x() + 18, area.centroY(), corIcone);
+				if (ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade())) {
+					desenharIconePorto(g, 7, area.x() + 18, area.centroY(), 9, corIcone);
+				} else {
+					TipoAlvoRastrear tipo = item.alvo() == null ? TipoAlvoRastrear.MERCADOR : item.alvo().tipo();
+					desenharIconeAlvo(g, tipo, area.x() + 18, area.centroY(), corIcone);
+				}
 				String texto = item.rotulo();
 				if (!item.detalhe().isBlank()) {
 					texto = texto + " — " + item.detalhe();
@@ -810,7 +909,8 @@ final class MenuAcoesFlutuante {
 					g.drawString(limitar(g, item.rotulo(), (int) (area.largura() - 58)),
 							(float) (area.x() + 46), (float) (area.centroY() + 4));
 				} else {
-					int indiceIcone = localizarIconePorto(item.atividade());
+					int indiceIcone = ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade()) ? 7
+							: localizarIconePorto(item.atividade());
 					desenharIconePorto(g, indiceIcone, area.x() + 22, area.centroY(), 9,
 							item.habilitado() ? COR_BORDA : COR_DESABILITADO);
 					g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
@@ -1089,6 +1189,14 @@ final class MenuAcoesFlutuante {
 				dobra.lineTo(cx, cy + r * 0.15);
 				dobra.lineTo(cx + r, cy - r * 0.7);
 				g.draw(dobra);
+			}
+			case 7 -> {
+				g.draw(new RoundRectangle2D.Double(cx - r * 0.8, cy - r * 0.9, r * 1.6, r * 1.8, 4, 4));
+				Path2D.Double check = new Path2D.Double();
+				check.moveTo(cx - r * 0.38, cy);
+				check.lineTo(cx - r * 0.06, cy + r * 0.36);
+				check.lineTo(cx + r * 0.42, cy - r * 0.36);
+				g.draw(check);
 			}
 			default -> {
 				g.draw(new RoundRectangle2D.Double(cx - r, cy - r * 0.55, r * 2, r * 1.3, 3, 3));

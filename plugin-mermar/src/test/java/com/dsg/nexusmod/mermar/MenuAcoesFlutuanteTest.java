@@ -1271,4 +1271,205 @@ class MenuAcoesFlutuanteTest {
 				"atualizações da mesma vez não reabrem o menu que o jogador fechou");
 		panel.liberarRecursos();
 	}
+
+	private static JsonObject rumorJson(String id, String nome, String local, String acao, String pericia,
+			boolean dadosProvisorios, String motivo) {
+		JsonObject.Builder builder = JsonObject.builder()
+				.put("id", id)
+				.put("nome", nome)
+				.put("local", local)
+				.put("acao", acao)
+				.put("pericia", pericia)
+				.put("placeholder", !dadosProvisorios)
+				.put("dadosProvisorios", dadosProvisorios)
+				.put("manterVisivel", false);
+		if (motivo != null && !motivo.isBlank()) {
+			builder.put("motivoPlaceholder", motivo);
+		}
+		return builder.build();
+	}
+
+	private static TabuleiroPanel painelComRumor(Partida partida, JsonObject rumor, Set<String> atividades) {
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		JsonObject privada = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("recursos", JsonObject.builder().put("rumor", rumor).build())
+				.build();
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(),
+				atividades == null ? Set.of() : atividades, privada);
+		return panel;
+	}
+
+	private static MenuAcoesFlutuante.ItemSubmenu itemResolverRumor(TabuleiroPanel panel) {
+		return layoutAtual(panel).submenus().stream()
+				.filter(item -> MenuAcoesFlutuante.ATIVIDADE_RESOLVER_RUMOR.equals(item.atividade()))
+				.findFirst().orElse(null);
+	}
+
+	@Test
+	void submenuPortoIncluiResolverRumorQuandoRumorCasaLocalEAcao() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel panel = painelComRumor(partida,
+				rumorJson("R1", "Rumor de teste", "P01", "PORTO", "INFLUENCIA", true, null), Set.of());
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu resolver = itemResolverRumor(panel);
+		assertNotNull(resolver, "rumor de porto no local correto aparece no submenu PORTO");
+		assertEquals("RESOLVER RUMOR", resolver.rotulo());
+		assertTrue(resolver.habilitado());
+		assertTrue(layoutAtual(panel).submenus().stream()
+				.anyMatch(item -> AcaoPorto.ATIVIDADE_RUMOR.equals(item.atividade())
+						&& item.habilitado()), "OBTER UM RUMOR continua no submenu");
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void submenuPortoOmiteResolverRumorQuandoLocalOuAcaoNaoCasam() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel outroPorto = painelComRumor(partida,
+				rumorJson("R1", "Rumor", "P02", "PORTO", "INFLUENCIA", true, null), Set.of());
+		abrirMenuPeloNavio(outroPorto);
+		pairarSobrePrincipal(outroPorto, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		assertNull(itemResolverRumor(outroPorto), "rumor de outro porto não aparece no submenu");
+		outroPorto.liberarRecursos();
+
+		TabuleiroPanel outraAcao = painelComRumor(partida,
+				rumorJson("R2", "Rumor", "Z01", "RASTREAR", "RASTREAR", true, null), Set.of());
+		abrirMenuPeloNavio(outraAcao);
+		pairarSobrePrincipal(outraAcao, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		assertNull(itemResolverRumor(outraAcao), "rumor de rastrear não aparece no submenu PORTO");
+		outraAcao.liberarRecursos();
+
+		MenuAcoesFlutuante.Contexto contextoMar = new MenuAcoesFlutuante.Contexto(true, false, null,
+				List.of(), "Z01", "", "", List.of(), List.of(), "", "",
+				new MenuAcoesFlutuante.RumorMenu("R1", "Rumor", "P01", "PORTO", "INFLUENCIA", "", true));
+		assertFalse(contextoMar.temRumorNoPorto());
+		assertFalse(contextoMar.podeResolverRumorNoPorto(),
+				"rumor de porto não é resolvível fora do porto");
+	}
+
+	@Test
+	void resolverRumorFicaDesabilitadoComMotivoQuandoPlaceholderOuAtividadeUsada() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel usado = painelComRumor(partida,
+				rumorJson("R1", "Rumor", "P01", "PORTO", "INFLUENCIA", true, null),
+				Set.of(AcaoPorto.ATIVIDADE_INVESTIGAR_RUMOR));
+		abrirMenuPeloNavio(usado);
+		pairarSobrePrincipal(usado, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu itemUsado = itemResolverRumor(usado);
+		assertNotNull(itemUsado);
+		assertFalse(itemUsado.habilitado());
+		assertEquals("Já investigou um rumor neste turno", itemUsado.detalhe());
+		usado.liberarRecursos();
+
+		TabuleiroPanel placeholder = painelComRumor(partida,
+				rumorJson("R2", "Rumor", "P01", "PORTO", "INFLUENCIA", false, "efeito não transcrito"),
+				Set.of());
+		abrirMenuPeloNavio(placeholder);
+		pairarSobrePrincipal(placeholder, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu itemPlaceholder = itemResolverRumor(placeholder);
+		assertNotNull(itemPlaceholder);
+		assertFalse(itemPlaceholder.habilitado());
+		assertTrue(itemPlaceholder.detalhe().contains("placeholder"));
+		placeholder.liberarRecursos();
+	}
+
+	@Test
+	void cliqueEmResolverRumorNoPortoDisparaOuvinte() {
+		Partida partida = partida();
+		partida.registrarMovimento("J1", "Z01", "P01");
+		TabuleiroPanel panel = painelComRumor(partida,
+				rumorJson("R1", "Rumor", "P01", "PORTO", "INFLUENCIA", true, null), Set.of());
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+				eventos.add("porto:" + atividade);
+			}
+
+			@Override
+			public void aoResolverRumor() {
+				eventos.add("resolver");
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu item = itemResolverRumor(panel);
+		assertNotNull(item);
+		clicarEm(panel, item.area().centroX(), item.area().centroY());
+		assertEquals(List.of("resolver"), eventos);
+		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void submenuRastrearIncluiResolverRumorSoComRumorDeMarNaZona() {
+		Partida partida = partida();
+		String[] zonaPorto = zonaComMercadorEPorto(partida);
+		String zona = zonaPorto[0];
+		partida.registrarMovimento("J1", zona, "");
+		TabuleiroPanel panel = painelComRumor(partida,
+				rumorJson("R1", "Rumor de mar", zona, "RASTREAR", "RASTREAR", true, null), Set.of());
+		List<String> eventos = new ArrayList<>();
+		panel.definirOuvinteMenuAcoes(new MenuAcoesFlutuante.Ouvinte() {
+			@Override
+			public void aoMover(MenuAcoesFlutuante.OpcaoMover destino) {
+			}
+
+			@Override
+			public void aoRastrear() {
+				eventos.add("rastrear");
+			}
+
+			@Override
+			public void aoRastrear(String alvo) {
+				eventos.add("rastrear:" + alvo);
+			}
+
+			@Override
+			public void aoPorto(String atividade) {
+			}
+
+			@Override
+			public void aoResolverRumor() {
+				eventos.add("resolver");
+			}
+		});
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		MenuAcoesFlutuante.ItemSubmenu resolver = itemResolverRumor(panel);
+		assertNotNull(resolver, "rumor de rastrear na mesma zona aparece no submenu RASTREAR");
+		assertTrue(resolver.habilitado());
+		clicarEm(panel, resolver.area().centroX(), resolver.area().centroY());
+		assertEquals(List.of("resolver"), eventos);
+		panel.liberarRecursos();
+
+		Partida outraZonaPartida = partida();
+		outraZonaPartida.registrarMovimento("J1", zona, "");
+		TabuleiroPanel outraZona = painelComRumor(outraZonaPartida,
+				rumorJson("R2", "Rumor de mar", "Z99", "RASTREAR", "RASTREAR", true, null), Set.of());
+		abrirMenuPeloNavio(outraZona);
+		pairarSobrePrincipal(outraZona, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertNull(itemResolverRumor(outraZona), "rumor de outra zona não aparece no submenu RASTREAR");
+		outraZona.liberarRecursos();
+
+		TabuleiroPanel acaoPorto = painelComRumor(outraZonaPartida,
+				rumorJson("R3", "Rumor", "P01", "PORTO", "INFLUENCIA", true, null), Set.of());
+		abrirMenuPeloNavio(acaoPorto);
+		pairarSobrePrincipal(acaoPorto, MenuAcoesFlutuante.AcaoPrincipal.RASTREAR);
+		assertNull(itemResolverRumor(acaoPorto), "rumor de porto não entra no submenu RASTREAR");
+		acaoPorto.liberarRecursos();
+	}
 }
