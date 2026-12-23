@@ -215,9 +215,10 @@ Arquivo novo: `plugin-mermar/src/main/java/com/dsg/nexusmod/mermar/TelaResolucao
 
 - Título: `TESTE DE PERÍCIA: <PERÍCIA>` (`teste.pericia`; fallback
   `rumor.pericia`).
-- Área de dados: reutilizar o desenho de `TelaRelatorioMissao`
-  (`desenharDado`/`pips`/`caveira`) com os `dados` do `teste`; cada dado rotula
-  `SUCESSO`/`FALHA`; antes do resultado, "Rolando os dados...".
+- Área de dados: reutilizar o desenho compartilhado extraído de
+  `TelaRelatorioMissao` (`DesenhoRelatorio`: `desenharDado`/`pips`/`caveira`,
+  ver §6) com os `dados` do `teste`; cada dado rotula `SUCESSO`/`FALHA`; antes
+  do resultado, "Rolando os dados...".
 - Rodapé do bloco:
   - `Resultado: <sucessos> Sucesso(s) de <quantidadeDados> dados rolados.`
   - `Dificuldade: necessitava de pelo menos 1 Sucesso.` (constante do jogo:
@@ -304,6 +305,7 @@ Linhas montadas a partir de `rumor` (`Rumor.paraJson()`):
 | Arquivo | Mudança |
 | --- | --- |
 | `plugin-mermar/src/main/java/com/dsg/nexusmod/mermar/TelaResolucaoRumor.java` (novo) | Tela conforme §4; listener de `BarramentoRede` (`ESTADO_PARTIDA`, `RESULTADO_COMANDO`, `ERRO`); processa resultado de `INVESTIGAR_RUMOR`; expõe getters para teste (`textoVeredito`, `dados`, `efeitosRelatados`, `botaoConfirmar`, `operacaoConfirmada`). |
+| `.../DesenhoRelatorio.java` (novo) ou métodos em `EstiloComercioPorto` | Utilitário compartilhado com `desenharDado`, `desenharPips`, `desenharCaveira`, `quebrarTexto` extraídos de `TelaRelatorioMissao` (usado por `TelaRelatorioMissao`, `TelaResolucaoRumor` e `TelaResolucaoMissao`). |
 | `.../dominio/Partida.java` | Campos aditivos de §5.1 em `ResultadoInvestigacao`, `extra` e `ResolucaoRumor`. |
 | `.../MermarTelaController.java` | Campo `telaResolucaoRumor`; `abrirTelaResolucaoRumor(...)`; incluir em `voltarAoTabuleiro`, `fecharTelasDedicadas`, nas trocas de tela; novo callback `aoResolverRumor()` no `Ouvinte`; `telaRumor()` para teste. |
 | `.../MenuAcoesFlutuante.java` | `Contexto` ganha `RumorMenu` (id, nome, local, acao, pericia, motivo de bloqueio, resolvível) + predicados `podeResolverRumorNoPorto()`, `podeResolverRumorNoMar()`, rótulo/motivo; item extra `RESOLVER RUMOR` no submenu `PORTO` (só se C1–C3) e no submenu `RASTREAR` (rumor `RASTREAR` na zona); `Ouvinte.aoResolverRumor()`; clique chama o callback. |
