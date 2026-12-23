@@ -52,7 +52,9 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	private TelaRecrutamentoTripulacao telaRecrutamento;
 	private TelaResolucaoRumor telaResolucaoRumor;
 	private TelaResolucaoMissao telaResolucaoMissao;
+	private TelaResumoInicioTurno telaResumoInicioTurno;
 	private String decisaoMercanteIgnorada = "";
+	private String ultimoResumoMostradoId = "";
 	private BarramentoRede.Ouvinte ouvintePartida;
 	private boolean ouvindo;
 	private UiHost host;
@@ -139,7 +141,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		this.host = host;
 		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
 				|| telaRecrutamento != null || telaResolucaoRumor != null
-				|| telaResolucaoMissao != null) {
+				|| telaResolucaoMissao != null || telaResumoInicioTurno != null) {
 			voltarAoTabuleiro();
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
@@ -156,7 +158,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		this.host = host;
 		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
 				|| telaRecrutamento != null || telaResolucaoRumor != null
-				|| telaResolucaoMissao != null) {
+				|| telaResolucaoMissao != null || telaResumoInicioTurno != null) {
 			voltarAoTabuleiro();
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
@@ -179,8 +181,153 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		tabuleiro.atualizarVisaoPublica(visaoPublica, meuId, extrairNomesJogadores(payload),
 				extrairAtividadesPorto(payload),
 				payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
+		talvezAbrirResumoInicioTurno(payload);
 		statusLabel.setText(STATUS_PADRAO);
 		atualizarTelaAtaque(payload);
+	}
+
+	private void talvezAbrirResumoInicioTurno(JsonObject payload) {
+		if (payload == null || telaResumoInicioTurno != null) {
+			return;
+		}
+		if (telaComercio != null || telaAtaque != null || telaRelatorio != null
+				|| telaRecrutamento != null || telaResolucaoRumor != null
+				|| telaResolucaoMissao != null) {
+			return;
+		}
+		JsonObject privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
+		JsonObject resumo = privada.getObject("resumoTurno").orElse(null);
+		if (resumo == null || resumo.isEmpty() || resumo.getBoolean("lido").orElse(false)) {
+			return;
+		}
+		JsonObject publica = payload.getObject("visaoPublica").orElse(JsonObject.empty());
+		if ("ENCERRADA".equalsIgnoreCase(publica.getString("estado").orElse(""))) {
+			return;
+		}
+		String meuId = privada.getString("jogador").orElse("");
+		if (meuId.isBlank()) {
+			ClientePartida cliente = estado.rede().cliente();
+			meuId = cliente == null || cliente.idJogador() == null ? "" : cliente.idJogador();
+		}
+		String jogadorAtivo = publica.getString("jogadorAtivo").orElse("");
+		if (meuId.isBlank() || !meuId.equals(jogadorAtivo)) {
+			return;
+		}
+		if (decisaoPendenteDoJogador(payload, meuId)) {
+			return;
+		}
+		String resumoId = resumo.getString("id").orElse("");
+		if (resumoId.isBlank() || resumoId.equals(ultimoResumoMostradoId)) {
+			return;
+		}
+		abrirTelaResumoInicioTurno(payload);
+	}
+
+	private static boolean decisaoPendenteDoJogador(JsonObject payload, String meuId) {
+		JsonObject decisao = payload.getObject("decisaoPendente").orElse(null);
+		if (decisao == null || decisao.isEmpty()) {
+			decisao = payload.getObject("visaoPrivada")
+					.flatMap(privada -> privada.getObject("decisaoPendente")).orElse(null);
+		}
+		if (decisao != null && !decisao.isEmpty()) {
+			String jogador = decisao.getString("jogador").orElse("");
+			return jogador.isBlank() || jogador.equals(meuId);
+		}
+		String aguardando = payload.getObject("visaoPublica")
+				.flatMap(publica -> publica.getString("aguardandoDecisaoDe")).orElse("");
+		return !aguardando.isBlank() && aguardando.equals(meuId);
+	}
+
+	void abrirTelaResumoInicioTurno(JsonObject payload) {
+		if (telaResumoInicioTurno != null) {
+			telaResumoInicioTurno.desativar();
+			panel.remove(telaResumoInicioTurno);
+		}
+		fecharTelasDedicadasExcetoResumo();
+		telaResumoInicioTurno = new TelaResumoInicioTurno(estado.catalogo(),
+				this::confirmarResumoInicioTurno, estado.rede().barramento());
+		tabuleiro.pararAnimacao();
+		if (tabuleiro.getParent() == panel) {
+			panel.remove(tabuleiro);
+		}
+		panel.add(telaResumoInicioTurno, BorderLayout.CENTER);
+		telaResumoInicioTurno.iniciar(payload != null ? payload : estado.ultimoEstadoPartida());
+		panel.revalidate();
+		panel.repaint();
+		statusLabel.setText(telaResumoInicioTurno.statusRodape());
+	}
+
+	private void fecharTelasDedicadasExcetoResumo() {
+		if (telaComercio != null) {
+			telaComercio.desativar();
+			panel.remove(telaComercio);
+			telaComercio = null;
+		}
+		if (telaAtaque != null) {
+			telaAtaque.desativar();
+			panel.remove(telaAtaque);
+			telaAtaque = null;
+		}
+		if (telaRelatorio != null) {
+			telaRelatorio.desativar();
+			panel.remove(telaRelatorio);
+			telaRelatorio = null;
+		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
+		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
+		}
+		if (telaResolucaoMissao != null) {
+			telaResolucaoMissao.desativar();
+			panel.remove(telaResolucaoMissao);
+			telaResolucaoMissao = null;
+		}
+	}
+
+	void confirmarResumoInicioTurno() {
+		TelaResumoInicioTurno tela = telaResumoInicioTurno;
+		if (tela == null) {
+			return;
+		}
+		String resumoId = tela.resumoId();
+		if (!resumoId.isBlank()) {
+			ultimoResumoMostradoId = resumoId;
+		}
+		enviarConfirmacaoResumo(resumoId);
+		voltarAoTabuleiro();
+	}
+
+	private void enviarConfirmacaoResumo(String resumoId) {
+		JsonObject.Builder comando = JsonObject.builder().put("acao", Partida.ACAO_CONFIRMAR_RESUMO);
+		if (resumoId != null && !resumoId.isBlank()) {
+			comando.put("resumoId", resumoId);
+		}
+		JsonObject payload = comando.build();
+		AcoesPanel acoes = estado.acoesPanel();
+		if (acoes != null) {
+			try {
+				acoes.enviarComandoDireto(payload);
+			} catch (Exception e) {
+				log.debug("Falha ao enviar confirmação do resumo", e);
+			}
+			return;
+		}
+		enviarComandoMenu(payload);
+	}
+
+	private void fecharTelaResumoInicioTurno() {
+		if (telaResumoInicioTurno == null) {
+			return;
+		}
+		telaResumoInicioTurno.desativar();
+		panel.remove(telaResumoInicioTurno);
+		telaResumoInicioTurno = null;
 	}
 
 	private static Set<String> extrairAtividadesPorto(JsonObject payload) {
@@ -232,7 +379,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			return;
 		}
 		if (telaComercio != null || telaRelatorio != null || telaRecrutamento != null
-				|| telaResolucaoRumor != null || telaResolucaoMissao != null) {
+				|| telaResolucaoRumor != null || telaResolucaoMissao != null
+				|| telaResumoInicioTurno != null) {
 			return;
 		}
 		String id = decisao.getString("id").orElse("");
@@ -243,6 +391,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	}
 
 	void abrirTelaAtaqueMercante(JsonObject payload) {
+		fecharTelaResumoInicioTurno();
 		if (telaAtaque != null) {
 			telaAtaque.desativar();
 			panel.remove(telaAtaque);
@@ -474,6 +623,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		if (missaoId == null || missaoId.isBlank()) {
 			return;
 		}
+		fecharTelaResumoInicioTurno();
 		if (telaRelatorio != null) {
 			telaRelatorio.desativar();
 			panel.remove(telaRelatorio);
@@ -529,6 +679,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		if (rumor == null || rumor.isEmpty()) {
 			return;
 		}
+		fecharTelaResumoInicioTurno();
 		if (telaResolucaoRumor != null) {
 			telaResolucaoRumor.desativar();
 			panel.remove(telaResolucaoRumor);
@@ -606,6 +757,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		if (missao == null || missao.isEmpty()) {
 			return;
 		}
+		fecharTelaResumoInicioTurno();
 		if (telaResolucaoMissao != null) {
 			telaResolucaoMissao.desativar();
 			panel.remove(telaResolucaoMissao);
@@ -671,6 +823,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	}
 
 	void abrirTelaRecrutamento() {
+		fecharTelaResumoInicioTurno();
 		if (telaRecrutamento != null) {
 			telaRecrutamento.desativar();
 			panel.remove(telaRecrutamento);
@@ -740,6 +893,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		if (tela == null) {
 			return;
 		}
+		fecharTelaResumoInicioTurno();
 		if (telaComercio != null) {
 			telaComercio.desativar();
 			panel.remove(telaComercio);
@@ -794,6 +948,12 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		telaResolucaoRumor = null;
 		TelaResolucaoMissao resolucaoMissao = telaResolucaoMissao;
 		telaResolucaoMissao = null;
+		TelaResumoInicioTurno resumo = telaResumoInicioTurno;
+		telaResumoInicioTurno = null;
+		if (resumo != null) {
+			resumo.desativar();
+			panel.remove(resumo);
+		}
 		if (resolucaoMissao != null) {
 			resolucaoMissao.desativar();
 			panel.remove(resolucaoMissao);
@@ -862,9 +1022,15 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaResolucaoMissao);
 			telaResolucaoMissao = null;
 		}
+		if (telaResumoInicioTurno != null) {
+			telaResumoInicioTurno.desativar();
+			panel.remove(telaResumoInicioTurno);
+			telaResumoInicioTurno = null;
+		}
 		if (telaComercio == null && telaAtaque == null && telaRelatorio == null
 				&& telaRecrutamento == null && telaResolucaoRumor == null
-				&& telaResolucaoMissao == null && tabuleiro.getParent() != panel) {
+				&& telaResolucaoMissao == null && telaResumoInicioTurno == null
+				&& tabuleiro.getParent() != panel) {
 			panel.add(tabuleiro, BorderLayout.CENTER);
 		}
 		panel.revalidate();
@@ -893,6 +1059,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 	TelaResolucaoMissao telaMissao() {
 		return telaResolucaoMissao;
+	}
+
+	TelaResumoInicioTurno telaResumo() {
+		return telaResumoInicioTurno;
 	}
 
 	void abrirModalAcaoPorto(String atividade) {

@@ -299,6 +299,25 @@ O plugin Mermar possui nove telas no grupo `Mermar`:
     recompensa/hostilidade, afundamento/morte) e o estado da ficha devolvida à
     trilha. Só o botão **CONFIRMAR** fecha a tela e volta ao tabuleiro;
     Fora da vez do jogador o menu fica desabilitado;
+  - **resumo do turno — início da sua vez (UC-10):** quando o servidor entrega
+    `visaoPrivada.resumoTurno` não lido para o jogador da vez, o cliente abre a
+    **tela dedicada de Resumo do Turno** no lugar do tabuleiro, em três blocos:
+    **Eventos da Mesa & Tabuleiro** (evento ativo, trocas de demanda, NPCs,
+    missões reveladas/concluídas, com selo **MESA ATUALIZADA** ou **SEM
+    ALTERAÇÕES**), **Ações dos Outros Jogadores** (agrupadas por capitão/nação,
+    com frases públicas allowlist — nunca ids/nomes de cartas de rumor, mão ou
+    mensagens privadas) e **Status da Sua Embarcação** (tipo/nome, casco,
+    posição, tripulação, carga, ouro, glória, missão/rumor ativos e alertas).
+    O resumo é montado no servidor em `Partida.iniciarTurno` a partir do marco
+    de eventos do jogador e exposto em `visaoPrivada.resumoTurno` enquanto não
+    confirmado; o botão **OK / VOLTAR AO TABULEIRO** (ou Esc) envia o comando
+    livre `CONFIRMAR_RESUMO` (`{acao:"CONFIRMAR_RESUMO", resumoId}`), marca o
+    resumo como lido e devolve o tabuleiro com as 3 ações intactas — confirmar
+    não consome ação nem entra no histórico público, e o mesmo resumo não
+    reabre no turno (RN03). Decisões pendentes têm precedência: o resumo abre
+    depois que a decisão é resolvida. Vender em demanda e revelar nova missão
+    passam a registrar os eventos públicos `DEMANDA_TROCADA` e
+    `MISSAO_REVELADA`;
   - **menu flutuante da zona** sobre o tabuleiro: clicar em uma zona abre um
     menu com os itens públicos presentes nela — navios de jogadores, NPCs,
     ficha de mercador, token de demanda do porto, carta de modificação e carta

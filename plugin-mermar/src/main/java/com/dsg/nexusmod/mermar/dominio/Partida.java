@@ -36,6 +36,9 @@ import com.dsg.nexusmod.json.JsonValue;
 public final class Partida {
 
 	public static final String ACAO_RESOLVER_DECISAO = "RESOLVER_DECISAO";
+	public static final String ACAO_CONFIRMAR_RESUMO = "CONFIRMAR_RESUMO";
+	public static final String EVENTO_DEMANDA_TROCADA = "DEMANDA_TROCADA";
+	public static final String EVENTO_MISSAO_REVELADA = "MISSAO_REVELADA";
 	public static final String ACAO_MOVER = "MOVER";
 	public static final String ACAO_RASTREAR = "RASTREAR";
 	public static final String ACAO_PORTO = "ACAO_PORTO";
@@ -115,6 +118,68 @@ public final class Partida {
 				builder.put("detalhe", detalhePublico);
 			}
 			return builder.build();
+		}
+	}
+
+	/**
+	 * Resumo do início do turno de um jogador: o que aconteceu na mesa e o que
+	 * os outros jogadores fizeram desde o último turno dele. Só contém dados
+	 * públicos já sanitizados por {@link ResumoEventosPublicos}.
+	 */
+	public static final class ResumoInicioTurno {
+
+		private final String id;
+		private final int rodada;
+		private final int turnoDoJogador;
+		private final JsonArray mesa;
+		private final JsonArray outrosJogadores;
+		private boolean lido;
+
+		ResumoInicioTurno(String id, int rodada, int turnoDoJogador, JsonArray mesa, JsonArray outrosJogadores) {
+			this.id = id;
+			this.rodada = rodada;
+			this.turnoDoJogador = turnoDoJogador;
+			this.mesa = mesa == null ? JsonArray.empty() : mesa;
+			this.outrosJogadores = outrosJogadores == null ? JsonArray.empty() : outrosJogadores;
+		}
+
+		public String id() {
+			return id;
+		}
+
+		public int rodada() {
+			return rodada;
+		}
+
+		public int turnoDoJogador() {
+			return turnoDoJogador;
+		}
+
+		public boolean lido() {
+			return lido;
+		}
+
+		void marcarLido() {
+			lido = true;
+		}
+
+		public JsonArray mesa() {
+			return mesa;
+		}
+
+		public JsonArray outrosJogadores() {
+			return outrosJogadores;
+		}
+
+		public JsonObject paraJson() {
+			return JsonObject.builder()
+					.put("id", id)
+					.put("rodada", BigDecimal.valueOf(rodada))
+					.put("turnoDoJogador", BigDecimal.valueOf(turnoDoJogador))
+					.put("lido", lido)
+					.put("mesa", mesa)
+					.put("outrosJogadores", outrosJogadores)
+					.build();
 		}
 	}
 
@@ -481,6 +546,8 @@ public final class Partida {
 	private final Map<String, Integer> ouroEnterrado = new LinkedHashMap<>();
 	private final List<DeclaracaoRegistrada> declaracoesVitoria = new ArrayList<>();
 	private final Map<String, Integer> turnosJogados = new LinkedHashMap<>();
+	private final Map<String, ResumoInicioTurno> resumoTurnoPorJogador = new LinkedHashMap<>();
+	private final Map<String, Integer> marcoEventosPorJogador = new LinkedHashMap<>();
 	private final Map<String, UltimaCompra> ultimaCompraPorJogador = new LinkedHashMap<>();
 	private final Set<String> comprasComGloria = new HashSet<>();
 	private final List<TipoModificacao> modificacoesRedistribuidasPendentes = new ArrayList<>();
@@ -646,6 +713,9 @@ public final class Partida {
 		boolean jogoEmTurnos = preparacao != null && preparacao.revelada();
 		if (jogoEmTurnos) {
 			sincronizarAndamentoComPreparacao();
+		}
+		if (ACAO_CONFIRMAR_RESUMO.equals(acao) && decisaoPendente == null) {
+			return aplicarConfirmarResumo(jogadorId, sequencia, comando);
 		}
 		String opcaoEscolhida = null;
 		List<Integer> dadosEscolhidos = List.of();
@@ -2722,6 +2792,10 @@ public final class Partida {
 			tabuleiro.definirReserva("demandas", preparacao.demandasReserva().size());
 			acaoPortoAtual.bloquearVendas();
 			demandaTrocada = true;
+			String mercadoriaNova = mercadoriaDaFicha(tabuleiro.demandaDe(portoId));
+			registrarEventoPublico(jogadorId, EVENTO_DEMANDA_TROCADA,
+					"Demanda trocada no porto " + nomePorto(portoId)
+							+ (mercadoriaNova.isBlank() ? "" : ": agora " + mercadoriaNova));
 		}
 		acaoPortoAtual.registrar(AcaoPorto.ATIVIDADE_VENDER);
 		JsonObject.Builder extraBuilder = JsonObject.builder()
@@ -4519,7 +4593,11 @@ public final class Partida {
 			definirPrazoMissao(jogadorId, missao.id(), prazo);
 		}
 		if (preparacao != null) {
-			preparacao.revelarMissaoDoBaralho().ifPresent(nova -> missoes.add(new Missao(nova)));
+			preparacao.revelarMissaoDoBaralho().ifPresent(nova -> {
+				missoes.add(new Missao(nova));
+				registrarEventoPublico(jogadorId, EVENTO_MISSAO_REVELADA,
+						"Nova missão disponível no porto " + nomePorto(nova.detalhes().local()));
+			});
 		}
 		sincronizarMissoes();
 	}
@@ -6161,6 +6239,7 @@ public final class Partida {
 		turnoAtual = new Turno(jogadorId);
 		turnosJogados.merge(jogadorId, 1, Integer::sum);
 		aplicarInicioDeTurno(jogadorId);
+		montarResumoInicioTurno(jogadorId);
 		versao++;
 		if (!encerrada && turnoAtual != null && turnoAtual.jogadorId().equals(jogadorId)
 				&& decisaoPendente == null) {
@@ -6169,6 +6248,137 @@ public final class Partida {
 				verificarRastreioNpcs(jogadorId, "INICIO_TURNO");
 			}
 		}
+	}
+
+	private void montarResumoInicioTurno(String jogadorId) {
+		int marco = marcoEventosPorJogador.getOrDefault(jogadorId, 0);
+		int fim = eventos.size();
+		int inicio = Math.min(Math.max(0, marco), fim);
+		List<Evento> periodo = List.copyOf(eventos.subList(inicio, fim));
+		int numeroRodada = rodadaAtual == null ? 0 : rodadaAtual.numero();
+		int turnoDoJogador = turnosJogados.getOrDefault(jogadorId, 0);
+		String id = "R" + numeroRodada + "-" + jogadorId + "-T" + turnoDoJogador;
+		String eventoAtivoId = "";
+		String eventoAtivoNome = "";
+		String eventoAtivoTexto = "";
+		String detalheResolvido = "";
+		Carta eventoAtivo = rodadaAtual == null ? null : rodadaAtual.evento();
+		if (eventoAtivo != null) {
+			eventoAtivoId = eventoAtivo.id();
+			eventoAtivoNome = eventoAtivo.detalhes().nome();
+			if (eventoAtivoNome == null || eventoAtivoNome.isBlank()) {
+				eventoAtivoNome = eventoAtivo.id();
+			}
+			eventoAtivoTexto = eventoAtivo.texto();
+			for (int i = resolucoesEvento.size() - 1; i >= 0; i--) {
+				ResolucaoEvento resolucao = resolucoesEvento.get(i);
+				if (eventoAtivoId.equals(resolucao.eventoId())) {
+					detalheResolvido = resolucao.detalhe();
+					break;
+				}
+			}
+		}
+		JsonArray mesa = ResumoEventosPublicos.montarMesa(periodo, eventoAtivoId, eventoAtivoNome,
+				eventoAtivoTexto, detalheResolvido, nomesPublicos());
+		JsonArray outros = ResumoEventosPublicos.agruparOutrosJogadores(periodo, jogadorId,
+				this::nomeCapitao, this::nacaoCapitao, nomesPublicos());
+		ResumoInicioTurno resumo = new ResumoInicioTurno(id, numeroRodada, turnoDoJogador, mesa, outros);
+		marcoEventosPorJogador.put(jogadorId, fim);
+		resumoTurnoPorJogador.put(jogadorId, resumo);
+	}
+
+	private ResumoEventosPublicos.Nomes nomesPublicos() {
+		return new ResumoEventosPublicos.Nomes() {
+			@Override
+			public String porto(String id) {
+				return nomePorto(id);
+			}
+
+			@Override
+			public String zona(String id) {
+				return nomeZona(id);
+			}
+		};
+	}
+
+	private String nomePorto(String portoId) {
+		if (portoId == null || portoId.isBlank()) {
+			return "";
+		}
+		if (tabuleiro != null) {
+			Porto porto = tabuleiro.porto(portoId.trim());
+			if (porto != null && porto.nome() != null && !porto.nome().isBlank()) {
+				return porto.nome();
+			}
+		}
+		return portoId;
+	}
+
+	private String nomeZona(String zonaId) {
+		if (zonaId == null || zonaId.isBlank()) {
+			return "";
+		}
+		if (tabuleiro != null) {
+			ZonaMaritima zona = tabuleiro.zona(zonaId.trim());
+			if (zona != null && zona.nome() != null && !zona.nome().isBlank()) {
+				return zona.nome();
+			}
+		}
+		return zonaId;
+	}
+
+	private String nomeCapitao(String jogadorId) {
+		if (preparacao != null) {
+			Capitao capitao = preparacao.capitao(jogadorId);
+			if (capitao != null && capitao.nome() != null && !capitao.nome().isBlank()) {
+				return capitao.nome();
+			}
+		}
+		return jogadorId;
+	}
+
+	private String nacaoCapitao(String jogadorId) {
+		if (preparacao != null) {
+			Capitao capitao = preparacao.capitao(jogadorId);
+			if (capitao != null && capitao.nacionalidade() != null) {
+				return capitao.nacionalidade().name();
+			}
+		}
+		return "";
+	}
+
+	private ResultadoComando aplicarConfirmarResumo(String jogadorId, long sequencia, JsonObject comando) {
+		ResumoInicioTurno resumo = resumoTurnoPorJogador.get(jogadorId);
+		if (resumo == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Não há resumo de início de turno para " + jogadorId);
+		}
+		if (turnoAtual != null && !turnoAtual.jogadorId().equals(jogadorId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.FORA_DO_TURNO,
+					"Não é o turno de " + jogadorId + " (jogador ativo: " + turnoAtual.jogadorId() + ")");
+		}
+		String resumoId = comando.getString("resumoId").map(String::trim).orElse("");
+		if (!resumoId.isBlank() && !resumo.id().equals(resumoId)) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.COMANDO_INVALIDO,
+					"Resumo informado não corresponde ao resumo pendente: " + resumoId);
+		}
+		if (!resumo.lido()) {
+			resumo.marcarLido();
+		}
+		JsonObject resultado = JsonObject.builder()
+				.put("sequencia", BigDecimal.valueOf(sequencia))
+				.put("jogador", jogadorId)
+				.put("acao", ACAO_CONFIRMAR_RESUMO)
+				.put("resumoId", resumo.id())
+				.put("lido", true)
+				.put("rodada", BigDecimal.valueOf(rodadaAtual == null ? 0 : rodadaAtual.numero()))
+				.put("jogadorAtivo", turnoAtual == null ? "" : turnoAtual.jogadorId())
+				.put("acoesRestantes", BigDecimal.valueOf(turnoAtual == null ? 0 : turnoAtual.acoesRestantes()))
+				.build();
+		resultadosPorJogador.computeIfAbsent(jogadorId, chave -> new LinkedHashMap<>()).put(sequencia, resultado);
+		ultimaSequenciaPorJogador.put(jogadorId, sequencia);
+		versao++;
+		return new ResultadoComando(true, false, sequencia, resultado);
 	}
 
 	private void encerrarTurnoSeJogadorMorto() {
@@ -6460,9 +6670,12 @@ public final class Partida {
 		JsonObject preparacaoPrivada = preparacao == null ? JsonObject.empty()
 				: preparacao.visaoPara(jogadorId).privada();
 		JsonObject recursos = montarRecursos(jogadorId, preparacaoPrivada, estadoPrivado);
-		JsonObject.Builder builder = JsonObject.builder()
-				.put("jogador", jogadorId)
-				.put("recursos", recursos)
+		JsonObject.Builder builder = JsonObject.builder().put("jogador", jogadorId);
+		ResumoInicioTurno resumo = resumoTurnoPorJogador.get(jogadorId);
+		if (resumo != null && !resumo.lido()) {
+			builder.put("resumoTurno", resumo.paraJson());
+		}
+		builder.put("recursos", recursos)
 				.put("dados", estadoPrivado)
 				.put("mensagensPrivadas", mensagensPrivadasJson(jogadorId));
 		if (decisaoPendente != null && decisaoPendente.jogadorId().equals(jogadorId)) {
@@ -10371,6 +10584,14 @@ public final class Partida {
 
 	public synchronized int totalEventos() {
 		return eventos.size();
+	}
+
+	public synchronized Optional<ResumoInicioTurno> resumoInicioTurno(String jogadorId) {
+		return Optional.ofNullable(resumoTurnoPorJogador.get(jogadorId));
+	}
+
+	public synchronized int marcoEventos(String jogadorId) {
+		return marcoEventosPorJogador.getOrDefault(jogadorId, 0);
 	}
 
 	public synchronized DecisaoPendente decisaoPendente() {

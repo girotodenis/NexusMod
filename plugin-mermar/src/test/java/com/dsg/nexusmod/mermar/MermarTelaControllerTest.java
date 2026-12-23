@@ -519,6 +519,135 @@ class MermarTelaControllerTest {
 		estado.encerrar();
 	}
 
+	private static JsonObject payloadResumo(String resumoId, boolean lido, String jogadorAtivo,
+			JsonObject decisaoPendente) {
+		JsonObject.Builder privada = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("resumoTurno", JsonObject.builder()
+						.put("id", resumoId)
+						.put("rodada", BigDecimal.valueOf(1))
+						.put("turnoDoJogador", BigDecimal.valueOf(1))
+						.put("lido", lido)
+						.put("mesa", JsonArray.of(JsonObject.builder()
+								.put("tipo", "EVENTO_ATIVO").put("texto", "Evento da rodada").build()))
+						.put("outrosJogadores", JsonArray.empty())
+						.build());
+		if (decisaoPendente != null) {
+			privada.put("decisaoPendente", decisaoPendente);
+		}
+		return JsonObject.builder()
+				.put("visaoPublica", JsonObject.builder()
+						.put("estado", "EM_ANDAMENTO")
+						.put("jogadorAtivo", jogadorAtivo)
+						.put("acoesRestantes", BigDecimal.valueOf(3))
+						.put("rodada", BigDecimal.valueOf(1))
+						.put("tabuleiro", JsonObject.builder()
+								.put("mapaPlaceholder", true)
+								.put("zonas", JsonArray.empty())
+								.put("portos", JsonArray.empty())
+								.build())
+						.build())
+				.put("visaoPrivada", privada.build())
+				.build();
+	}
+
+	@Test
+	void estadoPartidaComResumoDoMeuTurnoAbreTelaESubstituiTabuleiro() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadResumo("R1-J1-T1", false, "J1", null)));
+		assertNotNull(controller.telaResumo());
+		assertTrue(contem(controller.getPanel(), TelaResumoInicioTurno.class));
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void resumoNaoAbreParaTurnoAlheioLidoOuComDecisaoPendenteEAbreDepoisDaDecisao() {
+		MermarEstadoJogo alheio = estadoSincrono();
+		MermarTelaController controllerAlheio = new MermarTelaController(alheio);
+		controllerAlheio.onInit(new UiHostFake());
+		alheio.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadResumo("R1-J1-T1", false, "J2", null)));
+		assertNull(controllerAlheio.telaResumo());
+		assertTrue(contem(controllerAlheio.getPanel(), TabuleiroPanel.class));
+		controllerAlheio.onDispose();
+		alheio.encerrar();
+
+		MermarEstadoJogo lido = estadoSincrono();
+		MermarTelaController controllerLido = new MermarTelaController(lido);
+		controllerLido.onInit(new UiHostFake());
+		lido.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadResumo("R1-J1-T1", true, "J1", null)));
+		assertNull(controllerLido.telaResumo());
+		controllerLido.onDispose();
+		lido.encerrar();
+
+		MermarEstadoJogo decisao = estadoSincrono();
+		MermarTelaController controllerDecisao = new MermarTelaController(decisao);
+		controllerDecisao.onInit(new UiHostFake());
+		decisao.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadResumo("R1-J1-T1", false, "J1",
+						JsonObject.builder().put("id", "DEC-1").put("jogador", "J1")
+								.put("descricao", "Descarte uma carga").build())));
+		assertNull(controllerDecisao.telaResumo(), "decisão pendente tem precedência sobre o resumo");
+
+		decisao.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2,
+				payloadResumo("R1-J1-T1", false, "J1", null)));
+		assertNotNull(controllerDecisao.telaResumo(), "sem decisão pendente o resumo deve abrir");
+		controllerDecisao.onDispose();
+		decisao.encerrar();
+	}
+
+	@Test
+	void confirmarResumoEnviaComandoFechaTelaEDevolveTabuleiroSemReabrirMesmoId() {
+		MermarEstadoJogo estado = estadoSincrono();
+		List<JsonObject> enviados = new java.util.concurrent.CopyOnWriteArrayList<>();
+		AcoesPanel acoes = new AcoesPanel(enviados::add);
+		estado.registrarAcoesPanel(acoes);
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		JsonObject payload = payloadResumo("R1-J1-T1", false, "J1", null);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));
+
+		TelaResumoInicioTurno tela = controller.telaResumo();
+		assertNotNull(tela);
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 2, payload));
+		assertSame(tela, controller.telaResumo(), "estados repetidos não devem recriar a tela");
+
+		tela.botaoConfirmar().doClick();
+		assertNull(controller.telaResumo());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		JsonObject comando = aguardarComando(enviados,
+				c -> Partida.ACAO_CONFIRMAR_RESUMO.equals(c.getString("acao").orElse("")));
+		assertEquals("R1-J1-T1", comando.getString("resumoId").orElse(""));
+
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 3, payload));
+		assertNull(controller.telaResumo(), "o mesmo resumo confirmado não deve reabrir (RN03)");
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void ocultarTelaFechaResumoDedicado() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				payloadResumo("R1-J1-T1", false, "J1", null)));
+		assertNotNull(controller.telaResumo());
+
+		controller.onHide();
+		assertNull(controller.telaResumo());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
 	private static boolean contem(java.awt.Container raiz, Class<?> tipo) {
 		for (java.awt.Component componente : raiz.getComponents()) {
 			if (tipo.isInstance(componente)) {
