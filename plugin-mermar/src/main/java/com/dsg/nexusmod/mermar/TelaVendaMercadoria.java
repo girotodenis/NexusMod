@@ -30,6 +30,8 @@ import javax.swing.SwingConstants;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.json.JsonString;
+import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Partida;
@@ -51,6 +53,36 @@ final class TelaVendaMercadoria extends TelaComercioPorto {
 	private static final int PRECO_DEMANDA = 6;
 
 	record GrupoVenda(String chave, String mercadoria, String nome, List<String> ids, boolean emDemanda) {
+	}
+
+	static boolean temMercadoriaParaVender(JsonObject payload) {
+		if (payload == null) {
+			return false;
+		}
+		return temMercadoriaParaVenderNaVisao(
+				payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
+	}
+
+	static boolean temMercadoriaParaVenderNaVisao(JsonObject visaoPrivada) {
+		if (visaoPrivada == null) {
+			return false;
+		}
+		JsonArray carga = visaoPrivada.getObject("recursos")
+				.flatMap(recursos -> recursos.getArray("carga")).orElse(JsonArray.empty());
+		for (JsonValue valor : carga.values()) {
+			if (valor instanceof JsonObject objeto) {
+				if (!objeto.getString("id").orElse("").isBlank()) {
+					return true;
+				}
+			} else if (valor instanceof JsonString texto) {
+				if (!texto.value().isBlank()) {
+					return true;
+				}
+			} else if (valor != null && !"null".equals(String.valueOf(valor.toJavaObject()))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private final List<GrupoVenda> grupos = new ArrayList<>();

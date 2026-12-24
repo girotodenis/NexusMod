@@ -1079,6 +1079,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	}
 
 	void abrirTelaVenda() {
+		if (!TelaVendaMercadoria.temMercadoriaParaVender(estado.ultimoEstadoPartida())) {
+			statusLabel.setText("Porão vazio — não há mercadorias para vender neste porto.");
+			return;
+		}
 		mostrarTelaComercio(new TelaVendaMercadoria(estado.catalogo(), estado.rede()::enviarComando,
 				estado.rede().barramento(), this::voltarAoTabuleiro));
 	}

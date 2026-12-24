@@ -117,10 +117,29 @@ class MenuAcoesFlutuanteTest {
 		return partida;
 	}
 
+	private static JsonObject cargaDeTeste() {
+		return JsonObject.builder()
+				.put("recursos", JsonObject.builder()
+						.put("carga", JsonArray.of(JsonObject.builder()
+								.put("id", "CARGA-1").put("mercadoria", "RUM").build()))
+						.build())
+				.build();
+	}
+
 	private static TabuleiroPanel painelCom(Partida partida) {
 		TabuleiroPanel panel = new TabuleiroPanel();
 		panel.setSize(LARGURA, ALTURA);
-		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1");
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(), Set.of(),
+				cargaDeTeste());
+		return panel;
+	}
+
+	private static TabuleiroPanel painelSemCarga(Partida partida) {
+		TabuleiroPanel panel = new TabuleiroPanel();
+		panel.setSize(LARGURA, ALTURA);
+		panel.atualizarVisaoPublica(partida.visaoPublicaPara("J1").paraJson(), "J1", Map.of(), Set.of(),
+				JsonObject.builder().put("recursos", JsonObject.builder()
+						.put("carga", JsonArray.empty()).build()).build());
 		return panel;
 	}
 
@@ -496,6 +515,18 @@ class MenuAcoesFlutuanteTest {
 
 		assertEquals(List.of(AcaoPorto.ATIVIDADE_RUMOR), atividades);
 		assertFalse(panel.menuAcoes().isAberto());
+		panel.liberarRecursos();
+	}
+
+	@Test
+	void venderFicaDesabilitadoSemMercadoriaNoPorao() {
+		Partida partida = partida();
+		TabuleiroPanel panel = painelSemCarga(partida);
+		abrirMenuPeloNavio(panel);
+		pairarSobrePrincipal(panel, MenuAcoesFlutuante.AcaoPrincipal.PORTO);
+		MenuAcoesFlutuante.ItemSubmenu vender = itemSubmenu(panel, AcaoPorto.ATIVIDADE_VENDER);
+		assertFalse(vender.habilitado());
+		assertEquals("Sem mercadorias no porão para vender", vender.detalhe());
 		panel.liberarRecursos();
 	}
 
@@ -973,6 +1004,10 @@ class MenuAcoesFlutuanteTest {
 		AcoesPanel acoes = new AcoesPanel(enviados::add);
 		estado.registrarAcoesPanel(acoes);
 		Partida partida = partida();
+		partida.definirEstadoPrivado("J1", JsonObject.builder()
+				.put("carga", JsonArray.of(JsonObject.builder()
+						.put("id", "CARGA-1").put("mercadoria", "RUM").build()))
+				.build());
 		JsonObject payload = partida.visaoPara("J1");
 		acoes.atualizar(payload);
 		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1, payload));

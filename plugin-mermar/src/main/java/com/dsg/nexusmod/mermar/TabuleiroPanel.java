@@ -211,6 +211,7 @@ public class TabuleiroPanel extends JPanel {
 	private JsonObject decisaoPendente = JsonObject.empty();
 	private String decisaoAnteriorId = "";
 	private boolean tripulacaoDisponivel;
+	private boolean temMercadoriaParaVender;
 	private int tripulacaoAtual;
 	private int capacidadeTripulacao;
 	private Catalogo catalogo;
@@ -474,6 +475,7 @@ public class TabuleiroPanel extends JPanel {
 		this.atividadesPortoUtilizadas = atividadesPortoUtilizadas == null ? Set.of()
 				: Set.copyOf(atividadesPortoUtilizadas);
 		lerTripulacao(visaoPrivada);
+		lerCargaParaVenda(visaoPrivada);
 		lerRumor(visaoPrivada);
 		lerMissao(visaoPrivada);
 		lerDecisao(visaoPrivada);
@@ -663,6 +665,7 @@ public class TabuleiroPanel extends JPanel {
 		decisaoPendente = JsonObject.empty();
 		decisaoAnteriorId = "";
 		tripulacaoDisponivel = false;
+		temMercadoriaParaVender = false;
 		tripulacaoAtual = 0;
 		capacidadeTripulacao = 0;
 		menuAcoes.fechar();
@@ -1557,11 +1560,13 @@ public class TabuleiroPanel extends JPanel {
 		List<MenuAcoesFlutuante.OpcaoMissao> missoesPorto = missoesDisponiveisNoPorto(portoAtualId);
 		String motivoMissao = motivoMissaoIndisponivel(missoesPorto);
 		String motivoRecrutar = motivoRecrutarIndisponivel();
+		String motivoVender = motivoVenderIndisponivel();
 		MenuAcoesFlutuante.RumorMenu rumorMenu = montarRumorMenu(emPorto, portoAtualId, zonaId);
 		MenuAcoesFlutuante.MissaoMenu missaoMenu = montarMissaoMenu(emPorto, portoAtualId, zonaId);
 		return new MenuAcoesFlutuante.Contexto(podeAgir, emPorto, aviso, destinosMenu(navio), zonaId,
 				portoZonaId, nomePortoZona, alvosRastrearMenu(navio, zonaId), missoesPorto, motivoMissao,
-				motivoRecrutar, rumorMenu, missaoMenu, acoesRestantes > 0, montarDecisaoMenu());
+				motivoRecrutar, rumorMenu, missaoMenu, acoesRestantes > 0, montarDecisaoMenu(),
+				motivoVender);
 	}
 
 	private void lerRumor(JsonObject visaoPrivada) {
@@ -1814,6 +1819,20 @@ public class TabuleiroPanel extends JPanel {
 		capacidadeTripulacao = Math.max(0, capacidade);
 		tripulacaoAtual = atual.orElse(capacidadeTripulacao);
 		tripulacaoDisponivel = true;
+	}
+
+	private void lerCargaParaVenda(JsonObject visaoPrivada) {
+		temMercadoriaParaVender = TelaVendaMercadoria.temMercadoriaParaVenderNaVisao(visaoPrivada);
+	}
+
+	private String motivoVenderIndisponivel() {
+		if (atividadesPortoUtilizadas.stream().anyMatch(chave -> chave.equalsIgnoreCase("VENDER"))) {
+			return "Já vendeu mercadorias neste turno";
+		}
+		if (!temMercadoriaParaVender) {
+			return "Sem mercadorias no porão para vender";
+		}
+		return "";
 	}
 
 	private String motivoRecrutarIndisponivel() {

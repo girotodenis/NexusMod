@@ -164,7 +164,8 @@ final class MenuAcoesFlutuante {
 	record Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 			String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 			List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
-			RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis, DecisaoMenu decisaoMenu) {
+			RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis, DecisaoMenu decisaoMenu,
+			String motivoVender) {
 
 		Contexto {
 			aviso = aviso == null ? "" : aviso;
@@ -176,6 +177,7 @@ final class MenuAcoesFlutuante {
 			missoesPorto = missoesPorto == null ? List.of() : List.copyOf(missoesPorto);
 			motivoMissao = motivoMissao == null ? "" : motivoMissao;
 			motivoRecrutar = motivoRecrutar == null ? "" : motivoRecrutar;
+			motivoVender = motivoVender == null ? "" : motivoVender;
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -184,7 +186,7 @@ final class MenuAcoesFlutuante {
 				RumorMenu rumorMenu, MissaoMenu missaoMenu, boolean acoesDisponiveis) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
 					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, acoesDisponiveis,
-					null);
+					null, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -192,7 +194,7 @@ final class MenuAcoesFlutuante {
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
 				RumorMenu rumorMenu, MissaoMenu missaoMenu) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, true, null);
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, missaoMenu, true, null, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -200,27 +202,27 @@ final class MenuAcoesFlutuante {
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar,
 				RumorMenu rumorMenu) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null, true, null);
+					missoesPorto, motivoMissao, motivoRecrutar, rumorMenu, null, true, null, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao, String motivoRecrutar) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, motivoRecrutar, null, null, true, null);
+					missoesPorto, motivoMissao, motivoRecrutar, null, null, true, null, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear,
 				List<OpcaoMissao> missoesPorto, String motivoMissao) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					missoesPorto, motivoMissao, "", null, null, true, null);
+					missoesPorto, motivoMissao, "", null, null, true, null, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
 				String zona, String portoZona, String nomePortoZona, List<OpcaoRastrear> alvosRastrear) {
 			this(podeAgir, emPorto, aviso, destinos, zona, portoZona, nomePortoZona, alvosRastrear,
-					List.of(), "", "", null, null, true, null);
+					List.of(), "", "", null, null, true, null, "");
 		}
 
 		Contexto(boolean podeAgir, boolean emPorto, String aviso, List<OpcaoMover> destinos,
@@ -405,6 +407,20 @@ final class MenuAcoesFlutuante {
 				return "Indisponível fora do porto";
 			}
 			return motivoRecrutar;
+		}
+
+		boolean podeVender() {
+			return podeAgir() && emPorto() && motivoVender.isBlank();
+		}
+
+		String motivoVenderIndisponivel() {
+			if (!podeAgir()) {
+				return aviso.isBlank() ? "Sem ações disponíveis" : aviso;
+			}
+			if (!emPorto()) {
+				return "Indisponível fora do porto";
+			}
+			return motivoVender;
 		}
 	}
 
@@ -876,6 +892,9 @@ final class MenuAcoesFlutuante {
 				} else if (AcaoPorto.ATIVIDADE_RECRUTAR.equals(definicao.atividade())) {
 					submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
 							ctx.motivoRecrutarIndisponivel(), ctx.podeRecrutar()));
+				} else if (AcaoPorto.ATIVIDADE_VENDER.equals(definicao.atividade())) {
+					submenus.add(ItemSubmenu.atividade(definicao.atividade(), definicao.rotulo(),
+							ctx.motivoVenderIndisponivel(), ctx.podeVender()));
 				} else {
 					submenus.add(new ItemSubmenu(definicao.atividade(), null, definicao.rotulo(), null, habilitado));
 				}

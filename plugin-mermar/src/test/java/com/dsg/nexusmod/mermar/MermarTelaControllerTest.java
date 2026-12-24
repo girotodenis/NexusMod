@@ -190,6 +190,40 @@ class MermarTelaControllerTest {
 	}
 
 	@Test
+	void vendaNaoAbreTelaQuandoPoraoEstaVazio() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+		JsonObject semCarga = payloadPortoComOferta();
+		estado.rede().barramento().publicar(new Envelope(TipoMensagem.ESTADO_PARTIDA, "P1", "J1", 1,
+				semCargaComPoraoVazio(semCarga)));
+
+		controller.abrirTelaVenda();
+		assertNull(controller.telaComercio(), "porão vazio não deve abrir a tela de venda");
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	private static JsonObject semCargaComPoraoVazio(JsonObject payload) {
+		JsonObject privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
+		JsonObject recursos = JsonObject.builder()
+				.put("ouro", privada.getObject("recursos").flatMap(r -> r.getNumber("ouro"))
+						.orElse(BigDecimal.valueOf(100)))
+				.put("carga", JsonArray.empty())
+				.build();
+		return JsonObject.builder()
+				.put("visaoPublica", payload.getObject("visaoPublica").orElse(JsonObject.empty()))
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("recursos", recursos)
+						.put("porto", privada.getObject("porto").orElse(JsonObject.empty()))
+						.build())
+				.build();
+	}
+
+	@Test
 	void estaleiroAbreTelaDedicadaEVoltaAoTabuleiro() {
 		MermarEstadoJogo estado = estadoSincrono();
 		MermarTelaController controller = new MermarTelaController(estado);
