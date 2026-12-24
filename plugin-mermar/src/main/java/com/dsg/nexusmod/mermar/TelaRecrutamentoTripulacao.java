@@ -79,7 +79,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		}
 	}
 
-	private final PainelAtividade painelAtividade = new PainelAtividade();
+	private final JPanel painelAtividade = new JPanel();
 	private final PainelTeste painelTeste = new PainelTeste();
 	private final PainelRecrutamento painelRecrutamento = new PainelRecrutamento();
 	private final JLabel feedbackExtra = new JLabel("", SwingConstants.CENTER);
@@ -88,6 +88,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 	private List<DadoUi> dados = List.of();
 	private int sucessosDados;
 	private int totalDados;
+	private int liderancaDados;
 	private Boolean sucesso;
 	private boolean testeRecebido;
 	private boolean resultadoAplicado;
@@ -97,6 +98,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 	private int selecionados;
 	private int contratados;
 	private int custoAplicado;
+	private int custoPorTripulante = CUSTO_POR_TRIPULANTE;
 	private int tripulacaoAtual;
 	private int capacidadeTripulacao;
 	private int faltantes;
@@ -106,19 +108,20 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 
 	TelaRecrutamentoTripulacao(Catalogo catalogo, Enviador enviador, BarramentoRede barramento,
 			Runnable aoVoltar) {
-		super(catalogo, enviador, barramento, aoVoltar, "CONTRATAR TRIPULAÇÃO");
+		super(catalogo, enviador, barramento, aoVoltar, "ROLAR TESTE DE LIDERANÇA");
 		botaoConfirmar.setName("confirmarRecrutamento");
 		botaoConfirmar.setFont(EstiloComercioPorto.fonte(Font.BOLD, 13f));
-		botaoConfirmar.setToolTipText("Aplica o recrutamento e retorna ao porto");
-		botaoVoltar.setText("FECHAR / RETORNAR AO PORTO");
+		botaoConfirmar.setToolTipText("Rola o teste de Liderança e depois aplica o recrutamento");
+		botaoVoltar.setText("CANCELAR / VOLTAR");
 		botaoVoltar.setName("fecharRecrutamento");
 		botaoVoltar.setToolTipText("Fecha o recrutamento sem confirmar");
-		feedbackExtra.setForeground(EstiloComercioPorto.TINTA_SUAVE);
+		feedbackExtra.setForeground(EstiloComercioPorto.CREME);
 		feedbackExtra.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 11f));
+		feedbackLabel().setVisible(false);
 
-		painelAtividade.setLayout(new GridLayout(1, 2, 14, 0));
+		painelAtividade.setLayout(new GridLayout(2, 1, 0, 8));
 		painelAtividade.setOpaque(false);
-		painelAtividade.setBorder(BorderFactory.createEmptyBorder(48, 24, 10, 24));
+		painelAtividade.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
 		painelAtividade.add(painelTeste);
 		painelAtividade.add(painelRecrutamento);
 		definirCentro(painelAtividade);
@@ -128,8 +131,8 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		rodape.add(feedbackExtra, BorderLayout.NORTH);
 		JPanel botoes = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 6));
 		botoes.setOpaque(false);
-		botoes.add(botaoConfirmar);
 		botoes.add(botaoVoltar);
+		botoes.add(botaoConfirmar);
 		rodape.add(botoes, BorderLayout.CENTER);
 		definirRodape(rodape);
 
@@ -157,27 +160,20 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 
 	@Override
 	String statusRodape() {
-		return "Recrutamento na taverna — confirme para voltar ao porto.";
+		return "Recrutamento na taverna — role o teste de Liderança para continuar.";
 	}
 
 	@Override
 	protected void aoIniciar() {
 		if (enviador == null) {
 			mensagemErro = "Sem conexão ativa para enviar comandos.";
-			atualizarControles();
-			return;
-		}
-		if (atividadeUsada(AcaoPorto.ATIVIDADE_RECRUTAR)) {
+		} else if (atividadeUsada(AcaoPorto.ATIVIDADE_RECRUTAR)) {
 			mensagemErro = "O recrutamento já foi realizado nesta ação de porto.";
-			atualizarControles();
-			return;
-		}
-		if (tripulacaoAtual >= capacidadeTripulacao && capacidadeTripulacao > 0) {
+		} else if (tripulacaoAtual >= capacidadeTripulacao && capacidadeTripulacao > 0) {
 			mensagemErro = "A tripulação já está completa.";
-			atualizarControles();
-			return;
 		}
-		iniciarTeste();
+		atualizarLegenda();
+		atualizarControles();
 	}
 
 	private void iniciarTeste() {
@@ -190,10 +186,15 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
 				.put("operacao", AcaoPorto.RECRUTAMENTO_TESTAR)
 				.build(), "Teste de Liderança para recrutar");
+		atualizarLegenda();
+		atualizarControles();
 	}
 
 	@Override
 	protected void aoAtualizar() {
+		JsonObject capitao = recursos.getObject("capitao").orElse(JsonObject.empty());
+		JsonObject pericias = capitao.getObject("pericias").orElse(JsonObject.empty());
+		liderancaDados = inteiro(pericias, "lideranca", liderancaDados);
 		JsonObject navio = recursos.getObject("navio").orElse(JsonObject.empty());
 		int capacidade = inteiro(navio, "tripulacao", capacidadeTripulacao);
 		if (capacidade > 0) {
@@ -208,7 +209,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		if (!resultadoAplicado && sucesso == null && !selecaoAjustada) {
 			selecionados = 0;
 		} else if (!resultadoAplicado && Boolean.FALSE.equals(sucesso) && !selecaoAjustada) {
-			selecionados = Math.min(faltantes, ouro / CUSTO_POR_TRIPULANTE);
+			selecionados = maximoSelecionavel();
 		}
 		atualizarLegenda();
 		atualizarControles();
@@ -216,19 +217,20 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 
 	private void atualizarLegenda() {
 		if (!mensagemErro.isBlank()) {
-			feedbackExtra.setText(" ");
+			feedbackExtra.setText(mensagemErro);
 			return;
 		}
 		if (!testeRecebido) {
-			feedbackExtra.setText("Rolando o teste de Liderança...");
+			feedbackExtra.setText(iniciadoTeste ? "Rolando o teste de Liderança..."
+					: "Clique em ROLAR TESTE DE LIDERANÇA para rolar " + dadosDeLideranca() + " dado(s).");
 		} else if (Boolean.TRUE.equals(sucesso) && !resultadoAplicado) {
-			feedbackExtra.setText("Sucesso! A tripulação será completada até o limite da embarcação.");
+			feedbackExtra.setText("Aprovado — Recrutamento Gratuito.");
 		} else if (Boolean.TRUE.equals(sucesso)) {
-			feedbackExtra.setText("Recrutamento concluído sem custo de Ouro.");
+			feedbackExtra.setText(efeitoRelatado);
 		} else if (resultadoAplicado) {
 			feedbackExtra.setText(efeitoRelatado);
 		} else {
-			feedbackExtra.setText("Falha no teste: cada marinheiro custa 2 Ouro.");
+			feedbackExtra.setText("Falhou — Custo: " + custoPorTripulante + " em Ouro por tripulante.");
 		}
 	}
 
@@ -239,7 +241,14 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 			concluirEVoltar();
 			return;
 		}
-		if (!mensagemErro.isBlank() || !testeRecebido || sucesso == null || confirmacaoEnviada) {
+		if (!mensagemErro.isBlank() || confirmacaoEnviada) {
+			return;
+		}
+		if (!testeRecebido) {
+			iniciarTeste();
+			return;
+		}
+		if (sucesso == null) {
 			return;
 		}
 		if (Boolean.TRUE.equals(sucesso)) {
@@ -328,6 +337,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		testeRecebido = true;
 		mensagemErro = "";
 		sucesso = resultado.getBoolean("sucesso").orElse(false);
+		custoPorTripulante = inteiro(resultado, "custoPorTripulante", custoPorTripulante);
 		capacidadeTripulacao = inteiro(resultado, "capacidade", capacidadeTripulacao);
 		tripulacaoAtual = inteiro(resultado, "tripulacaoAtual", tripulacaoAtual);
 		faltantes = inteiro(resultado, "faltantes",
@@ -339,7 +349,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 			selecaoAjustada = false;
 			enviarConfirmacao(faltantes);
 		} else {
-			selecionados = Math.min(faltantes, ouro / CUSTO_POR_TRIPULANTE);
+			selecionados = maximoSelecionavel();
 			selecaoAjustada = false;
 			confirmacaoEnviada = false;
 		}
@@ -371,10 +381,10 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		} else if (contratados > 0) {
 			efeitoRelatado = "Contratados " + contratados
 					+ (contratados == 1 ? " marinheiro" : " marinheiros") + " por " + custoAplicado
-					+ " Ouro (2 Ouro por tripulante).";
+					+ " Ouro (" + custoPorTripulante + " Ouro por tripulante).";
 		} else if (faltantes <= 0) {
 			efeitoRelatado = "A tripulação já estava completa.";
-		} else if (ouro < CUSTO_POR_TRIPULANTE) {
+		} else if (custoPorTripulante > 0 && ouro < custoPorTripulante) {
 			efeitoRelatado = "Ouro insuficiente para contratar marinheiros.";
 		} else {
 			efeitoRelatado = "Nenhum marinheiro contratado.";
@@ -408,13 +418,27 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		if (!podeAlterarSelecao()) {
 			return;
 		}
-		int maximo = Math.min(faltantes, ouro / CUSTO_POR_TRIPULANTE);
+		int maximo = maximoSelecionavel();
 		int novo = Math.max(0, Math.min(maximo, selecionados + delta));
 		if (novo != selecionados) {
 			selecionados = novo;
 			selecaoAjustada = true;
 			atualizarControles();
 		}
+	}
+
+	private int maximoSelecionavel() {
+		if (faltantes <= 0) {
+			return 0;
+		}
+		if (custoPorTripulante <= 0) {
+			return faltantes;
+		}
+		return Math.min(faltantes, ouro / custoPorTripulante);
+	}
+
+	private int dadosDeLideranca() {
+		return totalDados > 0 ? totalDados : liderancaDados;
 	}
 
 	private boolean podeAlterarSelecao() {
@@ -428,20 +452,20 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 			botaoConfirmar.setText("RECRUTAMENTO INDISPONÍVEL");
 			botaoConfirmar.setEnabled(false);
 		} else if (!testeRecebido) {
-			botaoConfirmar.setText("ROLANDO LIDERANÇA...");
-			botaoConfirmar.setEnabled(false);
+			botaoConfirmar.setText(iniciadoTeste ? "ROLANDO LIDERANÇA..." : "ROLAR TESTE DE LIDERANÇA");
+			botaoConfirmar.setEnabled(!iniciadoTeste);
 		} else if (resultadoAplicado) {
-			botaoConfirmar.setText("CONFIRMAR / VOLTAR AO PORTO");
+			botaoConfirmar.setText("CONFIRMAR RECRUTAMENTO (" + custoAplicado + " OURO)");
 			botaoConfirmar.setEnabled(true);
 		} else if (Boolean.TRUE.equals(sucesso)) {
 			botaoConfirmar.setText(confirmacaoEnviada ? "APLICANDO RECRUTAMENTO..."
-					: "CONTRATAR TRIPULAÇÃO (0 OURO)");
+					: "CONFIRMAR RECRUTAMENTO (0 OURO)");
 			botaoConfirmar.setEnabled(!confirmacaoEnviada);
 		} else if (Boolean.FALSE.equals(sucesso)) {
-			int custo = selecionados * CUSTO_POR_TRIPULANTE;
+			int custo = selecionados * custoPorTripulante;
 			botaoConfirmar.setText(selecionados > 0
-					? "CONTRATAR TRIPULAÇÃO (" + custo + " OURO)"
-					: "CONFIRMAR (0 OURO)");
+					? "CONFIRMAR RECRUTAMENTO (" + custo + " OURO)"
+					: "ENCERRAR SEM CONTRATAR");
 			botaoConfirmar.setEnabled(!confirmacaoEnviada);
 		}
 		revalidate();
@@ -449,8 +473,16 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 	}
 
 	String tituloTela() {
+		return "TAVERNA DO PORTO - RECRUTAR TRIPULAÇÃO";
+	}
+
+	String subtituloTela() {
 		String porto = portoNome == null || portoNome.isBlank() ? "?" : portoNome.toUpperCase(Locale.ROOT);
-		return "ESTALEIRO REAL & TAVERNA - PORTO DE " + porto;
+		return "PORTO: " + porto + " • AÇÃO DE PORTO";
+	}
+
+	int dadosLideranca() {
+		return dadosDeLideranca();
 	}
 
 	String periciaTeste() {
@@ -501,7 +533,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 
 	int custoSelecionado() {
 		return Boolean.TRUE.equals(sucesso) && !resultadoAplicado ? 0
-				: selecionados * CUSTO_POR_TRIPULANTE;
+				: selecionados * custoPorTripulante;
 	}
 
 	int contratados() {
@@ -581,64 +613,84 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 	}
 
 	private void pintarCabecalho(Graphics2D g2, int largura) {
-		EstiloComercioPorto.pintarPlacaTitulo(g2, largura / 2, 10,
+		EstiloComercioPorto.pintarPlacaTitulo(g2, largura / 2, 8,
 				EstiloComercioPorto.textoQueCabe(g2, tituloTela(),
 						EstiloComercioPorto.fonte(Font.BOLD, 21f), largura - 100), 21f);
+		Font fonteSubtitulo = EstiloComercioPorto.fonteSans(Font.BOLD, 10.5f);
+		g2.setFont(fonteSubtitulo);
+		g2.setColor(new Color(0xE8D6AC));
+		EstiloComercioPorto.textoCentralizado(g2,
+				EstiloComercioPorto.textoQueCabe(g2, subtituloTela(), fonteSubtitulo, largura - 120),
+				largura / 2, 68);
 		g2.setColor(EstiloComercioPorto.cor(0x120A05, 150));
-		g2.fillRect(0, 58, largura, ALTURA_CABECALHO - 62);
+		g2.fillRect(0, 78, largura, ALTURA_CABECALHO - 82);
 		g2.setColor(EstiloComercioPorto.OURO_ESCURO);
 		g2.setStroke(new BasicStroke(1.6f));
-		g2.drawLine(0, 58, largura, 58);
+		g2.drawLine(0, 78, largura, 78);
 		g2.drawLine(0, ALTURA_CABECALHO - 4, largura, ALTURA_CABECALHO - 4);
 
-		int x = 24;
-		int y = 76;
-		EstiloComercioPorto.desenharRetrato(g2, catalogo, capitaoId, capitaoNome, capitaoNacionalidade, x, y,
-				52);
-		int textoX = x + 64;
-		Font fonteNome = EstiloComercioPorto.fonte(Font.BOLD, 14f);
-		g2.setFont(fonteNome);
+		Font fonteInfo = EstiloComercioPorto.fonteSans(Font.BOLD, 12f);
+		int dados = dadosDeLideranca();
+		String linha1 = "CAPITÃO " + textoCapitalizado(capitaoNome)
+				+ "  •  LIDERANÇA: " + dados + (dados == 1 ? " DADO" : " DADOS")
+				+ "  •  OURO A BORDO: " + EstiloComercioPorto.numero(ouro)
+				+ "  •  EMBARCAÇÃO: " + textoCapitalizado(navioRotulo);
+		g2.setFont(fonteInfo);
 		g2.setColor(EstiloComercioPorto.CREME);
-		String nome = "CAPITÃO " + (capitaoNome == null || capitaoNome.isBlank()
-				? "?" : capitaoNome.toUpperCase(Locale.ROOT));
-		g2.drawString(EstiloComercioPorto.textoQueCabe(g2, nome, fonteNome, Math.max(160, largura / 2 - textoX)),
-				textoX, y + 18);
-		Font fonteNavio = EstiloComercioPorto.fonte(Font.PLAIN, 12f);
-		g2.setFont(fonteNavio);
-		g2.setColor(new Color(0xD9C9A4));
-		g2.drawString(EstiloComercioPorto.textoQueCabe(g2,
-				navioRotulo == null || navioRotulo.isBlank() ? "Sem embarcação" : navioRotulo,
-				fonteNavio, Math.max(160, largura / 2 - textoX)), textoX, y + 38);
-
-		int bloco = Math.min(210, Math.max(150, largura / 5));
-		desenharEstatistica(g2, largura - 24 - bloco * 2, bloco, "OURO DISPONÍVEL",
-				EstiloComercioPorto.numero(ouro), 0);
-		desenharEstatistica(g2, largura - 24 - bloco, bloco, "AÇÕES RESTANTES",
-				acoesRestantes + " / " + ACOES_POR_TURNO, 1);
+		EstiloComercioPorto.textoCentralizado(g2,
+				EstiloComercioPorto.textoQueCabe(g2, linha1, fonteInfo, largura - 80),
+				largura / 2, 102);
+		desenharLinhaTripulacao(g2, largura / 2, 128, largura - 80);
 	}
 
-	private void desenharEstatistica(Graphics2D g2, int x, int largura, String rotulo, String valor,
-			int tipoIcone) {
-		int centroX = x + largura / 2;
-		Font fonteRotulo = EstiloComercioPorto.fonteSans(Font.BOLD, 9f);
-		g2.setFont(fonteRotulo);
-		g2.setColor(new Color(0xD8C9A8));
-		EstiloComercioPorto.textoCentralizado(g2,
-				EstiloComercioPorto.textoQueCabe(g2, rotulo, fonteRotulo, largura - 6), centroX, 82);
-		Font fonteValor = EstiloComercioPorto.fonte(Font.BOLD, 17f);
-		g2.setFont(fonteValor);
-		String valorVisivel = EstiloComercioPorto.textoQueCabe(g2, valor, fonteValor, largura - 28);
-		int larguraValor = g2.getFontMetrics().stringWidth(valorVisivel);
-		int inicio = centroX - (larguraValor + 20) / 2;
-		int iconeY = 102;
-		if (tipoIcone == 0) {
-			EstiloComercioPorto.desenharMoeda(g2, inicio + 7, iconeY, 7);
-		} else {
-			EstiloComercioPorto.desenharAncora(g2, inicio + 7, iconeY, 15);
+	private static String textoCapitalizado(String valor) {
+		return valor == null || valor.isBlank() ? "?" : valor.toUpperCase(Locale.ROOT);
+	}
+
+	private void desenharLinhaTripulacao(Graphics2D g2, int centroX, int linhaBase, int larguraMax) {
+		String prefixo = "TRIPULAÇÃO ATUAL:  ";
+		String sufixo = "  " + tripulacaoAtual + " / " + capacidadeTripulacao + "  ("
+				+ faltantes + (faltantes == 1 ? " VAGA FALTANDO)" : " VAGAS FALTANDO)");
+		Font fonte = EstiloComercioPorto.fonteSans(Font.BOLD, 12f);
+		g2.setFont(fonte);
+		FontMetrics fm = g2.getFontMetrics();
+		int totalCubos = Math.min(12, Math.max(capacidadeTripulacao, tripulacaoAtual));
+		int ladoCubo = 13;
+		int espacoCubo = 4;
+		int larguraCubos = totalCubos <= 0 ? 0 : totalCubos * ladoCubo + (totalCubos - 1) * espacoCubo;
+		int larguraTotal = fm.stringWidth(prefixo) + fm.stringWidth(sufixo)
+				+ (totalCubos > 0 ? larguraCubos + 10 : 0);
+		if (totalCubos <= 0 || larguraTotal > larguraMax) {
+			g2.setColor(EstiloComercioPorto.CREME);
+			EstiloComercioPorto.textoCentralizado(g2,
+					EstiloComercioPorto.textoQueCabe(g2, (prefixo + sufixo).trim(), fonte, larguraMax),
+					centroX, linhaBase);
+			return;
 		}
-		g2.setFont(fonteValor);
-		g2.setColor(EstiloComercioPorto.OURO_CLARO);
-		g2.drawString(valorVisivel, inicio + 20, iconeY + 6);
+		int x = centroX - larguraTotal / 2;
+		int yTexto = linhaBase + fm.getAscent() - 3;
+		int yCubo = linhaBase - 12;
+		g2.setColor(EstiloComercioPorto.CREME);
+		g2.drawString(prefixo, x, yTexto);
+		x += fm.stringWidth(prefixo) + 5;
+		for (int i = 0; i < totalCubos; i++) {
+			boolean ocupado = i < tripulacaoAtual;
+			RoundRectangle2D cubo = new RoundRectangle2D.Double(x, yCubo, ladoCubo, ladoCubo, 4, 4);
+			g2.setColor(ocupado ? new Color(0xC79A52) : new Color(0x5B3F20));
+			g2.fill(cubo);
+			g2.setColor(ocupado ? new Color(0x3A2412) : new Color(0x8A6A34));
+			g2.setStroke(new BasicStroke(1.1f));
+			g2.draw(cubo);
+			if (ocupado) {
+				g2.setColor(new Color(0xF4E6C4));
+				g2.fillRect(x + 3, yCubo + 5, ladoCubo - 6, 3);
+			}
+			x += ladoCubo + espacoCubo;
+		}
+		x += 5;
+		g2.setColor(EstiloComercioPorto.CREME);
+		g2.setFont(fonte);
+		g2.drawString(sufixo, x, yTexto);
 	}
 
 	private static void pintarPlacaSecao(Graphics2D g2, int centroX, int y, String texto, int largura) {
@@ -659,34 +711,6 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 				EstiloComercioPorto.textoQueCabe(g2, texto, fonte, larguraPlaca - 20), centroX, y + 21);
 	}
 
-	private final class PainelAtividade extends JPanel {
-
-		private static final long serialVersionUID = 1L;
-
-		@Override
-		protected void paintComponent(Graphics g) {
-			Graphics2D g2 = EstiloComercioPorto.preparar(g);
-			try {
-				int w = getWidth();
-				int h = getHeight();
-				RoundRectangle2D forma = new RoundRectangle2D.Double(2, 2, w - 4, h - 4, 20, 20);
-				g2.setColor(new Color(0, 0, 0, 120));
-				g2.fill(new RoundRectangle2D.Double(6, 8, w - 4, h - 4, 20, 20));
-				g2.setPaint(new GradientPaint(0, 0, new Color(0x3C2615), 0, h, new Color(0x1B1008)));
-				g2.fill(forma);
-				g2.setColor(EstiloComercioPorto.OURO_ESCURO);
-				g2.setStroke(new BasicStroke(2.4f));
-				g2.draw(forma);
-				g2.setColor(EstiloComercioPorto.cor(0xF7E3A1, 130));
-				g2.setStroke(new BasicStroke(1f));
-				g2.draw(new RoundRectangle2D.Double(8, 8, w - 16, h - 16, 14, 14));
-				pintarPlacaSecao(g2, w / 2, 6, "ATIVIDADE PORTUÁRIA: RECRUTAR TRIPULAÇÃO", Math.max(280, w - 90));
-			} finally {
-				g2.dispose();
-			}
-		}
-	}
-
 	private final class PainelTeste extends JPanel {
 
 		private static final long serialVersionUID = 1L;
@@ -702,87 +726,114 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 				int w = getWidth();
 				int h = getHeight();
 				EstiloComercioPorto.pintarCartaoPergaminho(g2, w, h);
-				pintarPlacaSecao(g2, w / 2, 12, "TESTE DE PERÍCIA: " + periciaTeste.toUpperCase(Locale.ROOT),
-						w - 44);
-				int margem = 22;
-				int topoMesa = 68;
-				int alturaMesa = Math.max(150, (int) (h * 0.54));
-				RoundRectangle2D mesa = new RoundRectangle2D.Double(margem, topoMesa, w - margem * 2,
-						alturaMesa, 14, 14);
-				g2.setPaint(new GradientPaint(0, topoMesa, new Color(0x2F6A45), 0, topoMesa + alturaMesa,
-						new Color(0x183B27)));
-				g2.fill(mesa);
-				g2.setColor(new Color(0x1A1008));
-				g2.setStroke(new BasicStroke(7f));
-				g2.draw(mesa);
-				g2.setColor(new Color(0xB58A3C));
-				g2.setStroke(new BasicStroke(1.4f));
-				g2.draw(new RoundRectangle2D.Double(margem + 4, topoMesa + 4, w - margem * 2 - 8,
-						alturaMesa - 8, 10, 10));
-
-				Font fonteTitulo = EstiloComercioPorto.fonte(Font.BOLD, 20f);
-				g2.setFont(fonteTitulo);
-				g2.setColor(new Color(0xF4ECD8));
-				EstiloComercioPorto.textoCentralizado(g2, periciaTeste, w / 2, topoMesa + 34);
+				pintarPlacaSecao(g2, w / 2, 8, "PASSO 1: TESTE DE LIDERANÇA", Math.min(w - 44, 420));
+				int margem = 24;
+				int larguraTexto = Math.max(140, w - margem * 2);
+				int yDado = 50;
+				int alturaDado = Math.max(24, Math.min(56, h / 5));
 
 				if (!mensagemErro.isBlank()) {
-					g2.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 12f));
-					g2.setColor(new Color(0xF0B8A8));
-					EstiloComercioPorto.textoCentralizado(g2, "Sem resultado de dados para exibir.", w / 2,
-							topoMesa + alturaMesa / 2);
-				} else if (!testeRecebido) {
-					g2.setFont(EstiloComercioPorto.fonteSans(Font.ITALIC, 13f));
-					g2.setColor(new Color(0xD8C9A8));
-					EstiloComercioPorto.textoCentralizado(g2, "Rolando os dados...", w / 2,
-							topoMesa + alturaMesa / 2);
-				} else if (dados.isEmpty()) {
-					g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 12.5f));
-					g2.setColor(new Color(0xE2D3B2));
+					Font fonte = EstiloComercioPorto.fonteSans(Font.BOLD, 12f);
+					g2.setFont(fonte);
+					g2.setColor(new Color(0x9B2C1F));
 					EstiloComercioPorto.textoCentralizado(g2,
-							"Nenhum teste era exigido neste porto (efeito local).", w / 2,
-							topoMesa + alturaMesa / 2);
-				} else {
-					int n = dados.size();
-					int espaco = n > 5 ? 5 : 10;
-					int disponivel = Math.max(40, w - margem * 2 - 36 - (n - 1) * espaco);
-					int lado = Math.max(26, Math.min(66, disponivel / n));
-					int larguraTotal = n * lado + (n - 1) * espaco;
-					int x = (w - larguraTotal) / 2;
-					int yDado = topoMesa + Math.max(48, (alturaMesa - lado) / 2 - 18);
-					for (DadoUi dado : dados) {
-						desenharDado(g2, x, yDado, lado, dado);
-						x += lado + espaco;
-					}
-					int yResumo = Math.min(topoMesa + alturaMesa - 38, yDado + lado + 46);
-					g2.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 12f));
-					g2.setColor(new Color(0xF4EAD2));
-					String plural = sucessosDados == 1 ? "Sucesso" : "Sucessos";
-					EstiloComercioPorto.textoCentralizado(g2,
-							sucessosDados + " " + plural + " de " + totalDados + " dados rolados.",
-							w / 2, yResumo);
-					g2.setFont(EstiloComercioPorto.fonteSans(Font.BOLD, 11.5f));
-					g2.setColor(Boolean.TRUE.equals(sucesso) ? new Color(0xBDF2CF)
-							: new Color(0xF2C1B4));
-					EstiloComercioPorto.textoCentralizado(g2,
-							Boolean.TRUE.equals(sucesso) ? "O teste foi bem-sucedido!" : "O teste falhou!",
-							w / 2, yResumo + 18);
+							EstiloComercioPorto.textoQueCabe(g2, "Sem resultado de dados para exibir.",
+									fonte, larguraTexto), w / 2, yDado + alturaDado / 2);
+					return;
 				}
-
-				int y = topoMesa + alturaMesa + 30;
-				g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 12f));
+				if (!testeRecebido) {
+					drawEstadoPendente(g2, w, yDado, larguraTexto);
+					drawNotaFalha(g2, w, h, larguraTexto);
+					return;
+				}
+				if (dados.isEmpty()) {
+					Font fonte = EstiloComercioPorto.fonteSans(Font.PLAIN, 12.5f);
+					g2.setFont(fonte);
+					g2.setColor(new Color(0x5A3A1A));
+					EstiloComercioPorto.textoCentralizado(g2,
+							EstiloComercioPorto.textoQueCabe(g2,
+									"Nenhum teste era exigido neste porto (efeito local).",
+									fonte, larguraTexto), w / 2, yDado + alturaDado / 2);
+					return;
+				}
+				int n = dados.size();
+				int espaco = n > 5 ? 5 : 10;
+				int disponivel = Math.max(40, w - margem * 2 - 36 - (n - 1) * espaco);
+				int lado = Math.max(24, Math.min(alturaDado, disponivel / n));
+				int larguraTotal = n * lado + (n - 1) * espaco;
+				int x = (w - larguraTotal) / 2;
+				for (DadoUi dado : dados) {
+					desenharDado(g2, x, yDado, lado, dado);
+					x += lado + espaco;
+				}
+				boolean aprovado = Boolean.TRUE.equals(sucesso);
+				int yVeredito = Math.min(yDado + lado + 40, Math.max(yDado + 24, h - 62));
+				String plural = sucessosDados == 1 ? "SUCESSO" : "SUCESSOS";
+				Font fonteVeredito = EstiloComercioPorto.fonte(Font.BOLD, 14f);
+				g2.setFont(fonteVeredito);
+				g2.setColor(aprovado ? new Color(0x2E7D4F) : new Color(0x9B2C1F));
+				String veredito = aprovado
+						? "TESTE BEM-SUCEDIDO! (" + sucessosDados + " " + plural + ")"
+						: "TESTE FALHOU";
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, veredito, fonteVeredito, larguraTexto),
+						w / 2, yVeredito);
+				Font fonteResultado = EstiloComercioPorto.fonteSans(Font.BOLD, 12f);
+				g2.setFont(fonteResultado);
+				g2.setColor(aprovado ? new Color(0x2E6B4A) : new Color(0x9B2C1F));
+				String resultado = aprovado
+						? "Aprovado — Recrutamento Gratuito"
+						: "Falhou — Custo: " + custoPorTripulante + " em Ouro por tripulante";
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, resultado, fonteResultado, larguraTexto),
+						w / 2, yVeredito + 21);
+				Font fonteContagem = EstiloComercioPorto.fonteSans(Font.PLAIN, 11.5f);
+				g2.setFont(fonteContagem);
 				g2.setColor(EstiloComercioPorto.TINTA);
-				List<String> notas = quebrarTexto(g2,
-						"Se o teste falhar, a Tripulação poderá ser recrutada por 2 em Ouro cada.",
-						w - margem * 2);
-				for (String linha : notas) {
-					if (y > h - 16) {
-						break;
-					}
-					EstiloComercioPorto.textoCentralizado(g2, linha, w / 2, y);
-					y += 17;
-				}
+				String contagem = sucessosDados + " " + plural.toLowerCase(Locale.ROOT) + " de "
+						+ totalDados + " dados rolados.";
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, contagem, fonteContagem, larguraTexto),
+						w / 2, yVeredito + 40);
+				drawNotaFalha(g2, w, h, larguraTexto);
 			} finally {
 				g2.dispose();
+			}
+		}
+
+		private void drawEstadoPendente(Graphics2D g2, int w, int yDado, int larguraTexto) {
+			Font fonteTitulo = EstiloComercioPorto.fonte(Font.BOLD, 14f);
+			g2.setFont(fonteTitulo);
+			g2.setColor(new Color(0x5A3A1A));
+			String titulo = iniciadoTeste ? "ROLANDO OS DADOS..."
+					: "Clique em ROLAR TESTE DE LIDERANÇA";
+			EstiloComercioPorto.textoCentralizado(g2,
+					EstiloComercioPorto.textoQueCabe(g2, titulo, fonteTitulo, larguraTexto),
+					w / 2, yDado + 18);
+			Font fonteDetalhe = EstiloComercioPorto.fonteSans(Font.PLAIN, 12f);
+			g2.setFont(fonteDetalhe);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			int dados = dadosDeLideranca();
+			String detalhe = "Liderança do capitão: " + dados + (dados == 1 ? " dado" : " dados")
+					+ " — cada sucesso automaticamente aprova o recrutamento.";
+			EstiloComercioPorto.textoCentralizado(g2,
+					EstiloComercioPorto.textoQueCabe(g2, detalhe, fonteDetalhe, larguraTexto),
+					w / 2, yDado + 40);
+		}
+
+		private void drawNotaFalha(Graphics2D g2, int w, int h, int larguraTexto) {
+			Font fonte = EstiloComercioPorto.fonteSans(Font.PLAIN, 11f);
+			g2.setFont(fonte);
+			g2.setColor(EstiloComercioPorto.TINTA);
+			List<String> notas = quebrarTexto(g2,
+					"Se o teste falhar, a Tripulação poderá ser recrutada por " + custoPorTripulante
+							+ " em Ouro cada.",
+					larguraTexto);
+			int y = h - 14 - Math.max(0, notas.size() - 1) * 15;
+			for (String linha : notas) {
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, linha, fonte, larguraTexto), w / 2, y);
+				y += 15;
 			}
 		}
 	}
@@ -814,7 +865,7 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 		void atualizar() {
 			valorLabel.setText(String.valueOf(selecionados));
 			boolean pode = podeAlterarSelecao();
-			int maximo = Math.min(faltantes, ouro / CUSTO_POR_TRIPULANTE);
+			int maximo = maximoSelecionavel();
 			botaoMenos.setEnabled(pode && selecionados > 0);
 			botaoMais.setEnabled(pode && selecionados < maximo);
 			revalidate();
@@ -823,14 +874,14 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 
 		@Override
 		public void doLayout() {
-			int w = getWidth();
-			int stepperY = 142;
+			int stepperY = 68;
 			int botaoLargura = 30;
-			int botaoAltura = 28;
-			int direita = w - 28;
-			botaoMais.setBounds(direita - botaoLargura, stepperY, botaoLargura, botaoAltura);
-			valorLabel.setBounds(botaoMais.getX() - 48, stepperY, 44, botaoAltura);
-			botaoMenos.setBounds(valorLabel.getX() - botaoLargura - 2, stepperY, botaoLargura, botaoAltura);
+			int botaoAltura = 30;
+			int esquerda = 36;
+			botaoMenos.setBounds(esquerda, stepperY, botaoLargura, botaoAltura);
+			valorLabel.setBounds(esquerda + botaoLargura + 2, stepperY, 48, botaoAltura);
+			botaoMais.setBounds(valorLabel.getX() + valorLabel.getWidth() + 2, stepperY, botaoLargura,
+					botaoAltura);
 		}
 
 		@Override
@@ -840,137 +891,121 @@ final class TelaRecrutamentoTripulacao extends TelaComercioPorto {
 				int w = getWidth();
 				int h = getHeight();
 				EstiloComercioPorto.pintarCartaoPergaminho(g2, w, h);
-				pintarPlacaSecao(g2, w / 2, 12, "RECRUTAMENTO NA TAVERNA", w - 44);
-				int margem = 28;
-				int y = 78;
-				Font fonteAtual = EstiloComercioPorto.fonte(Font.BOLD, 14f);
-				g2.setFont(fonteAtual);
-				g2.setColor(EstiloComercioPorto.TINTA);
-				String atual = "Tripulação Atual: " + tripulacaoAtual + " / " + capacidadeTripulacao;
-				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, atual, fonteAtual, w - margem * 2), margem, y);
-				int larguraAtual = g2.getFontMetrics().stringWidth(atual);
-				desenharIconesTripulacao(g2, margem + larguraAtual + 14, y - 14,
-						Math.min(12, Math.max(capacidadeTripulacao, tripulacaoAtual)),
-						w - margem * 2 - larguraAtual - 20);
-				g2.setColor(corTintaSuave());
-				g2.setStroke(new BasicStroke(1.2f));
-				g2.drawLine(margem, 104, w - margem, 104);
+				pintarPlacaSecao(g2, w / 2, 8, "PASSO 2: COMPLETAR TRIPULAÇÃO", Math.min(w - 44, 440));
 
-				Font fonteStepper = EstiloComercioPorto.fonteSans(Font.BOLD, 12.5f);
-				g2.setFont(fonteStepper);
+				int xEsq = 36;
+				Font fonteSecao = EstiloComercioPorto.fonteSans(Font.BOLD, 12f);
+				g2.setFont(fonteSecao);
 				g2.setColor(EstiloComercioPorto.TINTA);
-				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, "Recrutar marinheiros adicionais:",
-						fonteStepper, w - margem - 150), margem, 165);
+				g2.drawString("CONTRATAR MARINHEIROS", xEsq, 60);
 
-				RoundRectangle2D caixaValor = new RoundRectangle2D.Double(valorLabel.getX(), valorLabel.getY(),
-						valorLabel.getWidth(), valorLabel.getHeight(), 8, 8);
+				RoundRectangle2D caixaValor = new RoundRectangle2D.Double(valorLabel.getX() - 2,
+						valorLabel.getY() - 2, valorLabel.getWidth() + 4, valorLabel.getHeight() + 4,
+						8, 8);
 				g2.setColor(new Color(0xF7EBD0));
 				g2.fill(caixaValor);
 				g2.setColor(new Color(0x8A6A34));
 				g2.setStroke(new BasicStroke(1.4f));
 				g2.draw(caixaValor);
 
-				int custo = Boolean.TRUE.equals(sucesso) ? 0 : selecionados * CUSTO_POR_TRIPULANTE;
-				String custoTexto = Boolean.TRUE.equals(sucesso)
-						? "Custo: 0 Ouro (sucesso no teste de Liderança)"
-						: "Custo: 2 Ouro por tripulante (Total: " + custo + " Ouro)";
-				Font fonteCusto = EstiloComercioPorto.fonteSans(Font.PLAIN, 12f);
+				int maximo = Math.max(maximoSelecionavel(), selecionados);
+				g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 11.5f));
+				g2.setColor(EstiloComercioPorto.TINTA);
+				g2.drawString("Máximo: " + maximo
+						+ (maximo == 1 ? " vaga disponível" : " vagas disponíveis"),
+						xEsq, valorLabel.getY() + valorLabel.getHeight() + 17);
+
+				int xDivisor = Math.max(w / 2 - 40, 420);
+				int xDir = xDivisor + 24;
+				int larguraDir = Math.max(120, w - xDir - 28);
+				g2.setColor(EstiloComercioPorto.cor(0x8A6A34, 110));
+				g2.setStroke(new BasicStroke(1.2f));
+				g2.drawLine(xDivisor, 52, xDivisor, h - 50);
+
+				int custoExibido;
+				String custoDetalhe;
+				if (!testeRecebido) {
+					custoExibido = 0;
+					custoDetalhe = "Se falhar no teste: " + custoPorTripulante + " Ouro por tripulante";
+				} else if (resultadoAplicado) {
+					custoExibido = custoAplicado;
+					custoDetalhe = Boolean.TRUE.equals(sucesso)
+							? "(Teste de Liderança aprovado — recrutamento gratuito)"
+							: "(" + custoPorTripulante + " Ouro por tripulante)";
+				} else if (Boolean.TRUE.equals(sucesso)) {
+					custoExibido = 0;
+					custoDetalhe = "(Teste de Liderança aprovado — recrutamento gratuito)";
+				} else {
+					custoExibido = selecionados * custoPorTripulante;
+					custoDetalhe = "(Teste de Liderança falhou: " + custoPorTripulante
+							+ " Ouro por tripulante)";
+				}
+				Font fonteCusto = EstiloComercioPorto.fonte(Font.BOLD, 13f);
 				g2.setFont(fonteCusto);
+				g2.setColor(new Color(0x3A2412));
+				String custoTexto = "CUSTO DO RECRUTAMENTO: " + custoExibido + " OURO";
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, custoTexto, fonteCusto, larguraDir),
+						xDir, 64);
+				g2.setFont(EstiloComercioPorto.fonteSans(Font.PLAIN, 11.5f));
 				g2.setColor(EstiloComercioPorto.TINTA);
-				EstiloComercioPorto.textoCentralizado(g2,
-						EstiloComercioPorto.textoQueCabe(g2, custoTexto, fonteCusto, w - margem * 2),
-						w / 2, 198);
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, custoDetalhe, g2.getFont(), larguraDir),
+						xDir, 82);
 
-				desenharRetratos(g2, w, 226, Math.min(118, Math.max(80, h - 340)));
-
-				int yTexto = Math.min(h - 52, 344);
-				Font fonteAlvo = EstiloComercioPorto.fonte(Font.BOLD, 12.5f);
-				g2.setFont(fonteAlvo);
+				int finalTripulacao = Math.min(capacidadeTripulacao,
+						tripulacaoAtual + (resultadoAplicado ? 0 : selecionados));
+				String rotuloFinal = "TRIPULAÇÃO FINAL:";
+				Font fonteFinal = EstiloComercioPorto.fonteSans(Font.BOLD, 12f);
+				g2.setFont(fonteFinal);
 				g2.setColor(EstiloComercioPorto.TINTA);
-				String alvo = Boolean.TRUE.equals(sucesso)
-						? "Completar tripulação até o limite da embarcação (+"
-								+ (faltantes > 0 ? faltantes : contratados) + " Marinheiros)"
-						: "Contratar até " + Math.min(faltantes, ouro / CUSTO_POR_TRIPULANTE)
-								+ " marinheiro(s) por 2 Ouro cada";
+				int yFinal = 110;
+				g2.drawString(rotuloFinal, xDir, yFinal);
+				int xCubos = xDir + g2.getFontMetrics().stringWidth(rotuloFinal) + 10;
+				int cubosMax = Math.min(12, Math.max(capacidadeTripulacao, finalTripulacao));
+				int ladoCubo = 14;
+				int espacoCubo = 4;
+				int larguraCubos = cubosMax <= 0 ? 0
+						: cubosMax * ladoCubo + (cubosMax - 1) * espacoCubo;
+				for (int i = 0; i < cubosMax; i++) {
+					boolean ocupado = i < finalTripulacao;
+					RoundRectangle2D cubo = new RoundRectangle2D.Double(xCubos + i * (ladoCubo + espacoCubo),
+							yFinal - 12, ladoCubo, ladoCubo, 4, 4);
+					g2.setColor(ocupado ? new Color(0xC79A52) : new Color(0xD9C7A0));
+					g2.fill(cubo);
+					g2.setColor(ocupado ? new Color(0x3A2412) : new Color(0x9C8558));
+					g2.setStroke(new BasicStroke(1.1f));
+					g2.draw(cubo);
+				}
+				int xFinalTexto = xCubos + larguraCubos + 10;
+				boolean completa = capacidadeTripulacao > 0 && finalTripulacao >= capacidadeTripulacao;
+				int restantes = Math.max(0, capacidadeTripulacao - finalTripulacao);
+				String finalTexto = finalTripulacao + " / " + capacidadeTripulacao
+						+ (completa ? " (Completa)"
+								: " (" + restantes + (restantes == 1 ? " vaga faltando)" : " vagas faltando)"));
+				Font fonteFinalValor = EstiloComercioPorto.fonte(Font.BOLD, 12.5f);
+				g2.setFont(fonteFinalValor);
+				g2.setColor(new Color(0x3A2412));
+				int sobra = Math.max(40, w - xFinalTexto - 20);
+				g2.drawString(EstiloComercioPorto.textoQueCabe(g2, finalTexto, fonteFinalValor, sobra),
+						xFinalTexto, yFinal);
+
+				Font fonteNota = EstiloComercioPorto.fonteSans(Font.PLAIN, 11f);
+				g2.setFont(fonteNota);
+				g2.setColor(new Color(0x5A3A1A));
+				int vagasNota = Boolean.TRUE.equals(sucesso) && resultadoAplicado
+						? Math.max(faltantes, contratados) : faltantes;
+				String nota1 = Boolean.TRUE.equals(sucesso)
+						? "Se o teste tivesse falhado: " + custoPorTripulante + " Ouro por tripulante (Total: "
+								+ (vagasNota * custoPorTripulante) + " Ouro)."
+						: "Custo em caso de falha: " + custoPorTripulante + " Ouro por tripulante (Total: "
+								+ (vagasNota * custoPorTripulante) + " Ouro).";
 				EstiloComercioPorto.textoCentralizado(g2,
-						EstiloComercioPorto.textoQueCabe(g2, alvo, fonteAlvo, w - margem * 2),
-						w / 2, yTexto);
-				if (!efeitoRelatado.isBlank()) {
-					Font fonteEfeito = EstiloComercioPorto.fonteSans(Font.BOLD, 11f);
-					g2.setFont(fonteEfeito);
-					g2.setColor(new Color(0x2E6B4A));
-					EstiloComercioPorto.textoCentralizado(g2,
-							EstiloComercioPorto.textoQueCabe(g2, efeitoRelatado, fonteEfeito, w - margem * 2),
-							w / 2, yTexto + 20);
-				}
-				if (!mensagemErro.isBlank()) {
-					Font fonteErro = EstiloComercioPorto.fonteSans(Font.BOLD, 11f);
-					g2.setFont(fonteErro);
-					g2.setColor(new Color(0x9B2C1F));
-					EstiloComercioPorto.textoCentralizado(g2,
-							EstiloComercioPorto.textoQueCabe(g2, mensagemErro, fonteErro, w - margem * 2),
-							w / 2, yTexto + 20);
-				}
+						EstiloComercioPorto.textoQueCabe(g2, nota1, fonteNota, w - 48), w / 2, h - 32);
+				String nota2 = "A Tripulação nunca poderá ultrapassar o valor máximo de "
+						+ capacidadeTripulacao + " da embarcação.";
+				EstiloComercioPorto.textoCentralizado(g2,
+						EstiloComercioPorto.textoQueCabe(g2, nota2, fonteNota, w - 48), w / 2, h - 14);
 			} finally {
 				g2.dispose();
-			}
-		}
-
-		private Color corTintaSuave() {
-			return new Color(0x8A6A34);
-		}
-
-		private void desenharIconesTripulacao(Graphics2D g2, int x, int y, int total, int larguraMax) {
-			if (total <= 0) {
-				return;
-			}
-			int tamanho = 18;
-			int espaco = 4;
-			int fim = Math.min(total, Math.max(0, (larguraMax + espaco) / (tamanho + espaco)));
-			for (int i = 0; i < fim; i++) {
-				int px = x + i * (tamanho + espaco);
-				RoundRectangle2D caixa = new RoundRectangle2D.Double(px, y, tamanho, tamanho, 5, 5);
-				boolean ocupado = i < tripulacaoAtual;
-				g2.setColor(ocupado ? new Color(0x8A6A34) : new Color(0xD9C7A0));
-				g2.fill(caixa);
-				g2.setColor(ocupado ? new Color(0x3A2412) : new Color(0x9C8558));
-				g2.setStroke(new BasicStroke(1.1f));
-				g2.draw(caixa);
-				g2.setColor(ocupado ? new Color(0xF4E6C4) : new Color(0xB59C70));
-				g2.fill(new Ellipse2D.Double(px + tamanho * 0.36, y + 3, tamanho * 0.28, tamanho * 0.28));
-				g2.fill(new RoundRectangle2D.Double(px + tamanho * 0.24, y + tamanho * 0.55,
-						tamanho * 0.52, tamanho * 0.34, 4, 4));
-			}
-		}
-
-		private void desenharRetratos(Graphics2D g2, int w, int y, int altura) {
-			int largura = 88;
-			int espaco = 12;
-			int total = largura * 2 + espaco;
-			int x = (w - total) / 2;
-			for (int i = 0; i < 2; i++) {
-				int px = x + i * (largura + espaco);
-				RoundRectangle2D moldura = new RoundRectangle2D.Double(px, y, largura, altura, 6, 6);
-				g2.setPaint(new GradientPaint(px, y, new Color(0x4A2E1B), px + largura, y + altura,
-						new Color(0x24140A)));
-				g2.fill(moldura);
-				g2.setColor(new Color(0x8A6A34));
-				g2.setStroke(new BasicStroke(2f));
-				g2.draw(moldura);
-				Color pele = i == 0 ? new Color(0xD9A878) : new Color(0xC48E60);
-				Color roupa = i == 0 ? new Color(0x7A4A2A) : new Color(0x3E5C66);
-				g2.setColor(roupa);
-				g2.fill(new Ellipse2D.Double(px + largura * 0.16, y + altura * 0.56, largura * 0.68,
-						altura * 0.46));
-				g2.setColor(pele);
-				g2.fill(new Ellipse2D.Double(px + largura * 0.30, y + altura * 0.24, largura * 0.40,
-						altura * 0.30));
-				g2.setColor(new Color(0x2A1808));
-				g2.fill(new RoundRectangle2D.Double(px + largura * 0.24, y + altura * 0.17, largura * 0.52,
-						altura * 0.14, 8, 8));
-				g2.setColor(EstiloComercioPorto.cor(0x120A05, 120));
-				g2.setStroke(new BasicStroke(1f));
-				g2.drawLine(px + 8, y + altura - 8, px + largura - 8, y + altura - 8);
 			}
 		}
 	}

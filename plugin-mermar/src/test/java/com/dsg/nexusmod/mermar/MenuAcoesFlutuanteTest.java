@@ -815,6 +815,10 @@ class MenuAcoesFlutuanteTest {
 
 		assertTrue(controller.telaRecrutamento() instanceof TelaRecrutamentoTripulacao);
 		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class));
+		assertTrue(enviados.isEmpty(), "abrir a tela não rola o teste sozinho");
+		assertEquals("ROLAR TESTE DE LIDERANÇA",
+				controller.telaRecrutamento().botaoConfirmarTela().getText());
+		controller.telaRecrutamento().botaoConfirmarTela().doClick();
 		JsonObject comando = aguardarComando(enviados,
 				c -> Partida.ACAO_PORTO.equals(c.getString("acao").orElse(""))
 						&& AcaoPorto.ATIVIDADE_RECRUTAR.equals(c.getString("atividade").orElse("")));

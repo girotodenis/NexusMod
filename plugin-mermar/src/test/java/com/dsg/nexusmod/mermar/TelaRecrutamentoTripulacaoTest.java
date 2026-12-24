@@ -53,6 +53,9 @@ class TelaRecrutamentoTripulacaoTest {
 								.put("id", "CAP-01")
 								.put("nome", "Edward Taylor")
 								.put("nacionalidade", "INGLATERRA")
+								.put("pericias", JsonObject.builder()
+										.put("lideranca", BigDecimal.valueOf(2))
+										.build())
 								.build())
 						.put("navio", JsonObject.builder()
 								.put("tipoRotulo", "Galeão")
@@ -155,6 +158,10 @@ class TelaRecrutamentoTripulacaoTest {
 		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, new ArrayList<>());
 		tela.iniciar(payload(0, 2, 10, 0));
+		assertEquals("ROLAR TESTE DE LIDERANÇA", tela.botaoConfirmarTela().getText());
+		assertTrue(tela.botaoConfirmarTela().isEnabled());
+		assertTrue(enviados.isEmpty(), "o teste só é rolado quando o jogador clica");
+		tela.botaoConfirmarTela().doClick();
 		JsonObject teste = aguardarComando(enviados,
 				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
 		assertEquals(AcaoPorto.ATIVIDADE_RECRUTAR, teste.getString("atividade").orElse(""));
@@ -167,6 +174,7 @@ class TelaRecrutamentoTripulacaoTest {
 		List<Boolean> voltou = new ArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
 		tela.iniciar(payload(0, 2, 10));
+		tela.botaoConfirmarTela().doClick();
 
 		JsonObject teste = aguardarComando(enviados,
 				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
@@ -189,7 +197,7 @@ class TelaRecrutamentoTripulacaoTest {
 		assertEquals(0, tela.custoAplicado());
 		assertEquals(10, tela.ouro());
 		assertTrue(tela.efeitoRelatado().contains("custo 0 Ouro"));
-		assertEquals("CONFIRMAR / VOLTAR AO PORTO", tela.botaoConfirmarTela().getText());
+		assertEquals("CONFIRMAR RECRUTAMENTO (0 OURO)", tela.botaoConfirmarTela().getText());
 		assertTrue(tela.botaoConfirmarTela().isEnabled());
 		assertTrue(voltou.isEmpty(), "sucesso aguarda o jogador confirmar para voltar");
 
@@ -205,6 +213,7 @@ class TelaRecrutamentoTripulacaoTest {
 		List<Boolean> voltou = new ArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
 		tela.iniciar(payload(0, 4, 10));
+		tela.botaoConfirmarTela().doClick();
 		aguardarComando(enviados,
 				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
 
@@ -213,14 +222,14 @@ class TelaRecrutamentoTripulacaoTest {
 		assertEquals("FALHA", tela.textoVeredito());
 		assertEquals(4, tela.selecionados(), "seleção inicial usa o máximo de vagas pagáveis");
 		assertEquals(8, tela.custoSelecionado());
-		assertEquals("CONTRATAR TRIPULAÇÃO (8 OURO)", tela.botaoConfirmarTela().getText());
+		assertEquals("CONFIRMAR RECRUTAMENTO (8 OURO)", tela.botaoConfirmarTela().getText());
 		assertTrue(tela.podeAlterarSelecaoParaTeste());
 
 		tela.alterarSelecao(-1);
 		tela.alterarSelecao(-1);
 		assertEquals(2, tela.selecionados());
 		assertEquals(4, tela.custoSelecionado());
-		assertEquals("CONTRATAR TRIPULAÇÃO (4 OURO)", tela.botaoConfirmarTela().getText());
+		assertEquals("CONFIRMAR RECRUTAMENTO (4 OURO)", tela.botaoConfirmarTela().getText());
 
 		tela.botaoConfirmarTela().doClick();
 		JsonObject confirmar = aguardarComando(enviados,
@@ -244,6 +253,7 @@ class TelaRecrutamentoTripulacaoTest {
 		List<Boolean> voltou = new ArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
 		tela.iniciar(payload(0, 4, 3));
+		tela.botaoConfirmarTela().doClick();
 		aguardarComando(enviados,
 				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
 
@@ -260,6 +270,7 @@ class TelaRecrutamentoTripulacaoTest {
 		List<Boolean> voltou = new ArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
 		tela.iniciar(payload(0, 2, 10));
+		tela.botaoConfirmarTela().doClick();
 		aguardarComando(enviados,
 				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
 		barramento.publicar(resultado(AcaoPorto.RECRUTAMENTO_TESTAR, false, testeFalha(), 2, 0, 2, 10, 0, 0));
@@ -278,6 +289,7 @@ class TelaRecrutamentoTripulacaoTest {
 		List<Boolean> voltou = new ArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
 		tela.iniciar(payload(0, 2, 10));
+		tela.botaoConfirmarTela().doClick();
 		aguardarComando(enviados,
 				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
 
@@ -299,6 +311,9 @@ class TelaRecrutamentoTripulacaoTest {
 		List<Boolean> voltou = new ArrayList<>();
 		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
 		tela.iniciar(payload(1, 4, 10));
+		tela.botaoConfirmarTela().doClick();
+		aguardarComando(enviados,
+				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
 		barramento.publicar(resultado(AcaoPorto.RECRUTAMENTO_TESTAR, false, testeFalha(), 4, 1, 3, 10, 0, 0));
 
 		tela.setSize(1180, 760);
@@ -310,7 +325,66 @@ class TelaRecrutamentoTripulacaoTest {
 		} finally {
 			g.dispose();
 		}
-		assertNotNull(tela.tituloTela());
-		assertTrue(tela.tituloTela().contains("HAVANA"));
+		assertEquals("TAVERNA DO PORTO - RECRUTAR TRIPULAÇÃO", tela.tituloTela());
+		assertTrue(tela.subtituloTela().contains("HAVANA"));
+		assertEquals(2, tela.dadosLideranca());
+	}
+
+	@Test
+	void falhaComSelecaoZeroPermiteEncerrarSemContratar() {
+		BarramentoRede barramento = new BarramentoRede(Runnable::run);
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		List<Boolean> voltou = new ArrayList<>();
+		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
+		tela.iniciar(payload(0, 4, 1));
+		tela.botaoConfirmarTela().doClick();
+		aguardarComando(enviados,
+				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
+
+		barramento.publicar(resultado(AcaoPorto.RECRUTAMENTO_TESTAR, false, testeFalha(), 4, 0, 4, 1, 0, 0));
+		assertEquals(0, tela.selecionados(), "sem Ouro suficiente o seletor fica em zero");
+		assertEquals("ENCERRAR SEM CONTRATAR", tela.botaoConfirmarTela().getText());
+		assertTrue(tela.botaoConfirmarTela().isEnabled());
+
+		tela.botaoConfirmarTela().doClick();
+		JsonObject confirmar = aguardarComando(enviados,
+				c -> AcaoPorto.RECRUTAMENTO_CONFIRMAR.equals(c.getString("operacao").orElse("")));
+		assertEquals(0, confirmar.getNumber("tripulantes").orElseThrow().intValue());
+	}
+
+	@Test
+	void zonaGratuitaUsaCustoPorTripulanteEnviadoPeloServidor() {
+		BarramentoRede barramento = new BarramentoRede(Runnable::run);
+		List<JsonObject> enviados = new CopyOnWriteArrayList<>();
+		List<Boolean> voltou = new ArrayList<>();
+		TelaRecrutamentoTripulacao tela = tela(enviados, barramento, voltou);
+		tela.iniciar(payload(0, 4, 0));
+		tela.botaoConfirmarTela().doClick();
+		aguardarComando(enviados,
+				c -> AcaoPorto.RECRUTAMENTO_TESTAR.equals(c.getString("operacao").orElse("")));
+
+		JsonObject resultado = JsonObject.builder()
+				.put("acao", Partida.ACAO_PORTO)
+				.put("atividade", AcaoPorto.ATIVIDADE_RECRUTAR)
+				.put("operacao", AcaoPorto.RECRUTAMENTO_TESTAR)
+				.put("sucesso", false)
+				.put("capacidade", BigDecimal.valueOf(4))
+				.put("tripulacaoAtual", BigDecimal.valueOf(0))
+				.put("faltantes", BigDecimal.valueOf(4))
+				.put("ouro", BigDecimal.valueOf(0))
+				.put("custoPorTripulante", BigDecimal.valueOf(0))
+				.put("teste", testeFalha())
+				.build();
+		JsonObject resposta = JsonObject.builder()
+				.put("aplicado", true)
+				.put("duplicado", false)
+				.put("detalhe", "Teste processado")
+				.put("resultado", resultado)
+				.build();
+		barramento.publicar(new Envelope(TipoMensagem.RESULTADO_COMANDO, "P1", "J1", 2, resposta));
+
+		assertEquals(4, tela.selecionados(), "zona gratuita completa todas as vagas");
+		assertEquals(0, tela.custoSelecionado());
+		assertEquals("CONFIRMAR RECRUTAMENTO (0 OURO)", tela.botaoConfirmarTela().getText());
 	}
 }
