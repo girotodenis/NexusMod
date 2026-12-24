@@ -30,7 +30,7 @@ final class MermarSalaController implements ControllerContent<JPanel> {
 	}
 
 	MermarSalaController(MermarEstadoJogo estado) {
-		this(estado, new SalaPanel(estado.rede(), estado::limparCache));
+		this(estado, new SalaPanel(estado.rede(), estado::limparCache, estado::modoCapitaes));
 	}
 
 	MermarSalaController(MermarEstadoJogo estado, SalaPanel salaPanel) {

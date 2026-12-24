@@ -29,9 +29,11 @@ import org.slf4j.LoggerFactory;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
+import com.dsg.nexusmod.mermar.dominio.Capitao;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.ControleNpc;
 import com.dsg.nexusmod.mermar.dominio.MembroSala;
+import com.dsg.nexusmod.mermar.dominio.ModoCapitaes;
 import com.dsg.nexusmod.mermar.dominio.Partida;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
 import com.dsg.nexusmod.mermar.dominio.RegraJogoException;
@@ -62,6 +64,7 @@ public final class ServidorPartida implements AutoCloseable {
 	private final Catalogo catalogo;
 	private final Aleatoriedade aleatoriedade;
 	private final boolean jogadorPassivo;
+	private final ModoCapitaes modoCapitaes;
 	private final ServerSocket serverSocket;
 	private final ScheduledExecutorService agendador;
 	private final Object lock = new Object();
@@ -88,6 +91,13 @@ public final class ServidorPartida implements AutoCloseable {
 	public ServidorPartida(String partidaId, String nomeSala, String anfitriaoNome, int porta,
 			ConfiguracaoRede configuracao, BarramentoRede barramento, Catalogo catalogo,
 			Aleatoriedade aleatoriedade, boolean jogadorPassivo) throws IOException {
+		this(partidaId, nomeSala, anfitriaoNome, porta, configuracao, barramento, catalogo, aleatoriedade,
+				jogadorPassivo, ModoCapitaes.SORTEIO_DIRETO);
+	}
+
+	public ServidorPartida(String partidaId, String nomeSala, String anfitriaoNome, int porta,
+			ConfiguracaoRede configuracao, BarramentoRede barramento, Catalogo catalogo,
+			Aleatoriedade aleatoriedade, boolean jogadorPassivo, ModoCapitaes modoCapitaes) throws IOException {
 		if (partidaId == null || partidaId.isBlank()) {
 			throw new IllegalArgumentException("id da partida é obrigatório");
 		}
@@ -99,6 +109,7 @@ public final class ServidorPartida implements AutoCloseable {
 		this.barramento = Objects.requireNonNull(barramento, "barramento é obrigatório");
 		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
 		this.aleatoriedade = Objects.requireNonNull(aleatoriedade, "aleatoriedade é obrigatória");
+		this.modoCapitaes = modoCapitaes == null ? ModoCapitaes.SORTEIO_DIRETO : modoCapitaes;
 		this.anfitriaoId = "J1";
 		this.anfitriaoToken = UUID.randomUUID().toString();
 		this.sala = new Sala(partidaId, nomeSala, anfitriaoId, anfitriaoNome, anfitriaoToken,
@@ -311,7 +322,8 @@ public final class ServidorPartida implements AutoCloseable {
 		String jogadorId = exigirAutenticado(conexao);
 		sala.validarInicio(jogadorId);
 		if (partida == null) {
-			Preparacao preparacao = new Preparacao(catalogo, sala.idsParticipantes(), aleatoriedade);
+			Preparacao preparacao = new Preparacao(catalogo, sala.idsParticipantes(), aleatoriedade,
+					modoCapitaes);
 			partida = new Partida(partidaId, sala.idsParticipantes(), preparacao);
 		}
 		sala.iniciar(jogadorId);
@@ -377,8 +389,28 @@ public final class ServidorPartida implements AutoCloseable {
 		Preparacao preparacao = atual.preparacao();
 		if (preparacao != null && !preparacao.revelada()
 				&& preparacao.aguardandoEscolha(ID_JOGADOR_PASSIVO)) {
-			return JsonObject.builder()
+			JsonObject.Builder comando = JsonObject.builder()
 					.put("acao", Preparacao.ACAO_ESCOLHER_NAVIO)
+					.put("navio", TipoNavio.ESCUNA.name());
+			if (preparacao.modo() == ModoCapitaes.LOTE_ESCOLHA) {
+				List<Capitao> lote = preparacao.loteDe(ID_JOGADOR_PASSIVO);
+				if (lote.isEmpty()) {
+					return null;
+				}
+				comando.put("capitao", lote.get(0).id());
+			}
+			return comando.build();
+		}
+		if (preparacao != null && preparacao.modo() == ModoCapitaes.LOTE_ESCOLHA
+				&& atual.capitaoEmSucessao(ID_JOGADOR_PASSIVO)
+				&& atual.capitaoSucessor(ID_JOGADOR_PASSIVO).isEmpty()) {
+			List<Capitao> disponiveis = preparacao.capitaesDisponiveisSucessao(ID_JOGADOR_PASSIVO);
+			if (disponiveis.isEmpty()) {
+				return null;
+			}
+			return JsonObject.builder()
+					.put("acao", Partida.ACAO_ESCOLHER_SUCESSOR)
+					.put("capitao", disponiveis.get(0).id())
 					.put("navio", TipoNavio.ESCUNA.name())
 					.build();
 		}

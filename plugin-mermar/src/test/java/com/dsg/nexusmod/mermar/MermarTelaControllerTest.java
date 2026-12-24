@@ -839,6 +839,160 @@ class MermarTelaControllerTest {
 		estado.encerrar();
 	}
 
+	private static JsonObject capitaoJson(String id, String nome, String nacao, String porto) {
+		return JsonObject.builder()
+				.put("id", id)
+				.put("nome", nome)
+				.put("nacionalidade", nacao)
+				.put("portoOrigem", porto)
+				.build();
+	}
+
+	private static JsonObject visaoPublicaTabuleiro(List<String> jogadores) {
+		return JsonObject.builder()
+				.put("estado", "EM_ANDAMENTO")
+				.put("jogadorAtivo", "")
+				.put("jogadores", JsonArray.ofStrings(jogadores))
+				.put("tabuleiro", JsonObject.builder()
+						.put("mapaPlaceholder", true)
+						.put("zonas", JsonArray.empty())
+						.put("portos", JsonArray.empty())
+						.build())
+				.build();
+	}
+
+	private static JsonObject payloadPreparacaoLote(boolean revelada, boolean comDecisao) {
+		JsonObject.Builder privada = JsonObject.builder()
+				.put("jogador", "J1")
+				.put("loteCapitaes", JsonArray.of(capitaoJson("CAP-01", "Anne Bonny", "INGLATERRA", "P01")));
+		if (!revelada && comDecisao) {
+			privada.put("decisaoPendente", JsonObject.builder()
+					.put("id", "PREPARACAO_ESCOLHA_CAPITAO_NAVIO")
+					.put("jogador", "J1")
+					.put("descricao", "Escolher 1 capitão do lote e a embarcação inicial")
+					.put("opcoes", JsonArray.ofStrings(List.of("ESCUNA", "CARAVELA")))
+					.build());
+		}
+		JsonObject.Builder publica = JsonObject.builder()
+				.put("fase", revelada ? "REVELADA" : "ESCOLHA_NAVIO")
+				.put("revelada", revelada)
+				.put("modoCapitaes", "LOTE_ESCOLHA");
+		if (!revelada) {
+			publica.put("capitaesPorJogador", BigDecimal.valueOf(3))
+					.put("capitaesNaReserva", BigDecimal.valueOf(4))
+					.put("jogadores", BigDecimal.valueOf(4));
+		}
+		return JsonObject.builder()
+				.put("visaoPublica", visaoPublicaTabuleiro(List.of("J1", "J2", "J3", "J4")))
+				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
+				.put("preparacao", JsonObject.builder()
+						.put("publica", publica.build())
+						.put("privada", privada.build())
+						.build())
+				.build();
+	}
+
+	private static JsonObject payloadPreparacaoSorteioDireto() {
+		return JsonObject.builder()
+				.put("visaoPublica", visaoPublicaTabuleiro(List.of("J1", "J2")))
+				.put("visaoPrivada", JsonObject.builder().put("jogador", "J1").build())
+				.put("preparacao", JsonObject.builder()
+						.put("publica", JsonObject.builder()
+								.put("fase", "ESCOLHA_NAVIO")
+								.put("revelada", false)
+								.put("modoCapitaes", "SORTEIO_DIRETO")
+								.build())
+						.put("privada", JsonObject.builder()
+								.put("jogador", "J1")
+								.put("decisaoPendente", JsonObject.builder()
+										.put("id", "PREPARACAO_ESCOLHA_NAVIO")
+										.put("jogador", "J1")
+										.put("opcoes", JsonArray.ofStrings(List.of("ESCUNA", "CARAVELA")))
+										.build())
+								.build())
+						.build())
+				.build();
+	}
+
+	private static JsonObject payloadSucessaoLote(boolean escolhaPendente) {
+		return JsonObject.builder()
+				.put("visaoPublica", visaoPublicaTabuleiro(List.of("J1", "J2")))
+				.put("visaoPrivada", JsonObject.builder()
+						.put("jogador", "J1")
+						.put("sucessaoPendente", JsonObject.builder()
+								.put("motivo", "APOSENTADORIA")
+								.put("escolhaPendente", escolhaPendente)
+								.put("capitao", "")
+								.put("portoOrigem", "")
+								.put("navio", "")
+								.put("lote", JsonArray.of(capitaoJson("CAP-02", "Edward Taylor", "ESPANHA",
+										"P02")))
+								.put("capitaesRestantesNoLote", BigDecimal.ONE)
+								.build())
+						.build())
+				.put("preparacao", JsonObject.builder()
+						.put("publica", JsonObject.builder()
+								.put("revelada", true)
+								.put("modoCapitaes", "LOTE_ESCOLHA")
+								.build())
+						.build())
+				.build();
+	}
+
+	@Test
+	void abreTelaDeSelecaoInicialNoModoLoteEFechaAoRevelar() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+
+		controller.atualizarVisaoPartida(payloadPreparacaoLote(false, true));
+
+		assertNotNull(controller.telaSelecaoCapitaes());
+		assertEquals(TelaSelecaoCapitaes.ModoSelecao.INICIAL, controller.telaSelecaoCapitaes().modo());
+		assertFalse(contem(controller.getPanel(), TabuleiroPanel.class),
+				"tela de seleção substitui o tabuleiro enquanto pendente");
+
+		controller.atualizarVisaoPartida(payloadPreparacaoLote(true, false));
+
+		assertNull(controller.telaSelecaoCapitaes());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class),
+				"revelar a preparação devolve o tabuleiro");
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void naoAbreTelaDeSelecaoNoSorteioDireto() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+
+		controller.atualizarVisaoPartida(payloadPreparacaoSorteioDireto());
+
+		assertNull(controller.telaSelecaoCapitaes());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
+	@Test
+	void abreTelaDeSucessaoQuandoEscolhaPendenteERetornaAoTabuleiro() {
+		MermarEstadoJogo estado = estadoSincrono();
+		MermarTelaController controller = new MermarTelaController(estado);
+		controller.onInit(new UiHostFake());
+
+		controller.atualizarVisaoPartida(payloadSucessaoLote(true));
+		assertNotNull(controller.telaSelecaoCapitaes());
+		assertEquals(TelaSelecaoCapitaes.ModoSelecao.SUCESSAO,
+				controller.telaSelecaoCapitaes().modo());
+
+		controller.atualizarVisaoPartida(payloadSucessaoLote(false));
+		assertNull(controller.telaSelecaoCapitaes());
+		assertTrue(contem(controller.getPanel(), TabuleiroPanel.class));
+		controller.onDispose();
+		estado.encerrar();
+	}
+
 	private static boolean contem(java.awt.Container raiz, Class<?> tipo) {
 		for (java.awt.Component componente : raiz.getComponents()) {
 			if (tipo.isInstance(componente)) {

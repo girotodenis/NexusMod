@@ -28,6 +28,7 @@ import com.dsg.nexusmod.json.JsonValue;
 import com.dsg.nexusmod.mermar.dominio.AcaoPorto;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
 import com.dsg.nexusmod.mermar.dominio.Partida;
+import com.dsg.nexusmod.mermar.dominio.Preparacao;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ClientePartida;
 import com.dsg.nexusmod.mermar.rede.Envelope;
@@ -55,6 +56,7 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 	private TelaResolucaoRumor telaResolucaoRumor;
 	private TelaResolucaoMissao telaResolucaoMissao;
 	private TelaResumoInicioTurno telaResumoInicioTurno;
+	private TelaSelecaoCapitaes telaSelecaoCapitaes;
 	private String decisaoMercanteIgnorada = "";
 	private String decisaoCombateIgnorada = "";
 	private int combateOcultoNumero;
@@ -152,7 +154,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		this.host = host;
 		if (telaComercio != null || telaAtaque != null || telaCombate != null
 				|| telaRelatorio != null || telaRecrutamento != null || telaResolucaoRumor != null
-				|| telaResolucaoMissao != null || telaResumoInicioTurno != null) {
+				|| telaResolucaoMissao != null || telaResumoInicioTurno != null
+				|| telaSelecaoCapitaes != null) {
 			voltarAoTabuleiro();
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
@@ -172,7 +175,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		this.host = host;
 		if (telaComercio != null || telaAtaque != null || telaCombate != null
 				|| telaRelatorio != null || telaRecrutamento != null || telaResolucaoRumor != null
-				|| telaResolucaoMissao != null || telaResumoInicioTurno != null) {
+				|| telaResolucaoMissao != null || telaResumoInicioTurno != null
+				|| telaSelecaoCapitaes != null) {
 			voltarAoTabuleiro();
 		}
 		estado.definirAbridorResolucaoRumor(acao -> abrirTelaResolucaoRumor());
@@ -199,9 +203,121 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 				extrairAtividadesPorto(payload),
 				payload.getObject("visaoPrivada").orElse(JsonObject.empty()));
 		statusLabel.setText(STATUS_PADRAO);
-		atualizarTelaCombate(payload);
-		atualizarTelaAtaque(payload);
-		talvezAbrirResumoInicioTurno(payload);
+		talvezAbrirTelaSelecaoCapitaes(payload);
+		if (telaSelecaoCapitaes == null) {
+			atualizarTelaCombate(payload);
+			atualizarTelaAtaque(payload);
+			talvezAbrirResumoInicioTurno(payload);
+		}
+	}
+
+	private void talvezAbrirTelaSelecaoCapitaes(JsonObject payload) {
+		if (payload == null) {
+			return;
+		}
+		boolean encerrada = "ENCERRADA".equalsIgnoreCase(payload.getObject("visaoPublica")
+				.flatMap(publica -> publica.getString("estado")).orElse(""));
+		boolean inicial = !encerrada && pendenciaSelecaoInicial(payload);
+		boolean sucessao = !encerrada && pendenciaSucessao(payload);
+		if (telaSelecaoCapitaes != null) {
+			if (inicial || sucessao) {
+				telaSelecaoCapitaes.atualizar(payload);
+			} else {
+				fecharTelaSelecaoCapitaes();
+			}
+			return;
+		}
+		if (!inicial && !sucessao) {
+			return;
+		}
+		abrirTelaSelecaoCapitaes(payload);
+	}
+
+	private static boolean pendenciaSelecaoInicial(JsonObject payload) {
+		JsonObject preparacao = payload.getObject("preparacao").orElse(JsonObject.empty());
+		JsonObject prepPublica = preparacao.getObject("publica").orElse(JsonObject.empty());
+		if (!"LOTE_ESCOLHA".equals(prepPublica.getString("modoCapitaes").orElse(""))
+				|| prepPublica.getBoolean("revelada").orElse(false)) {
+			return false;
+		}
+		JsonObject prepPrivada = preparacao.getObject("privada").orElse(JsonObject.empty());
+		JsonObject decisao = prepPrivada.getObject("decisaoPendente").orElse(null);
+		return decisao != null
+				&& Preparacao.ID_DECISAO_ESCOLHER_CAPITAO_NAVIO.equals(decisao.getString("id").orElse(""));
+	}
+
+	private static boolean pendenciaSucessao(JsonObject payload) {
+		return payload.getObject("visaoPrivada")
+				.flatMap(privada -> privada.getObject("sucessaoPendente"))
+				.flatMap(sucessao -> sucessao.getBoolean("escolhaPendente"))
+				.orElse(false);
+	}
+
+	void abrirTelaSelecaoCapitaes(JsonObject payload) {
+		fecharTelaResumoInicioTurno();
+		descartarTelaCombate();
+		if (telaComercio != null) {
+			telaComercio.desativar();
+			panel.remove(telaComercio);
+			telaComercio = null;
+		}
+		if (telaAtaque != null) {
+			telaAtaque.desativar();
+			panel.remove(telaAtaque);
+			telaAtaque = null;
+		}
+		if (telaRelatorio != null) {
+			telaRelatorio.desativar();
+			panel.remove(telaRelatorio);
+			telaRelatorio = null;
+		}
+		if (telaRecrutamento != null) {
+			telaRecrutamento.desativar();
+			panel.remove(telaRecrutamento);
+			telaRecrutamento = null;
+		}
+		if (telaResolucaoRumor != null) {
+			telaResolucaoRumor.desativar();
+			panel.remove(telaResolucaoRumor);
+			telaResolucaoRumor = null;
+		}
+		if (telaResolucaoMissao != null) {
+			telaResolucaoMissao.desativar();
+			panel.remove(telaResolucaoMissao);
+			telaResolucaoMissao = null;
+		}
+		if (telaSelecaoCapitaes != null) {
+			telaSelecaoCapitaes.desativar();
+			panel.remove(telaSelecaoCapitaes);
+		}
+		telaSelecaoCapitaes = new TelaSelecaoCapitaes(estado.catalogo(), estado.rede()::enviarComando,
+				estado.rede().barramento(), this::fecharTelaSelecaoCapitaes);
+		tabuleiro.pararAnimacao();
+		if (tabuleiro.getParent() == panel) {
+			panel.remove(tabuleiro);
+		}
+		panel.add(telaSelecaoCapitaes, BorderLayout.CENTER);
+		telaSelecaoCapitaes.iniciar(payload != null ? payload : estado.ultimoEstadoPartida());
+		panel.revalidate();
+		panel.repaint();
+		statusLabel.setText(telaSelecaoCapitaes.statusRodape());
+	}
+
+	void fecharTelaSelecaoCapitaes() {
+		TelaSelecaoCapitaes tela = telaSelecaoCapitaes;
+		telaSelecaoCapitaes = null;
+		if (tela == null) {
+			return;
+		}
+		tela.desativar();
+		panel.remove(tela);
+		if (tabuleiro.getParent() != panel) {
+			panel.add(tabuleiro, BorderLayout.CENTER);
+			tabuleiro.iniciarAnimacao();
+		}
+		statusLabel.setText(estado.ultimoEstadoPartida() == null ? STATUS_SEM_PARTIDA : STATUS_PADRAO);
+		panel.revalidate();
+		panel.repaint();
 	}
 
 	private void talvezAbrirResumoInicioTurno(JsonObject payload) {
@@ -210,7 +326,8 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 		}
 		if (telaComercio != null || telaAtaque != null || telaCombate != null
 				|| telaRelatorio != null || telaRecrutamento != null
-				|| telaResolucaoRumor != null || telaResolucaoMissao != null) {
+				|| telaResolucaoRumor != null || telaResolucaoMissao != null
+				|| telaSelecaoCapitaes != null) {
 			return;
 		}
 		JsonObject privada = payload.getObject("visaoPrivada").orElse(JsonObject.empty());
@@ -306,6 +423,11 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			telaResolucaoMissao.desativar();
 			panel.remove(telaResolucaoMissao);
 			telaResolucaoMissao = null;
+		}
+		if (telaSelecaoCapitaes != null) {
+			telaSelecaoCapitaes.desativar();
+			panel.remove(telaSelecaoCapitaes);
+			telaSelecaoCapitaes = null;
 		}
 	}
 
@@ -1165,6 +1287,12 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			resumo.desativar();
 			panel.remove(resumo);
 		}
+		TelaSelecaoCapitaes selecaoCapitaes = telaSelecaoCapitaes;
+		telaSelecaoCapitaes = null;
+		if (selecaoCapitaes != null) {
+			selecaoCapitaes.desativar();
+			panel.remove(selecaoCapitaes);
+		}
 		if (resolucaoMissao != null) {
 			resolucaoMissao.desativar();
 			panel.remove(resolucaoMissao);
@@ -1243,10 +1371,16 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 			panel.remove(telaResumoInicioTurno);
 			telaResumoInicioTurno = null;
 		}
+		if (telaSelecaoCapitaes != null) {
+			telaSelecaoCapitaes.desativar();
+			panel.remove(telaSelecaoCapitaes);
+			telaSelecaoCapitaes = null;
+		}
 		if (telaComercio == null && telaAtaque == null && telaCombate == null
 				&& telaRelatorio == null && telaRecrutamento == null
 				&& telaResolucaoRumor == null && telaResolucaoMissao == null
-				&& telaResumoInicioTurno == null && tabuleiro.getParent() != panel) {
+				&& telaResumoInicioTurno == null && telaSelecaoCapitaes == null
+				&& tabuleiro.getParent() != panel) {
 			panel.add(tabuleiro, BorderLayout.CENTER);
 		}
 		panel.revalidate();
@@ -1283,6 +1417,10 @@ public class MermarTelaController implements ControllerContent<JPanel> {
 
 	TelaResumoInicioTurno telaResumo() {
 		return telaResumoInicioTurno;
+	}
+
+	TelaSelecaoCapitaes telaSelecaoCapitaes() {
+		return telaSelecaoCapitaes;
 	}
 
 	void abrirModalAcaoPorto(String atividade) {

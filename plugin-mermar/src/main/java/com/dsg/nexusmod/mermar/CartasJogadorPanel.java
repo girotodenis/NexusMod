@@ -543,7 +543,8 @@ final class CartasJogadorPanel extends JPanel {
 			JsonObject prepPriv = prepPrivada == null ? JsonObject.empty() : prepPrivada;
 			JsonObject prepPub = prepPublica == null ? JsonObject.empty() : prepPublica;
 			boolean preparacaoRevelada = prepPub.getBoolean("revelada").orElse(false);
-			boolean escolhaPendente = !preparacaoRevelada
+			boolean modoLote = "LOTE_ESCOLHA".equals(prepPub.getString("modoCapitaes").orElse(""));
+			boolean escolhaPendente = !preparacaoRevelada && !modoLote
 					&& prepPriv.getObject("decisaoPendente").isPresent();
 			boolean escolhaRegistrada = !preparacaoRevelada && !escolhaPendente
 					&& prepPriv.getObject("navio").isPresent();

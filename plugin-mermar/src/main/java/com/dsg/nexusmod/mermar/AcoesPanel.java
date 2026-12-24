@@ -812,7 +812,8 @@ final class AcoesPanel extends JPanel {
 		JsonObject publicaPreparacao = preparacao.getObject("publica").orElse(JsonObject.empty());
 		JsonObject privadaPreparacao = preparacao.getObject("privada").orElse(JsonObject.empty());
 		preparacaoRevelada = publicaPreparacao.getBoolean("revelada").orElse(false);
-		escolhaNavioPendente = !preparacaoRevelada
+		boolean modoLote = "LOTE_ESCOLHA".equals(publicaPreparacao.getString("modoCapitaes").orElse(""));
+		escolhaNavioPendente = !preparacaoRevelada && !modoLote
 				&& privadaPreparacao.getObject("decisaoPendente").isPresent();
 	}
 
@@ -1027,7 +1028,9 @@ final class AcoesPanel extends JPanel {
 		JsonObject decisao = payload.getObject("decisaoPendente")
 				.orElseGet(() -> privada.getObject("decisaoPendente").orElse(null));
 		String aguardando = payload.getString("aguardandoJogador").orElse("");
-		decisaoMinha = decisao != null && !encerrada;
+		boolean decisaoEmTela = decisao != null
+				&& Partida.ID_DECISAO_SUCESSAO_LOTE.equals(decisao.getString("id").orElse(""));
+		decisaoMinha = decisao != null && !encerrada && !decisaoEmTela;
 		decisaoDadosModel.clear();
 		decisaoDadosList.clearSelection();
 		if (decisaoMinha) {
@@ -1050,6 +1053,11 @@ final class AcoesPanel extends JPanel {
 			selecionarAba(2);
 			selecionarAbaPrincipal(0);
 			mostrarAcoes();
+		} else if (decisaoEmTela) {
+			decisaoStatusLabel.setText("Escolha o sucessor na tela de seleção de capitão e embarcação.");
+			decisaoDescricaoArea.setText("");
+			decisaoOpcoesCombo.removeAllItems();
+			selecionarAba(2);
 		} else if (!aguardando.isBlank()) {
 			decisaoStatusLabel.setText("Aguardando decisão de " + aguardando + " (sem avançar automaticamente).");
 			decisaoDescricaoArea.setText("");

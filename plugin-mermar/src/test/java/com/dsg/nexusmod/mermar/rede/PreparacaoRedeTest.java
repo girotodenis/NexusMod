@@ -2,6 +2,7 @@ package com.dsg.nexusmod.mermar.rede;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,9 +14,11 @@ import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Test;
 
+import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ModoCapitaes;
 import com.dsg.nexusmod.mermar.dominio.Preparacao;
 import com.dsg.nexusmod.mermar.dominio.Sala;
 import com.dsg.nexusmod.mermar.dominio.SalaSnapshot;
@@ -251,6 +254,92 @@ class PreparacaoRedeTest {
 
 			host.fechar();
 			guest.fechar();
+		}
+	}
+
+	@Test
+	void modoLotePropagaModoEExigeEscolhaDoProprioLoteNaRede() throws IOException {
+		ConfiguracaoRede configuracao = config();
+		Coletor hostBus = new Coletor();
+		Coletor guestBus = new Coletor();
+		try (ServidorPartida servidor = new ServidorPartida("P-LOTE", "Sala Lote", "Anfitriao", 0,
+				configuracao, new BarramentoRede(Runnable::run), Catalogo.carregar(),
+				new AleatoriedadeFixa(0), false, ModoCapitaes.LOTE_ESCOLHA)) {
+			servidor.iniciar();
+			ClientePartida host = novoCliente(servidor.portaLocal(), configuracao, hostBus);
+			host.conectar("Anfitriao", servidor.anfitriaoId(), servidor.anfitriaoToken());
+			ClientePartida guest = novoCliente(servidor.portaLocal(), configuracao, guestBus);
+			guest.conectar("Convidado");
+			String hostId = host.idJogador();
+			String guestId = guest.idJogador();
+			guest.marcarPronto(true);
+			hostBus.aguardarSala(sala -> sala.participantes().size() == 2
+					&& sala.participante(guestId).pronto(), 3000);
+
+			host.iniciarPartida();
+			JsonObject hostInicial = hostBus.aguardarPartida(aguardandoPreparacao(), 3000);
+			JsonObject guestInicial = guestBus.aguardarPartida(aguardandoPreparacao(), 3000);
+
+			JsonObject prepPublica = publica(hostInicial);
+			assertEquals("LOTE_ESCOLHA", prepPublica.getString("modoCapitaes").orElse(""));
+			assertEquals(8, prepPublica.getNumber("capitaesPorJogador").map(n -> n.intValue()).orElse(0));
+			assertEquals(0, prepPublica.getNumber("capitaesNaReserva").map(n -> n.intValue()).orElse(-1));
+			assertEquals(2, prepPublica.getNumber("jogadores").map(n -> n.intValue()).orElse(0));
+			assertFalse(prepPublica.contains("capitaes"), "lotes não vazam na visão pública");
+
+			JsonObject prepPrivadaHost = privada(hostInicial);
+			assertEquals("PREPARACAO_ESCOLHA_CAPITAO_NAVIO", prepPrivadaHost
+					.getObject("decisaoPendente").flatMap(decisao -> decisao.getString("id")).orElse(""));
+			JsonArray loteHost = prepPrivadaHost.getArray("loteCapitaes").orElseThrow();
+			assertEquals(8, loteHost.size());
+			String capitaoHost = ((JsonObject) loteHost.get(0)).getString("id").orElse("");
+			String capitaoGuest = ((JsonObject) privada(guestInicial).getArray("loteCapitaes").orElseThrow()
+					.get(0)).getString("id").orElse("");
+			assertFalse(capitaoHost.isBlank());
+			assertFalse(capitaoGuest.isBlank());
+			assertFalse(capitaoHost.equals(capitaoGuest), "lotes disjuntos entre jogadores");
+
+			host.escolherCapitaoInicial(capitaoHost, TipoNavio.ESCUNA);
+			guest.escolherCapitaoInicial(capitaoGuest, TipoNavio.CARAVELA);
+			JsonObject hostRevelado = hostBus.aguardarPartida(preparacaoRevelada(), 3000);
+			JsonObject guestRevelado = guestBus.aguardarPartida(preparacaoRevelada(), 3000);
+			JsonObject capitaesPublicos = publica(hostRevelado).getObject("capitaes").orElseThrow();
+			assertEquals(capitaoHost, capitaesPublicos.getObject(hostId).orElseThrow()
+					.getString("id").orElse(""));
+			assertEquals(capitaoGuest, publica(guestRevelado).getObject("capitaes").orElseThrow()
+					.getObject(guestId).orElseThrow().getString("id").orElse(""));
+
+			host.fechar();
+			guest.fechar();
+		}
+	}
+
+	@Test
+	void jogadorPassivoNoModoLoteEscolheDoProprioLoteSozinho() throws IOException {
+		ConfiguracaoRede configuracao = config();
+		Coletor hostBus = new Coletor();
+		try (ServidorPartida servidor = new ServidorPartida("P-LOTE-P", "Sala Lote Passivo", "Anfitriao", 0,
+				configuracao, new BarramentoRede(Runnable::run), Catalogo.carregar(),
+				new AleatoriedadeFixa(0), true, ModoCapitaes.LOTE_ESCOLHA)) {
+			servidor.iniciar();
+			ClientePartida host = novoCliente(servidor.portaLocal(), configuracao, hostBus);
+			host.conectar("Anfitriao", servidor.anfitriaoId(), servidor.anfitriaoToken());
+			hostBus.aguardarSala(sala -> sala.participantes().size() == 2
+					&& sala.participante(ServidorPartida.ID_JOGADOR_PASSIVO) != null
+					&& sala.participante(ServidorPartida.ID_JOGADOR_PASSIVO).pronto(), 3000);
+
+			host.iniciarPartida();
+			JsonObject hostInicial = hostBus.aguardarPartida(aguardandoPreparacao(), 3000);
+			String capitaoHost = ((JsonObject) privada(hostInicial).getArray("loteCapitaes").orElseThrow()
+					.get(0)).getString("id").orElse("");
+			assertFalse(capitaoHost.isBlank());
+			host.escolherCapitaoInicial(capitaoHost, TipoNavio.ESCUNA);
+
+			JsonObject hostRevelado = hostBus.aguardarPartida(preparacaoRevelada(), 3000);
+			assertTrue(publica(hostRevelado).getObject("capitaes").orElseThrow()
+					.contains(ServidorPartida.ID_JOGADOR_PASSIVO));
+			assertNotNull(servidor.partida().preparacao().escolhaNavio(ServidorPartida.ID_JOGADOR_PASSIVO));
+			host.fechar();
 		}
 	}
 }

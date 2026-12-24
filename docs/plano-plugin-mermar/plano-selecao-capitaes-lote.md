@@ -144,8 +144,8 @@ public enum ModoCapitaes { SORTEIO_DIRETO, LOTE_ESCOLHA }
   - o resto `N % P` (0..P-1) vai para `capitaesReserva` (não escolhível);
   - `capitaes` e `posicoes` ficam **vazios** até a escolha;
   - valida `validarCapitaoNoMapaConfirmado` em todos, como hoje.
-- Com `N = 16` (catálogo oficial) e `P = 4` → 3 por jogador, 4 na reserva;
-  `P = 5` → 3 por jogador, 1 na reserva.
+- Com `N = 16` (catálogo oficial) e `P = 4` → 4 por jogador, 0 na reserva;
+  `P = 5` → 3 por jogador, 1 na reserva; `P = 3` → 5 por jogador, 1 na reserva.
 
 ### 4.3 Escolha inicial (capitão + embarcação)
 
@@ -191,8 +191,8 @@ APIs novas:
 
 - **Pública** (`preparacao.publica`), sempre:
   - `"modoCapitaes": "SORTEIO_DIRETO" | "LOTE_ESCOLHA"`;
-  - em `LOTE_ESCOLHA` e antes de revelar: `"capitaesPorJogador": 3`,
-    `"capitaesNaReserva": 4`, `"jogadores": 4`
+  - em `LOTE_ESCOLHA` e antes de revelar: `"capitaesPorJogador": 4`,
+    `"capitaesNaReserva": 0`, `"jogadores": 4` (com `P = 5`: 3, 1, 5)
     (contador global do mockup no canto superior direito);
   - depois de revelar: `capitaes`, `navios`, `posicoes`, `primeiroJogador`
     como hoje.
@@ -403,7 +403,7 @@ Layout (espelha o mockup):
 - `PreparacaoTest`:
   - `SORTEIO_DIRETO` (padrão): 1 capitão por jogador, restante na reserva,
     `modoCapitaes == SORTEIO_DIRETO` (regressão).
-  - `LOTE_ESCOLHA`: 16 capitães / 4 jogadores → 3 por jogador e 4 na reserva;
+  - `LOTE_ESCOLHA`: 16 capitães / 4 jogadores → 4 por jogador e 0 na reserva;
     /5 jogadores → 3 e 1; lotes disjuntos e sem repetição; jogadores > capitães
     → `CONTEUDO_INSUFICIENTE`.
   - Escolha: capitão fora do lote → `DECISAO_INVALIDA`; confirmação duplicada

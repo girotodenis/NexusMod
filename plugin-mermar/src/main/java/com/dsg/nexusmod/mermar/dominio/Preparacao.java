@@ -25,6 +25,7 @@ public final class Preparacao {
 
 	public static final String ACAO_ESCOLHER_NAVIO = "ESCOLHER_NAVIO";
 	public static final String ID_DECISAO_ESCOLHA_NAVIO = "PREPARACAO_ESCOLHA_NAVIO";
+	public static final String ID_DECISAO_ESCOLHER_CAPITAO_NAVIO = "PREPARACAO_ESCOLHA_CAPITAO_NAVIO";
 	public static final int QUANTIDADE_ZONAS = 17;
 	public static final int QUANTIDADE_PORTOS = 16;
 	public static final int OURO_INICIAL = 10;
@@ -83,6 +84,7 @@ public final class Preparacao {
 	private final List<String> portos;
 	private final Map<String, String> zonaPorPorto = new LinkedHashMap<>();
 	private final Aleatoriedade aleatoriedade;
+	private final ModoCapitaes modo;
 
 	private final Map<TipoCarta, List<Carta>> baralhosCartas = new LinkedHashMap<>();
 	private final Map<TipoFicha, List<Ficha>> baralhosFichas = new LinkedHashMap<>();
@@ -98,6 +100,8 @@ public final class Preparacao {
 
 	private final Map<String, Capitao> capitaes = new LinkedHashMap<>();
 	private final List<Capitao> capitaesReserva = new ArrayList<>();
+	private final Map<String, List<Capitao>> lotes = new LinkedHashMap<>();
+	private final Map<String, List<Capitao>> disponiveisSucessao = new LinkedHashMap<>();
 	private final Map<String, TipoNavio> escolhas = new LinkedHashMap<>();
 	private final Map<String, Navio> navios = new LinkedHashMap<>();
 	private final Map<String, List<Carta>> cartasGloria = new LinkedHashMap<>();
@@ -110,7 +114,12 @@ public final class Preparacao {
 	private String primeiroJogador;
 
 	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade) {
-		this(catalogo, jogadores, aleatoriedade, zonasDoMapa(catalogo), portosDoMapa(catalogo));
+		this(catalogo, jogadores, aleatoriedade, ModoCapitaes.SORTEIO_DIRETO);
+	}
+
+	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade,
+			ModoCapitaes modo) {
+		this(catalogo, jogadores, aleatoriedade, zonasDoMapa(catalogo), portosDoMapa(catalogo), modo);
 	}
 
 	private static List<String> zonasDoMapa(Catalogo catalogo) {
@@ -132,8 +141,14 @@ public final class Preparacao {
 
 	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade,
 			List<String> zonas, List<String> portos) {
+		this(catalogo, jogadores, aleatoriedade, zonas, portos, ModoCapitaes.SORTEIO_DIRETO);
+	}
+
+	public Preparacao(Catalogo catalogo, List<String> jogadores, Aleatoriedade aleatoriedade,
+			List<String> zonas, List<String> portos, ModoCapitaes modo) {
 		this.catalogo = Objects.requireNonNull(catalogo, "catálogo é obrigatório");
 		this.aleatoriedade = Objects.requireNonNull(aleatoriedade, "aleatoriedade é obrigatória");
+		this.modo = modo == null ? ModoCapitaes.SORTEIO_DIRETO : modo;
 		this.jogadores = validarJogadores(jogadores);
 		this.zonas = validarNomes(zonas, "zona");
 		if (this.zonas.size() != QUANTIDADE_ZONAS) {
@@ -243,6 +258,10 @@ public final class Preparacao {
 		List<Capitao> disponiveis = new ArrayList<>(catalogo.capitaes());
 		exigirConteudo("capitães", disponiveis.size(), jogadores.size());
 		aleatoriedade.embaralhar(disponiveis);
+		if (modo == ModoCapitaes.LOTE_ESCOLHA) {
+			distribuirCapitaesEmLotes(disponiveis);
+			return;
+		}
 		for (int i = 0; i < jogadores.size(); i++) {
 			String jogador = jogadores.get(i);
 			Capitao capitao = disponiveis.get(i);
@@ -254,6 +273,94 @@ public final class Preparacao {
 			validarCapitaoNoMapaConfirmado(reserva);
 		}
 		capitaesReserva.addAll(disponiveis.subList(jogadores.size(), disponiveis.size()));
+	}
+
+	private void distribuirCapitaesEmLotes(List<Capitao> disponiveis) {
+		int porJogador = disponiveis.size() / jogadores.size();
+		int indice = 0;
+		for (String jogador : jogadores) {
+			List<Capitao> bloco = new ArrayList<>(porJogador);
+			for (int i = 0; i < porJogador; i++) {
+				Capitao capitao = disponiveis.get(indice++);
+				validarCapitaoNoMapaConfirmado(capitao);
+				bloco.add(capitao);
+			}
+			lotes.put(jogador, List.copyOf(bloco));
+			disponiveisSucessao.put(jogador, new ArrayList<>(bloco));
+		}
+		for (Capitao reserva : disponiveis.subList(indice, disponiveis.size())) {
+			validarCapitaoNoMapaConfirmado(reserva);
+		}
+		capitaesReserva.addAll(disponiveis.subList(indice, disponiveis.size()));
+	}
+
+	public synchronized ModoCapitaes modo() {
+		return modo;
+	}
+
+	public synchronized List<Capitao> loteDe(String jogadorId) {
+		validarJogador(jogadorId);
+		return lotes.getOrDefault(jogadorId, List.of());
+	}
+
+	public synchronized int capitaesRestantesNoLote(String jogadorId) {
+		validarJogador(jogadorId);
+		if (modo != ModoCapitaes.LOTE_ESCOLHA) {
+			return capitaesReserva.size();
+		}
+		return disponiveisSucessao.getOrDefault(jogadorId, List.of()).size();
+	}
+
+	public synchronized boolean temCapitaoNoLote(String jogadorId) {
+		validarJogador(jogadorId);
+		if (modo != ModoCapitaes.LOTE_ESCOLHA) {
+			return !capitaesReserva.isEmpty();
+		}
+		return !disponiveisSucessao.getOrDefault(jogadorId, List.of()).isEmpty();
+	}
+
+	public synchronized List<Capitao> capitaesDisponiveisSucessao(String jogadorId) {
+		validarJogador(jogadorId);
+		return List.copyOf(disponiveisSucessao.getOrDefault(jogadorId, List.of()));
+	}
+
+	/** Retira do lote do jogador o capitão escolhido para sucessão. */
+	public synchronized Optional<Capitao> escolherCapitaoSucessor(String jogadorId, String capitaoId) {
+		validarJogador(jogadorId);
+		if (modo != ModoCapitaes.LOTE_ESCOLHA) {
+			throw new RegraJogoException(RegraJogoException.SUCESSAO_INVALIDA,
+					"Escolha manual de sucessor exige o modo de capitães em lote");
+		}
+		List<Capitao> lista = disponiveisSucessao.get(jogadorId);
+		if (lista == null || capitaoId == null || capitaoId.isBlank()) {
+			throw new RegraJogoException(RegraJogoException.SUCESSAO_INVALIDA,
+					"Capitão de sucessão inválido para " + jogadorId);
+		}
+		for (int i = 0; i < lista.size(); i++) {
+			if (lista.get(i).id().equals(capitaoId.trim())) {
+				return Optional.of(lista.remove(i));
+			}
+		}
+		throw new RegraJogoException(RegraJogoException.SUCESSAO_INVALIDA,
+				"Capitão " + capitaoId + " não está disponível no lote de " + jogadorId);
+	}
+
+	public synchronized JsonArray loteCapitaesJson(String jogadorId) {
+		validarJogador(jogadorId);
+		return capitaesJsonArray(lotes.getOrDefault(jogadorId, List.of()));
+	}
+
+	public synchronized JsonArray capitaesDisponiveisSucessaoJson(String jogadorId) {
+		validarJogador(jogadorId);
+		return capitaesJsonArray(disponiveisSucessao.getOrDefault(jogadorId, List.of()));
+	}
+
+	private JsonArray capitaesJsonArray(List<Capitao> lista) {
+		List<JsonValue> valores = new ArrayList<>(lista.size());
+		for (Capitao capitao : lista) {
+			valores.add(capitaoJson(capitao));
+		}
+		return JsonArray.of(valores.toArray(JsonValue[]::new));
 	}
 
 	/** Capitães ainda disponíveis para sucessão por morte ou aposentadoria. */
@@ -316,6 +423,10 @@ public final class Preparacao {
 
 	public synchronized ResultadoEscolha escolherNavio(String jogadorId, TipoNavio tipo) {
 		validarJogador(jogadorId);
+		if (modo == ModoCapitaes.LOTE_ESCOLHA) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"No modo lote, escolha o capitão do seu lote junto com a embarcação");
+		}
 		if (tipo == null || !tipo.escolhaInicial()) {
 			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
 					"A escolha inicial deve ser escuna ou caravela");
@@ -333,6 +444,70 @@ public final class Preparacao {
 					"A preparação já foi revelada; escolha não é mais aceita");
 		}
 		escolhas.put(jogadorId, tipo);
+		boolean todosEscolheram = escolhas.size() == jogadores.size();
+		if (todosEscolheram) {
+			revelar();
+		}
+		return new ResultadoEscolha(true, false, todosEscolheram);
+	}
+
+	/**
+	 * Escolha inicial completa: no modo lote exige o capitão do próprio lote; no
+	 * sorteio direto delega para {@link #escolherNavio(String, TipoNavio)}.
+	 */
+	public synchronized ResultadoEscolha escolherInicial(String jogadorId, String capitaoId, TipoNavio tipo) {
+		validarJogador(jogadorId);
+		if (modo == ModoCapitaes.SORTEIO_DIRETO) {
+			if (capitaoId != null && !capitaoId.isBlank()) {
+				Capitao sorteado = capitaes.get(jogadorId);
+				if (sorteado == null || !sorteado.id().equals(capitaoId.trim())) {
+					throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+							"Capitão informado não é o sorteado para " + jogadorId);
+				}
+			}
+			return escolherNavio(jogadorId, tipo);
+		}
+		if (tipo == null || !tipo.escolhaInicial()) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"A escolha inicial deve ser escuna ou caravela");
+		}
+		if (capitaoId == null || capitaoId.isBlank()) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"Informe um capitão do seu lote");
+		}
+		Capitao escolhido = null;
+		for (Capitao candidato : lotes.getOrDefault(jogadorId, List.of())) {
+			if (candidato.id().equals(capitaoId.trim())) {
+				escolhido = candidato;
+				break;
+			}
+		}
+		if (escolhido == null) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"Capitão " + capitaoId + " não pertence ao lote de " + jogadorId);
+		}
+		TipoNavio existente = escolhas.get(jogadorId);
+		if (existente != null) {
+			Capitao atual = capitaes.get(jogadorId);
+			if (existente == tipo && atual != null && atual.id().equals(escolhido.id())) {
+				return new ResultadoEscolha(false, true, false);
+			}
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"Escolha inicial já registrada para " + jogadorId);
+		}
+		if (fase == Fase.REVELADA) {
+			throw new RegraJogoException(RegraJogoException.DECISAO_INVALIDA,
+					"A preparação já foi revelada; escolha não é mais aceita");
+		}
+		capitaes.put(jogadorId, escolhido);
+		posicoes.put(jogadorId, new PosicaoInicial(escolhido.portoOrigem(),
+				zonaDoPorto(escolhido.portoOrigem())));
+		escolhas.put(jogadorId, tipo);
+		List<Capitao> disponiveis = disponiveisSucessao.get(jogadorId);
+		if (disponiveis != null) {
+			String idEscolhido = escolhido.id();
+			disponiveis.removeIf(capitao -> capitao.id().equals(idEscolhido));
+		}
 		boolean todosEscolheram = escolhas.size() == jogadores.size();
 		if (todosEscolheram) {
 			revelar();
@@ -408,6 +583,19 @@ public final class Preparacao {
 		if (!aguardandoEscolha(jogadorId)) {
 			return Optional.empty();
 		}
+		if (modo == ModoCapitaes.LOTE_ESCOLHA) {
+			List<String> ids = new ArrayList<>();
+			for (Capitao capitao : lotes.getOrDefault(jogadorId, List.of())) {
+				ids.add(capitao.id());
+			}
+			return Optional.of(JsonObject.builder()
+					.put("id", ID_DECISAO_ESCOLHER_CAPITAO_NAVIO)
+					.put("jogador", jogadorId)
+					.put("descricao", "Escolher 1 capitão do lote e a embarcação inicial")
+					.putStrings("opcoes", List.of(TipoNavio.ESCUNA.name(), TipoNavio.CARAVELA.name()))
+					.putStrings("capitaes", ids)
+					.build());
+		}
 		return Optional.of(JsonObject.builder()
 				.put("id", ID_DECISAO_ESCOLHA_NAVIO)
 				.put("jogador", jogadorId)
@@ -459,6 +647,7 @@ public final class Preparacao {
 		JsonObject.Builder builder = JsonObject.builder()
 				.put("fase", fase.name())
 				.put("revelada", revelada())
+				.put("modoCapitaes", modo.name())
 				.put("mapaPlaceholder", mapaPlaceholder)
 				.put("avisoMapa", mapaPlaceholder ? Tabuleiro.AVISO_MAPA_PLACEHOLDER : "")
 				.put("zonas", JsonArray.ofStrings(zonas))
@@ -470,6 +659,12 @@ public final class Preparacao {
 				.put("missoesReveladas", JsonArray.of(missoesJson.toArray(JsonValue[]::new)))
 				.put("reservas", reservas)
 				.put("gloriaPublica", gloriaPublicaJson());
+		if (modo == ModoCapitaes.LOTE_ESCOLHA && !revelada()) {
+			int porJogador = lotes.isEmpty() ? 0 : lotes.get(jogadores.get(0)).size();
+			builder.put("capitaesPorJogador", BigDecimal.valueOf(porJogador))
+					.put("capitaesNaReserva", BigDecimal.valueOf(capitaesReserva.size()))
+					.put("jogadores", BigDecimal.valueOf(jogadores.size()));
+		}
 		if (revelada()) {
 			JsonObject.Builder capitaesJson = JsonObject.builder();
 			JsonObject.Builder naviosJson = JsonObject.builder();
@@ -497,8 +692,13 @@ public final class Preparacao {
 		JsonObject.Builder builder = JsonObject.builder()
 				.put("jogador", jogadorId)
 				.put("fase", fase.name())
-				.put("capitao", capitaoJson(capitao))
-				.put("posicao", posicao.paraJson());
+				.put("modoCapitaes", modo.name())
+				.put("capitao", capitao == null ? null : capitaoJson(capitao))
+				.put("posicao", posicao == null ? null : posicao.paraJson());
+		if (modo == ModoCapitaes.LOTE_ESCOLHA) {
+			builder.put("loteCapitaes", loteCapitaesJson(jogadorId))
+					.put("capitaesRestantesNoLote", BigDecimal.valueOf(capitaesRestantesNoLote(jogadorId)));
+		}
 		TipoNavio escolha = escolhas.get(jogadorId);
 		if (!revelada()) {
 			builder.put("aguardandoEscolha", escolha == null)

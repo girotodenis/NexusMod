@@ -3,6 +3,8 @@ package com.dsg.nexusmod.mermar.dominio;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -353,5 +355,134 @@ class PreparacaoTest {
 			int sorteado = producao.proximoInt(17);
 			assertTrue(sorteado >= 0 && sorteado < 17);
 		}
+	}
+
+	@Test
+	void modoPadraoContinuaSorteioDireto() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2"),
+				new AleatoriedadeFixa(0, false));
+		assertEquals(ModoCapitaes.SORTEIO_DIRETO, preparacao.modo());
+		assertEquals("SORTEIO_DIRETO",
+				preparacao.visaoPara("J1").publica().getString("modoCapitaes").orElse(""));
+		assertNotNull(preparacao.capitao("J1"));
+		assertFalse(preparacao.revelada());
+	}
+
+	@Test
+	void modoLoteDivideCapitaesIgualmenteEDeixaRestoNaReserva() {
+		Catalogo catalogo = Catalogo.carregar();
+		Preparacao preparacao = new Preparacao(catalogo, List.of("J1", "J2", "J3", "J4"),
+				new AleatoriedadeFixa(0, false), ModoCapitaes.LOTE_ESCOLHA);
+
+		assertEquals(ModoCapitaes.LOTE_ESCOLHA, preparacao.modo());
+		Set<String> ids = new HashSet<>();
+		for (String jogador : List.of("J1", "J2", "J3", "J4")) {
+			List<Capitao> lote = preparacao.loteDe(jogador);
+			assertEquals(4, lote.size(), "16 capitães / 4 jogadores = 4 por lote");
+			for (Capitao capitao : lote) {
+				assertTrue(ids.add(capitao.id()), "capitão repetido entre lotes: " + capitao.id());
+			}
+			assertEquals(4, preparacao.capitaesRestantesNoLote(jogador));
+			assertTrue(preparacao.temCapitaoNoLote(jogador));
+			assertNull(preparacao.capitao(jogador), "capitão só é definido após a escolha");
+		}
+		assertEquals(0, preparacao.capitaesReservaRestantes());
+		assertEquals(16, ids.size() + preparacao.capitaesReservaRestantes());
+
+		JsonObject publica = preparacao.visaoPara("J1").publica();
+		assertEquals("LOTE_ESCOLHA", publica.getString("modoCapitaes").orElse(""));
+		assertEquals(4, publica.getNumber("capitaesPorJogador").map(java.math.BigDecimal::intValue).orElse(0));
+		assertEquals(0, publica.getNumber("capitaesNaReserva").map(java.math.BigDecimal::intValue).orElse(-1));
+		assertEquals(4, publica.getNumber("jogadores").map(java.math.BigDecimal::intValue).orElse(0));
+		assertFalse(publica.contains("capitaes"), "visão pública não revela lotes antes da revelação");
+
+		JsonObject privada = preparacao.visaoPara("J1").privada();
+		assertEquals("LOTE_ESCOLHA", privada.getString("modoCapitaes").orElse(""));
+		assertEquals(4, privada.getArray("loteCapitaes").orElseThrow().size());
+		assertEquals(4, privada.getNumber("capitaesRestantesNoLote")
+				.map(java.math.BigDecimal::intValue).orElse(0));
+		JsonObject decisao = privada.getObject("decisaoPendente").orElseThrow();
+		assertEquals(Preparacao.ID_DECISAO_ESCOLHER_CAPITAO_NAVIO, decisao.getString("id").orElse(""));
+		assertEquals(4, decisao.getArray("capitaes").orElseThrow().size());
+
+		Preparacao cinco = new Preparacao(catalogo, List.of("J1", "J2", "J3", "J4", "J5"),
+				new AleatoriedadeFixa(0, false), ModoCapitaes.LOTE_ESCOLHA);
+		for (String jogador : List.of("J1", "J2", "J3", "J4", "J5")) {
+			assertEquals(3, cinco.loteDe(jogador).size(), "16 / 5 = 3 por jogador");
+		}
+		assertEquals(1, cinco.capitaesReservaRestantes());
+
+		RegraJogoException insuficiente = assertThrows(RegraJogoException.class,
+				() -> new Preparacao(catalogo, List.of("J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9",
+						"J10", "J11", "J12", "J13", "J14", "J15", "J16", "J17"),
+						new AleatoriedadeFixa(0, false), ModoCapitaes.LOTE_ESCOLHA));
+		assertEquals(RegraJogoException.CONTEUDO_INSUFICIENTE, insuficiente.codigo());
+	}
+
+	@Test
+	void modoLoteExigeCapitaoDoProprioLoteEConfirmaEmbarcacao() {
+		Preparacao preparacao = new Preparacao(Catalogo.carregar(), List.of("J1", "J2", "J3", "J4"),
+				new AleatoriedadeFixa(0, false), ModoCapitaes.LOTE_ESCOLHA);
+		String capJ1 = preparacao.loteDe("J1").get(0).id();
+		String capJ2 = preparacao.loteDe("J2").get(0).id();
+
+		RegraJogoException deOutroLote = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherInicial("J1", capJ2, TipoNavio.ESCUNA));
+		assertEquals(RegraJogoException.DECISAO_INVALIDA, deOutroLote.codigo());
+		RegraJogoException navioInvalido = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherInicial("J1", capJ1, TipoNavio.FRAGATA));
+		assertEquals(RegraJogoException.DECISAO_INVALIDA, navioInvalido.codigo());
+		RegraJogoException semCapitao = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherInicial("J1", "", TipoNavio.ESCUNA));
+		assertEquals(RegraJogoException.DECISAO_INVALIDA, semCapitao.codigo());
+
+		Preparacao.ResultadoEscolha escolha = preparacao.escolherInicial("J1", capJ1, TipoNavio.ESCUNA);
+		assertTrue(escolha.aplicado());
+		assertFalse(escolha.duplicado());
+		assertFalse(escolha.revelou());
+		assertEquals(capJ1, preparacao.capitao("J1").id());
+		assertEquals(preparacao.zonaDoPorto(preparacao.capitao("J1").portoOrigem()),
+				preparacao.posicao("J1").zona());
+		assertEquals(3, preparacao.capitaesRestantesNoLote("J1"));
+
+		Preparacao.ResultadoEscolha duplicada = preparacao.escolherInicial("J1", capJ1, TipoNavio.ESCUNA);
+		assertFalse(duplicada.aplicado());
+		assertTrue(duplicada.duplicado());
+		RegraJogoException trocaNavio = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherInicial("J1", capJ1, TipoNavio.CARAVELA));
+		assertEquals(RegraJogoException.DECISAO_INVALIDA, trocaNavio.codigo());
+		RegraJogoException trocaCapitao = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherInicial("J1", preparacao.loteDe("J1").get(1).id(), TipoNavio.ESCUNA));
+		assertEquals(RegraJogoException.DECISAO_INVALIDA, trocaCapitao.codigo());
+
+		assertFalse(preparacao.revelada());
+		for (String jogador : List.of("J2", "J3", "J4")) {
+			Preparacao.ResultadoEscolha resultado = preparacao.escolherInicial(jogador,
+					preparacao.loteDe(jogador).get(0).id(), TipoNavio.CARAVELA);
+			assertTrue(resultado.aplicado());
+		}
+		assertTrue(preparacao.revelada());
+		assertNotNull(preparacao.primeiroJogador());
+		JsonObject publica = preparacao.visaoPara("J1").publica();
+		assertTrue(publica.getBoolean("revelada").orElse(false));
+		assertTrue(publica.getObject("capitaes").orElseThrow().contains("J1"));
+		assertEquals(capJ1, publica.getObject("capitaes").orElseThrow()
+				.getObject("J1").orElseThrow().getString("id").orElse(""));
+
+		var sucessor = preparacao.escolherCapitaoSucessor("J1", preparacao.loteDe("J1").get(1).id());
+		assertTrue(sucessor.isPresent());
+		assertEquals(2, preparacao.capitaesRestantesNoLote("J1"));
+		assertEquals(3, preparacao.capitaesRestantesNoLote("J2"));
+		RegraJogoException repetido = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherCapitaoSucessor("J1", sucessor.get().id()));
+		assertEquals(RegraJogoException.SUCESSAO_INVALIDA, repetido.codigo());
+		RegraJogoException alheio = assertThrows(RegraJogoException.class,
+				() -> preparacao.escolherCapitaoSucessor("J1", preparacao.loteDe("J2").get(1).id()));
+		assertEquals(RegraJogoException.SUCESSAO_INVALIDA, alheio.codigo());
+		assertTrue(preparacao.escolherCapitaoSucessor("J1", preparacao.loteDe("J1").get(2).id()).isPresent());
+		assertTrue(preparacao.escolherCapitaoSucessor("J1", preparacao.loteDe("J1").get(3).id()).isPresent());
+		assertEquals(0, preparacao.capitaesRestantesNoLote("J1"));
+		assertFalse(preparacao.temCapitaoNoLote("J1"));
+		assertTrue(preparacao.temCapitaoNoLote("J2"));
 	}
 }

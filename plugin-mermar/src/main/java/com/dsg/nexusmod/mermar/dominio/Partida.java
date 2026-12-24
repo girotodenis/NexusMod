@@ -45,6 +45,8 @@ public final class Partida {
 	public static final String ACAO_PASSAR = "PASSAR";
 	public static final String ACAO_USAR_CARTA_GLORIA = "USAR_CARTA_GLORIA";
 	public static final String ACAO_APOSENTAR = "APOSENTAR";
+	public static final String ACAO_ESCOLHER_SUCESSOR = "ESCOLHER_SUCESSOR";
+	public static final String ID_DECISAO_SUCESSAO_LOTE = "SUCESSAO_ESCOLHER_CAPITAO";
 	public static final String ACAO_DECLARAR_VITORIA = "DECLARAR_VITORIA";
 	public static final String ACAO_DECLARAR_META = ACAO_DECLARAR_VITORIA;
 	public static final String ACAO_APLICAR_SAQUE = "APLICAR_SAQUE";
@@ -536,7 +538,7 @@ public final class Partida {
 	private static final class SucessaoPendente {
 		private final String jogadorId;
 		private final Sucessao.Motivo motivo;
-		private final Capitao capitao;
+		private Capitao capitao;
 		private TipoNavio navioEscolhido;
 
 		private SucessaoPendente(String jogadorId, Sucessao.Motivo motivo, Capitao capitao,
@@ -545,6 +547,10 @@ public final class Partida {
 			this.motivo = motivo;
 			this.capitao = capitao;
 			this.navioEscolhido = navioEscolhido;
+		}
+
+		private boolean escolhaPendente() {
+			return capitao == null;
 		}
 	}
 
@@ -743,6 +749,9 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
 					"A escolha secreta de embarcação já foi revelada");
 		}
+		if (ACAO_ESCOLHER_SUCESSOR.equals(acao)) {
+			return aplicarEscolhaSucessor(jogadorId, sequencia, comando);
+		}
 		boolean jogoEmTurnos = preparacao != null && preparacao.revelada();
 		if (jogoEmTurnos) {
 			sincronizarAndamentoComPreparacao();
@@ -757,7 +766,8 @@ public final class Partida {
 		if (decisaoPendente != null) {
 			boolean resolve = ACAO_RESOLVER_DECISAO.equals(acao)
 					&& decisaoPendente.jogadorId().equals(jogadorId)
-					&& decisaoPendente.id().equals(comando.getString("decisaoId").orElse(""));
+					&& decisaoPendente.id().equals(comando.getString("decisaoId").orElse(""))
+					&& !ID_DECISAO_SUCESSAO_LOTE.equals(decisaoPendente.id());
 			if (!resolve) {
 				throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.AGUARDANDO_DECISAO,
 						"Partida aguarda decisão pendente de " + decisaoPendente.jogadorId());
@@ -7020,7 +7030,12 @@ public final class Partida {
 
 	private void iniciarTurno(String jogadorId) {
 		if (!encerrada && sucessoesPendentes.containsKey(jogadorId)) {
-			aplicarSucessaoPendente(jogadorId);
+			if (!aplicarSucessaoPendente(jogadorId)) {
+				turnoAtual = null;
+				abrirDecisaoSucessaoLote(jogadorId);
+				versao++;
+				return;
+			}
 		}
 		if (encerrada) {
 			turnoAtual = null;
@@ -7273,21 +7288,26 @@ public final class Partida {
 			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.DECISAO_INVALIDA,
 					"Escolha inicial inválida: informe ESCUNA ou CARAVELA");
 		}
+		String capitaoId = textoObrigatorio(comando, "capitao");
 		Preparacao.ResultadoEscolha escolha;
 		try {
-			escolha = preparacao.escolherNavio(jogadorId, tipo);
+			escolha = preparacao.escolherInicial(jogadorId, capitaoId, tipo);
 		} catch (RegraJogoException e) {
 			throw registrarRejeicao(jogadorId, sequencia, e.codigo(), e.getMessage());
 		}
-		JsonObject resultado = JsonObject.builder()
+		JsonObject.Builder resultadoBuilder = JsonObject.builder()
 				.put("sequencia", BigDecimal.valueOf(sequencia))
 				.put("jogador", jogadorId)
 				.put("acao", acao)
 				.put("navio", tipo.name())
 				.put("aplicado", escolha.aplicado())
 				.put("duplicado", escolha.duplicado())
-				.put("revelada", preparacao.revelada())
-				.build();
+				.put("revelada", preparacao.revelada());
+		Capitao capitaoEscolhido = preparacao.capitao(jogadorId);
+		if (capitaoEscolhido != null) {
+			resultadoBuilder.put("capitao", capitaoEscolhido.id());
+		}
+		JsonObject resultado = resultadoBuilder.build();
 		resultadosPorJogador.computeIfAbsent(jogadorId, chave -> new LinkedHashMap<>()).put(sequencia, resultado);
 		ultimaSequenciaPorJogador.put(jogadorId, sequencia);
 		if (escolha.duplicado()) {
@@ -7299,6 +7319,75 @@ public final class Partida {
 			versao++;
 		}
 		sincronizarAndamentoComPreparacao();
+		return new ResultadoComando(true, false, sequencia, resultado);
+	}
+
+	private ResultadoComando aplicarEscolhaSucessor(String jogadorId, long sequencia, JsonObject comando) {
+		SucessaoPendente pendente = sucessoesPendentes.get(jogadorId);
+		if (preparacao == null || preparacao.modo() != ModoCapitaes.LOTE_ESCOLHA
+				|| pendente == null || !pendente.escolhaPendente()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.SUCESSAO_INVALIDA,
+					"Não há escolha de sucessor pendente para " + jogadorId);
+		}
+		String capitaoId = textoObrigatorio(comando, "capitao");
+		if (capitaoId == null) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.SUCESSAO_INVALIDA,
+					"Informe o capitão do seu lote para a sucessão");
+		}
+		String navioTexto = textoObrigatorio(comando, "navio");
+		if (navioTexto == null) {
+			navioTexto = textoObrigatorio(comando, "tipoNavio");
+		}
+		TipoNavio tipo = null;
+		try {
+			tipo = TipoNavio.valueOf(navioTexto == null ? "" : navioTexto);
+		} catch (IllegalArgumentException e) {
+			tipo = null;
+		}
+		if (tipo == null || !tipo.escolhaInicial()) {
+			throw registrarRejeicao(jogadorId, sequencia, RegraJogoException.SUCESSAO_INVALIDA,
+					"Navio de sucessão deve ser escuna ou caravela");
+		}
+		Capitao escolhido;
+		try {
+			escolhido = preparacao.escolherCapitaoSucessor(jogadorId, capitaoId)
+					.orElseThrow(() -> new RegraJogoException(RegraJogoException.SUCESSAO_INVALIDA,
+							"Capitão indisponível no lote de " + jogadorId));
+		} catch (RegraJogoException e) {
+			throw registrarRejeicao(jogadorId, sequencia, e.codigo(), e.getMessage());
+		}
+		pendente.capitao = escolhido;
+		pendente.navioEscolhido = tipo;
+		boolean turnoAguardando = decisaoPendente != null
+				&& ID_DECISAO_SUCESSAO_LOTE.equals(decisaoPendente.id())
+				&& jogadorId.equals(decisaoPendente.jogadorId());
+		if (turnoAguardando) {
+			decisaoPendente = null;
+			continuacaoDecisao = null;
+			validadorDecisao = null;
+		}
+		String detalhe = "Sucessão: " + escolhido.id() + " escolhido por " + jogadorId
+				+ " (" + tipo.name() + ")";
+		eventos.add(new Evento(sequencia, jogadorId, ACAO_ESCOLHER_SUCESSOR, detalhe));
+		versao++;
+		if (turnoAguardando) {
+			iniciarTurno(jogadorId);
+		}
+		JsonObject resultado = JsonObject.builder()
+				.put("sequencia", BigDecimal.valueOf(sequencia))
+				.put("jogador", jogadorId)
+				.put("acao", ACAO_ESCOLHER_SUCESSOR)
+				.put("aplicado", true)
+				.put("capitao", escolhido.id())
+				.put("navio", tipo.name())
+				.put("detalhe", detalhe)
+				.put("rodada", BigDecimal.valueOf(rodadaAtual == null ? 0 : rodadaAtual.numero()))
+				.put("jogadorAtivo", turnoAtual == null ? "" : turnoAtual.jogadorId())
+				.put("acoesRestantes", BigDecimal.valueOf(turnoAtual == null ? 0 : turnoAtual.acoesRestantes()))
+				.build();
+		resultadosPorJogador.computeIfAbsent(jogadorId, chave -> new LinkedHashMap<>()).put(sequencia, resultado);
+		ultimaSequenciaPorJogador.put(jogadorId, sequencia);
+		versao++;
 		return new ResultadoComando(true, false, sequencia, resultado);
 	}
 
@@ -7710,12 +7799,20 @@ public final class Partida {
 		}
 		SucessaoPendente sucessao = sucessoesPendentes.get(jogadorId);
 		if (sucessao != null) {
-			builder.put("sucessaoPendente", JsonObject.builder()
+			JsonObject.Builder sucessaoBuilder = JsonObject.builder()
 					.put("motivo", sucessao.motivo.name())
-					.put("capitao", sucessao.capitao.id())
-					.put("portoOrigem", sucessao.capitao.portoOrigem())
-					.put("navio", sucessao.navioEscolhido == null ? "" : sucessao.navioEscolhido.name())
-					.build());
+					.put("escolhaPendente", sucessao.escolhaPendente())
+					.put("capitao", sucessao.capitao == null ? "" : sucessao.capitao.id())
+					.put("portoOrigem", sucessao.capitao == null ? "" : sucessao.capitao.portoOrigem())
+					.put("navio", sucessao.navioEscolhido == null ? "" : sucessao.navioEscolhido.name());
+			if (preparacao != null && preparacao.modo() == ModoCapitaes.LOTE_ESCOLHA
+					&& sucessao.escolhaPendente()) {
+				sucessaoBuilder
+						.put("lote", preparacao.capitaesDisponiveisSucessaoJson(jogadorId))
+						.put("capitaesRestantesNoLote",
+								BigDecimal.valueOf(preparacao.capitaesRestantesNoLote(jogadorId)));
+			}
+			builder.put("sucessaoPendente", sucessaoBuilder.build());
 		}
 		if (!preparacaoPrivada.isEmpty()) {
 			builder.put("preparacao", preparacaoPrivada);
@@ -10382,6 +10479,20 @@ public final class Partida {
 			registrarMensagemPrivada(vencedorId,
 					"Saque disponível após derrotar " + jogadorId + " por abordagem");
 		}
+		if (preparacao != null && preparacao.modo() == ModoCapitaes.LOTE_ESCOLHA) {
+			if (!preparacao.temCapitaoNoLote(jogadorId)) {
+				encerrarSemSubstituto();
+				registrarEventoPublico(jogadorId, "MORTE",
+						"Capitão de " + jogadorId + " morreu sem capitão substituto; partida encerrada");
+			} else {
+				sucessoesPendentes.put(jogadorId, new SucessaoPendente(jogadorId, Sucessao.Motivo.MORTE,
+						null, null));
+				registrarEventoPublico(jogadorId, "MORTE",
+						"Capitão de " + jogadorId + " morreu; escolha o próximo capitão do lote");
+			}
+			versao++;
+			return;
+		}
 		Optional<Capitao> sucessor = sortearSucessor(jogadorId);
 		if (sucessor.isEmpty()) {
 			encerrarSemSubstituto();
@@ -10459,7 +10570,7 @@ public final class Partida {
 	}
 
 	private Optional<Capitao> sortearSucessor(String jogadorId) {
-		if (preparacao == null) {
+		if (preparacao == null || preparacao.modo() == ModoCapitaes.LOTE_ESCOLHA) {
 			return Optional.empty();
 		}
 		Optional<Capitao> primeiro = preparacao.retirarCapitaoReserva();
@@ -10502,11 +10613,28 @@ public final class Partida {
 		return preparacao == null ? "" : preparacao.zonaDoPorto(portoId);
 	}
 
-	private void aplicarSucessaoPendente(String jogadorId) {
-		SucessaoPendente pendente = sucessoesPendentes.remove(jogadorId);
-		if (pendente == null || preparacao == null) {
+	private void abrirDecisaoSucessaoLote(String jogadorId) {
+		if (preparacao == null) {
 			return;
 		}
+		List<String> opcoes = preparacao.capitaesDisponiveisSucessao(jogadorId).stream()
+				.map(Capitao::id).toList();
+		decisaoPendente = new DecisaoPendente(ID_DECISAO_SUCESSAO_LOTE, jogadorId,
+				"Escolha o capitão sucessor do seu lote e a embarcação (ESCUNA ou CARAVELA)",
+				opcoes);
+		continuacaoDecisao = null;
+		validadorDecisao = null;
+	}
+
+	private boolean aplicarSucessaoPendente(String jogadorId) {
+		SucessaoPendente pendente = sucessoesPendentes.get(jogadorId);
+		if (pendente == null || preparacao == null) {
+			return true;
+		}
+		if (pendente.capitao == null) {
+			return false;
+		}
+		sucessoesPendentes.remove(jogadorId);
 		Capitao novo = pendente.capitao;
 		preparacao.definirCapitao(jogadorId, novo);
 		TipoNavio tipo = pendente.navioEscolhido;
@@ -10545,6 +10673,7 @@ public final class Partida {
 				+ (cartasIniciais.isEmpty() ? ""
 						: "; cartas de glória iniciais: " + cartasIniciais.size()));
 		versao++;
+		return true;
 	}
 
 	private void encerrarSemSubstituto() {
@@ -10641,6 +10770,24 @@ public final class Partida {
 					mensagem);
 		}
 		descartarPossesDoCapitao(jogadorId, false);
+		if (preparacao != null && preparacao.modo() == ModoCapitaes.LOTE_ESCOLHA) {
+			JsonObject.Builder extraLote = JsonObject.builder().put("aposentado", true);
+			if (!preparacao.temCapitaoNoLote(jogadorId)) {
+				encerrarSemSubstituto();
+				registrarEventoPublico(jogadorId, "APOSENTADORIA",
+						"Capitão de " + jogadorId + " aposentou-se sem substituto; partida encerrada");
+				extraLote.put("partidaEncerrada", true).put("motivoEncerramento", motivoEncerramento);
+				return new ResultadoAcao("Capitão aposentado; sem substituto disponível", extraLote.build(), true);
+			}
+			sucessoesPendentes.put(jogadorId, new SucessaoPendente(jogadorId,
+					Sucessao.Motivo.APOSENTADORIA, null, null));
+			registrarEventoPublico(jogadorId, "APOSENTADORIA",
+					"Capitão de " + jogadorId + " aposentou-se; escolha o sucessor do lote");
+			extraLote.put("escolhaSucessorPendente", true);
+			versao++;
+			return new ResultadoAcao("Capitão de " + jogadorId
+					+ " aposentou-se; escolha o sucessor do lote", extraLote.build(), true);
+		}
 		Optional<Capitao> sucessor = sortearSucessor(jogadorId);
 		JsonObject.Builder extra = JsonObject.builder().put("aposentado", true);
 		if (sucessor.isEmpty()) {
@@ -10869,7 +11016,7 @@ public final class Partida {
 	public synchronized Optional<Capitao> capitaoSucessor(String jogadorId) {
 		validarJogador(jogadorId);
 		SucessaoPendente pendente = sucessoesPendentes.get(jogadorId);
-		return pendente == null ? Optional.empty() : Optional.of(pendente.capitao);
+		return pendente == null || pendente.capitao == null ? Optional.empty() : Optional.of(pendente.capitao);
 	}
 
 	public synchronized Optional<String> portoOuroEnterrado(String jogadorId) {

@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,6 +18,9 @@ import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.osgi.PluginServices;
 import com.dsg.nexusmod.osgi.SimplePluginScope;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ModoCapitaes;
+import com.dsg.nexusmod.ui.SettingsContributor;
+import com.dsg.nexusmod.ui.SettingsService;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
 import com.dsg.nexusmod.mermar.rede.Envelope;
@@ -110,6 +116,58 @@ class MermarEstadoJogoTest {
 				"o estado já usado pelo provider não pode ser substituído pelo estado do plugin");
 		assertSame(criadoPeloProvider, MermarEstadoJogo.obter(services));
 		criadoPeloProvider.encerrar();
+		escopo.close();
+	}
+
+	@Test
+	void modoCapitaesLeConfiguracaoGlobalSemCache() {
+		SimplePluginScope escopo = new SimplePluginScope("mermar");
+		Map<String, String> valores = new HashMap<>();
+		SettingsService settings = new SettingsService() {
+			@Override
+			public String get(String pluginId, String key, String defaultValue) {
+				return valores.getOrDefault(pluginId + ":" + key, defaultValue);
+			}
+
+			@Override
+			public void set(String pluginId, String key, String value) {
+				valores.put(pluginId + ":" + key, value);
+			}
+
+			@Override
+			public Map<String, String> getAll(String pluginId) {
+				return Map.of();
+			}
+
+			@Override
+			public void register(SettingsContributor contributor) {
+			}
+
+			@Override
+			public List<SettingsContributor> getContributors() {
+				return List.of();
+			}
+		};
+		PluginServices services = (PluginServices) Proxy.newProxyInstance(
+				getClass().getClassLoader(), new Class<?>[] { PluginServices.class }, (proxy, method, args) -> {
+					if ("scope".equals(method.getName())) {
+						return escopo;
+					}
+					if ("settings".equals(method.getName())) {
+						return settings;
+					}
+					return null;
+				});
+
+		MermarEstadoJogo estado = MermarEstadoJogo.obter(services);
+		assertEquals(ModoCapitaes.SORTEIO_DIRETO, estado.modoCapitaes(),
+				"padrão sem configuração é sorteio direto");
+		valores.put("mermar:preparacao.capitaesPorLote", "true");
+		assertEquals(ModoCapitaes.LOTE_ESCOLHA, estado.modoCapitaes(),
+				"alteração na configuração vale sem recarregar o plugin");
+		valores.put("mermar:preparacao.capitaesPorLote", "false");
+		assertEquals(ModoCapitaes.SORTEIO_DIRETO, estado.modoCapitaes());
+		estado.encerrar();
 		escopo.close();
 	}
 }

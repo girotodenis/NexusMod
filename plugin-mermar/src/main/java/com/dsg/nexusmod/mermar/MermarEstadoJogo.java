@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import com.dsg.nexusmod.json.JsonObject;
 import com.dsg.nexusmod.mermar.dominio.Aleatoriedade;
 import com.dsg.nexusmod.mermar.dominio.Catalogo;
+import com.dsg.nexusmod.mermar.dominio.ModoCapitaes;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 import com.dsg.nexusmod.mermar.rede.ConfiguracaoRede;
 import com.dsg.nexusmod.mermar.rede.Envelope;
@@ -28,6 +29,7 @@ final class MermarEstadoJogo {
 	private final ConfiguracaoRede configuracaoRede;
 	private final SessaoRede sessaoRede;
 	private final BarramentoRede.Ouvinte ouvinteCache;
+	private volatile PluginServices services;
 	private volatile boolean partidaAtiva;
 	private volatile JsonObject ultimoEstadoSala;
 	private volatile JsonObject ultimoEstadoPartida;
@@ -80,11 +82,13 @@ final class MermarEstadoJogo {
 		Objects.requireNonNull(services, "serviços do plugin são obrigatórios");
 		PluginSession session = services.scope().session();
 		synchronized (session) {
-			return session.get(CHAVE_SESSAO, MermarEstadoJogo.class).orElseGet(() -> {
+			MermarEstadoJogo estado = session.get(CHAVE_SESSAO, MermarEstadoJogo.class).orElseGet(() -> {
 				MermarEstadoJogo novo = new MermarEstadoJogo(Catalogo.carregar());
 				session.put(CHAVE_SESSAO, novo);
 				return novo;
 			});
+			estado.services = services;
+			return estado;
 		}
 	}
 
@@ -106,13 +110,16 @@ final class MermarEstadoJogo {
 				if (candidato != null && existente != candidato) {
 					candidato.encerrar();
 				}
+				existente.services = services;
 				return existente;
 			}
 			if (candidato != null) {
+				candidato.services = services;
 				session.put(CHAVE_SESSAO, candidato);
 				return candidato;
 			}
 			MermarEstadoJogo novo = new MermarEstadoJogo(Catalogo.carregar());
+			novo.services = services;
 			session.put(CHAVE_SESSAO, novo);
 			return novo;
 		}
@@ -132,6 +139,24 @@ final class MermarEstadoJogo {
 
 	SessaoRede rede() {
 		return sessaoRede;
+	}
+
+	/** Modo de capitães lido da configuração global do anfitrião no momento da chamada. */
+	ModoCapitaes modoCapitaes() {
+		PluginServices atuais = services;
+		if (atuais == null) {
+			return ModoCapitaes.SORTEIO_DIRETO;
+		}
+		try {
+			com.dsg.nexusmod.ui.SettingsService settings = atuais.settings();
+			if (settings == null) {
+				return ModoCapitaes.SORTEIO_DIRETO;
+			}
+			return ModoCapitaes.deConfiguracao(settings.get(MermarSettingsContributor.ID,
+					MermarSettingsContributor.CHAVE_MODO_CAPITAES, "false"));
+		} catch (RuntimeException e) {
+			return ModoCapitaes.SORTEIO_DIRETO;
+		}
 	}
 
 	boolean conteudoCompleto() {

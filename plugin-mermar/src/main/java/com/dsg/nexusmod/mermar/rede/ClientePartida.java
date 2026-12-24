@@ -386,6 +386,38 @@ public final class ClientePartida implements AutoCloseable {
 				.build());
 	}
 
+	/** Escolha inicial no modo de capitães em lote: capitão do próprio lote + embarcação. */
+	public Envelope escolherCapitaoInicial(String capitaoId, TipoNavio navio) throws IOException {
+		if (capitaoId == null || capitaoId.isBlank()) {
+			throw new IllegalArgumentException("Capitão é obrigatório");
+		}
+		Objects.requireNonNull(navio, "embarcação é obrigatória");
+		if (!navio.escolhaInicial()) {
+			throw new IllegalArgumentException("Escolha inicial deve ser escuna ou caravela");
+		}
+		return enviarComando(JsonObject.builder()
+				.put("acao", Preparacao.ACAO_ESCOLHER_NAVIO)
+				.put("capitao", capitaoId.trim())
+				.put("navio", navio.name())
+				.build());
+	}
+
+	/** Escolha do capitão sucessor (modo em lote) e da embarcação. */
+	public Envelope escolherSucessor(String capitaoId, TipoNavio navio) throws IOException {
+		if (capitaoId == null || capitaoId.isBlank()) {
+			throw new IllegalArgumentException("Capitão é obrigatório");
+		}
+		Objects.requireNonNull(navio, "embarcação é obrigatória");
+		if (!navio.escolhaInicial()) {
+			throw new IllegalArgumentException("Navio de sucessão deve ser escuna ou caravela");
+		}
+		return enviarComando(JsonObject.builder()
+				.put("acao", com.dsg.nexusmod.mermar.dominio.Partida.ACAO_ESCOLHER_SUCESSOR)
+				.put("capitao", capitaoId.trim())
+				.put("navio", navio.name())
+				.build());
+	}
+
 	public Envelope mover(String zona, String porto) throws IOException {
 		if (zona == null || zona.isBlank()) {
 			throw new IllegalArgumentException("Zona de destino é obrigatória");

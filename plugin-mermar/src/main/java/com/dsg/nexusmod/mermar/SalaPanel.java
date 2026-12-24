@@ -9,6 +9,7 @@ import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -27,6 +28,7 @@ import javax.swing.SwingUtilities;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
+import com.dsg.nexusmod.mermar.dominio.ModoCapitaes;
 import com.dsg.nexusmod.mermar.dominio.Sala;
 import com.dsg.nexusmod.mermar.dominio.SalaSnapshot;
 import com.dsg.nexusmod.mermar.rede.BarramentoRede;
@@ -56,6 +58,7 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	private final SessaoRede sessao;
 	private final ConfiguracaoRede configuracao;
 	private final Runnable aoLimparCache;
+	private final Supplier<ModoCapitaes> modoCapitaes;
 
 	private final JTextField nomeSalaField = new JTextField("Sala Mermar");
 	private final JTextField nomeAnfitriaoField = new JTextField();
@@ -103,10 +106,15 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 	}
 
 	SalaPanel(SessaoRede sessao, Runnable aoLimparCache) {
+		this(sessao, aoLimparCache, () -> ModoCapitaes.SORTEIO_DIRETO);
+	}
+
+	SalaPanel(SessaoRede sessao, Runnable aoLimparCache, Supplier<ModoCapitaes> modoCapitaes) {
 		this.sessao = Objects.requireNonNull(sessao, "sessão de rede é obrigatória");
 		this.configuracao = sessao.configuracao();
 		this.aoLimparCache = aoLimparCache == null ? () -> {
 		} : aoLimparCache;
+		this.modoCapitaes = modoCapitaes == null ? () -> ModoCapitaes.SORTEIO_DIRETO : modoCapitaes;
 		portaField.setText(String.valueOf(configuracao.portaPadrao()));
 		portaEntrarField.setText(String.valueOf(configuracao.portaPadrao()));
 
@@ -593,7 +601,8 @@ final class SalaPanel extends JPanel implements BarramentoRede.Ouvinte {
 		boolean jogadorPassivo = jogadorPassivoCheck.isSelected();
 		aoLimparCache.run();
 		executarAssincrono("Criando sala e conectando cliente local...", () -> {
-			SalaHospedada hospedada = sessao.hospedar(nomeSala, nomeAnfitriao, porta, jogadorPassivo);
+			SalaHospedada hospedada = sessao.hospedar(nomeSala, nomeAnfitriao, porta, jogadorPassivo,
+					modoCapitaes.get());
 			return "Sala '" + hospedada.nomeSala() + "' criada em " + hospedada.textoEnderecos()
 					+ " — aguardando jogadores (intervalo "
 					+ (hospedada.intervaloConfirmado() ? "confirmado" : "provisório a confirmar") + ": "
