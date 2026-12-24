@@ -1161,7 +1161,7 @@ final class TelaEstaleiro extends TelaComercioPorto {
 	protected void paintComponent(Graphics g) {
 		Graphics2D g2 = EstiloComercioPorto.preparar(g);
 		int largura = getWidth();
-		EstiloComercioPorto.pintarFundoMadeira(g2, largura, getHeight());
+		pintarFundoMapa(g2);
 		pintarCabecalhoEstaleiro(g2, largura);
 		g2.dispose();
 	}

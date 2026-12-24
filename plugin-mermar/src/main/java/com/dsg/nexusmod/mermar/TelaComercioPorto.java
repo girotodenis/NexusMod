@@ -11,7 +11,9 @@ import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -56,6 +59,9 @@ abstract class TelaComercioPorto extends JPanel {
 	private static final Logger LOG = LoggerFactory.getLogger(TelaComercioPorto.class);
 	protected static final int ALTURA_CABECALHO = 148;
 	protected static final int ACOES_POR_TURNO = Turno.ACOES_PRINCIPAIS;
+	private static final String RECURSO_MAPA = "mermar/arte/arte_tabuleiro.jpeg";
+	private static volatile BufferedImage fundoMapa;
+	private static volatile boolean fundoMapaCarregado;
 
 	@FunctionalInterface
 	interface Enviador {
@@ -485,9 +491,43 @@ abstract class TelaComercioPorto extends JPanel {
 	@Override
 	protected void paintComponent(Graphics g) {
 		Graphics2D g2 = EstiloComercioPorto.preparar(g);
-		EstiloComercioPorto.pintarFundoMadeira(g2, getWidth(), getHeight());
-		pintarCabecalho(g2, getWidth());
-		g2.dispose();
+		try {
+			pintarFundoMapa(g2);
+			pintarCabecalho(g2, getWidth());
+		} finally {
+			g2.dispose();
+		}
+	}
+
+	protected void pintarFundoMapa(Graphics2D g2) {
+		BufferedImage arte = fundoMapa();
+		if (arte != null) {
+			double escala = Math.max(getWidth() / (double) arte.getWidth(),
+					getHeight() / (double) arte.getHeight());
+			int largura = (int) Math.ceil(arte.getWidth() * escala);
+			int altura = (int) Math.ceil(arte.getHeight() * escala);
+			g2.drawImage(arte, (getWidth() - largura) / 2, (getHeight() - altura) / 2, largura,
+					altura, null);
+			g2.setColor(EstiloComercioPorto.cor(0x060F18, 150));
+			g2.fillRect(0, 0, getWidth(), getHeight());
+		} else {
+			EstiloComercioPorto.pintarFundoMadeira(g2, getWidth(), getHeight());
+		}
+	}
+
+	private static BufferedImage fundoMapa() {
+		if (!fundoMapaCarregado) {
+			fundoMapaCarregado = true;
+			try (InputStream entrada = TelaComercioPorto.class.getClassLoader()
+					.getResourceAsStream(RECURSO_MAPA)) {
+				if (entrada != null) {
+					fundoMapa = ImageIO.read(entrada);
+				}
+			} catch (IOException e) {
+				LOG.debug("Arte do mapa indisponível como fundo do porto", e);
+			}
+		}
+		return fundoMapa;
 	}
 
 	private String tituloTela() {
@@ -496,7 +536,7 @@ abstract class TelaComercioPorto extends JPanel {
 				: base + " - PORTO DE " + portoNome.toUpperCase(Locale.ROOT);
 	}
 
-	private void pintarCabecalho(Graphics2D g2, int largura) {
+	protected void pintarCabecalho(Graphics2D g2, int largura) {
 		EstiloComercioPorto.pintarPlacaTitulo(g2, largura / 2, 8, tituloTela(), 23f);
 		g2.setColor(EstiloComercioPorto.cor(0x120A05, 130));
 		g2.fillRect(0, 55, largura, ALTURA_CABECALHO - 58);

@@ -15,14 +15,11 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -31,9 +28,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.json.JsonArray;
 import com.dsg.nexusmod.json.JsonObject;
@@ -56,10 +50,6 @@ import com.dsg.nexusmod.mermar.rede.BarramentoRede;
 final class TelaObterRumor extends TelaComercioPorto {
 
 	private static final long serialVersionUID = 1L;
-	private static final Logger LOG = LoggerFactory.getLogger(TelaObterRumor.class);
-	private static final String RECURSO_MAPA = "mermar/arte/arte_tabuleiro.jpeg";
-	private static volatile BufferedImage fundoMapa;
-	private static volatile boolean fundoMapaCarregado;
 
 	private final EstiloComercioPorto.BotaoPorto botaoManter = new EstiloComercioPorto.BotaoPorto(
 			"MANTER RUMOR ATUAL", true);
@@ -598,45 +588,8 @@ final class TelaObterRumor extends TelaComercioPorto {
 		}
 	}
 
-	private static BufferedImage fundoMapa() {
-		if (!fundoMapaCarregado) {
-			fundoMapaCarregado = true;
-			try (InputStream entrada = TelaObterRumor.class.getClassLoader()
-					.getResourceAsStream(RECURSO_MAPA)) {
-				if (entrada != null) {
-					fundoMapa = ImageIO.read(entrada);
-				}
-			} catch (IOException e) {
-				LOG.debug("Arte do mapa indisponível para obter rumor", e);
-			}
-		}
-		return fundoMapa;
-	}
-
 	@Override
-	protected void paintComponent(Graphics g) {
-		Graphics2D g2 = EstiloComercioPorto.preparar(g);
-		try {
-			BufferedImage arte = fundoMapa();
-			if (arte != null) {
-				double escala = Math.max(getWidth() / (double) arte.getWidth(),
-						getHeight() / (double) arte.getHeight());
-				int largura = (int) Math.ceil(arte.getWidth() * escala);
-				int altura = (int) Math.ceil(arte.getHeight() * escala);
-				g2.drawImage(arte, (getWidth() - largura) / 2, (getHeight() - altura) / 2, largura,
-						altura, null);
-				g2.setColor(EstiloComercioPorto.cor(0x060F18, 150));
-				g2.fillRect(0, 0, getWidth(), getHeight());
-			} else {
-				EstiloComercioPorto.pintarFundoMadeira(g2, getWidth(), getHeight());
-			}
-			pintarCabecalho(g2, getWidth());
-		} finally {
-			g2.dispose();
-		}
-	}
-
-	private void pintarCabecalho(Graphics2D g2, int largura) {
+	protected void pintarCabecalho(Graphics2D g2, int largura) {
 		EstiloComercioPorto.pintarPlacaTitulo(g2, largura / 2, 10,
 				EstiloComercioPorto.textoQueCabe(g2, tituloTela(),
 						EstiloComercioPorto.fonte(Font.BOLD, 21f), largura - 100),
