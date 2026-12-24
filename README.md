@@ -214,7 +214,6 @@ mvn clean install                         # compila, testa e monta dist/target/N
 mvn -DskipTests package                   # compila e empacota sem testes
 mvn -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 cd dist && ./executar.sh                  # executa a aplicação montada
-./mermar.sh                               # builda o plugin-mermar, instala só ele e inicia o NexusMod
 ./dist/pack-appimage.sh                   # gera o AppImage do Linux em dist/target/appimage/
 ```
 

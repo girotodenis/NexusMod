@@ -13,7 +13,6 @@
 		<module>nexusmod-infrastructure</module>
 		<module>nexusmod-presentation</module>
 		<module>nexusmod-bootstrap</module>
-		<module>plugin-mermar</module>
 		<module>dist</module>
 	</modules>
 
