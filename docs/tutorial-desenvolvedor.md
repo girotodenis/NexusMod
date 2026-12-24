@@ -231,6 +231,45 @@ gravável:
 Em sistemas sem FUSE 2, rode com `APPIMAGE_EXTRACT_AND_RUN=1` ou
 `./NexusMod-*.AppImage --appimage-extract-and-run`.
 
+### 3.5 Empacotar como executável do Windows (SFX)
+
+O equivalente ao AppImage no Windows é um `.exe` único autocontido, montado
+por [`dist/pack-windows.sh`](../dist/pack-windows.sh) (cross-build do Linux)
+ou por [`dist/pack-windows.ps1`](../dist/pack-windows.ps1) (executado no
+Windows). Ambos executam o build Maven, geram o runtime Java mínimo do Windows
+com `jlink`, copiam `bin/`, `lib/`, `plugins/` e
+[`dist/windows/NexusMod.cmd`](../dist/windows/NexusMod.cmd), compactam em 7z e
+prefixam o stub SFX `7zsd.sfx` com a configuração de extração/execução:
+
+```bash
+./dist/pack-windows.sh
+# saída: dist/target/windows/NexusMod-<versao>-x64.exe
+```
+
+```powershell
+.\dist\pack-windows.ps1
+```
+
+Requisitos: JDK 25+, Maven e `7z`/`7zz`/`7za`/`7zr` no `PATH`. O cross-build do
+Linux baixa o zip do JDK 25 do Windows para obter os `jmods` (aceite
+`WINDOWS_JDK_JMODS=/caminho/jdk/jmods` para evitar o download) e o módulo SFX
+`7zsd.sfx` (aceite `SFX_MODULE=/caminho/7zsd.sfx`); os dois ficam em cache em
+`dist/target/windows/cache/`. No Windows o script usa o JDK do `JAVA_HOME` e
+baixa o `7zr.exe` caso não encontre o 7-Zip instalado.
+
+O `.exe` extrai o aplicativo em `%LOCALAPPDATA%\NexusMod\app` e o launcher
+(`NexusMod.cmd`, análogo ao `AppRun`) cria e usa o diretório de dados
+`%LOCALAPPDATA%\NexusMod`:
+
+- subpastas `db/`, `logs/`, `plugins/`, `staging/`, `plugin-cache/` e
+  `plugin-backups/`;
+- sobrescrito por `NEXUSMOD_HOME`;
+- na primeira execução, os JARs de `plugins/` empacotados são copiados para
+  `<data-home>\plugins\` (marcador `.seeded`);
+- `NEXUSMOD_JAVA_OPTS` permite passar opções extras à JVM;
+- o `.exe` não é assinado, então o SmartScreen pode pedir confirmação no
+  primeiro uso.
+
 ---
 
 ## 4. Estrutura do projeto

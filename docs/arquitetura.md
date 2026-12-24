@@ -224,6 +224,17 @@ define `-Dapp.home` para um diretório gravável por usuário
 `NEXUSMOD_HOME`), onde banco, logs, plugins e backups passam a viver; na
 primeira execução os plugins empacotados são copiados para lá.
 
+### 3.5 Executável único do Windows (SFX)
+
+`dist/pack-windows.sh` (cross-build do Linux) e `dist/pack-windows.ps1` (no
+Windows) empacotam o mesmo layout em um único `.exe` SFX
+(`dist/target/windows/NexusMod-<versao>-x64.exe`) com runtime Java mínimo gerado
+por `jlink` para Windows. O `.exe` (stub `7zsd.sfx` + configuração + arquivo 7z)
+extrai o aplicativo em `%LOCALAPPDATA%\NexusMod\app` e executa
+`NexusMod.cmd` (`dist/windows/NexusMod.cmd`), análogo ao `AppRun`: ele define
+`-Dapp.home` para `%LOCALAPPDATA%\NexusMod` (sobrescrito por `NEXUSMOD_HOME`) e
+na primeira execução copia os plugins empacotados para lá.
+
 ---
 
 ## 4. Núcleo de plugins (PF4J)

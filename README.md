@@ -215,6 +215,7 @@ mvn -DskipTests package                   # compila e empacota sem testes
 mvn -pl nexusmod-domain,nexusmod-api,nexusmod-application,nexusmod-infrastructure,nexusmod-presentation -am test
 cd dist && ./executar.sh                  # executa a aplicação montada
 ./dist/pack-appimage.sh                   # gera o AppImage do Linux em dist/target/appimage/
+./dist/pack-windows.sh                    # gera o .exe do Windows em dist/target/windows/
 ```
 
 ### Empacotar como AppImage (Linux)
@@ -243,6 +244,43 @@ usar outro diretório, defina `NEXUSMOD_HOME`; para opções extras da JVM, defi
 para esse diretório; depois disso vale o conteúdo do diretório do usuário.
 Em sistemas sem FUSE 2 (ex.: Ubuntu 22.04+), execute com
 `--appimage-extract-and-run`.
+
+### Empacotar como executável do Windows (SFX)
+
+O equivalente ao AppImage no Windows é um `.exe` único autocontido. Ele é
+montado por [`dist/pack-windows.sh`](dist/pack-windows.sh) (cross-build a
+partir do Linux) ou por [`dist/pack-windows.ps1`](dist/pack-windows.ps1)
+(executado no próprio Windows), sempre com runtime Java mínimo gerado por
+`jlink`:
+
+```bash
+./dist/pack-windows.sh
+# gera dist/target/windows/NexusMod-0.0.1-x64.exe
+
+./dist/pack-windows.sh --skip-build   # reaproveita dist/target/NexusMod-app
+```
+
+```powershell
+.\dist\pack-windows.ps1
+.\dist\pack-windows.ps1 -SkipBuild
+```
+
+Requisitos do build: JDK 25+ (`jlink`), Maven e `7z`/`7zz`/`7za`/`7zr` no
+`PATH`. O script do Linux baixa, na primeira execução, os `jmods` de um JDK 25
+do Windows (usados pelo `jlink` para gerar o runtime do Windows) e o módulo SFX
+`7zsd.sfx` do projeto 7zsfxmm; use `WINDOWS_JDK_JMODS=/caminho/jdk/jmods` e
+`SFX_MODULE=/caminho/7zsd.sfx` para reaproveitar arquivos locais. No Windows, o
+script usa o JDK do `JAVA_HOME` e baixa o `7zr.exe` se não houver 7-Zip
+instalado. Plugins presentes em `dist/target/NexusMod-app/plugins/` são
+incluídos no pacote.
+
+O launcher é [`dist/windows/NexusMod.cmd`](dist/windows/NexusMod.cmd), análogo
+ao `AppRun`: o `.exe` extrai a aplicação em `%LOCALAPPDATA%\NexusMod\app` e
+grava banco, logs e plugins em `%LOCALAPPDATA%\NexusMod` (ou em `NEXUSMOD_HOME`,
+se definido). Na primeira execução os plugins empacotados são copiados para
+esse diretório (marcador `.seeded`); `NEXUSMOD_JAVA_OPTS` passa opções extras à
+JVM. Como o `.exe` não é assinado, o SmartScreen do Windows pode pedir
+confirmação no primeiro uso.
 
 Ao contribuir:
 
